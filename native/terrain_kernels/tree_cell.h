@@ -65,6 +65,7 @@ constexpr double CELL = 128.0, SLOT = 6.0, FAR_CELL = 1024.0, FAR_SLOT = 24.0;
 constexpr double SPACE_AT = 0.5, BORDER = 2.0, GAP_LONE = 9.0;
 constexpr double TAKE_DENSE = 0.95, TAKE_GROVE = 0.85, LONE_P = 0.0022;
 constexpr double DENSE_AT = 0.47, GROVE_AT = 0.36, EDGE = 0.035, SHARE_SHIFT = 0.4;
+constexpr double COPSE = 260.0, COPSE_ON = 0.3, COPSE_SOFT = 0.08, COPSE_SHIFT = 0.25, SCATTER_RIVER = 12.0;
 constexpr double CLUMP_ON = 0.1, CLUMP_SOFT = 0.08;
 constexpr double LANE = 320.0, CLEARING_ON = 0.42;
 constexpr double VALLEY_BIAS = 0.08, RIVER_BIAS = 0.14;
@@ -153,12 +154,14 @@ inline uint32_t hash4(int64_t a, int64_t b, int64_t c, int64_t d) {
 struct Config {
 	int64_t seed = 1;
 	double share = 1.0, meadows = 1.0;
+	// tree_plan.gd `scatter`, `lone`.
+	double scatter = 0.0, lone = 1.0;
 	// tree_plan.gd `tree_line` (the world's, else TREE_LINE).
 	double tree_line_x = 60.0, tree_line_y = 82.0;
 	double gap = 0.0, lane_open = 0.0;
 	std::vector<Vector3> dims;
 	std::vector<float> weights;
-	FNL forest, clump, lane, lane_warp, clearing, meadow_keep;
+	FNL forest, clump, lane, lane_warp, clearing, meadow_keep, copse;
 	// The block building's.
 	Color tint;
 	std::vector<Vector3> crown_fit;
@@ -174,6 +177,7 @@ struct Config {
 		noise(lane_warp, 4, LANE * 0.6, 1, FNL::FractalType_None);
 		noise(clearing, 5, CLEARING, 2, FNL::FractalType_FBm);
 		noise(meadow_keep, 6, MEADOW_KEEP, 2, FNL::FractalType_FBm);
+		noise(copse, 7, COPSE, 2, FNL::FractalType_FBm);
 	}
 };
 
@@ -261,7 +265,7 @@ struct Planner {
 	std::vector<Pond> ponds;
 	std::unordered_map<int64_t, bool> flats;
 	std::unordered_map<int64_t, double> heights;
-	double last_wild = 0.0;
+	double last_wild = 0.0, last_base = 0.0, last_scatter = 0.0;
 
 	Planner(const Config &c, Land &field) :
 			cfg(c), f(field) {}
@@ -351,13 +355,15 @@ struct Planner {
 
 	double suits(double x, double z, const Shape &s, double up) {
 		const double over = s.height - SEA_Y;
+		last_wild = 0.0;
+		last_base = 0.0;
 		if (over < BEACH_CLEAR) return 0.0;
 		if (s.river < RIVER_KEEP) return 0.0;
 		if (up < double(STEEP.x)) return 0.0;
 		double k = smoothstep(STEEP.x, STEEP.y, up);
 		k *= 1.0 - smoothstep(cfg.tree_line_x, cfg.tree_line_y, over);
+		if (cfg.scatter > 0.0 && s.river >= SCATTER_RIVER) last_base = k;
 		F2 off = MEADOW_OFF;
-		last_wild = 0.0;
 		const double v = s.valley;
 		if (v < DINF && v < s.half) return 0.0;
 		if (cfg.meadows > 0.0) {
@@ -390,21 +396,33 @@ struct Planner {
 	Vector3 mask(double x, double z, const Shape &s, double up) {
 		if (cfg.share <= 0.0) return Vector3();
 		const double k = suits(x, z, s, up);
-		if (k <= 0.0) return Vector3();
-		const double fv = reach(x, z, s, up);
-		double dense = smoothstep(DENSE_AT - EDGE, DENSE_AT + EDGE, fv);
-		double grove = smoothstep(GROVE_AT - EDGE, GROVE_AT + EDGE, fv) * (1.0 - dense);
-		if (dense > 0.0) {
-			double open = 0.0;
-			if (zsgrass::nz(cfg.clearing, x, z) > CLEARING_ON) open = 1.0;
-			const double w = zsgrass::nz(cfg.lane_warp, x, z) * LANE * 0.35;
-			const double l = std::fabs(zsgrass::nz(cfg.lane, x + w, z - w));
-			if (l * LANE / 1.6 < cfg.lane_open * 0.5) open = 1.0;
-			dense *= 1.0 - open;
+		const double bare = maxf(last_base - k, 0.0);
+		last_scatter = 0.0;
+		if (k <= 0.0 && bare <= 0.0) return Vector3();
+		Vector3 out;
+		if (k > 0.0) {
+			const double fv = reach(x, z, s, up);
+			double dense = smoothstep(DENSE_AT - EDGE, DENSE_AT + EDGE, fv);
+			double grove = smoothstep(GROVE_AT - EDGE, GROVE_AT + EDGE, fv) * (1.0 - dense);
+			if (dense > 0.0) {
+				double open = 0.0;
+				if (zsgrass::nz(cfg.clearing, x, z) > CLEARING_ON) open = 1.0;
+				const double w = zsgrass::nz(cfg.lane_warp, x, z) * LANE * 0.35;
+				const double l = std::fabs(zsgrass::nz(cfg.lane, x + w, z - w));
+				if (l * LANE / 1.6 < cfg.lane_open * 0.5) open = 1.0;
+				dense *= 1.0 - open;
+			}
+			grove += dense * last_wild;
+			dense *= 1.0 - last_wild;
+			out = Vector3(float(dense), float(grove), float(1.0 - dense - grove)) * float(k);
 		}
-		grove += dense * last_wild;
-		dense *= 1.0 - last_wild;
-		return Vector3(float(dense), float(grove), float(1.0 - dense - grove)) * float(k);
+		if (bare > 0.0) {
+			const double on = COPSE_ON - (cfg.scatter - 1.0) * COPSE_SHIFT;
+			const double c = bare * smoothstep(on - COPSE_SOFT, on + COPSE_SOFT, zsgrass::nz(cfg.copse, x, z));
+			out.y += float(c);
+			last_scatter = bare - c;
+		}
+		return out;
 	}
 
 	double clump(double x, double z) const {
@@ -475,7 +493,7 @@ struct Planner {
 					kind = DENSE;
 				else if (roll < double(m.x) * TAKE_DENSE + double(m.y) * TAKE_GROVE * clump(px, pz))
 					kind = GROVE;
-				else if (roll > 1.0 - double(m.z) * LONE_P)
+				else if (roll > 1.0 - (double(m.z) + last_scatter * cfg.lone) * LONE_P)
 					kind = LONE;
 				if (kind < 0) continue;
 				if (by_arch(arches, arch_n, px, pz)) continue;
@@ -600,7 +618,7 @@ struct Planner {
 				if (px < x0 || px >= x0 + FAR_CELL || pz < z0 || pz >= z0 + FAR_CELL) continue;
 				const double dpart = double(m.x) * double(per.x) * double(FAR_KEEP[0]);
 				const double gpart = double(m.y) * c * double(per.y) * double(FAR_KEEP[1]);
-				const double want = dpart + gpart + double(m.z) * double(per.z) * double(FAR_KEEP[2]);
+				const double want = dpart + gpart + double(m.z) * double(per.z) * double(FAR_KEEP[2]) + last_scatter * cfg.lone * LONE_P * (FAR_SLOT * FAR_SLOT) / (SLOT * SLOT);
 				const double roll = hash01(si, sj, 11);
 				if (roll >= want) continue;
 				const int64_t kind = roll < dpart ? DENSE : (roll < dpart + gpart ? GROVE : LONE);
@@ -798,6 +816,8 @@ public:
 		cfg.seed = int64_t(d.get("seed", 1));
 		cfg.share = double(d.get("share", 1.0));
 		cfg.meadows = double(d.get("meadows", 1.0));
+		cfg.scatter = double(d.get("scatter", 0.0));
+		cfg.lone = double(d.get("scatter_lone", 1.0));
 		{
 			const Vector2 tl = d.get("tree_line", Vector2(60.0f, 82.0f));
 			cfg.tree_line_x = tl.x;

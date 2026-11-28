@@ -78,6 +78,17 @@ const SHARE_SHIFT := 0.4
 const CLUMP := 75.0
 const CLUMP_ON := 0.1
 const CLUMP_SOFT := 0.08
+## The scatter (the world's flora `scatter`, --scatter=X; 0 none): on the ground
+## the woods are kept off (a valley's floor, the meadows, the flats) copses
+## stand where a COPSE m noise rises over COPSE_ON (lower with more scatter),
+## as the groves' clumps, and lone trees between them (flora `scatter_lone`,
+## --scatter-lone=X, times LONE_P a slot); none within SCATTER_RIVER m of a
+## river's water.
+const COPSE := 260.0
+const COPSE_ON := 0.3
+const COPSE_SOFT := 0.08
+const COPSE_SHIFT := 0.25
+const SCATTER_RIVER := 12.0
 ## Lanes through the dense woods: a noise of LANE m whose zero lines open a
 ## lane opening(TOY_LANE) wide (LANE_WARP m of wander); clearings where a
 ## CLEARING m noise rises over CLEARING_ON.
@@ -137,8 +148,15 @@ var tree_line := TREE_LINE
 var share := 1.0
 ## How much of the meadows the woods may take (1; 0 none: --forest-meadows=X).
 var meadows := 1.0
+## The scatter's copses (0 none) and its lone trees (times LONE_P).
+var scatter := 0.0
+var lone := 1.0
 ## How much the last `suits` stood on a wild meadow (0..1).
 var last_wild := 0.0
+## What the last `suits` would be but for the open ground (the scatter's; 0
+## with no scatter), and the last `mask`'s lone weight on that ground.
+var last_base := 0.0
+var last_scatter := 0.0
 ## Per variant Vector3(crown radius, crown top, crown bottom) at scale 1.
 var dims: Array = []
 var arches := {"density":1.0,"rock":1.0,"ruin":1.0}
@@ -149,6 +167,7 @@ var _lane := FastNoiseLite.new()
 var _lane_warp := FastNoiseLite.new()
 var _clearing := FastNoiseLite.new()
 var _meadow_keep := FastNoiseLite.new()
+var _copse := FastNoiseLite.new()
 var _weights := PackedFloat32Array()
 var _flats := {}
 var _heights := {}
@@ -169,6 +188,7 @@ func _init(land_seed := 1, forest_share := 1.0, variant_dims: Array = [], arch_f
 	_noise(_lane_warp,4,LANE*0.6,1,FastNoiseLite.FRACTAL_NONE)
 	_noise(_clearing,5,CLEARING,2,FastNoiseLite.FRACTAL_FBM)
 	_noise(_meadow_keep,6,MEADOW_KEEP,2,FastNoiseLite.FRACTAL_FBM)
+	_noise(_copse,7,COPSE,2,FastNoiseLite.FRACTAL_FBM)
 	_weights = variant_weights()
 
 ## The spruce family's variant weights: the world's flora `tree_weights`, or
@@ -206,13 +226,15 @@ static func cell_of(x: float, z: float) -> Vector2i:
 ## ground's up there.
 func suits(field: RefCounted, x: float, z: float, s: Dictionary, up: float) -> float:
 	var over := float(s.height)-Field.SEA_Y
+	last_wild = 0.0
+	last_base = 0.0
 	if over < BEACH_CLEAR: return 0.0
 	if float(s.river) < RIVER_KEEP: return 0.0
 	if up < STEEP.x: return 0.0
 	var k := smoothstep(STEEP.x,STEEP.y,up)
 	k *= 1.0-smoothstep(tree_line.x,tree_line.y,over)
+	if scatter > 0.0 and float(s.river) >= SCATTER_RIVER: last_base = k
 	var off := MEADOW_OFF
-	last_wild = 0.0
 	var v := float(s.valley)
 	if v < INF and v < float(s.half): return 0.0
 	if meadows > 0.0:
@@ -268,22 +290,33 @@ func reach(x: float, z: float, s: Dictionary, up: float) -> float:
 func mask(field: RefCounted, x: float, z: float, s: Dictionary, up: float) -> Vector3:
 	if share <= 0.0: return Vector3.ZERO
 	var k := suits(field,x,z,s,up)
-	if k <= 0.0: return Vector3.ZERO
-	var f := reach(x,z,s,up)
-	var dense := smoothstep(DENSE_AT-EDGE,DENSE_AT+EDGE,f)
-	var grove := smoothstep(GROVE_AT-EDGE,GROVE_AT+EDGE,f)*(1.0-dense)
-	if dense > 0.0:
-		var open := 0.0
-		if _clearing.get_noise_2d(x,z) > CLEARING_ON: open = 1.0
-		var w := _lane_warp.get_noise_2d(x,z)*LANE*0.35
-		var l := absf(_lane.get_noise_2d(x+w,z-w))
-		# |noise| near its zero line grows about 1.6/LANE a metre.
-		if l*LANE/1.6 < WorldScale.opening(TOY_LANE)*0.5: open = 1.0
-		dense *= 1.0-open
-	# Out on a wild meadow the woods come as groves only.
-	grove += dense*last_wild
-	dense *= 1.0-last_wild
-	return Vector3(dense,grove,1.0-dense-grove)*k
+	# The open ground's share of the point: the scatter's.
+	var bare := maxf(last_base-k,0.0)
+	last_scatter = 0.0
+	if k <= 0.0 and bare <= 0.0: return Vector3.ZERO
+	var out := Vector3.ZERO
+	if k > 0.0:
+		var f := reach(x,z,s,up)
+		var dense := smoothstep(DENSE_AT-EDGE,DENSE_AT+EDGE,f)
+		var grove := smoothstep(GROVE_AT-EDGE,GROVE_AT+EDGE,f)*(1.0-dense)
+		if dense > 0.0:
+			var open := 0.0
+			if _clearing.get_noise_2d(x,z) > CLEARING_ON: open = 1.0
+			var w := _lane_warp.get_noise_2d(x,z)*LANE*0.35
+			var l := absf(_lane.get_noise_2d(x+w,z-w))
+			# |noise| near its zero line grows about 1.6/LANE a metre.
+			if l*LANE/1.6 < WorldScale.opening(TOY_LANE)*0.5: open = 1.0
+			dense *= 1.0-open
+		# Out on a wild meadow the woods come as groves only.
+		grove += dense*last_wild
+		dense *= 1.0-last_wild
+		out = Vector3(dense,grove,1.0-dense-grove)*k
+	if bare > 0.0:
+		var on := COPSE_ON-(scatter-1.0)*COPSE_SHIFT
+		var c := bare*smoothstep(on-COPSE_SOFT,on+COPSE_SOFT,_copse.get_noise_2d(x,z))
+		out.y += c
+		last_scatter = bare-c
+	return out
 
 ## Whether a grove's clump stands at a point (0..1).
 func clump(x: float, z: float) -> float:
@@ -481,7 +514,7 @@ func area(field: RefCounted, x0: float, z0: float, size: float) -> PackedFloat32
 			var kind := -1
 			if roll < m.x*TAKE_DENSE: kind = DENSE
 			elif roll < m.x*TAKE_DENSE+m.y*TAKE_GROVE*clump(px,pz): kind = GROVE
-			elif roll > 1.0-m.z*LONE_P: kind = LONE
+			elif roll > 1.0-(m.z+last_scatter*lone)*LONE_P: kind = LONE
 			if kind < 0: continue
 			if _by_arch(near_arches,px,pz): continue
 			var v := _variant(_hash01(si,sj,4))
@@ -596,7 +629,8 @@ func far_cell(field: RefCounted, cx: int, cz: int) -> Dictionary:
 			var px := (si+0.5+(_hash01(si,sj,12)-0.5)*0.8)*FAR_SLOT
 			var pz := (sj+0.5+(_hash01(si,sj,13)-0.5)*0.8)*FAR_SLOT
 			if px < x0 or px >= x0+FAR_CELL or pz < z0 or pz >= z0+FAR_CELL: continue
-			var want := m.x*per.x*FAR_KEEP.x+m.y*c*per.y*FAR_KEEP.y+m.z*per.z*FAR_KEEP.z
+			# (The scatter's lone trees every one, as the near plan stands them.)
+			var want := m.x*per.x*FAR_KEEP.x+m.y*c*per.y*FAR_KEEP.y+m.z*per.z*FAR_KEEP.z+last_scatter*lone*LONE_P*(FAR_SLOT*FAR_SLOT)/(SLOT*SLOT)
 			var roll := _hash01(si,sj,11)
 			if roll >= want: continue
 			var kind := DENSE if roll < m.x*per.x*FAR_KEEP.x else (GROVE if roll < m.x*per.x*FAR_KEEP.x+m.y*c*per.y*FAR_KEEP.y else LONE)

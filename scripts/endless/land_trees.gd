@@ -167,6 +167,10 @@ const CANOPY_DARK := 0.78
 var seed := 1
 var share := 1.0
 var meadows := 1.0
+## The scatter on the open ground (tree_plan.gd `scatter`, `lone`): the
+## world's flora `scatter`, `scatter_lone`, or --scatter=X, --scatter-lone=X.
+var scatter := 0.0
+var scatter_lone := 1.0
 var enabled := true
 ## A world of regions: each region's woods by region index, {share,
 ## meadows, weights (the variants'), native (its ZenScapeTrees, or null)};
@@ -232,11 +236,14 @@ static func flags() -> Dictionary:
 ## A profile's woods {on, share, meadows, floor}, the flags over it (each
 ## region's, in a world of regions).
 static func flags_of(w: RefCounted) -> Dictionary:
-	var out := {"on":bool(w.layer("trees",true)),"share":float(w.flora_value("forest",1.0)),"meadows":float(w.flora_value("forest_meadows",1.0)),"floor":true}
+	var out := {"on":bool(w.layer("trees",true)),"share":float(w.flora_value("forest",1.0)),"meadows":float(w.flora_value("forest_meadows",1.0)),"floor":true,
+		"scatter":float(w.flora_value("scatter",0.0)),"lone":float(w.flora_value("scatter_lone",1.0))}
 	for a: String in LaunchArgs.user_args():
 		if a == "--no-trees": out.on = false
 		elif a.begins_with("--forest="): out.share = maxf(0.0,float(a.get_slice("=",1)))
 		elif a.begins_with("--forest-meadows="): out.meadows = maxf(0.0,float(a.get_slice("=",1)))
+		elif a.begins_with("--scatter="): out.scatter = maxf(0.0,float(a.get_slice("=",1)))
+		elif a.begins_with("--scatter-lone="): out.lone = maxf(0.0,float(a.get_slice("=",1)))
 		elif a == "--no-forest-floor": out.floor = false
 	if out.share <= 0.0: out.on = false
 	return out
@@ -249,6 +256,8 @@ func setup(land_seed: int) -> void:
 	enabled = f.on
 	share = f.share
 	meadows = f.meadows
+	scatter = f.scatter
+	scatter_lone = f.lone
 	_floor = f.floor
 	_arch_flags = LandArches.flags()
 	if not world.uniform:
@@ -257,7 +266,7 @@ func setup(land_seed: int) -> void:
 		for p: RefCounted in world.regions:
 			var rf := flags_of(p)
 			any = any or rf.on
-			regional.append({"share":rf.share if rf.on else 0.0,"meadows":rf.meadows,"weights":Plan.weights_of(p),"native":null})
+			regional.append({"share":rf.share if rf.on else 0.0,"meadows":rf.meadows,"weights":Plan.weights_of(p),"native":null,"scatter":rf.scatter,"lone":rf.lone})
 		enabled = any and not ("--no-trees" in LaunchArgs.user_args())
 	if not enabled: return
 	# The woods alive (shaders/tree_wind.gdshaderinc): gust waves and the boughs'
@@ -385,7 +394,8 @@ func _native_config(r := -1) -> Dictionary:
 	var weights: PackedFloat32Array = Plan.variant_weights() if r < 0 else regional[r].weights
 	return {"seed":seed,"share":share if r < 0 else float(regional[r].share),"meadows":meadows if r < 0 else float(regional[r].meadows),"gap":WorldScale.opening(Plan.TOY_GAP),"lane_open":WorldScale.opening(Plan.TOY_LANE),
 		"dims":PackedVector3Array(_dims),"weights":weights,"tint":_tint,"crown_fit":PackedVector3Array(_crown_fit),"detail":_detail >= 0.0,"rings":_rings,
-		"tree_line":world.flora_value("tree_line",Plan.TREE_LINE) if r < 0 else Plan.TREE_LINE}
+		"tree_line":world.flora_value("tree_line",Plan.TREE_LINE) if r < 0 else Plan.TREE_LINE,
+		"scatter":scatter if r < 0 else float(regional[r].scatter),"scatter_lone":scatter_lone if r < 0 else float(regional[r].lone)}
 
 ## A distance crown's value over the near crown's (HeroTrees SPRUCE_PAINT `knob`):
 ## the near crown's gaps and core read as a darker mass at range.
@@ -459,11 +469,15 @@ func _plan_for(r := -1) -> RefCounted:
 	if r < 0 or regional.is_empty():
 		var p: RefCounted = Plan.new(seed,share,_dims,_arch_flags)
 		p.meadows = meadows
+		p.scatter = scatter
+		p.lone = scatter_lone
 		p.tree_line = world.flora_value("tree_line",Plan.TREE_LINE)
 		return p
 	var g: Dictionary = regional[r]
 	var q: RefCounted = Plan.new(seed,float(g.share),_dims,_arch_flags)
 	q.meadows = float(g.meadows)
+	q.scatter = float(g.scatter)
+	q.lone = float(g.lone)
 	q._weights = g.weights
 	return q
 
