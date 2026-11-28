@@ -36,7 +36,7 @@ const FOG_CURVE_OFF := 0.75
 const AERIAL := 0.42
 ## The crowns' extra haze at full (shaders/distance_read.gdshaderinc
 ## zs_tree_haze: in from 150 m, full by 1.8 km).
-const TREE_HAZE := 0.35
+const TREE_HAZE := 0.1
 ## The crowns' extra haze is the haze's colour this much toward its own grey
 ## (the horizon's colour is the sky's, more saturated than the air before a
 ## wood a kilometre off reads), and this much lighter.
@@ -65,6 +65,18 @@ static func _arg(name: String, fallback: float) -> float:
 	return fallback
 
 static func far_haze() -> float: return _arg("far-haze",1.0)
+
+## --haze-air=X: how far the haze's colour goes from the horizon's own (the
+## sky's, a saturated blue-green that washes far rock mint) toward the air's,
+## a pale blue-grey of the same light (HAZE_AIR; 0 the horizon's own).
+const HAZE_AIR := 0.7
+const AIR_HUE := Vector3(0.886,1.013,1.203)
+static func haze_air() -> float: return minf(_arg("haze-air",HAZE_AIR),1.0)
+static func air(c: Color, k: float) -> Color:
+	if k <= 0.0: return c
+	var v := Vector3(c.r,c.g,c.b)
+	v = v.lerp(AIR_HUE*v.dot(Vector3(0.2126,0.7152,0.0722)),k)
+	return Color(v.x,v.y,v.z,c.a)
 static func wood_floor() -> float: return _arg("wood-floor",1.0)
 static func meadow_tone() -> float: return _arg("meadow-tone",1.0)
 static func tree_vary() -> float: return _arg("tree-vary",1.0)

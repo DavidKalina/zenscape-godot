@@ -152,6 +152,8 @@ var ground_copies: Array[ShaderMaterial] = []
 var _aerial := AERIAL
 ## The haze's curve by day (FOG_CURVE, or DistanceRead's with --far-haze).
 var _fog_curve := FOG_CURVE
+## The haze's colour toward the air's (DistanceRead `air`, --haze-air=).
+var _haze_air := 0.0
 var _time := 0.0
 var _gust := 0.0
 ## The grass's swells' clock: the air's travel at the world's pace under the eye.
@@ -397,6 +399,7 @@ func setup(land_seed: int) -> void:
 	# The Nahanni look, --haze-end=: the haze nearer (scripts/endless/look_nahanni.gd).
 	environment.fog_depth_end = FOG_END*LandStream.view()*preload("res://scripts/endless/look_nahanni.gd").haze_end()
 	_fog_curve = DistanceRead.fog_curve()
+	_haze_air = DistanceRead.haze_air()
 	environment.fog_depth_curve = _fog_curve
 	_aerial = DistanceRead.aerial(AERIAL)
 	environment.fog_aerial_perspective = _aerial
@@ -938,21 +941,22 @@ func land_phase() -> float:
 ## dome's zsSkyBase, shaders/reference_sky_common.gdshaderinc, at y 0 and
 ## taken from display to scene light as the dome takes it).
 func _haze(facing: Vector3) -> void:
-	var c := horizon(facing)
+	var k := float(celestial.state.get("zs_haze_sun",0.0))
+	var air := _haze_air
+	var c := DistanceRead.air(horizon(facing),air)
 	var top := maxf(maxf(c.r,c.g),maxf(c.b,1e-4))
 	environment.fog_light_color = Color(c.r/top,c.g/top,c.b/top).linear_to_srgb()
 	environment.fog_light_energy = top
-	var k := float(celestial.state.get("zs_haze_sun",0.0))
 	environment.fog_aerial_perspective = lerpf(_aerial,AERIAL_SUN,k)
 	var day := DistanceRead.day_share(k,(celestial.state.zs_sun_direction as Vector3).y)
 	RenderingServer.global_shader_parameter_set(&"zs_haze_tint",DistanceRead.tree_tint(c,day))
 	environment.fog_depth_curve = lerpf(FOG_CURVE,_fog_curve,day)
 	environment.fog_sun_scatter = lerpf(SUN_SCATTER,SUN_SCATTER_SUN,k)
-	_haze_ground(c,k)
+	_haze_ground(c,k,air)
 
 ## The haze the ground lays itself (so its height term can thin it): the
 ## engine's own numbers, colour and sun, for shaders/endless_height_haze.gdshaderinc.
-func _haze_ground(c: Color, k: float) -> void:
+func _haze_ground(c: Color, k: float, air := 0.0) -> void:
 	if ground == null: return
 	var lc := sun.light_color.srgb_to_linear()*sun.light_energy
 	for g: ShaderMaterial in [ground]+ground_copies:
@@ -960,6 +964,7 @@ func _haze_ground(c: Color, k: float) -> void:
 		g.set_shader_parameter("haze_light",Vector3(c.r,c.g,c.b))
 		g.set_shader_parameter("haze_mix",Vector2(environment.fog_aerial_perspective,environment.fog_sun_scatter))
 		g.set_shader_parameter("haze_sun",Vector3(lc.r,lc.g,lc.b))
+		g.set_shader_parameter("haze_air",air)
 
 ## The sky's colour (scene linear) at the horizon toward `facing`.
 func horizon(facing: Vector3) -> Color:
