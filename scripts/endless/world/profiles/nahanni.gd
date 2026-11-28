@@ -50,7 +50,11 @@ func _init() -> void:
 		"coast_x":0.0,"coast_z":0.0,"coast_half":5600.0,"coast_corner":3200.0,"coast_ramp":1400.0,"coast_depth":0.0,"coast_wobble":450.0,
 		"rim_tall":1500.0,"rim_ramp":2600.0},true)
 	# The woods a little thinner, and up the slopes to a tree line moved up with the land.
-	flora["forest"] = 0.5
+	flora["forest"] = 0.35
+	# Copses and lone trees out on the valley floors and the meadows
+	# (--scatter=0 none; --forest=0.5 the woods as they were).
+	flora["scatter"] = 1.3
+	flora["scatter_lone"] = 0.6
 	flora["tree_line"] = Vector2(430.0,560.0)
 	# The paint's heights (m over the sea) moved up with the land: turf up the
 	# valley sides, bare stone and snow only on the rim.
