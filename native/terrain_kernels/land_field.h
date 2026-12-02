@@ -456,11 +456,21 @@ private:
 		vale_gn = int64_t(std::ceil(maxf(x1 - x0, z1 - z0) + pad * 2.0) / VALE_CELL) + 1;
 		const double reach = VALE_CELL * 0.7072 + VALE_WARP * 1.05;
 		vale_cell_at.assign(size_t(vale_gn * vale_gn + 1), 0);
-		std::vector<double> lo(vale_all.size()), nearby(vale_all.size());
+		// A line's land is the blend of its segments passing within 5 BLEND
+		// (vale_at's 50 m) of its nearest, so for each line the list keeps
+		// every segment that could be in that window from somewhere in the
+		// cell, and a line's highest is the highest of those.
+		const double window = 2.0 * reach + 5.0 * 50.0;
+		const size_t lines = vale_all.empty() ? 0 : size_t(vale_line[size_t(vale_all.back())]) + 1;
+		std::vector<double> lo(vale_all.size()), nearby(vale_all.size()), dist(vale_all.size()), hi(vale_all.size());
+		std::vector<double> line_d(lines), line_hi(lines);
+		std::vector<uint8_t> line_on(lines);
 		for (int64_t cz = 0; cz < vale_gn; ++cz) {
 			for (int64_t cx = 0; cx < vale_gn; ++cx) {
 				const double mx = vale_gx + (double(cx) + 0.5) * VALE_CELL, mz = vale_gz + (double(cz) + 0.5) * VALE_CELL;
-				double best_hi = INF;
+				std::fill(line_d.begin(), line_d.end(), INF);
+				std::fill(line_hi.begin(), line_hi.end(), -INF);
+				std::fill(line_on.begin(), line_on.end(), uint8_t(0));
 				for (size_t k = 0; k < vale_all.size(); ++k) {
 					const int64_t q = int64_t(vale_all[k]) * ROW, p = q - ROW;
 					const double d = seg_dist(mx, mz, double(vale[p]), double(vale[p + 1]), double(vale[q]), double(vale[q + 1]));
@@ -469,11 +479,25 @@ private:
 					const double s_lo = maxf(d - reach - half_hi, 0.0), s_hi = maxf(d + reach - half_lo, 0.0);
 					lo[k] = minf(double(vale[p + 2]), double(vale[q + 2])) + VALE_SLOPE * s_lo * s_lo / (s_lo + VALE_EASE);
 					nearby[k] = s_lo;
-					const double hi = maxf(double(vale[p + 2]), double(vale[q + 2])) + VALE_SLOPE * s_hi * s_hi / (s_hi + VALE_EASE) + VALE_WALL;
-					if (hi < best_hi) best_hi = hi;
+					dist[k] = d;
+					hi[k] = maxf(double(vale[p + 2]), double(vale[q + 2])) + VALE_SLOPE * s_hi * s_hi / (s_hi + VALE_EASE) + VALE_WALL;
+					const size_t L = size_t(vale_line[size_t(vale_all[k])]);
+					if (d < line_d[L]) line_d[L] = d;
+				}
+				double best_hi = INF;
+				for (size_t k = 0; k < vale_all.size(); ++k) {
+					const size_t L = size_t(vale_line[size_t(vale_all[k])]);
+					if (dist[k] <= line_d[L] + window && hi[k] > line_hi[L]) line_hi[L] = hi[k];
+				}
+				for (size_t L = 0; L < lines; ++L) {
+					if (line_d[L] < INF && line_hi[L] < best_hi) best_hi = line_hi[L];
 				}
 				for (size_t k = 0; k < vale_all.size(); ++k) {
-					if (lo[k] <= best_hi + 45.0 || nearby[k] <= 160.0) vale_cell_seg.push_back(vale_all[k]);
+					if (lo[k] <= best_hi + 45.0 || nearby[k] <= 160.0) line_on[size_t(vale_line[size_t(vale_all[k])])] = 1;
+				}
+				for (size_t k = 0; k < vale_all.size(); ++k) {
+					const size_t L = size_t(vale_line[size_t(vale_all[k])]);
+					if (line_on[L] && dist[k] <= line_d[L] + window) vale_cell_seg.push_back(vale_all[k]);
 				}
 				vale_cell_at[size_t(cz * vale_gn + cx + 1)] = int32_t(vale_cell_seg.size());
 			}
@@ -491,7 +515,7 @@ private:
 			px = x + nz(n_valley_warp, x, z) * VALE_WARP;
 			pz = z + nz(n_valley_warp, x - 4111.0, z + 2027.0) * VALE_WARP;
 		}
-		double best = INF, best_s = INF, best_rock = 0.0, cur = INF, cur_rock = 0.0, near = INF;
+		double best = INF, best_s = INF, best_rock = 0.0, near = INF;
 		vale_r = INF;
 		vale_busy = 0.0;
 		// The point's shortlist (every segment off the grid).
@@ -509,56 +533,74 @@ private:
 				count = int64_t(vale_cell_at[size_t(c + 1)] - vale_cell_at[size_t(c)]);
 			}
 		}
-		int32_t line = -1;
-		for (int64_t k = 0; k <= count; ++k) {
-			if (k == count || vale_line[size_t(list[k])] != line) {
-				// A line ends: fold it into the rest.
-				if (cur < INF) {
-					if (best == INF) {
-						best = cur;
-						best_rock = cur_rock;
-					} else {
-						const double m = clampf(0.5 + 0.5 * (best - cur) / JOIN, 0.0, 1.0);
-						best = lerpf(best, cur, m) - JOIN * m * (1.0 - m);
-						best_rock = lerpf(best_rock, cur_rock, m);
-					}
+		// Each line's land is read off its nearest stretch: its segments
+		// weighted by how near they pass (BLEND), not the lowest of them (the
+		// lowest stood the floor, and the river on it, in flat terraces, one a
+		// segment). LandField `_vale`.
+		const double BLEND = 50.0;
+		int64_t la = 0;
+		while (la < count) {
+			const int32_t line = vale_line[size_t(list[la])];
+			int64_t lb = la;
+			while (lb < count && vale_line[size_t(list[lb])] == line) ++lb;
+			double line_near = INF;
+			for (int64_t k = la; k < lb; ++k) {
+				const int64_t q = int64_t(list[k]) * ROW;
+				const int64_t p = q - ROW;
+				const double ax = double(vale[p]), az = double(vale[p + 1]);
+				const double ex = double(vale[q]) - ax, ez = double(vale[q + 1]) - az;
+				const double t = clampf(((px - ax) * ex + (pz - az) * ez) / maxf(ex * ex + ez * ez, 1e-6), 0.0, 1.0);
+				const double dx = px - (ax + ex * t), dz = pz - (az + ez * t);
+				line_near = minf(line_near, std::sqrt(dx * dx + dz * dz));
+			}
+			double sum_w = 0.0, sum_v = 0.0, sum_rock = 0.0;
+			for (int64_t k = la; k < lb; ++k) {
+				const int64_t q = int64_t(list[k]) * ROW;
+				const int64_t p = q - ROW;
+				const double ax = double(vale[p]), az = double(vale[p + 1]);
+				const double ex = double(vale[q]) - ax, ez = double(vale[q + 1]) - az;
+				const double t = clampf(((px - ax) * ex + (pz - az) * ez) / maxf(ex * ex + ez * ez, 1e-6), 0.0, 1.0);
+				const double dx = px - (ax + ex * t), dz = pz - (az + ez * t);
+				const double dc = std::sqrt(dx * dx + dz * dz);
+				const bool left = ex * dz - ez * dx >= 0.0;
+				const double busy = lerpf(double(vale[p + 8]), double(vale[q + 8]), t);
+				if (dc < near) {
+					near = dc;
+					const double el = maxf(std::sqrt(ex * ex + ez * ez), 1e-6);
+					vale_dx = ex / el;
+					vale_dz = ez / el;
+					vale_r = left ? dc : -dc;
+					vale_busy = busy;
 				}
-				cur = INF;
-				if (k == count) break;
-				line = vale_line[size_t(list[k])];
+				double half = lerpf(double(vale[p + 3]), double(vale[q + 3]), t);
+				double wall = left ? lerpf(double(vale[p + 5]), double(vale[q + 5]), t) : lerpf(double(vale[p + 6]), double(vale[q + 6]), t);
+				if (busy > 0.0) {
+					const double c = 0.5 + 0.5 * std::cos(6.283185307179586 * (lerpf(double(vale[p + 7]), double(vale[q + 7]), t) / SPUR_EVERY + (left ? 0.5 : 0.0)));
+					const double lobe = c * c * c * c * busy;
+					half *= 1.0 - lobe;
+					wall = maxf(wall, minf(lobe * 2.0, 1.0));
+				}
+				const double s = maxf(dc - half, 0.0);
+				if (s < best_s) best_s = s;
+				const double off = dc - line_near;
+				if (off >= BLEND * 5.0) continue;
+				const double wt = std::exp(-off / BLEND) * (1.0 - smoothstep(BLEND * 3.0, BLEND * 5.0, off));
+				sum_w += wt;
+				sum_v += wt * (lerpf(double(vale[p + 2]), double(vale[q + 2]), t) + VALE_SLOPE * s * s / (s + VALE_EASE) + wall * VALE_WALL * smoothstep(0.0, WALL_RUN, s));
+				sum_rock += wt * wall * smoothstep(0.0, WALL_RUN * 0.3, s) * (1.0 - smoothstep(WALL_RUN, WALL_RUN * 2.0, s));
 			}
-			const int64_t q = int64_t(list[k]) * ROW;
-			const int64_t p = q - ROW;
-			const double ax = double(vale[p]), az = double(vale[p + 1]);
-			const double ex = double(vale[q]) - ax, ez = double(vale[q + 1]) - az;
-			const double t = clampf(((px - ax) * ex + (pz - az) * ez) / maxf(ex * ex + ez * ez, 1e-6), 0.0, 1.0);
-			const double dx = px - (ax + ex * t), dz = pz - (az + ez * t);
-			const double dc = std::sqrt(dx * dx + dz * dz);
-			const bool left = ex * dz - ez * dx >= 0.0;
-			const double busy = lerpf(double(vale[p + 8]), double(vale[q + 8]), t);
-			if (dc < near) {
-				near = dc;
-				const double el = maxf(std::sqrt(ex * ex + ez * ez), 1e-6);
-				vale_dx = ex / el;
-				vale_dz = ez / el;
-				vale_r = left ? dc : -dc;
-				vale_busy = busy;
+			la = lb;
+			if (sum_w <= 0.0) continue;
+			// A line ends: fold it into the rest.
+			const double cur = sum_v / sum_w, cur_rock = sum_rock / sum_w;
+			if (best == INF) {
+				best = cur;
+				best_rock = cur_rock;
+			} else {
+				const double m = clampf(0.5 + 0.5 * (best - cur) / JOIN, 0.0, 1.0);
+				best = lerpf(best, cur, m) - JOIN * m * (1.0 - m);
+				best_rock = lerpf(best_rock, cur_rock, m);
 			}
-			double half = lerpf(double(vale[p + 3]), double(vale[q + 3]), t);
-			double wall = left ? lerpf(double(vale[p + 5]), double(vale[q + 5]), t) : lerpf(double(vale[p + 6]), double(vale[q + 6]), t);
-			if (busy > 0.0) {
-				const double c = 0.5 + 0.5 * std::cos(6.283185307179586 * (lerpf(double(vale[p + 7]), double(vale[q + 7]), t) / SPUR_EVERY + (left ? 0.5 : 0.0)));
-				const double lobe = c * c * c * c * busy;
-				half *= 1.0 - lobe;
-				wall = maxf(wall, minf(lobe * 2.0, 1.0));
-			}
-			const double s = maxf(dc - half, 0.0);
-			const double v = lerpf(double(vale[p + 2]), double(vale[q + 2]), t) + VALE_SLOPE * s * s / (s + VALE_EASE) + wall * VALE_WALL * smoothstep(0.0, WALL_RUN, s);
-			if (v < cur) {
-				cur = v;
-				cur_rock = wall * smoothstep(0.0, WALL_RUN * 0.3, s) * (1.0 - smoothstep(WALL_RUN, WALL_RUN * 2.0, s));
-			}
-			if (s < best_s) best_s = s;
 		}
 		double wedge = 0.0;
 		const int64_t wn = int64_t(vale_wedges.size()) / 6;
@@ -826,7 +868,8 @@ private:
 				last_river_r = vale_r;
 				last_river_w = VALE_RIVER;
 				river_top = SEA_Y + double(va.x);
-				last_river_y = river_top - 2.4;
+				// Never under the lake's water (LandField: the vale river).
+				last_river_y = SEA_Y + mouth_level(double(va.x) - 2.4);
 				river_k = 1.0;
 				river_mouth_s = 0.0;
 				river_bed = RIVER_BED + 0.8;
