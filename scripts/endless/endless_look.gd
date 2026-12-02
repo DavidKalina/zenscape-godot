@@ -711,9 +711,21 @@ func _river_water(land_seed: int) -> void:
 	# current, a dimmer body and the banks darker in the mirror.
 	if EndlessSea.water_look() > 0:
 		for k: String in RIVER_LOOK: ground.set_shader_parameter(k,RIVER_LOOK[k])
+	# The rush (the ground shader's river_rush): the river drawn as the falls
+	# are, laid flat. On where the world's paint asks it (Nahanni);
+	# --river-look=rush on any map, --river-look=mirror (or =old) without.
+	ground.set_shader_parameter("river_rush",1.0 if river_rush_wanted() else 0.0)
 	for arg: String in LaunchArgs.user_args():
 		if arg.begins_with("--river-knob="):
 			ground.set_shader_parameter(arg.get_slice("=",1),str_to_var(arg.get_slice("=",2)))
+
+## Whether the rivers rush (white streaks as the falls'): --river-look=rush
+## yes, =mirror or =old no, else the world's paint `river_rush`.
+static func river_rush_wanted() -> bool:
+	for a: String in LaunchArgs.user_args():
+		if a == "--river-look=rush": return true
+		if a == "--river-look=mirror" or a == "--river-look=old": return false
+	return float(WorldProfile.current().paint.get("river_rush",0.0)) > 0.0
 
 ## Rivers as moving water (unless --river-live=0, river-live-handoff.md): the
 ## ground shader's live path, which reads the channel frame the land's

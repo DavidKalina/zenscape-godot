@@ -141,6 +141,17 @@ public:
 	// land_field.gd `r_vale_wall`, `r_vale_knoll`, `r_vale_wedge`.
 	double VALE_WALL = 70.0, VALE_KNOLL = 0.0;
 	std::vector<float> vale_wedges;
+	// land_field.gd `r_vale_relief`, `r_vale_foot`, `r_vale_talus`, `r_vale_hummock`
+	// (m, 0 off) and `r_vale_fins` (rows of 12: x, z, heading, length, base width,
+	// top width, height, bend, face, notch at, notch half-width, notch floor).
+	double VALE_RELIEF = 0.0, VALE_FOOT = 0.0, VALE_TALUS = 0.0, VALE_HUMMOCK = 0.0;
+	std::vector<float> vale_fins;
+	// Each fin's world box (x0, z0, x1, z1) and heading (cos, sin) (fin_boxes).
+	std::vector<double> fin_box, fin_cs;
+	// Set by fins_at: how much of the last point is a fin's sheer rock.
+	double fin_rock = 0.0;
+	// Set by broad: how far the rim's foot was pushed out at the point.
+	double foot_push = 0.0;
 	// vale_at's shortlist: per cell of a grid over the lines, the segments that
 	// can decide a point in it (vale_grid_build), so a sample walks a few of
 	// them and not every one. `vale_all` for a point off the grid.
@@ -257,6 +268,7 @@ public:
 		noise(n_mesa_mask, 22, MESA_MASK, 1, FNL::FractalType_None);
 		noise(n_coast, 23, 1500.0, 3, FNL::FractalType_FBm);
 		vale_grid_build();
+		fin_boxes();
 	}
 
 	// Vector2(world height, meadow) at a world XZ point (`sample`).
@@ -456,11 +468,21 @@ private:
 		vale_gn = int64_t(std::ceil(maxf(x1 - x0, z1 - z0) + pad * 2.0) / VALE_CELL) + 1;
 		const double reach = VALE_CELL * 0.7072 + VALE_WARP * 1.05;
 		vale_cell_at.assign(size_t(vale_gn * vale_gn + 1), 0);
-		std::vector<double> lo(vale_all.size()), nearby(vale_all.size());
+		// A line's land is the blend of its segments passing within 5 BLEND
+		// (vale_at's 50 m) of its nearest, so for each line the list keeps
+		// every segment that could be in that window from somewhere in the
+		// cell, and a line's highest is the highest of those.
+		const double window = 2.0 * reach + 5.0 * 50.0;
+		const size_t lines = vale_all.empty() ? 0 : size_t(vale_line[size_t(vale_all.back())]) + 1;
+		std::vector<double> lo(vale_all.size()), nearby(vale_all.size()), dist(vale_all.size()), hi(vale_all.size());
+		std::vector<double> line_d(lines), line_hi(lines);
+		std::vector<uint8_t> line_on(lines);
 		for (int64_t cz = 0; cz < vale_gn; ++cz) {
 			for (int64_t cx = 0; cx < vale_gn; ++cx) {
 				const double mx = vale_gx + (double(cx) + 0.5) * VALE_CELL, mz = vale_gz + (double(cz) + 0.5) * VALE_CELL;
-				double best_hi = INF;
+				std::fill(line_d.begin(), line_d.end(), INF);
+				std::fill(line_hi.begin(), line_hi.end(), -INF);
+				std::fill(line_on.begin(), line_on.end(), uint8_t(0));
 				for (size_t k = 0; k < vale_all.size(); ++k) {
 					const int64_t q = int64_t(vale_all[k]) * ROW, p = q - ROW;
 					const double d = seg_dist(mx, mz, double(vale[p]), double(vale[p + 1]), double(vale[q]), double(vale[q + 1]));
@@ -469,11 +491,25 @@ private:
 					const double s_lo = maxf(d - reach - half_hi, 0.0), s_hi = maxf(d + reach - half_lo, 0.0);
 					lo[k] = minf(double(vale[p + 2]), double(vale[q + 2])) + VALE_SLOPE * s_lo * s_lo / (s_lo + VALE_EASE);
 					nearby[k] = s_lo;
-					const double hi = maxf(double(vale[p + 2]), double(vale[q + 2])) + VALE_SLOPE * s_hi * s_hi / (s_hi + VALE_EASE) + VALE_WALL;
-					if (hi < best_hi) best_hi = hi;
+					dist[k] = d;
+					hi[k] = maxf(double(vale[p + 2]), double(vale[q + 2])) + VALE_SLOPE * s_hi * s_hi / (s_hi + VALE_EASE) + VALE_WALL;
+					const size_t L = size_t(vale_line[size_t(vale_all[k])]);
+					if (d < line_d[L]) line_d[L] = d;
+				}
+				double best_hi = INF;
+				for (size_t k = 0; k < vale_all.size(); ++k) {
+					const size_t L = size_t(vale_line[size_t(vale_all[k])]);
+					if (dist[k] <= line_d[L] + window && hi[k] > line_hi[L]) line_hi[L] = hi[k];
+				}
+				for (size_t L = 0; L < lines; ++L) {
+					if (line_d[L] < INF && line_hi[L] < best_hi) best_hi = line_hi[L];
 				}
 				for (size_t k = 0; k < vale_all.size(); ++k) {
-					if (lo[k] <= best_hi + 45.0 || nearby[k] <= 160.0) vale_cell_seg.push_back(vale_all[k]);
+					if (lo[k] <= best_hi + 45.0 || nearby[k] <= 160.0) line_on[size_t(vale_line[size_t(vale_all[k])])] = 1;
+				}
+				for (size_t k = 0; k < vale_all.size(); ++k) {
+					const size_t L = size_t(vale_line[size_t(vale_all[k])]);
+					if (line_on[L] && dist[k] <= line_d[L] + window) vale_cell_seg.push_back(vale_all[k]);
 				}
 				vale_cell_at[size_t(cz * vale_gn + cx + 1)] = int32_t(vale_cell_seg.size());
 			}
@@ -484,18 +520,22 @@ private:
 
 	V2 vale_at(double x, double z) {
 		if (x == vale_memo_x && z == vale_memo_z) return vale_memo;
-		const double JOIN = 40.0, WALL_RUN = 55.0, SPUR_EVERY = 420.0, EDGE = 24.0;
+		const double JOIN = 40.0, WALL_RUN = 55.0, SPUR_EVERY = 420.0, EDGE = 24.0, WEDGE_APRON = 90.0;
 		const int64_t ROW = 9;
 		double px = x, pz = z;
 		if (VALE_WARP > 0.0) {
 			px = x + nz(n_valley_warp, x, z) * VALE_WARP;
 			pz = z + nz(n_valley_warp, x - 4111.0, z + 2027.0) * VALE_WARP;
 		}
-		double best = INF, best_s = INF, best_rock = 0.0, cur = INF, cur_rock = 0.0, near = INF;
+		double best = INF, best_s = INF, best_rock = 0.0, near = INF;
 		vale_r = INF;
 		vale_busy = 0.0;
 		// The point's shortlist (every segment off the grid).
 		if (!vale_grid) return V2::of(0.0f, float(INF));
+		// The walls' line broken (buttresses, gullies), read once.
+		// (Only where a wall's foot is near enough for it to matter.)
+		double relief = 0.0;
+		bool relief_read = VALE_RELIEF <= 0.0;
 		const std::vector<int32_t> &vale_cell_at = vale_grid->cell_at, &vale_cell_seg = vale_grid->cell_seg, &vale_all = vale_grid->all, &vale_line = vale_grid->line;
 		const double vale_gx = vale_grid->gx, vale_gz = vale_grid->gz;
 		const int64_t vale_gn = vale_grid->gn;
@@ -509,56 +549,79 @@ private:
 				count = int64_t(vale_cell_at[size_t(c + 1)] - vale_cell_at[size_t(c)]);
 			}
 		}
-		int32_t line = -1;
-		for (int64_t k = 0; k <= count; ++k) {
-			if (k == count || vale_line[size_t(list[k])] != line) {
-				// A line ends: fold it into the rest.
-				if (cur < INF) {
-					if (best == INF) {
-						best = cur;
-						best_rock = cur_rock;
-					} else {
-						const double m = clampf(0.5 + 0.5 * (best - cur) / JOIN, 0.0, 1.0);
-						best = lerpf(best, cur, m) - JOIN * m * (1.0 - m);
-						best_rock = lerpf(best_rock, cur_rock, m);
-					}
+		// Each line's land is read off its nearest stretch: its segments
+		// weighted by how near they pass (BLEND), not the lowest of them (the
+		// lowest stood the floor, and the river on it, in flat terraces, one a
+		// segment). LandField `_vale`.
+		const double BLEND = 50.0;
+		int64_t la = 0;
+		while (la < count) {
+			const int32_t line = vale_line[size_t(list[la])];
+			int64_t lb = la;
+			while (lb < count && vale_line[size_t(list[lb])] == line) ++lb;
+			double line_near = INF;
+			for (int64_t k = la; k < lb; ++k) {
+				const int64_t q = int64_t(list[k]) * ROW;
+				const int64_t p = q - ROW;
+				const double ax = double(vale[p]), az = double(vale[p + 1]);
+				const double ex = double(vale[q]) - ax, ez = double(vale[q + 1]) - az;
+				const double t = clampf(((px - ax) * ex + (pz - az) * ez) / maxf(ex * ex + ez * ez, 1e-6), 0.0, 1.0);
+				const double dx = px - (ax + ex * t), dz = pz - (az + ez * t);
+				line_near = minf(line_near, std::sqrt(dx * dx + dz * dz));
+			}
+			double sum_w = 0.0, sum_v = 0.0, sum_rock = 0.0;
+			for (int64_t k = la; k < lb; ++k) {
+				const int64_t q = int64_t(list[k]) * ROW;
+				const int64_t p = q - ROW;
+				const double ax = double(vale[p]), az = double(vale[p + 1]);
+				const double ex = double(vale[q]) - ax, ez = double(vale[q + 1]) - az;
+				const double t = clampf(((px - ax) * ex + (pz - az) * ez) / maxf(ex * ex + ez * ez, 1e-6), 0.0, 1.0);
+				const double dx = px - (ax + ex * t), dz = pz - (az + ez * t);
+				const double dc = std::sqrt(dx * dx + dz * dz);
+				const bool left = ex * dz - ez * dx >= 0.0;
+				const double busy = lerpf(double(vale[p + 8]), double(vale[q + 8]), t);
+				if (dc < near) {
+					near = dc;
+					const double el = maxf(std::sqrt(ex * ex + ez * ez), 1e-6);
+					vale_dx = ex / el;
+					vale_dz = ez / el;
+					vale_r = left ? dc : -dc;
+					vale_busy = busy;
 				}
-				cur = INF;
-				if (k == count) break;
-				line = vale_line[size_t(list[k])];
+				double half = lerpf(double(vale[p + 3]), double(vale[q + 3]), t);
+				double wall = left ? lerpf(double(vale[p + 5]), double(vale[q + 5]), t) : lerpf(double(vale[p + 6]), double(vale[q + 6]), t);
+				if (busy > 0.0) {
+					const double c = 0.5 + 0.5 * std::cos(6.283185307179586 * (lerpf(double(vale[p + 7]), double(vale[q + 7]), t) / SPUR_EVERY + (left ? 0.5 : 0.0)));
+					const double lobe = c * c * c * c * busy;
+					half *= 1.0 - lobe;
+					wall = maxf(wall, minf(lobe * 2.0, 1.0));
+				}
+				const double s = maxf(dc - half, 0.0);
+				if (s < best_s) best_s = s;
+				const double off = dc - line_near;
+				if (off >= BLEND * 5.0) continue;
+				if (wall > 0.0 && !relief_read && dc - half > -VALE_RELIEF && dc - half < WALL_RUN * 2.0 + VALE_RELIEF) {
+					relief = -VALE_RELIEF * nz(n_ridges, x * 8.0 + 311.0, z * 8.0 - 907.0);
+					relief_read = true;
+				}
+				const double sw = wall > 0.0 ? dc - half + relief : s;
+				const double wt = std::exp(-off / BLEND) * (1.0 - smoothstep(BLEND * 3.0, BLEND * 5.0, off));
+				sum_w += wt;
+				sum_v += wt * (lerpf(double(vale[p + 2]), double(vale[q + 2]), t) + VALE_SLOPE * s * s / (s + VALE_EASE) + wall * VALE_WALL * smoothstep(0.0, WALL_RUN, sw));
+				sum_rock += wt * wall * smoothstep(0.0, WALL_RUN * 0.3, sw) * (1.0 - smoothstep(WALL_RUN, WALL_RUN * 2.0, sw));
 			}
-			const int64_t q = int64_t(list[k]) * ROW;
-			const int64_t p = q - ROW;
-			const double ax = double(vale[p]), az = double(vale[p + 1]);
-			const double ex = double(vale[q]) - ax, ez = double(vale[q + 1]) - az;
-			const double t = clampf(((px - ax) * ex + (pz - az) * ez) / maxf(ex * ex + ez * ez, 1e-6), 0.0, 1.0);
-			const double dx = px - (ax + ex * t), dz = pz - (az + ez * t);
-			const double dc = std::sqrt(dx * dx + dz * dz);
-			const bool left = ex * dz - ez * dx >= 0.0;
-			const double busy = lerpf(double(vale[p + 8]), double(vale[q + 8]), t);
-			if (dc < near) {
-				near = dc;
-				const double el = maxf(std::sqrt(ex * ex + ez * ez), 1e-6);
-				vale_dx = ex / el;
-				vale_dz = ez / el;
-				vale_r = left ? dc : -dc;
-				vale_busy = busy;
+			la = lb;
+			if (sum_w <= 0.0) continue;
+			// A line ends: fold it into the rest.
+			const double cur = sum_v / sum_w, cur_rock = sum_rock / sum_w;
+			if (best == INF) {
+				best = cur;
+				best_rock = cur_rock;
+			} else {
+				const double m = clampf(0.5 + 0.5 * (best - cur) / JOIN, 0.0, 1.0);
+				best = lerpf(best, cur, m) - JOIN * m * (1.0 - m);
+				best_rock = lerpf(best_rock, cur_rock, m);
 			}
-			double half = lerpf(double(vale[p + 3]), double(vale[q + 3]), t);
-			double wall = left ? lerpf(double(vale[p + 5]), double(vale[q + 5]), t) : lerpf(double(vale[p + 6]), double(vale[q + 6]), t);
-			if (busy > 0.0) {
-				const double c = 0.5 + 0.5 * std::cos(6.283185307179586 * (lerpf(double(vale[p + 7]), double(vale[q + 7]), t) / SPUR_EVERY + (left ? 0.5 : 0.0)));
-				const double lobe = c * c * c * c * busy;
-				half *= 1.0 - lobe;
-				wall = maxf(wall, minf(lobe * 2.0, 1.0));
-			}
-			const double s = maxf(dc - half, 0.0);
-			const double v = lerpf(double(vale[p + 2]), double(vale[q + 2]), t) + VALE_SLOPE * s * s / (s + VALE_EASE) + wall * VALE_WALL * smoothstep(0.0, WALL_RUN, s);
-			if (v < cur) {
-				cur = v;
-				cur_rock = wall * smoothstep(0.0, WALL_RUN * 0.3, s) * (1.0 - smoothstep(WALL_RUN, WALL_RUN * 2.0, s));
-			}
-			if (s < best_s) best_s = s;
 		}
 		double wedge = 0.0;
 		const int64_t wn = int64_t(vale_wedges.size()) / 6;
@@ -570,14 +633,22 @@ private:
 			wx /= length;
 			wz /= length;
 			const double along = (px - tx) * wx + (pz - tz) * wz;
-			if (along <= 0.0 || along >= length + EDGE) continue;
+			if (along <= 0.0 || along >= length + EDGE + (VALE_TALUS > 0.0 ? WEDGE_APRON : 0.0)) continue;
 			const double a = minf(along / length, 1.0);
 			const double wide = double(vale_wedges[o + 5]) * (0.2 + 0.8 * a);
-			const double side = 1.0 - smoothstep(wide, wide + EDGE, absf((px - tx) * wz - (pz - tz) * wx));
-			const double bow = 1.0 - smoothstep(0.0, EDGE, along - length);
+			const double across = absf((px - tx) * wz - (pz - tz) * wx);
+			const double rl = VALE_RELIEF > 0.0 ? -VALE_RELIEF * 0.8 * nz(n_ridges, x * 3.5 - 2210.0, z * 3.5 + 1450.0) : 0.0;
+			const double side = 1.0 - smoothstep(wide + rl, wide + rl + EDGE, across);
+			const double bow = 1.0 - smoothstep(0.0, EDGE, along - length + rl);
 			const double top = a * a * (3.0 - 2.0 * a);
 			const double on = side * bow;
 			wedge += double(vale_wedges[o + 4]) * top * on;
+			if (VALE_TALUS > 0.0) {
+				const double out = maxf(across - wide - rl, along - length + rl) - EDGE * 0.5;
+				const double fan = 0.35 + 0.65 * smoothstep(-0.3, 0.4, nz(n_tint, x * 0.6 + 77.0, z * 0.6 - 191.0));
+				const double fall = 1.0 - smoothstep(-EDGE * 0.5, WEDGE_APRON * fan, out);
+				wedge += minf(VALE_TALUS, double(vale_wedges[o + 4]) * 0.3) * top * fan * fall * fall * (1.0 - on);
+			}
 			best_rock = maxf(best_rock, 4.0 * on * (1.0 - on) * smoothstep(0.1, 0.4, top));
 		}
 		vale_rock = best_rock;
@@ -586,6 +657,99 @@ private:
 		vale_memo_z = z;
 		vale_memo = V2::of(float(best), float(best_s));
 		return vale_memo;
+	}
+
+	// land_field.gd `_fin_boxes`: each fin's world box and heading.
+	static constexpr int64_t FIN_ROW = 12;
+	static constexpr double FIN_FACE = 0.06, FIN_CROWN = 0.0133, FIN_TALUS = 0.28, FIN_WOBBLE = 0.033, FIN_BACK = 2.6;
+	static constexpr double FIN_APRON_X = 10.0, FIN_APRON_Y = 0.25, FIN_BOULDER = 0.05;
+	void fin_boxes() {
+		fin_box.clear();
+		fin_cs.clear();
+		const int64_t n = int64_t(vale_fins.size()) / FIN_ROW;
+		for (int64_t i = 0; i < n; ++i) {
+			const float *r = vale_fins.data() + i * FIN_ROW;
+			const double hd = double(r[2]) * 0.017453292519943295;
+			const double ca = COS(hd), sa = SIN(hd);
+			fin_cs.push_back(ca);
+			fin_cs.push_back(sa);
+			const double tall = double(r[6]), wide = double(r[4]) * 0.5;
+			const double ax = absf(double(r[7])) + wide * (double(r[8]) != 0.0 ? FIN_BACK : 1.0) + wide * FIN_WOBBLE * 2.0 + FIN_APRON_X + FIN_APRON_Y * tall + 4.0;
+			const double az = double(r[3]) * 0.5;
+			const double ex = absf(ax * ca) + absf(az * sa), ez = absf(ax * sa) + absf(az * ca);
+			fin_box.push_back(double(r[0]) - ex);
+			fin_box.push_back(double(r[1]) - ez);
+			fin_box.push_back(double(r[0]) + ex);
+			fin_box.push_back(double(r[1]) + ez);
+		}
+	}
+
+	// land_field.gd `_fins`: the fins' rise at (x, z) (the tallest), and fin_rock.
+	double fins_at(double x, double z) {
+		double up = 0.0;
+		fin_rock = 0.0;
+		const int64_t n = int64_t(fin_box.size()) / 4;
+		for (int64_t i = 0; i < n; ++i) {
+			const double *b = fin_box.data() + i * 4;
+			if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) continue;
+			const double ca = fin_cs[size_t(i * 2)], sa = fin_cs[size_t(i * 2 + 1)];
+			const double dx = x - double(vale_fins[size_t(i * FIN_ROW)]), dz = z - double(vale_fins[size_t(i * FIN_ROW + 1)]);
+			const double f = fin_at(i, x, z, dx * ca + dz * sa, dz * ca - dx * sa);
+			if (f > up) up = f;
+		}
+		return up;
+	}
+
+	// land_field.gd `_fin`: fin i's rise at local (lx across, lz along).
+	double fin_at(int64_t i, double x, double z, double lx, double lz) {
+		const float *r = vale_fins.data() + i * FIN_ROW;
+		const double PI_ = 3.141592653589793;
+		const double half_l = double(r[3]) * 0.5;
+		const double t = lz / half_l;
+		if (absf(t) >= 1.0) return 0.0;
+		const double tall = double(r[6]), width = double(r[4]);
+		double top = tall * (0.5 + 0.5 * COS(PI_ * t)) * (1.0 + 0.1 * SIN(lz * 0.021 + double(i) * 1.7) + 0.05 * SIN(lz * 0.057 + double(i) * 2.3));
+		const double na = double(r[9]);
+		if (na < 1.5) {
+			const double nw = double(r[10]);
+			const double cut = 1.0 - smoothstep(nw, nw + maxf(top * 0.4, 8.0), absf(lz - na * half_l));
+			top *= 1.0 - (1.0 - clampf(double(r[11]), 0.0, 1.0)) * cut;
+		}
+		if (top <= 0.05) return 0.0;
+		const double full = clampf(top / tall, 0.0, 1.0);
+		const double bend = double(r[7]);
+		const double spine = bend * SIN(PI_ * t);
+		const double slope = bend * PI_ * COS(PI_ * t) / half_l;
+		const double off = lx - spine;
+		const double side = off >= 0.0 ? 1.0 : -1.0;
+		double d = absf(off) / std::sqrt(1.0 + slope * slope);
+		d += FIN_WOBBLE * width * (SIN(lz * 0.047 + side * 1.3) + 0.6 * SIN(lz * 0.121 + side * 2.9) + 0.3 * SIN(lz * 0.29)) * std::sqrt(full);
+		const double half_top = double(r[5]) * 0.5 * (0.55 + 0.45 * std::sqrt(full));
+		const double half_base = maxf(width * 0.5 * (0.3 + 0.7 * std::sqrt(full)), half_top + 2.0);
+		if (d <= half_top) return top + FIN_CROWN * tall * full * (1.0 - (d / half_top) * (d / half_top));
+		const double s = d - half_top;
+		const double face = double(r[8]);
+		if (face != 0.0 && signf(face) != side) {
+			const double ub = clampf(s / maxf((half_base - half_top) * FIN_BACK, 1.0), 0.0, 1.0);
+			return top * (1.0 - ub * ub * (3.0 - 2.0 * ub));
+		}
+		const double lip = maxf(FIN_FACE * top, 1.5);
+		if (s <= lip) {
+			const double k = s / lip;
+			fin_rock = maxf(fin_rock, smoothstep(0.2, 0.6, k));
+			return top * lerpf(1.0, FIN_TALUS, k * k * (3.0 - 2.0 * k) * 0.25 + k * 0.75);
+		}
+		const double run = maxf(half_base - half_top - lip, 0.5);
+		const double u = (s - lip) / run;
+		double h = top * FIN_TALUS * POW(1.0 - minf(u, 1.0), 1.6);
+		fin_rock = maxf(fin_rock, 1.0 - smoothstep(0.6, 1.0, u));
+		const double apron = FIN_APRON_X + FIN_APRON_Y * top;
+		const double w = 1.0 - smoothstep(0.3, 1.0 + apron / run, u);
+		if (w > 0.0) {
+			const double bump = smoothstep(0.1, 0.55, nz(n_hills, x * 9.0 - 611.0, z * 9.0 + 2087.0));
+			h += FIN_BOULDER * top * bump * w;
+		}
+		return h;
 	}
 
 	// land_field.gd `_rim`: (rise, how far up the climb).
@@ -694,11 +858,32 @@ private:
 			}
 		}
 		double rim_p = 0.0;
+		foot_push = 0.0;
 		if (RIM_TALL > 0.0) {
 			const V2 r = rim(x, z);
 			if (r.y > 0.0) {
 				double open = 1.0;
-				if (!vale.empty()) open = smoothstep(0.0, 500.0, double(vale_at(x, z).y));
+				if (!vale.empty()) {
+					const V2 va = vale_at(x, z);
+					double foot = double(va.y);
+					// The foot pushed out in lobes and spurs, cut back in bays (never into a lake).
+					// (Further up than 700 m and the push, none of it matters.)
+					const bool near = double(va.y) < 700.0 + VALE_FOOT && (VALE_FOOT > 0.0 || VALE_TALUS > 0.0);
+					const double dry = near ? smoothstep(0.0, 8.0, double(va.x)) : 0.0;
+					if (VALE_FOOT > 0.0 && near) {
+						const double lobe = nz(n_valley_wide, x * 1.9 + 517.0, z * 1.9 - 211.0);
+						const double rib = nz(n_ridges, x * 2.6 - 1733.0, z * 2.6 + 977.0);
+						foot_push = VALE_FOOT * (0.45 * lobe + 0.55 * rib) * dry;
+					}
+					foot += foot_push;
+					open = smoothstep(0.0, 500.0, foot);
+					if (VALE_TALUS > 0.0 && near && foot < 500.0) {
+						// Scree fans at the foot, running out onto the floor (gone into the rock up the wall).
+						const double fan = 0.3 + 0.7 * smoothstep(-0.25, 0.45, nz(n_tint, x * 0.9 - 401.0, z * 0.9 + 263.0));
+						const double run = smoothstep(-170.0 * fan, 500.0 * 0.15, foot) * (1.0 - smoothstep(500.0 * 0.3, 500.0, foot));
+						h += VALE_TALUS * fan * run * run * dry * double(r.y);
+					}
+				}
 				rim_p = r.y;
 				h += double(r.x) * open;
 				mountain = maxf(mountain, r.y);
@@ -819,14 +1004,15 @@ private:
 		}
 		if (!vale.empty()) {
 			const V2 va = vale_at(x, z);
-			double keep = VALE_KEEP + (1.0 - VALE_KEEP) * smoothstep(0.0, 700.0, double(va.y));
+			double keep = VALE_KEEP + (1.0 - VALE_KEEP) * smoothstep(0.0, 700.0, double(va.y) + foot_push);
 			if (VALE_RIVER > 0.0) {
 				const double reach = VALE_RIVER + RIVER_BANK + RIVER_RAMP;
 				keep *= smoothstep(reach * 0.5, reach * 1.5, absf(vale_r));
 				last_river_r = vale_r;
 				last_river_w = VALE_RIVER;
 				river_top = SEA_Y + double(va.x);
-				last_river_y = river_top - 2.4;
+				// Never under the lake's water (LandField: the vale river).
+				last_river_y = SEA_Y + mouth_level(double(va.x) - 2.4);
 				river_k = 1.0;
 				river_mouth_s = 0.0;
 				river_bed = RIVER_BED + 0.8;
@@ -838,6 +1024,19 @@ private:
 				const double kn = smoothstep(0.2, 0.5, nz(n_hills, x * 2.3, z * 2.3)) * minf(vale_busy * 2.5, 1.0) * smoothstep(40.0, 110.0, absf(vale_r)) * (1.0 - smoothstep(0.0, 60.0, double(va.y)));
 				h += kn * VALE_KNOLL;
 				meadow *= 1.0 - smoothstep(0.15, 0.5, kn);
+			}
+			if (VALE_HUMMOCK > 0.0 && double(va.y) < 80.0) {
+				// A floor's roll: hummocks and swales, off the river and the lakes.
+				double hk = (1.0 - smoothstep(20.0, 80.0, double(va.y))) * smoothstep(30.0, 90.0, absf(vale_r)) * smoothstep(2.0, 10.0, double(va.x));
+				if (hk > 0.0) hk *= smoothstep(0.0, 0.3, nz(n_valley_wide, x * 1.4 + 2311.0, z * 1.4 - 1291.0));
+				if (hk > 0.0) h += VALE_HUMMOCK * hk * nz(n_hills, x * 2.6 + 1201.0, z * 2.6 - 733.0);
+			}
+			if (!vale_fins.empty()) {
+				const double fin = fins_at(x, z);
+				if (fin > 0.0) {
+					h += fin;
+					meadow *= 1.0 - fin_rock;
+				}
 			}
 			rock_ = maxf(rock_, vale_rock);
 			meadow *= 1.0 - smoothstep(0.2, 0.6, vale_rock);

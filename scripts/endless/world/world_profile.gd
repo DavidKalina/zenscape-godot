@@ -67,6 +67,14 @@ var spawn := {"at":Vector2.ZERO,"alt":45.0,"heading":0.0}
 ## each: {piece: preload(script), at: Vector2 xz, heading: degrees clockwise
 ## from -z, scale, tall} (scripts/endless/land_pieces.gd). None: nothing paid.
 var pieces: Array = []
+## How the hot air balloons come (scripts/endless/endless_balloons.gd; the
+## `balloons` layer turns them on): empty for the engine's own sightings.
+## Keys: vale (LandField `vale` rows: groups put over those valley floors
+## only), appear (Vector2 m ahead), gap and first (s, Vector2 for first),
+## room (a new group comes while no more than this many of the groups' are
+## up), fields (bool), odd (the seed-1 odd groups, bool), low_first (the
+## share of groups led by a low balloon, else a middle one; 1).
+var balloons := {}
 ## One profile everywhere (the engine skips the per-spot asks).
 var uniform := true
 

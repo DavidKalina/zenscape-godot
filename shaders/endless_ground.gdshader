@@ -538,6 +538,23 @@ uniform vec4 river_bed = vec4(1.0, 0.5, 1.0, 1.8);
 // (Tuning: 1 the bend's outside (red) and inside (green), 2 the eddies, 3
 // the riffles, 4 the current's speed, 5 the foam; 0 off.)
 uniform int river_live_debug = 0;
+// --- The rush (--river-look=rush; on with the profile's paint `river_rush`):
+// the river drawn as the falls are (waterfall_volume.gdshader `streak_x`,
+// `detail` and its streak tone), laid flat: white streaks of varied width,
+// short and broken, carried down the flow, wandering, over an aerated pale
+// body; matte where white (no mirror, no glints). Strongest where the river's
+// level falls fast, easing to clear water where it runs level (a lake's
+// approach) and none on still water. 0 none.
+uniform float river_rush = 0.0;
+// The streaks' sizes (m): across and along the flow, the broad ones (x, y)
+// and the fine ones (z, w); the tone's are four times the broad.
+uniform vec4 river_rush_size = vec4(0.95, 10.0, 0.34, 4.0);
+// The level's fall (m a m) where the rush starts and where it is full, the
+// share every running stretch keeps (z), and how much white at full (w).
+uniform vec4 river_rush_grade = vec4(0.02, 0.09, 0.15, 1.0);
+// The drawn motion (times the current, as river_flow_look), the copies' life
+// (s), how far the streaks wander across (m) and over what (m along).
+uniform vec4 river_rush_flow = vec4(2.2, 2.6, 1.4, 16.0);
 
 // The field's greens (linear): the calm field's (ground_look), a meadow's
 // lusher, brighter turf, the tundra over the high ground.
@@ -733,6 +750,54 @@ float zs_live_flecks(vec2 p, vec2 vel, float size, float cut, float phase, float
 	float m0 = smoothstep(cut, cut + 0.1 + aa, l0);
 	float m1 = smoothstep(cut, cut + 0.1 + aa, l1);
 	return m0 * w0 + m1 * (1.0 - w0);
+}
+
+// The rush's streaks (river_rush), one copy: the falls' `streak_x` and
+// `detail` laid flat. Across the flow is the channel's own signed distance
+// (`across`, m: the streaks follow every bend exactly); along it the noise
+// steps through its lattice by the world point over a size several times the
+// width (no frame turned about the world's origin), so each streak is drawn
+// out and broken down the flow. `q` is the copy's point carried by the
+// current. x the streak field (mean 0.5), y the fine streaks for the tone.
+vec2 zs_rush_copy(vec2 q, float across, vec2 j, vec3 keep) {
+	const mat2 TURN = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));
+	vec2 qt = TURN * q;
+	// The wander across (streak_x): a slow noise carried with the water.
+	float xw = across + river_rush_flow.z * (ZS_EP_T(qt / river_rush_flow.w + j * 37.0) - 0.5) * 2.0;
+	vec4 s = river_rush_size;
+	float b = ZS_EP_T(vec2(xw / s.x, 0.0) + qt / s.y + j * 53.0);
+	float f = 0.5;
+	// The aerated grain (the falls' `c`): hair-fine threads, near only.
+	float c = 0.5;
+	if (keep.y > 0.0) {
+		f = ZS_EP_T(vec2(xw / s.z + 5.0, 0.0) + qt / s.w + j * 71.0);
+		c = ZS_EP_T(vec2(xw / (s.z * 0.35) + 2.0, 0.0) + qt / (s.w * 0.35) + j * 13.0);
+	}
+	float tn = ZS_EP_T(vec2(xw / (s.x * 4.0) + 9.0, 0.0) + qt / (s.y * 3.0) + j * 19.0);
+	// Far off the finer parts fade to their mean (no shimmer, no hatching).
+	b = mix(0.5, b, keep.x);
+	f = mix(0.5, f, keep.y);
+	c = mix(0.5, c, keep.y);
+	tn = mix(0.5, tn, keep.z);
+	return vec2(0.5 + (tn - 0.5) * 0.6 + (b - 0.5) * 0.6 + (f - 0.5) * 0.5, f * 0.5 + c * 0.5);
+}
+
+// Two copies carried down the current at `vel` (m/s), each for
+// river_rush_flow.y s and then a fresh one, cross-faded half a life apart
+// (as zs_live_flow) with the contrast held through the fade.
+vec2 zs_river_rush(vec2 p, float across, vec2 vel, float t, float phase, vec3 keep) {
+	float cyc = river_rush_flow.y;
+	float c0 = t / cyc + phase;
+	float c1 = c0 + 0.5;
+	float f0 = fract(c0), f1 = fract(c1);
+	vec2 j0 = fract(vec2(0.3183, 0.6180) * floor(c0));
+	vec2 j1 = fract(vec2(0.7071, 0.2360) * floor(c1));
+	vec2 g0 = zs_rush_copy(p - vel * cyc * (f0 - 0.5), across, j0, keep);
+	vec2 g1 = zs_rush_copy(p - vel * cyc * (f1 - 0.5), across, j1, keep);
+	float w0 = 1.0 - abs(2.0 * f0 - 1.0);
+	float w1 = 1.0 - w0;
+	float norm = inversesqrt(w0 * w0 + w1 * w1);
+	return vec2(0.5 + ((g0.x - 0.5) * w0 + (g1.x - 0.5) * w1) * norm, 0.5 + ((g0.y - 0.5) * w0 + (g1.y - 0.5) * w1) * norm);
 }
 
 // Standing waves held in place: trains of crests across the flow `t`,
@@ -1079,6 +1144,14 @@ void fragment() {
 	vec2 r_bdd = vec2(dFdx(r_bd), dFdy(r_bd));
 	float r_bdet = dpx.x * dpy.y - dpx.y * dpy.x;
 	vec2 r_bank_way = abs(r_bdet) > 1e-9 ? vec2(r_bdd.x * dpy.y - dpx.y * r_bdd.y, dpx.x * r_bdd.y - r_bdd.x * dpy.x) / r_bdet : vec2(0.0);
+	// The level's fall (m a m) for the rush (river_rush): the level's gradient
+	// over the ground, from its screen derivatives as the bank's way above.
+	float r_grade = 0.0;
+	if (river_rush > 0.0) {
+		vec2 r_zd = vec2(dFdx(river.z), dFdy(river.z));
+		vec2 r_zg = abs(r_bdet) > 1e-9 ? vec2(r_zd.x * dpy.y - dpx.y * r_zd.y, dpx.x * r_zd.y - r_zd.x * dpy.x) / r_bdet : vec2(0.0);
+		r_grade = length(r_zg);
+	}
 	// (At a mouth the paint goes on under the sea's still water, giving way
 	// to the bed as it sinks.)
 	float r_level = mix(smoothstep(river_mouth, river_mouth + 0.3, river.z - sea_y), smoothstep(-1.6, -0.3, over), river_mouth_blend);
@@ -1991,6 +2064,51 @@ void fragment() {
 			float fall = pow(max(spd - 0.35, 0.0) / 9.0, 2.0);
 			slope -= dir * fall;
 		}
+		// The rush (river_rush): how much (by the level's fall, a share on any
+		// running stretch, none on still water, a lake, the mouth or an eddy)
+		// and its streaks. The ripples calm under it: it is matte white water.
+		float rush = 0.0;
+		float rush_white = 0.0;
+		float rush_fine = 0.5;
+		if (river_rush > 0.0) {
+			float running_r = smoothstep(0.25, 0.9, spd);
+			rush = running_r * mix(river_rush_grade.z, 1.0, smoothstep(river_rush_grade.x, river_rush_grade.y, r_grade));
+			// Patches down a reach a little rougher or calmer.
+			rush *= mix(0.75, 1.15, ZS_EP_T(p.xz / 90.0 + 4.7));
+			rush *= (1.0 - step(river_lake_w, r_w)) * (1.0 - r_sea) * (1.0 - live_eddy * 0.8) * river_rush;
+			rush = clamp(rush, 0.0, 1.0);
+			if (rush > 0.0) {
+				vec2 vel = (river_live > 0.5 ? live_vel : dir * spd * mix(0.4, 1.0, smoothstep(r_w, r_w * 0.4, r_s)));
+				float vv = length(vel);
+				vec2 vdraw = vv > 1e-3 ? vel / vv * max(vv * river_rush_flow.x, 0.6) : vec2(0.0);
+				vec3 keep = vec3(1.0 - smoothstep(river_rush_size.x * 0.15, river_rush_size.x * 0.6, r_fp),
+					1.0 - smoothstep(river_rush_size.z * 0.15, river_rush_size.z * 0.6, r_fp),
+					1.0 - smoothstep(river_rush_size.x * 0.6, river_rush_size.x * 2.4, r_fp));
+				vec2 g = zs_river_rush(p.xz, river.x, vdraw, t, live_phase, keep);
+				rush_fine = g.y;
+				// The variance lost to the fade widens the edge, so far off the
+				// white keeps its share as a soft wash (threads from the air).
+				float lost = 1.0 - (keep.x * 0.5 + keep.y * 0.2 + keep.z * 0.3);
+				float soft = 0.1 + lost * 0.3;
+				// Thicker down the middle's fast water, thinner at the banks'
+				// slow water, where the fringe takes over.
+				float mid = smoothstep(r_w, r_w * 0.3, r_s);
+				float th = mix(0.86, 0.5, rush * mix(0.6, 1.0, mid));
+				rush_white = smoothstep(th - soft, th + soft, g.x) * river_rush_grade.w;
+				// The white's own body: denser in its heart, thin at its edges,
+				// and combed through by the fine threads (the water shows
+				// between them), not a flat sheet.
+				rush_white *= mix(0.5, 1.0, smoothstep(th, th + 0.18, g.x));
+				rush_white *= mix(0.35, 1.0, smoothstep(0.32, 0.62, rush_fine));
+				// Far off, where the streaks are below a pixel, the white's
+				// share of the water as a wash, its tone streaks still in it:
+				// from the air a running river is a pale thread.
+				float cov = clamp(rush * mix(0.55, 0.9, mid) + (g.x - 0.5) * 1.2, 0.0, 1.0) * river_rush_grade.w;
+				rush_white = mix(rush_white, cov, 1.0 - keep.x);
+				slope *= 1.0 - 0.6 * rush;
+				rough *= 1.0 - 0.6 * rush;
+			}
+		}
 		// The wind on the water (wind_field): still water glassy in calm,
 		// cat's paws on windy stretches (dark: their ripples dull the mirror).
 		float paw = 0.0;
@@ -2130,6 +2248,19 @@ void fragment() {
 			vec3 froth = vec3(0.92, 0.96, 1.0) * (ambient * 1.15 + key * 0.85);
 			water = mix(water, froth, live_foam * 0.8);
 		}
+		// The rush: the body aerated, paler and milkier as the falls' thin
+		// water between surges; then the white streaks, a little darker in their
+		// fine grain (the falls' thin dark streaks) and in shade.
+		if (rush > 0.0) {
+			// (As bright and as cool a white as the falls' in the same light.)
+			// The falls' white is the light's brightness more than its hue: the
+			// low sun's gold on the river's foam read as cream.
+			vec3 lit_r = ambient * 1.5 + key;
+			vec3 froth_r = vec3(0.93, 0.97, 1.0) * mix(lit_r, vec3(luma(lit_r)), 0.7);
+			water = mix(water, froth_r * 0.5 + column * light * 0.45, rush * 0.22);
+			vec3 streak_c = froth_r * (0.78 + 0.3 * rush_fine) * (1.0 - 0.35 * shaded);
+			water = mix(water, streak_c, rush_white);
+		}
 		// Lily pads on still water: a pad in most cells of a cluster, through
 		// the shallow ring; far off, the clusters' mean green.
 		float pad = 0.0;
@@ -2165,6 +2296,9 @@ void fragment() {
 		} else {
 			water = mix(water, white * (1.0 - 0.4 * shaded), line * 0.9);
 		}
+		// (The rush is matte: its white and much of its aerated body take no
+		// mirror, path or glint.)
+		skin = max(skin, max(rush_white, rush * 0.3));
 		vec3 refl = reflect(-eye, calm);
 		refl.y = abs(refl.y);
 		vec3 sky = clamp(zsSkyGradient(refl), vec3(0.0), vec3(0.98));
