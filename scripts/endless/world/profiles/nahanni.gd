@@ -35,13 +35,20 @@ const WEDGE := [330.0,1500.0,-20.0,640.0,95.0,110.0]
 ## the east in its south half at heading 0), face (-1 sheer on its west side
 ## at heading 0 only, 1 the east, 0 both; the other side a grass ramp), and an
 ## optional notch: notch at (-1 north end .. 1 south end), notch_half (m),
-## notch_floor (share of the crest left standing in it).
+## notch_floor (share of the crest left standing in it), and an optional
+## waterfall: fall_at (-1..1 as the notch), fall_half (m: its face sheer to the
+## floor that far each way), fall_side (1 the east face at heading 0, -1 the
+## west), pool_r (m: the plunge pool dug at its foot); its water hung by
+## piece_dress.gd.
 const FINS := [
 	# The fin ridge (was a land piece: length 900, base width 120, top 36). Its
 	# north end off the west valley's river, its south end past the wedge's tip
 	# with a gap of about 90 m between them; a saddle notched in its south half.
 	{"at":Vector2(-330.0,330.0),"heading":8.0,"length":1300.0,"width":190.0,"top":60.0,"tall":150.0,"bend":60.0,"face":0.0,
-		"notch_at":0.36,"notch_half":24.0,"notch_floor":0.22},
+		"notch_at":0.36,"notch_half":24.0,"notch_floor":0.22,
+		# Its waterfall on the east face of its north half, clear of the notch
+		# and of the rib's slot on its west side.
+		"fall_at":-0.185,"fall_half":10.0,"fall_side":1.0,"pool_r":18.0},
 	# An outlier in line with it, lower, beyond its south end.
 	{"at":Vector2(-470.0,1170.0),"heading":8.0,"length":280.0,"width":80.0,"top":18.0,"tall":45.0,"bend":15.0,"face":-1.0},
 	# A lower rib west of its north half, sheer toward it: a slot 110-180 m wide.
@@ -61,6 +68,16 @@ const FINS := [
 	{"at":Vector2(-1950.0,-2910.0),"heading":95.0,"length":90.0,"width":34.0,"top":6.0,"tall":24.0,"bend":0.0,"face":-1.0},
 	{"at":Vector2(-2120.0,-3080.0),"heading":350.0,"length":100.0,"width":38.0,"top":8.0,"tall":26.0,"bend":-8.0,"face":0.0},
 	{"at":Vector2(-1890.0,-3030.0),"heading":20.0,"length":80.0,"width":30.0,"top":6.0,"tall":20.0,"bend":0.0,"face":1.0},
+]
+## Scarps across the land (LandField `vale_scarps`): each its middle foot (x,
+## z), heading (degrees clockwise from -z: it faces down the valley the way a
+## flight up it comes at it), half its span (m), height (m), and how far in
+## front and behind (m) the land's own climb is gathered into it. The west
+## valley's (was a land piece, scripts/pieces/scarp.gd): across its lower
+## reach, facing down it, so flying up from the lake you meet its face; its
+## front stops short of the lake, the river through it in a gorge.
+const SCARPS := [
+	{"at":Vector2(-1577.0,-2504.0),"heading":125.0,"half":480.0,"tall":75.0,"front":350.0,"back":950.0},
 ]
 ## A curve's points stand this far apart (m).
 const STEP := 80.0
@@ -83,11 +100,13 @@ func _init() -> void:
 		# wedge's cliffs (m), the rim's foot pushed out in spurs and lobes (m),
 		# scree fans at its foot and under the wedge (m), the floors' roll (m);
 		# and the fins (FINS).
-		"vale_relief":22.0,"vale_foot":340.0,"vale_talus":70.0,"vale_hummock":4.0,"vale_fins":_fin_rows(FINS),
+		"vale_relief":22.0,"vale_foot":340.0,"vale_talus":70.0,"vale_hummock":4.0,"vale_fins":_fin_rows(FINS),"vale_scarps":_scarp_rows(SCARPS),
 		# The edge: no sea. The land climbs rim_tall m into a ring of mountains
 		# from rim_ramp m short of the line (LandField `_rim`).
 		"coast_x":0.0,"coast_z":0.0,"coast_half":5600.0,"coast_corner":3200.0,"coast_ramp":1400.0,"coast_depth":0.0,"coast_wobble":450.0,
-		"rim_tall":1500.0,"rim_ramp":2600.0},true)
+		"rim_tall":1500.0,"rim_ramp":2600.0,
+		# Its upper faces broken: ribs and couloirs down them, a ragged skyline (m).
+		"rim_relief":190.0},true)
 	# The woods a little thinner, and up the slopes to a tree line moved up with the land.
 	flora["forest"] = 0.35
 	# Copses and lone trees out on the valley floors and the meadows
@@ -103,32 +122,25 @@ func _init() -> void:
 		"balloons":false,"whale":false,"peak":false,"traffic":-1}
 	# The start: in the pass at the valley's head, facing down it.
 	spawn = {"at":Vector2(-80.0,4000.0),"alt":70.0,"heading":0.0}
-	# The greybox pieces on the land (scripts/endless/land_pieces.gd): a row
-	# each, its piece script, its middle (x, z), its heading (degrees clockwise
-	# from -z: 0 runs its length along the valley, north end downstream),
-	# scale (across and along) and tall (up). The fin ridge stands in the open
-	# field west of the river, its south end off the wedge's west gap, clear of
-	# the pond at (-300, 220) and the west valley's mouth at (-250, -260).
-	# The scarp (a change of level) crosses the west valley's lower reach wall
-	# to wall, facing down it: flying up from the lake you meet its face. Its
-	# middle foot is `at`; the stamp gathers the valley's climb over its reach
-	# (350 m in front to 950 m behind, about 45 m there) into a cliff of about
-	# 70 m (tall 0.5 of 150), the ground let down a little in front and the
-	# bench falling back gently behind (scarp.gd `rise`). Its front stops short
-	# of the lake (y -40). `across` narrows it to the valley (blocks and gullies
-	# 0.8: gullies 56, 80, 64 m) without thinning its height.
-	# (The fin ridge stood here as a piece; it is a row of FINS now.)
-	pieces = [
-		{"piece":preload("res://scripts/pieces/scarp.gd"),"at":Vector2(-1577.0,-2504.0),"heading":125.0,"scale":1.0,"across":0.8,"along":1.0,"tall":0.5},
-	]
+	# (The fin ridge and the scarp stood here as greybox pieces,
+	# scripts/endless/land_pieces.gd; they are rows of FINS and SCARPS now.)
 
-## FINS as LandField's `vale_fins` rows (12 floats each).
+## FINS as LandField's `vale_fins` rows (16 floats each).
 static func _fin_rows(fins: Array) -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	for f: Dictionary in fins:
 		var at: Vector2 = f.at
 		out.append_array([at.x,at.y,float(f.heading),float(f.length),float(f.width),float(f.top),float(f.tall),float(f.get("bend",0.0)),
-			float(f.get("face",0.0)),float(f.get("notch_at",2.0)),float(f.get("notch_half",0.0)),float(f.get("notch_floor",1.0))])
+			float(f.get("face",0.0)),float(f.get("notch_at",2.0)),float(f.get("notch_half",0.0)),float(f.get("notch_floor",1.0)),
+			float(f.get("fall_at",2.0)),float(f.get("fall_half",0.0)),float(f.get("fall_side",1.0)),float(f.get("pool_r",10.0))])
+	return out
+
+## SCARPS as LandField's `vale_scarps` rows (7 floats each).
+static func _scarp_rows(scarps: Array) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	for c: Dictionary in scarps:
+		var at: Vector2 = c.at
+		out.append_array([at.x,at.y,float(c.heading),float(c.half),float(c.tall),float(c.front),float(c.back)])
 	return out
 
 ## `line` as a Catmull-Rom curve with a point every STEP m: LandField's `vale`

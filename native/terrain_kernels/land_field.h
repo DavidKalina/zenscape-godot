@@ -152,6 +152,19 @@ public:
 	double fin_rock = 0.0;
 	// Set by broad: how far the rim's foot was pushed out at the point.
 	double foot_push = 0.0;
+	// Set by fins_at: the plunge pools' dig at the point (m, 0 or less).
+	double fin_dig = 0.0;
+	// Set by vale_at: the nearest line's index and the way along it (land_field.gd
+	// `_vale_line`, `_vale_way`); by knolls_at: a knoll's bare rock there.
+	int64_t vale_line_i = 0;
+	double vale_way = 0.0, knoll_rock = 0.0;
+	// land_field.gd `r_vale_scarps` (rows of 7: x, z, heading, half span, height,
+	// front, back), each one's box and heading (scarp_boxes), its rock (scarps_at).
+	std::vector<float> vale_scarps;
+	std::vector<double> scarp_box, scarp_cs;
+	double scarp_rock = 0.0;
+	// land_field.gd `r_rim_relief` (m, 0 off).
+	double RIM_RELIEF = 0.0;
 	// vale_at's shortlist: per cell of a grid over the lines, the segments that
 	// can decide a point in it (vale_grid_build), so a sample walks a few of
 	// them and not every one. `vale_all` for a point off the grid.
@@ -269,6 +282,7 @@ public:
 		noise(n_coast, 23, 1500.0, 3, FNL::FractalType_FBm);
 		vale_grid_build();
 		fin_boxes();
+		scarp_boxes();
 	}
 
 	// Vector2(world height, meadow) at a world XZ point (`sample`).
@@ -530,6 +544,8 @@ private:
 		double best = INF, best_s = INF, best_rock = 0.0, near = INF;
 		vale_r = INF;
 		vale_busy = 0.0;
+		vale_line_i = 0;
+		vale_way = 0.0;
 		// The point's shortlist (every segment off the grid).
 		if (!vale_grid) return V2::of(0.0f, float(INF));
 		// The walls' line broken (buttresses, gullies), read once.
@@ -587,6 +603,8 @@ private:
 					vale_dz = ez / el;
 					vale_r = left ? dc : -dc;
 					vale_busy = busy;
+					vale_line_i = line;
+					vale_way = lerpf(double(vale[p + 7]), double(vale[q + 7]), t);
 				}
 				double half = lerpf(double(vale[p + 3]), double(vale[q + 3]), t);
 				double wall = left ? lerpf(double(vale[p + 5]), double(vale[q + 5]), t) : lerpf(double(vale[p + 6]), double(vale[q + 6]), t);
@@ -660,7 +678,8 @@ private:
 	}
 
 	// land_field.gd `_fin_boxes`: each fin's world box and heading.
-	static constexpr int64_t FIN_ROW = 12;
+	static constexpr int64_t FIN_ROW = 16;
+	static constexpr double FIN_BITE_EDGE = 30.0, FIN_POOL_DEEP = 4.0;
 	static constexpr double FIN_FACE = 0.06, FIN_CROWN = 0.0133, FIN_TALUS = 0.28, FIN_WOBBLE = 0.033, FIN_BACK = 2.6;
 	static constexpr double FIN_APRON_X = 10.0, FIN_APRON_Y = 0.25, FIN_BOULDER = 0.05;
 	void fin_boxes() {
@@ -688,6 +707,7 @@ private:
 	double fins_at(double x, double z) {
 		double up = 0.0;
 		fin_rock = 0.0;
+		fin_dig = 0.0;
 		const int64_t n = int64_t(fin_box.size()) / 4;
 		for (int64_t i = 0; i < n; ++i) {
 			const double *b = fin_box.data() + i * 4;
@@ -734,23 +754,193 @@ private:
 			return top * (1.0 - ub * ub * (3.0 - 2.0 * ub));
 		}
 		const double lip = maxf(FIN_FACE * top, 1.5);
+		// A waterfall on this side: the face sheer to the floor by it, a pool dug at its foot.
+		double talus = FIN_TALUS, bite = 0.0;
+		const double fa = double(r[12]);
+		if (fa < 1.5 && side == double(r[14])) {
+			const double along = absf(lz - fa * half_l);
+			bite = 1.0 - smoothstep(double(r[13]), double(r[13]) + FIN_BITE_EDGE, along);
+			talus *= 1.0 - bite;
+			const double pr = double(r[15]);
+			const double pd = (s - lip - pr) / pr, pa = along / pr;
+			const double q = pd * pd + pa * pa;
+			if (q < 1.0) fin_dig = minf(fin_dig, -FIN_POOL_DEEP * (1.0 - q) * (1.0 - q));
+		}
 		if (s <= lip) {
 			const double k = s / lip;
 			fin_rock = maxf(fin_rock, smoothstep(0.2, 0.6, k));
-			return top * lerpf(1.0, FIN_TALUS, k * k * (3.0 - 2.0 * k) * 0.25 + k * 0.75);
+			return top * lerpf(1.0, talus, k * k * (3.0 - 2.0 * k) * 0.25 + k * 0.75);
 		}
 		const double run = maxf(half_base - half_top - lip, 0.5);
 		const double u = (s - lip) / run;
-		double h = top * FIN_TALUS * POW(1.0 - minf(u, 1.0), 1.6);
+		double h = top * talus * POW(1.0 - minf(u, 1.0), 1.6);
 		fin_rock = maxf(fin_rock, 1.0 - smoothstep(0.6, 1.0, u));
 		const double apron = FIN_APRON_X + FIN_APRON_Y * top;
-		const double w = 1.0 - smoothstep(0.3, 1.0 + apron / run, u);
+		const double w = (1.0 - smoothstep(0.3, 1.0 + apron / run, u)) * (1.0 - bite);
 		if (w > 0.0) {
 			const double bump = smoothstep(0.1, 0.55, nz(n_hills, x * 9.0 - 611.0, z * 9.0 + 2087.0));
 			h += FIN_BOULDER * top * bump * w;
 		}
 		return h;
 	}
+
+	// land_field.gd SCARP_*: a scarp's face run, end, wander, gullies, scree, ease; the river's gorge.
+	static constexpr int64_t SCARP_ROW = 7;
+	static constexpr double SCARP_RUN = 34.0, SCARP_END = 240.0, SCARP_WANDER = 45.0, SCARP_GULLY = 105.0;
+	static constexpr double SCARP_TALUS = 0.22, SCARP_APRON = 0.6, SCARP_EASE = 0.3;
+	static constexpr float SCARP_GORGE_X = 22.0f, SCARP_GORGE_Y = 70.0f;
+
+	// land_field.gd `_scarp_boxes`: each scarp's world box and heading.
+	void scarp_boxes() {
+		scarp_box.clear();
+		scarp_cs.clear();
+		const int64_t n = int64_t(vale_scarps.size()) / SCARP_ROW;
+		for (int64_t i = 0; i < n; ++i) {
+			const float *r = vale_scarps.data() + i * SCARP_ROW;
+			const double hd = double(r[2]) * 0.017453292519943295;
+			const double ca = COS(hd), sa = SIN(hd);
+			scarp_cs.push_back(ca);
+			scarp_cs.push_back(sa);
+			const double ax = double(r[3]) + SCARP_END + 4.0;
+			const double z0 = -double(r[6]), z1 = double(r[5]);
+			double x0 = INF, x1 = -INF, w0 = INF, w1 = -INF;
+			for (int c = 0; c < 4; ++c) {
+				const double lx = c % 2 == 0 ? ax : -ax;
+				const double lz = c < 2 ? z0 : z1;
+				const double wx = double(r[0]) + lx * ca - lz * sa;
+				const double wz = double(r[1]) + lx * sa + lz * ca;
+				x0 = minf(x0, wx);
+				x1 = maxf(x1, wx);
+				w0 = minf(w0, wz);
+				w1 = maxf(w1, wz);
+			}
+			// (GDScript keeps the box in a PackedFloat32Array.)
+			scarp_box.push_back(double(float(x0)));
+			scarp_box.push_back(double(float(w0)));
+			scarp_box.push_back(double(float(x1)));
+			scarp_box.push_back(double(float(w1)));
+		}
+	}
+
+	// land_field.gd `_scarps`: the scarps' rise at (x, z), and scarp_rock.
+	double scarps_at(double x, double z) {
+		double up = 0.0;
+		scarp_rock = 0.0;
+		const int64_t n = int64_t(scarp_box.size()) / 4;
+		for (int64_t i = 0; i < n; ++i) {
+			const double *b = scarp_box.data() + i * 4;
+			if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) continue;
+			const double ca = double(float(scarp_cs[size_t(i * 2)])), sa = double(float(scarp_cs[size_t(i * 2 + 1)]));
+			const double dx = x - double(vale_scarps[size_t(i * SCARP_ROW)]), dz = z - double(vale_scarps[size_t(i * SCARP_ROW + 1)]);
+			up += scarp_at(i, dx * ca + dz * sa, dx * sa - dz * ca);
+		}
+		return up;
+	}
+
+	// land_field.gd `_scarp`: scarp i's rise at local (lx across, u uphill).
+	double scarp_at(int64_t i, double lx, double u) {
+		const float *r = vale_scarps.data() + i * SCARP_ROW;
+		const double front = double(r[5]), back = double(r[6]);
+		if (u <= -front || u >= back) return 0.0;
+		const double e = absf(lx) - double(r[3]);
+		if (e >= SCARP_END) return 0.0;
+		const double salt = double(i) * 1373.0;
+		const double fade = 1.0 - smoothstep(-SCARP_END * 0.55, SCARP_END, e + 70.0 * nz(n_valley_wide, signf(lx) * 600.0 + salt, u * 2.0 - 377.0));
+		if (fade <= 0.0) return 0.0;
+		const double g = smoothstep(0.35, 0.85, nz(n_ridges, lx * 1.4 + salt + 71.0, 1733.0));
+		const double lip = SCARP_WANDER * nz(n_valley_wide, lx * 2.4 + salt + 311.0, 911.0) + SCARP_GULLY * g * g + maxf(e + SCARP_END * 0.55, 0.0) * 0.6;
+		const double tall = double(r[4]) * (0.82 + 0.3 * nz(n_valley_wide, lx * 3.0 + salt - 517.0, -233.0)) * fade;
+		const double run = SCARP_RUN * (1.0 + 3.0 * g) / (0.3 + 0.7 * fade);
+		const double s = u - lip;
+		double rise = 0.0;
+		if (s > 0.0) {
+			const double t = minf(s / run, 1.0);
+			rise = tall * t * t * (3.0 - 2.0 * t);
+			scarp_rock = smoothstep(0.03, 0.15, t) * (1.0 - smoothstep(0.8, 1.0, t)) * smoothstep(0.7, 1.5, tall / run);
+		}
+		const double fan = 0.55 + 0.45 * nz(n_tint, lx * 0.9 + salt - 401.0, 263.0);
+		const double apron = tall * SCARP_APRON * fan * (1.0 + g);
+		const double lean = run * 0.3;
+		if (s < lean && s > -apron) {
+			const double k = 1.0 - (lean - s) / (apron + lean);
+			const double scree = tall * SCARP_TALUS * fan * k * k;
+			if (scree > rise) {
+				rise = scree;
+				scarp_rock *= 0.3;
+			}
+		}
+		const double lt = clampf((u + front) / (front + back), 0.0, 1.0);
+		const double ez = SCARP_EASE * 0.5;
+		const double pe = 1.0 / (1.0 - ez);
+		double level = pe * (lt - ez * 0.5);
+		if (lt < ez) level = pe * lt * lt / (2.0 * ez);
+		else if (lt > 1.0 - ez) level = 1.0 - pe * (1.0 - lt) * (1.0 - lt) / (2.0 * ez);
+		return (rise - tall * level) * smoothstep(-front, -front + 80.0, u) * smoothstep(back, back - 80.0, u);
+	}
+
+	// land_field.gd KNOLL_*: the knolls' cells (along, across), share, rock share, groups' band.
+	static constexpr double KNOLL_CELL_X = 170.0, KNOLL_CELL_Y = 110.0, KNOLL_SHARE = 0.7, KNOLL_ROCK = 0.3, KNOLL_FIN_CLEAR = 150.0;
+	static constexpr float KNOLL_GROUP_X = -0.35f, KNOLL_GROUP_Y = 0.15f;
+
+	// land_field.gd `_cell_mix`, `_cell_hash`, `_cell_unit`: integer only.
+	static int64_t cell_mix(int64_t h) {
+		const int64_t M = 0xFFFFFFFFLL;
+		h ^= h >> 15;
+		h = (h * 0x2c1b3c6dLL) & M;
+		h ^= h >> 12;
+		h = (h * 0x297a2d39LL) & M;
+		h ^= h >> 15;
+		return h;
+	}
+	static int64_t cell_hash(int64_t a, int64_t b, int64_t c) {
+		const int64_t M = 0xFFFFFFFFLL;
+		return cell_mix((((a & M) * 0x27d4eb2dLL) & M) ^ (((b & M) * 0x165667b1LL) & M) ^ (((c & M) * 0x3c6ef35fLL) & M));
+	}
+	static double cell_unit(int64_t h, int64_t n) {
+		return double(cell_mix(h ^ ((n * 0x45d9f3bLL) & 0xFFFFFFFFLL)) & 0xFFFF) / 65535.0;
+	}
+
+	// land_field.gd `_knolls`: the knolls at (x, z) (shares of VALE_KNOLL), and knoll_rock.
+	double knolls_at(double x, double z) {
+		knoll_rock = 0.0;
+		const int64_t ci = floori(vale_way / KNOLL_CELL_X), cj = floori(vale_r / KNOLL_CELL_Y);
+		const double lump = 1.0 + 0.35 * nz(n_hills, x * 3.1 - 977.0, z * 3.1 + 421.0);
+		double most = 0.0, sum = 0.0, crag = 0.0;
+		for (int64_t di = -1; di < 2; ++di) {
+			for (int64_t dj = -1; dj < 2; ++dj) {
+				const int64_t h = cell_hash(vale_line_i, ci + di, cj + dj);
+				if (cell_unit(h, 0) > KNOLL_SHARE) continue;
+				const double cu = (double(ci + di) + 0.15 + 0.7 * cell_unit(h, 1)) * KNOLL_CELL_X;
+				const double cv = (double(cj + dj) + 0.2 + 0.6 * cell_unit(h, 2)) * KNOLL_CELL_Y;
+				const double half_l = 45.0 + 75.0 * cell_unit(h, 3);
+				const double half_w = 16.0 + 20.0 * cell_unit(h, 4);
+				double a = (vale_way - cu) / half_l;
+				const double steep = cell_unit(h, 6) < 0.5 ? 1.0 : -1.0;
+				a *= a * steep > 0.0 ? 2.4 : 0.75;
+				const double b = (vale_r - cv - (cell_unit(h, 7) - 0.5) * 1.2 * half_w * a * a) / half_w;
+				const double q = (a * a + b * b) * lump;
+				if (q >= 1.0) continue;
+				const double f = 1.0 - q;
+				const double tall = 0.45 + 0.55 * cell_unit(h, 5);
+				const double up = tall * f * f;
+				sum += up;
+				most = maxf(most, up);
+				if (q < 0.35 && cell_unit(h, 8) < KNOLL_ROCK) crag = maxf(crag, tall * (1.0 - q / 0.35));
+			}
+		}
+		if (sum <= 0.0) return 0.0;
+		double k = most + 0.45 * (sum - most);
+		if (crag > 0.0) {
+			const double c = smoothstep(-0.1, 0.6, nz(n_ridges, x * 25.0 + 1999.0, z * 25.0 - 2777.0)) * crag;
+			k += 0.28 * c;
+			knoll_rock = smoothstep(0.3, 0.55, c);
+		}
+		return k;
+	}
+
+	// land_field.gd RIM_RELIEF_FROM, RIM_RELIEF_SQUEEZE.
+	static constexpr float RIM_RELIEF_FROM_X = 250.0f, RIM_RELIEF_FROM_Y = 600.0f;
+	static constexpr double RIM_RELIEF_SQUEEZE = 0.75;
 
 	// land_field.gd `_rim`: (rise, how far up the climb).
 	V2 rim(double x, double z) const {
@@ -765,7 +955,32 @@ private:
 		const double crest = 1.0 - absf(nz(n_range, x, z));
 		const double tall = clampf(nz(n_peak, x, z) * 0.9 + 0.5, 0.0, 1.0);
 		const double ridge = nz(n_ridges, x, z) * 0.5 + 0.5;
-		const double rise = RIM_TALL * p * (0.15 + p * (0.45 + 0.3 * tall + 0.25 * crest * crest) * (0.7 + 0.3 * ridge));
+		double rise = RIM_TALL * p * (0.15 + p * (0.45 + 0.3 * tall + 0.25 * crest * crest) * (0.7 + 0.3 * ridge));
+		if (RIM_RELIEF > 0.0) {
+			const double up = smoothstep(RIM_RELIEF_FROM_X, RIM_RELIEF_FROM_Y, rise);
+			if (up > 0.0) {
+				// The face's fall (the edge line's normal), the noise squeezed along it.
+				const double ex = x - double(float(COAST_X)), ez = z - double(float(COAST_Z));
+				const double inner = double(float(COAST_HALF)) - double(float(COAST_CORNER));
+				const double ddx = absf(ex) - inner, ddz = absf(ez) - inner;
+				double nx = 0.0, nzv = 0.0;
+				if (ddx > 0.0 && ddz > 0.0) {
+					const double l = std::sqrt(ddx * ddx + ddz * ddz);
+					nx = signf(ex) * ddx / l;
+					nzv = signf(ez) * ddz / l;
+				} else if (ddx > ddz) {
+					nx = signf(ex);
+				} else {
+					nzv = signf(ez);
+				}
+				const double fall = (ex * nx + ez * nzv) * RIM_RELIEF_SQUEEZE;
+				const double qx = x - nx * fall, qz = z - nzv * fall;
+				const double rib = nz(n_ridges, qx * 3.0 + 4127.0, qz * 3.0 - 2459.0);
+				const double cut = maxf(nz(n_ridges, qx * 2.2 - 1543.0, qz * 2.2 + 3061.0), 0.0);
+				const double sky = nz(n_valley_wide, qx * 2.2 - 3301.0, qz * 2.2 + 1877.0);
+				rise += RIM_RELIEF * up * (rib - 0.8 * cut * cut + 0.9 * sky * smoothstep(0.55, 0.95, p));
+			}
+		}
 		return V2::of(float(rise), float(p));
 	}
 
@@ -1021,9 +1236,23 @@ private:
 			}
 			h = double(va.x) + h * keep + vale_wedge;
 			if (VALE_KNOLL > 0.0 && vale_busy > 0.0 && double(va.y) < 60.0) {
-				const double kn = smoothstep(0.2, 0.5, nz(n_hills, x * 2.3, z * 2.3)) * minf(vale_busy * 2.5, 1.0) * smoothstep(40.0, 110.0, absf(vale_r)) * (1.0 - smoothstep(0.0, 60.0, double(va.y)));
-				h += kn * VALE_KNOLL;
-				meadow *= 1.0 - smoothstep(0.15, 0.5, kn);
+				// Knolls on a busy floor, off the river, in groups (land_field.gd `_knolls`).
+				double kw = minf(vale_busy * 2.5, 1.0) * smoothstep(40.0, 110.0, absf(vale_r)) * (1.0 - smoothstep(0.0, 60.0, double(va.y)));
+				if (kw > 0.0) kw *= smoothstep(KNOLL_GROUP_X, KNOLL_GROUP_Y, nz(n_valley_wide, x * 0.8 + 733.0, z * 0.8 - 1499.0));
+				// None among the fins (their slots stay open).
+				if (kw > 0.0) {
+					const int64_t nb = int64_t(fin_box.size()) / 4;
+					for (int64_t fb = 0; fb < nb; ++fb) {
+						const double *b = fin_box.data() + fb * 4;
+						const double d = minf(minf(x - double(float(b[0])), double(float(b[2])) - x), minf(z - double(float(b[1])), double(float(b[3])) - z));
+						if (d > -KNOLL_FIN_CLEAR) kw *= smoothstep(0.0, KNOLL_FIN_CLEAR, -d);
+					}
+				}
+				if (kw > 0.0) {
+					const double kn = knolls_at(x, z) * kw;
+					h += kn * VALE_KNOLL;
+					meadow *= (1.0 - smoothstep(0.15, 0.5, kn)) * (1.0 - knoll_rock * kw);
+				}
 			}
 			if (VALE_HUMMOCK > 0.0 && double(va.y) < 80.0) {
 				// A floor's roll: hummocks and swales, off the river and the lakes.
@@ -1033,9 +1262,17 @@ private:
 			}
 			if (!vale_fins.empty()) {
 				const double fin = fins_at(x, z);
-				if (fin > 0.0) {
-					h += fin;
+				if (fin > 0.0 || fin_dig < 0.0) {
+					h += fin + fin_dig;
 					meadow *= 1.0 - fin_rock;
+				}
+			}
+			if (!vale_scarps.empty()) {
+				// (The river through it in a gorge of its own cutting.)
+				const double sc = scarps_at(x, z) * smoothstep(SCARP_GORGE_X, SCARP_GORGE_Y, absf(vale_r));
+				if (sc != 0.0) {
+					h += sc;
+					meadow *= 1.0 - scarp_rock;
 				}
 			}
 			rock_ = maxf(rock_, vale_rock);
