@@ -117,8 +117,10 @@ public:
 	// 3: and the built land's forms (ridge_crisp, notch, terrace, mesa keys).
 	// 4: a sea round it (coast_ keys); 5: or a rim of mountains (rim_ keys).
 	// 6: and placed valleys (vale keys); 7: their fins and relief (vale_fins,
-	// vale_relief, vale_foot, vale_talus, vale_hummock).
-	int64_t version() const { return 7; }
+	// vale_relief, vale_foot, vale_talus, vale_hummock); 8: fins of 16 (a
+	// waterfall's bite and pool), knolls in cells, scarps (vale_scarps) and the
+	// rim's relief (rim_relief).
+	int64_t version() const { return 8; }
 
 	// The flags LandField parsed (see land_field.gd), then the noises built.
 	void configure(int64_t seed, double floor_half, const Dictionary &knobs) {
@@ -199,6 +201,7 @@ public:
 		ZS_RECIPE("coast_wobble", COAST_WOBBLE);
 		ZS_RECIPE("rim_tall", RIM_TALL);
 		ZS_RECIPE("rim_ramp", RIM_RAMP);
+		ZS_RECIPE("rim_relief", RIM_RELIEF);
 		ZS_RECIPE("vale_slope", VALE_SLOPE);
 		ZS_RECIPE("vale_ease", VALE_EASE);
 		ZS_RECIPE("vale_keep", VALE_KEEP);
@@ -217,6 +220,10 @@ public:
 		{
 			const PackedFloat32Array fins = knobs.get("vale_fins", PackedFloat32Array());
 			f.vale_fins.assign(fins.ptr(), fins.ptr() + fins.size());
+		}
+		{
+			const PackedFloat32Array scarps = knobs.get("vale_scarps", PackedFloat32Array());
+			f.vale_scarps.assign(scarps.ptr(), scarps.ptr() + scarps.size());
 		}
 		{
 			const PackedFloat32Array vale = knobs.get("vale", PackedFloat32Array());
