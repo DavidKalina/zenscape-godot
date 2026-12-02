@@ -116,8 +116,9 @@ public:
 	// 2: `configure` takes the world's land recipe (land_field.gd recipe_defaults());
 	// 3: and the built land's forms (ridge_crisp, notch, terrace, mesa keys).
 	// 4: a sea round it (coast_ keys); 5: or a rim of mountains (rim_ keys).
-	// 6: and placed valleys (vale keys).
-	int64_t version() const { return 6; }
+	// 6: and placed valleys (vale keys); 7: their fins and relief (vale_fins,
+	// vale_relief, vale_foot, vale_talus, vale_hummock).
+	int64_t version() const { return 7; }
 
 	// The flags LandField parsed (see land_field.gd), then the noises built.
 	void configure(int64_t seed, double floor_half, const Dictionary &knobs) {
@@ -208,6 +209,14 @@ public:
 		{
 			const PackedFloat32Array wedges = knobs.get("vale_wedge", PackedFloat32Array());
 			f.vale_wedges.assign(wedges.ptr(), wedges.ptr() + wedges.size());
+		}
+		ZS_RECIPE("vale_relief", VALE_RELIEF);
+		ZS_RECIPE("vale_foot", VALE_FOOT);
+		ZS_RECIPE("vale_talus", VALE_TALUS);
+		ZS_RECIPE("vale_hummock", VALE_HUMMOCK);
+		{
+			const PackedFloat32Array fins = knobs.get("vale_fins", PackedFloat32Array());
+			f.vale_fins.assign(fins.ptr(), fins.ptr() + fins.size());
 		}
 		{
 			const PackedFloat32Array vale = knobs.get("vale", PackedFloat32Array());
