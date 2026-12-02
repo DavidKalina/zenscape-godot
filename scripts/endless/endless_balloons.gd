@@ -58,6 +58,10 @@ extends Node3D
 ## --balloon-bounce=old the plane turned off the cloth at the touch (the first
 ## bounce), not taken in and thrown out.
 ##
+## A world profile can shape the sightings (WorldProfile `balloons`): Nahanni
+## puts its groups only over its valley floors and lakes, nearer, more often,
+## a few groups up at once, and no fields or odd groups.
+##
 ## The model: art/blender/balloon/balloon_build.py (keep R, MOUTH_Y and
 ## FLOOR_Y on its numbers).
 
@@ -118,6 +122,15 @@ const FADE := 3.0
 ## --balloons-now: each balloon's place ahead of the plane (m ahead, m right)
 ## and its floor over the ground.
 const NOW: Array[Vector3] = [Vector3(320.0,-22.0,11.0),Vector3(430.0,38.0,17.0),Vector3(580.0,-75.0,48.0)]
+## Over placed valleys (the profile's `vale` rows, LandField VALE_ROW floats a
+## row): the floor looked for across the row this far each way at most (m) in
+## VALE_CUTS steps a side, the group's middle within VALE_JITTER of the lowest,
+## and a member pulled in while it stands VALE_RISE m over the middle's land.
+const VALE_ROW := 9
+const VALE_SEEK := 180.0
+const VALE_CUTS := 4
+const VALE_JITTER := 25.0
+const VALE_RISE := 30.0
 
 # --- Fields ---
 ## The mean wait between fields (s, from half to one and a half), and the first.
@@ -484,6 +497,15 @@ var _caught_b: Balloon
 var _catches := true
 var _seed := 0
 var _odd_tried := false
+## The world profile's `balloons` table (WorldProfile `balloons`): the valley
+## rows groups are put over (empty: anywhere ahead), how far ahead, how many
+## of the groups' may be up when the next comes, the odd groups on or off.
+var _vale := PackedFloat32Array()
+var _appear_at := APPEAR
+var _room := 0
+var _odd_on := true
+## The share of groups whose first balloon is low (the rest: the middle band).
+var _low_first := 1.0
 
 ## Whether to make any: --balloons=0 or --no-balloons none.
 static func wanted() -> bool:
@@ -495,6 +517,15 @@ static func wanted() -> bool:
 func setup(land_seed: int) -> void:
 	_rng.seed = hash([land_seed,"balloons"])
 	_seed = land_seed
+	var prof: Dictionary = WorldProfile.current().balloons
+	_vale = prof.get("vale",PackedFloat32Array())
+	_appear_at = prof.get("appear",APPEAR)
+	_gap = float(prof.get("gap",GAP))
+	_room = int(prof.get("room",0))
+	_fields_on = bool(prof.get("fields",true))
+	_odd_on = bool(prof.get("odd",true))
+	_low_first = float(prof.get("low_first",1.0))
+	var first: Vector2 = prof.get("first",FIRST_GAP)
 	for a: String in LaunchArgs.user_args():
 		if a.begins_with("--balloons="): _most = clampi(int(a.get_slice("=",1)),1,GROUP)
 		elif a.begins_with("--balloon-gap="): _gap = maxf(float(a.get_slice("=",1)),1.0)
@@ -508,7 +539,7 @@ func setup(land_seed: int) -> void:
 		elif a == "--balloon-bounce=old": _catches = false
 		elif a.begins_with("--balloon-pool="): _pool = clampi(int(a.get_slice("=",1)),GROUP,64)
 	_span = WorldScale.span
-	_wait = _rng.randf_range(FIRST_GAP.x,FIRST_GAP.y)
+	_wait = _rng.randf_range(first.x,first.y)
 	_field_wait = _rng.randf_range(FIRST_FIELD.x,FIRST_FIELD.y)*(_field_gap/FIELD_GAP)
 	_palette = _rng.randi()%997
 	_festival = _rng.randi()%997
@@ -624,7 +655,7 @@ func step(delta: float, game: Node) -> void:
 	var eye: Vector3 = game.camera.global_position
 	if not _odd_tried:
 		_odd_tried = true
-		if Finds.wanted(_seed) and game.get("finds") != null:
+		if _odd_on and Finds.wanted(_seed) and game.get("finds") != null:
 			odd_groups = BalloonOdd.new()
 			odd_groups.setup(game)
 	if odd_groups != null: odd_groups.step(self,game)
@@ -634,14 +665,15 @@ func step(delta: float, game: Node) -> void:
 		if _field_now: _field_ahead(game)
 		_now = false
 		_field_now = false
-	if _solo == 0 and _queue.is_empty():
+	if _solo <= _room and _queue.is_empty():
 		_wait -= delta
 		if _wait <= 0.0:
 			_try_in -= delta
 			if _try_in <= 0.0:
 				_try_in = 2.0
+				var had := groups
 				_appear(game)
-				if _solo > 0: _wait = _gap*_rng.randf_range(0.5,1.5)
+				if groups > had: _wait = _gap*_rng.randf_range(0.5,1.5)
 	if _fields_on and _field == 0 and _queue.is_empty():
 		_field_wait -= delta
 		if _field_wait <= 0.0:
@@ -721,9 +753,12 @@ func _size_k(lo := SIZES.x, hi := SIZES.y) -> float:
 ## A group somewhere ahead of the plane, out past APPEAR, off the Peak.
 func _appear(game: Node) -> void:
 	var plane: RefCounted = game.plane
-	var turn := float(plane.heading)+_rng.randf_range(-APPEAR_ARC,APPEAR_ARC)
-	var mid: Vector3 = plane.position+Vector3(-sin(turn),0.0,-cos(turn))*_rng.randf_range(APPEAR.x,APPEAR.y)
-	if not _free(game,mid): return
+	var mid := Vector3.INF
+	if not _vale.is_empty(): mid = _vale_spot(game)
+	else:
+		var turn := float(plane.heading)+_rng.randf_range(-APPEAR_ARC,APPEAR_ARC)
+		mid = plane.position+Vector3(-sin(turn),0.0,-cos(turn))*_rng.randf_range(_appear_at.x,_appear_at.y)
+	if mid == Vector3.INF or not _free(game,mid): return
 	var count := 1
 	var roll := _rng.randf()
 	if roll > GROUP_SHARES[0]: count = 2
@@ -733,9 +768,11 @@ func _appear(game: Node) -> void:
 	for i in count:
 		var at := mid
 		var band := LOW
+		if i == 0 and _low_first < 1.0 and _rng.randf() >= _low_first: band = MID
 		if i > 0:
 			way += _rng.randf_range(1.6,2.6)
 			at += Vector3(cos(way),0.0,sin(way))*_rng.randf_range(SPREAD.x,SPREAD.y)
+			if not _vale.is_empty(): at = _vale_pull(game,mid,at)
 			# The second is often low too, the third higher up, now and then
 			# far up in the sky.
 			if i == 1: band = LOW if _rng.randf() < 0.5 else MID
@@ -755,6 +792,57 @@ func _free(game: Node, p: Vector3) -> bool:
 	if field.peak() == null: return true
 	field.sample(p.x,p.z)
 	return not bool(field.get("_m_on"))
+
+## A spot over a valley's floor out ahead of the plane, from the profile's
+## `vale` rows (LandField's: x, z, floor, half-width, ... VALE_ROW floats):
+## a row `_appear_at` off within APPEAR_ARC of the heading, else within a
+## right angle of it; moved across the valley to its lowest ground (the land's
+## warp moves the floor up to 110 m off the rows). Vector3.INF if none.
+func _vale_spot(game: Node) -> Vector3:
+	var plane: RefCounted = game.plane
+	var p: Vector3 = plane.position
+	var ahead := Vector2(-sin(float(plane.heading)),-cos(float(plane.heading)))
+	var near := PackedInt32Array()
+	var wide := PackedInt32Array()
+	var n := _vale.size()/VALE_ROW
+	for i in n:
+		var o := i*VALE_ROW
+		var d := Vector2(_vale[o]-p.x,_vale[o+1]-p.z)
+		var l := d.length()
+		if l < _appear_at.x or l > _appear_at.y: continue
+		var c := d.dot(ahead)/l
+		if c > cos(APPEAR_ARC): near.append(i)
+		elif c > 0.0: wide.append(i)
+	var pick := near if not near.is_empty() else wide
+	if pick.is_empty(): return Vector3.INF
+	var i := pick[_rng.randi()%pick.size()]
+	var o := i*VALE_ROW
+	# Across: square to the line here (the next row of the same line, else the last).
+	var j := i+1 if i+1 < n and _vale[(i+1)*VALE_ROW+4] < 0.5 else i-1
+	var along := Vector2(_vale[j*VALE_ROW]-_vale[o],_vale[j*VALE_ROW+1]-_vale[o+1]).normalized()
+	var across := Vector3(-along.y,0.0,along.x)
+	var at := Vector3(_vale[o],0.0,_vale[o+1])
+	var reach := clampf(_vale[o+3],60.0,VALE_SEEK)
+	var field: RefCounted = game.field
+	var best := at
+	var low := INF
+	for s in range(-VALE_CUTS,VALE_CUTS+1):
+		var q := at+across*(reach*float(s)/float(VALE_CUTS))
+		var h: float = field.height(q.x,q.z)
+		if h < low:
+			low = h
+			best = q
+	return best+across*_rng.randf_range(-VALE_JITTER,VALE_JITTER)
+
+## A group's member at `at` pulled back toward `mid` while the land under it
+## stands more than VALE_RISE over the land under `mid` (up a valley's side).
+func _vale_pull(game: Node, mid: Vector3, at: Vector3) -> Vector3:
+	var field: RefCounted = game.field
+	var g: float = field.height(mid.x,mid.z)
+	for t in 4:
+		if float(field.height(at.x,at.z))-g < VALE_RISE: return at
+		at = mid.lerp(at,0.5)
+	return at
 
 ## --balloons-now: the low group ahead of the plane, already there.
 func _place_now(game: Node) -> void:

@@ -100,7 +100,14 @@ func _init() -> void:
 	paint["alpine_lift"] = 480.0
 	(paint.ground as Dictionary).merge({"alpine_lift":480.0,"turf_high":Vector2(380.0,540.0),"alpine_stone":Vector2(430.0,720.0),"summit_snow":Vector2(700.0,950.0)},true)
 	layers = {"trees":true,"grass":true,"birds":true,"fish":true,"tunnels":0.0,"arches":0.0,"splits":0.0,"stacks":0.0,
-		"balloons":false,"whale":false,"peak":false,"traffic":-1}
+		"balloons":true,"whale":false,"peak":false,"traffic":-1}
+	# The hot air balloons (endless_balloons.gd): groups only over the valley
+	# floors and the lakes (the vale rows), a little ahead (the valleys bend),
+	# coming more often and overlapping (room), so a handful hang in view;
+	# no fields (a crowd), and no seed-1 odd groups (wilderness's finds).
+	# Half the groups lead with a middle-height balloon, not a low one, to hang
+	# against the valley walls. --balloon-gap= still sets the gap.
+	balloons = {"vale":vale,"appear":Vector2(650.0,1500.0),"gap":55.0,"first":Vector2(2.0,6.0),"room":3,"fields":false,"odd":false,"low_first":0.5}
 	# The start: in the pass at the valley's head, facing down it.
 	spawn = {"at":Vector2(-80.0,4000.0),"alt":70.0,"heading":0.0}
 	# The greybox pieces on the land (scripts/endless/land_pieces.gd): a row
