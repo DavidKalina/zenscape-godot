@@ -509,7 +509,9 @@ private:
 		// The point's shortlist (every segment off the grid).
 		if (!vale_grid) return V2::of(0.0f, float(INF));
 		// The walls' line broken (buttresses, gullies), read once.
-		const double relief = VALE_RELIEF > 0.0 ? -VALE_RELIEF * nz(n_ridges, x * 8.0 + 311.0, z * 8.0 - 907.0) : 0.0;
+		// (Only where a wall's foot is near enough for it to matter.)
+		double relief = 0.0;
+		bool relief_read = VALE_RELIEF <= 0.0;
 		const std::vector<int32_t> &vale_cell_at = vale_grid->cell_at, &vale_cell_seg = vale_grid->cell_seg, &vale_all = vale_grid->all, &vale_line = vale_grid->line;
 		const double vale_gx = vale_grid->gx, vale_gz = vale_grid->gz;
 		const int64_t vale_gn = vale_grid->gn;
@@ -567,6 +569,10 @@ private:
 				wall = maxf(wall, minf(lobe * 2.0, 1.0));
 			}
 			const double s = maxf(dc - half, 0.0);
+			if (wall > 0.0 && !relief_read && dc - half > -VALE_RELIEF && dc - half < WALL_RUN * 2.0 + VALE_RELIEF) {
+				relief = -VALE_RELIEF * nz(n_ridges, x * 8.0 + 311.0, z * 8.0 - 907.0);
+				relief_read = true;
+			}
 			const double sw = wall > 0.0 ? dc - half + relief : s;
 			const double v = lerpf(double(vale[p + 2]), double(vale[q + 2]), t) + VALE_SLOPE * s * s / (s + VALE_EASE) + wall * VALE_WALL * smoothstep(0.0, WALL_RUN, sw);
 			if (v < cur) {
@@ -819,18 +825,20 @@ private:
 					const V2 va = vale_at(x, z);
 					double foot = double(va.y);
 					// The foot pushed out in lobes and spurs, cut back in bays (never into a lake).
-					const double dry = (VALE_FOOT > 0.0 || VALE_TALUS > 0.0) ? smoothstep(0.0, 8.0, double(va.x)) : 0.0;
-					if (VALE_FOOT > 0.0) {
+					// (Further up than 700 m and the push, none of it matters.)
+					const bool near = double(va.y) < 700.0 + VALE_FOOT && (VALE_FOOT > 0.0 || VALE_TALUS > 0.0);
+					const double dry = near ? smoothstep(0.0, 8.0, double(va.x)) : 0.0;
+					if (VALE_FOOT > 0.0 && near) {
 						const double lobe = nz(n_valley_wide, x * 1.9 + 517.0, z * 1.9 - 211.0);
 						const double rib = nz(n_ridges, x * 2.6 - 1733.0, z * 2.6 + 977.0);
 						foot_push = VALE_FOOT * (0.45 * lobe + 0.55 * rib) * dry;
-					foot += foot_push;
 					}
+					foot += foot_push;
 					open = smoothstep(0.0, 500.0, foot);
-					if (VALE_TALUS > 0.0) {
-						// Scree fans at the foot, running out onto the floor.
+					if (VALE_TALUS > 0.0 && near && foot < 500.0) {
+						// Scree fans at the foot, running out onto the floor (gone into the rock up the wall).
 						const double fan = 0.3 + 0.7 * smoothstep(-0.25, 0.45, nz(n_tint, x * 0.9 - 401.0, z * 0.9 + 263.0));
-						const double run = smoothstep(-170.0 * fan, 500.0 * 0.15, foot);
+						const double run = smoothstep(-170.0 * fan, 500.0 * 0.15, foot) * (1.0 - smoothstep(500.0 * 0.3, 500.0, foot));
 						h += VALE_TALUS * fan * run * run * dry * double(r.y);
 					}
 				}

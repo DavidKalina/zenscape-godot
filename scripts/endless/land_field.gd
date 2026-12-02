@@ -2068,9 +2068,10 @@ class GDField extends RefCounted:
 		_vale_r = INF
 		_vale_busy = 0.0
 		# The walls' line broken (`r_vale_relief`): pushed out in buttresses, cut
-		# back in sharp gullies (a ridged noise turned over), read once.
+		# back in sharp gullies (a ridged noise turned over), read once, and only
+		# where a wall's foot is near enough for it to matter.
 		var relief := 0.0
-		if r_vale_relief > 0.0: relief = -r_vale_relief*_ridges.get_noise_2d(x*8.0+311.0,z*8.0-907.0)
+		var relief_read := r_vale_relief <= 0.0
 		var n := r_vale.size()/VALE_ROW
 		for i in range(1,n+1):
 			var q := i*VALE_ROW
@@ -2113,6 +2114,9 @@ class GDField extends RefCounted:
 				half *= 1.0-lobe
 				wall = maxf(wall,minf(lobe*2.0,1.0))
 			var s := maxf(dc-half,0.0)
+			if wall > 0.0 and not relief_read and dc-half > -r_vale_relief and dc-half < VALE_WALL_RUN*2.0+r_vale_relief:
+				relief = -r_vale_relief*_ridges.get_noise_2d(x*8.0+311.0,z*8.0-907.0)
+				relief_read = true
 			var sw := dc-half+relief if wall > 0.0 else s
 			var v := lerpf(float(r_vale[p+2]),float(r_vale[q+2]),t)+r_vale_slope*s*s/(s+r_vale_ease)+wall*r_vale_wall*smoothstep(0.0,VALE_WALL_RUN,sw)
 			if v < cur:
@@ -2361,17 +2365,20 @@ class GDField extends RefCounted:
 					# The foot not a ruled line: lobes and spurs pushed out onto the
 					# floor, bays and gullies cut back (`r_vale_foot` m), never into
 					# a lake (land under the water stays as it was).
-					var dry := smoothstep(0.0,8.0,va.x) if r_vale_foot > 0.0 or r_vale_talus > 0.0 else 0.0
-					if r_vale_foot > 0.0:
+					# (Further up than VALE_FULL and the push, none of it matters.)
+					var near := va.y < VALE_FULL+r_vale_foot and (r_vale_foot > 0.0 or r_vale_talus > 0.0)
+					var dry := smoothstep(0.0,8.0,va.x) if near else 0.0
+					if r_vale_foot > 0.0 and near:
 						var lobe := _valley_wide.get_noise_2d(x*1.9+517.0,z*1.9-211.0)
 						var rib := _ridges.get_noise_2d(x*2.6-1733.0,z*2.6+977.0)
 						_foot_push = r_vale_foot*(0.45*lobe+0.55*rib)*dry
 					foot += _foot_push
 					open = smoothstep(0.0,VALE_RIM,foot)
-					if r_vale_talus > 0.0:
-						# Scree fans at the foot, running out onto the floor.
+					if r_vale_talus > 0.0 and near and foot < VALE_RIM:
+						# Scree fans at the foot, running out onto the floor (gone
+						# into the rock up the wall).
 						var fan := 0.3+0.7*smoothstep(-0.25,0.45,_tint.get_noise_2d(x*0.9-401.0,z*0.9+263.0))
-						var run := smoothstep(-VALE_TALUS_RUN*fan,VALE_RIM*0.15,foot)
+						var run := smoothstep(-VALE_TALUS_RUN*fan,VALE_RIM*0.15,foot)*(1.0-smoothstep(VALE_RIM*0.3,VALE_RIM,foot))
 						h += r_vale_talus*fan*run*run*dry*rim.y
 				rim_p = rim.y
 				h += rim.x*open
