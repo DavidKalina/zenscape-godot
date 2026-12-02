@@ -932,9 +932,11 @@ func _ready() -> void:
 	coast.name = "Coast"
 	add_child(coast)
 	coast.setup(self)
-	# The world's greybox pieces' dressing (scripts/endless/piece_dress.gd).
-	if field.pieces() != null:
-		var dress: Node3D = preload("res://scripts/endless/piece_dress.gd").new()
+	# The world's greybox pieces' dressing and its fins' waterfalls
+	# (scripts/endless/piece_dress.gd).
+	const PieceDress = preload("res://scripts/endless/piece_dress.gd")
+	if field.pieces() != null or PieceDress.has_fin_falls(field):
+		var dress: Node3D = PieceDress.new()
 		dress.name = "PieceDress"
 		add_child(dress)
 		dress.setup(self)

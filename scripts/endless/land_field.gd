@@ -366,8 +366,9 @@ static func recipe_defaults() -> Dictionary:
 ## 2 takes the world's land recipe in `configure`; 1 (a library not yet
 ## rebuilt) is still used for the stock recipe (`native_available`).
 ## 3 also takes the built land's forms (V3_KEYS); a version-2 library still
-## grows a recipe that leaves them off.
-const NATIVE_VERSION := 6
+## grows a recipe that leaves them off. 7: the placed valleys' fins and relief.
+## 8: fins with a waterfall, knolls in cells, scarps, the rim's relief.
+const NATIVE_VERSION := 8
 const V3_KEYS := ["ridge_crisp","notch","notch_scale","notch_width","terrace","terrace_step","terrace_flat","terrace_scale","terrace_band",
 	"mesa","mesa_tall","mesa_scale","mesa_level","mesa_edge","mesa_steps","mesa_gap","mesa_keep","mesa_mask_scale","mesa_band"]
 ## The recipe's sharp forms (gable crests, notches, terraces, mesas): their
@@ -627,6 +628,7 @@ static func _knobs(land: Dictionary) -> Dictionary:
 		elif arg == "--land-libm": k.libm = true
 		elif arg == "--no-coast": k.coast_half = 0.0
 		elif arg.begins_with("--coast-half="): k.coast_half = maxf(0.0,float(arg.get_slice("=",1)))
+		elif arg.begins_with("--rim-relief="): k.rim_relief = maxf(0.0,float(arg.get_slice("=",1)))
 	return k
 
 ## Whether the flags allow the native field (--land-native=0 or
@@ -698,8 +700,16 @@ static func _stock(k: Dictionary) -> bool:
 
 ## The native library version the knobs `k` need: 1 the stock recipe, 2 a
 ## recipe of its own, 3 one with the built land's forms (V3_KEYS), 4 one with
-## a sea round it (coast_ keys).
+## a sea round it (coast_ keys), 5 a rim, 6 placed valleys, 7 their fins and
+## relief (vale_fins, vale_relief, vale_foot, vale_talus, vale_hummock), 8
+## fins of 16 (a waterfall's bite and pool), knolls in cells, scarps
+## (vale_scarps) and the rim's relief (rim_relief).
 static func _need(k: Dictionary) -> int:
+	if not (k.get("vale_scarps",PackedFloat32Array()) as PackedFloat32Array).is_empty(): return 8
+	if float(k.get("rim_relief",0.0)) > 0.0 or float(k.get("vale_knoll",0.0)) > 0.0: return 8
+	if not (k.get("vale_fins",PackedFloat32Array()) as PackedFloat32Array).is_empty(): return 8
+	for key: String in ["vale_relief","vale_foot","vale_talus","vale_hummock"]:
+		if float(k.get(key,0.0)) > 0.0: return 7
 	if not (k.get("vale",PackedFloat32Array()) as PackedFloat32Array).is_empty(): return 6
 	if float(k.get("rim_tall",0.0)) > 0.0: return 5
 	if float(k.get("coast_half",0.0)) > 0.0: return 4
@@ -1641,9 +1651,111 @@ class GDField extends RefCounted:
 	const VALE_WALL_RUN := 55.0
 	const VALE_SPUR_EVERY := 420.0
 	const VALE_WEDGE_EDGE := 24.0
+	## How far (m) the scree runs out from a wedge's cliff foot, at most.
+	const VALE_WEDGE_APRON := 90.0
+	## How far (m) the rim's scree fans run out onto a floor.
+	const VALE_TALUS_RUN := 170.0
+	## A floor's hummocks fade in from this far off a valley's line (m; its river).
+	const VALE_HUMMOCK_RIVER := Vector2(30.0,90.0)
+	## A fin's lip run (share of its height), crown (share), talus (share of its
+	## height its sheer face stops at), wobble (m per m of base width), and the
+	## grass ramp's run on a one-faced fin's back (per half-width).
+	const FIN_FACE := 0.06
+	const FIN_CROWN := 0.0133
+	const FIN_TALUS := 0.28
+	const FIN_WOBBLE := 0.033
+	const FIN_BACK := 2.6
+	## Boulders below a sheer face: how far out (m, plus a share of its height) and tall (share).
+	const FIN_APRON := Vector2(10.0,0.25)
+	const FIN_BOULDER := 0.05
 	var _vale_dir := Vector2.ZERO
+	## The valleys' rock less ruled (all m, 0 off): `vale_relief` buttresses and
+	## gullies in a wall's line and a wedge's sides; `vale_foot` the rim's foot
+	## pushed out onto a floor in spurs and lobes (and back in bays); `vale_talus`
+	## fans of scree at the rim's foot; `vale_hummock` a floor's roll.
+	var r_vale_relief := 0.0
+	var r_vale_foot := 0.0
+	var r_vale_talus := 0.0
+	var r_vale_hummock := 0.0
+	## Rock fins standing on the land (recipe `vale_fins`): rows of VALE_FIN_ROW
+	## floats [x, z, heading (degrees clockwise from -z), length, base width,
+	## top width, height (m), bend (m: its spine's swing each way), face (-1 sheer
+	## on its left only, 1 on its right, 0 both; the other side a grass ramp),
+	## notch at (-1..1 along it, south +; 2 none), the notch's half-width (m at
+	## its floor), the notch's floor (0..1 of the height left standing)].
+	## The fin ridge's cross-section (scripts/pieces/fin_ridge.gd), sized by the row.
+	var r_vale_fins := PackedFloat32Array()
+	const VALE_FIN_ROW := 16
+	## Each fin's world box (x0, z0, x1, z1) and its heading's (cos, sin).
+	var _fin_box := PackedFloat32Array()
+	var _fin_cs := PackedFloat32Array()
+	## Set by `_fins`: how much of the last point is a fin's sheer rock (0..1).
+	var _fin_rock := 0.0
+	## Set by `_broad`: how far (m) the rim's foot was pushed out at the point.
+	var _foot_push := 0.0
+	## A fin's waterfall (its row's fall at, half-width, side): the face sheer to
+	## the floor over the fall's half-width, eased over FIN_BITE_EDGE m along, a
+	## plunge pool FIN_POOL_DEEP m deep at its foot (the row's pool radius).
+	const FIN_BITE_EDGE := 30.0
+	const FIN_POOL_DEEP := 4.0
+	## Set by `_fins`: the plunge pools' dig at the last point (m, 0 or less).
+	var _fin_dig := 0.0
+	## Knolls on a busy floor (`r_vale_knoll` m at most): the nearest line's way
+	## and the distance off it cut in cells (KNOLL_CELL m along, across), each
+	## with one knoll or none (KNOLL_SHARE of them): long down the valley, a
+	## steep end and a long tail, bent a little, their outline lumpy, merging
+	## where they meet, in groups (KNOLL_GROUP: the noise's band) with open floor
+	## between; KNOLL_ROCK of them with rock broken through the crest.
+	const KNOLL_CELL := Vector2(170.0,110.0)
+	const KNOLL_SHARE := 0.7
+	const KNOLL_ROCK := 0.3
+	const KNOLL_GROUP := Vector2(-0.35,0.15)
+	const KNOLL_FIN_CLEAR := 150.0
+	## Set by `_vale`: the nearest line's index and the way along it there (m).
+	var _vale_line := 0
+	var _vale_way := 0.0
+	## Set by `_knolls`: how much of the point is a knoll's bare rock (0..1).
+	var _knoll_rock := 0.0
+	## Scarps across the land (recipe `vale_scarps`): rows of VALE_SCARP_ROW
+	## floats [x, z (its middle foot), heading (degrees clockwise from -z: it
+	## faces +z, downhill, at heading 0), half its span (m), its height (m), and
+	## how far in front and behind (m) the level change is gathered into it].
+	## The ground is let down in front and lifted behind so the land's own climb
+	## over that run becomes the cliff (as scripts/pieces/scarp.gd `rise` did).
+	## Its lip wanders (SCARP_WANDER m), cut back in gullies (SCARP_GULLY m, each
+	## a ravine ramping up to the top) between buttresses; its height swings along
+	## it; scree leans on its foot and fans out (SCARP_TALUS of the height, out
+	## SCARP_APRON per m of height); its ends bend back and die into the slope
+	## over SCARP_END m. SCARP_RUN: the face's run (m).
+	var r_vale_scarps := PackedFloat32Array()
+	const VALE_SCARP_ROW := 7
+	const SCARP_RUN := 34.0
+	const SCARP_END := 240.0
+	const SCARP_WANDER := 45.0
+	const SCARP_GULLY := 105.0
+	const SCARP_TALUS := 0.22
+	const SCARP_APRON := 0.6
+	const SCARP_EASE := 0.3
+	## A placed valley's river crosses a scarp in a gorge: none of the scarp
+	## within SCARP_GORGE.x m of its line, all of it from SCARP_GORGE.y.
+	const SCARP_GORGE := Vector2(22.0,70.0)
+	## Each scarp's world box (x0, z0, x1, z1) and heading's (cos, sin).
+	var _scarp_box := PackedFloat32Array()
+	var _scarp_cs := PackedFloat32Array()
+	## Set by `_scarps`: how much of the last point is a scarp's bare rock.
+	var _scarp_rock := 0.0
+	## The rim's upper faces broken (`r_rim_relief` m): ribs and couloirs down
+	## them and a ragged skyline, from RIM_RELIEF_FROM m of the rim's rise up
+	## (its foot, where the valleys and their sites are, left as it was); the
+	## noise squeezed RIM_RELIEF_SQUEEZE along the face's fall so it runs down it.
+	var r_rim_relief := 0.0
+	const RIM_RELIEF_FROM := Vector2(250.0,600.0)
+	const RIM_RELIEF_SQUEEZE := 0.75
 	const VALE_ROW := 9
 	const VALE_JOIN := 40.0
+	## A line's segments passing this much (m) farther than its nearest weigh
+	## e times less in its land (`_vale`); none past five times it.
+	const VALE_BLEND := 50.0
 	const VALE_FULL := 700.0
 	const VALE_RIM := 500.0
 	var r_coast_wobble := 0.0
@@ -1821,6 +1933,15 @@ class GDField extends RefCounted:
 		r_vale_wall = float(k.get("vale_wall",r_vale_wall))
 		r_vale_knoll = float(k.get("vale_knoll",r_vale_knoll))
 		r_vale_wedge = k.get("vale_wedge",PackedFloat32Array())
+		r_vale_relief = float(k.get("vale_relief",r_vale_relief))
+		r_vale_foot = float(k.get("vale_foot",r_vale_foot))
+		r_vale_talus = float(k.get("vale_talus",r_vale_talus))
+		r_vale_hummock = float(k.get("vale_hummock",r_vale_hummock))
+		r_vale_fins = k.get("vale_fins",PackedFloat32Array())
+		_fin_boxes()
+		r_vale_scarps = k.get("vale_scarps",PackedFloat32Array())
+		_scarp_boxes()
+		r_rim_relief = float(k.get("rim_relief",r_rim_relief))
 		_noise(_notch,19,r_notch_scale,1,FastNoiseLite.FRACTAL_NONE)
 		_noise(_terrace,20,r_terrace_scale,2,FastNoiseLite.FRACTAL_FBM)
 		_noise(_mesa,21,r_mesa_scale,2,FastNoiseLite.FRACTAL_FBM)
@@ -2011,58 +2132,98 @@ class GDField extends RefCounted:
 		var best := INF
 		var best_s := INF
 		var best_rock := 0.0
-		var cur := INF
-		var cur_rock := 0.0
 		var near := INF
 		_vale_r = INF
 		_vale_busy = 0.0
+		# The walls' line broken (`r_vale_relief`): pushed out in buttresses, cut
+		# back in sharp gullies (a ridged noise turned over), read once, and only
+		# where a wall's foot is near enough for it to matter.
+		var relief := 0.0
+		var relief_read := r_vale_relief <= 0.0
 		var n := r_vale.size()/VALE_ROW
-		for i in range(1,n+1):
-			var q := i*VALE_ROW
-			if i == n or r_vale[q+4] > 0.5:
-				# A line ends: fold it into the rest.
-				if cur < INF:
-					if best == INF:
-						best = cur
-						best_rock = cur_rock
-					else:
-						var m := clampf(0.5+0.5*(best-cur)/VALE_JOIN,0.0,1.0)
-						best = lerpf(best,cur,m)-VALE_JOIN*m*(1.0-m)
-						best_rock = lerpf(best_rock,cur_rock,m)
-				cur = INF
-				continue
-			var p := q-VALE_ROW
-			var ax := float(r_vale[p])
-			var az := float(r_vale[p+1])
-			var ex := float(r_vale[q])-ax
-			var ez := float(r_vale[q+1])-az
-			var t := clampf(((px-ax)*ex+(pz-az)*ez)/maxf(ex*ex+ez*ez,1e-6),0.0,1.0)
-			var dx := px-(ax+ex*t)
-			var dz := pz-(az+ez*t)
-			var dc := sqrt(dx*dx+dz*dz)
-			var left := ex*dz-ez*dx >= 0.0
-			var busy := lerpf(float(r_vale[p+8]),float(r_vale[q+8]),t)
-			if dc < near:
-				near = dc
-				var el := maxf(sqrt(ex*ex+ez*ez),1e-6)
-				_vale_dir = Vector2(ex/el,ez/el)
-				_vale_r = dc if left else -dc
-				_vale_busy = busy
-			var half := lerpf(float(r_vale[p+3]),float(r_vale[q+3]),t)
-			var wall := lerpf(float(r_vale[p+5]),float(r_vale[q+5]),t) if left else lerpf(float(r_vale[p+6]),float(r_vale[q+6]),t)
-			if busy > 0.0:
-				# A spur: this side's wall reaching into the floor, every
-				# VALE_SPUR_EVERY m of the line, the two sides turn about.
-				var c := 0.5+0.5*cos(TAU*(lerpf(float(r_vale[p+7]),float(r_vale[q+7]),t)/VALE_SPUR_EVERY+(0.5 if left else 0.0)))
-				var lobe := c*c*c*c*busy
-				half *= 1.0-lobe
-				wall = maxf(wall,minf(lobe*2.0,1.0))
-			var s := maxf(dc-half,0.0)
-			var v := lerpf(float(r_vale[p+2]),float(r_vale[q+2]),t)+r_vale_slope*s*s/(s+r_vale_ease)+wall*r_vale_wall*smoothstep(0.0,VALE_WALL_RUN,s)
-			if v < cur:
-				cur = v
-				cur_rock = wall*smoothstep(0.0,VALE_WALL_RUN*0.3,s)*(1.0-smoothstep(VALE_WALL_RUN,VALE_WALL_RUN*2.0,s))
-			if s < best_s: best_s = s
+		_vale_line = 0
+		_vale_way = 0.0
+		var line := -1
+		# Each line's land is read off its nearest stretch: the segments
+		# weighted by how near they pass (VALE_BLEND), not the lowest of them.
+		# (The lowest stood every point on the floor of the farthest segment
+		# end within its half-width downstream: the floor, and the river on
+		# it, in flat terraces with a drop between, one a segment.)
+		var la := 1
+		while la < n:
+			line += 1
+			var lb := la
+			while lb < n and not r_vale[lb*VALE_ROW+4] > 0.5: lb += 1
+			# The line's segments are rows la..lb-1 (each from the row before it).
+			var line_near := INF
+			for i in range(la,lb):
+				var q := i*VALE_ROW
+				var p := q-VALE_ROW
+				var ax := float(r_vale[p])
+				var az := float(r_vale[p+1])
+				var ex := float(r_vale[q])-ax
+				var ez := float(r_vale[q+1])-az
+				var t := clampf(((px-ax)*ex+(pz-az)*ez)/maxf(ex*ex+ez*ez,1e-6),0.0,1.0)
+				var dx := px-(ax+ex*t)
+				var dz := pz-(az+ez*t)
+				line_near = minf(line_near,sqrt(dx*dx+dz*dz))
+			var sum_w := 0.0
+			var sum_v := 0.0
+			var sum_rock := 0.0
+			for i in range(la,lb):
+				var q := i*VALE_ROW
+				var p := q-VALE_ROW
+				var ax := float(r_vale[p])
+				var az := float(r_vale[p+1])
+				var ex := float(r_vale[q])-ax
+				var ez := float(r_vale[q+1])-az
+				var t := clampf(((px-ax)*ex+(pz-az)*ez)/maxf(ex*ex+ez*ez,1e-6),0.0,1.0)
+				var dx := px-(ax+ex*t)
+				var dz := pz-(az+ez*t)
+				var dc := sqrt(dx*dx+dz*dz)
+				var left := ex*dz-ez*dx >= 0.0
+				var busy := lerpf(float(r_vale[p+8]),float(r_vale[q+8]),t)
+				if dc < near:
+					near = dc
+					var el := maxf(sqrt(ex*ex+ez*ez),1e-6)
+					_vale_dir = Vector2(ex/el,ez/el)
+					_vale_r = dc if left else -dc
+					_vale_busy = busy
+					_vale_line = line
+					_vale_way = lerpf(float(r_vale[p+7]),float(r_vale[q+7]),t)
+				var half := lerpf(float(r_vale[p+3]),float(r_vale[q+3]),t)
+				var wall := lerpf(float(r_vale[p+5]),float(r_vale[q+5]),t) if left else lerpf(float(r_vale[p+6]),float(r_vale[q+6]),t)
+				if busy > 0.0:
+					# A spur: this side's wall reaching into the floor, every
+					# VALE_SPUR_EVERY m of the line, the two sides turn about.
+					var c := 0.5+0.5*cos(TAU*(lerpf(float(r_vale[p+7]),float(r_vale[q+7]),t)/VALE_SPUR_EVERY+(0.5 if left else 0.0)))
+					var lobe := c*c*c*c*busy
+					half *= 1.0-lobe
+					wall = maxf(wall,minf(lobe*2.0,1.0))
+				var s := maxf(dc-half,0.0)
+				if s < best_s: best_s = s
+				var off := dc-line_near
+				if off >= VALE_BLEND*5.0: continue
+				if wall > 0.0 and not relief_read and dc-half > -r_vale_relief and dc-half < VALE_WALL_RUN*2.0+r_vale_relief:
+					relief = -r_vale_relief*_ridges.get_noise_2d(x*8.0+311.0,z*8.0-907.0)
+					relief_read = true
+				var sw := dc-half+relief if wall > 0.0 else s
+				var wt := exp(-off/VALE_BLEND)*(1.0-smoothstep(VALE_BLEND*3.0,VALE_BLEND*5.0,off))
+				sum_w += wt
+				sum_v += wt*(lerpf(float(r_vale[p+2]),float(r_vale[q+2]),t)+r_vale_slope*s*s/(s+r_vale_ease)+wall*r_vale_wall*smoothstep(0.0,VALE_WALL_RUN,sw))
+				sum_rock += wt*wall*smoothstep(0.0,VALE_WALL_RUN*0.3,sw)*(1.0-smoothstep(VALE_WALL_RUN,VALE_WALL_RUN*2.0,sw))
+			la = lb+1
+			if sum_w <= 0.0: continue
+			# A line ends: fold it into the rest.
+			var cur := sum_v/sum_w
+			var cur_rock := sum_rock/sum_w
+			if best == INF:
+				best = cur
+				best_rock = cur_rock
+			else:
+				var m := clampf(0.5+0.5*(best-cur)/VALE_JOIN,0.0,1.0)
+				best = lerpf(best,cur,m)-VALE_JOIN*m*(1.0-m)
+				best_rock = lerpf(best_rock,cur_rock,m)
 		# The wedges: each a tongue of land rising from its tail along its line
 		# to its tip, cliffs down its sides and off the tip.
 		var wedge := 0.0
@@ -2076,18 +2237,277 @@ class GDField extends RefCounted:
 			wx /= length
 			wz /= length
 			var along := (px-tx)*wx+(pz-tz)*wz
-			if along <= 0.0 or along >= length+VALE_WEDGE_EDGE: continue
+			if along <= 0.0 or along >= length+VALE_WEDGE_EDGE+(VALE_WEDGE_APRON if r_vale_talus > 0.0 else 0.0): continue
 			var a := minf(along/length,1.0)
 			var wide := float(r_vale_wedge[o+5])*(0.2+0.8*a)
-			var side := 1.0-smoothstep(wide,wide+VALE_WEDGE_EDGE,absf((px-tx)*wz-(pz-tz)*wx))
-			var bow := 1.0-smoothstep(0.0,VALE_WEDGE_EDGE,along-length)
+			var across := absf((px-tx)*wz-(pz-tz)*wx)
+			# Its cliffs' line broken as a wall's is (buttresses, gullies).
+			var rl := 0.0
+			if r_vale_relief > 0.0: rl = -r_vale_relief*0.8*_ridges.get_noise_2d(x*3.5-2210.0,z*3.5+1450.0)
+			var side := 1.0-smoothstep(wide+rl,wide+rl+VALE_WEDGE_EDGE,across)
+			var bow := 1.0-smoothstep(0.0,VALE_WEDGE_EDGE,along-length+rl)
 			var top := a*a*(3.0-2.0*a)
 			var on := side*bow
 			wedge += float(r_vale_wedge[o+4])*top*on
+			if r_vale_talus > 0.0:
+				# Scree heaped at the cliffs' foot, in fans.
+				var out := maxf(across-wide-rl,along-length+rl)-VALE_WEDGE_EDGE*0.5
+				var fan := 0.35+0.65*smoothstep(-0.3,0.4,_tint.get_noise_2d(x*0.6+77.0,z*0.6-191.0))
+				var fall := 1.0-smoothstep(-VALE_WEDGE_EDGE*0.5,VALE_WEDGE_APRON*fan,out)
+				wedge += minf(r_vale_talus,float(r_vale_wedge[o+4])*0.3)*top*fan*fall*fall*(1.0-on)
 			best_rock = maxf(best_rock,4.0*on*(1.0-on)*smoothstep(0.1,0.4,top))
 		_vale_rock = best_rock
 		_vale_wedge = wedge
 		return Vector2(best,best_s)
+
+	## Each fin's world box and heading, from its row.
+	func _fin_boxes() -> void:
+		_fin_box = PackedFloat32Array()
+		_fin_cs = PackedFloat32Array()
+		for i in r_vale_fins.size()/VALE_FIN_ROW:
+			var o := i*VALE_FIN_ROW
+			var hd := deg_to_rad(float(r_vale_fins[o+2]))
+			var ca := cos(hd)
+			var sa := sin(hd)
+			_fin_cs.append_array([ca,sa])
+			var tall := float(r_vale_fins[o+6])
+			var wide := float(r_vale_fins[o+4])*0.5
+			var ax := absf(float(r_vale_fins[o+7]))+wide*(FIN_BACK if float(r_vale_fins[o+8]) != 0.0 else 1.0)+wide*FIN_WOBBLE*2.0+FIN_APRON.x+FIN_APRON.y*tall+4.0
+			var az := float(r_vale_fins[o+3])*0.5
+			var ex := absf(ax*ca)+absf(az*sa)
+			var ez := absf(ax*sa)+absf(az*ca)
+			var cx := float(r_vale_fins[o])
+			var cz := float(r_vale_fins[o+1])
+			_fin_box.append_array([cx-ex,cz-ez,cx+ex,cz+ez])
+
+	## The fins' rise at world (x, z) (m, the tallest there), and `_fin_rock`.
+	func _fins(x: float, z: float) -> float:
+		var up := 0.0
+		_fin_rock = 0.0
+		_fin_dig = 0.0
+		for i in _fin_box.size()/4:
+			var b := i*4
+			if x < _fin_box[b] or x > _fin_box[b+2] or z < _fin_box[b+1] or z > _fin_box[b+3]: continue
+			var ca := float(_fin_cs[i*2])
+			var sa := float(_fin_cs[i*2+1])
+			var dx := x-float(r_vale_fins[i*VALE_FIN_ROW])
+			var dz := z-float(r_vale_fins[i*VALE_FIN_ROW+1])
+			var f := _fin(i,x,z,dx*ca+dz*sa,dz*ca-dx*sa)
+			if f > up: up = f
+		return up
+
+	## Fin `i`'s rise at local (lx across, lz along; south +) for world (x, z): the
+	## fin ridge's section (scripts/pieces/fin_ridge.gd `ridge_height`) at the
+	## row's sizes, a notch cut in its crest, boulders under its sheer faces.
+	func _fin(i: int, x: float, z: float, lx: float, lz: float) -> float:
+		var o := i*VALE_FIN_ROW
+		var half_l := float(r_vale_fins[o+3])*0.5
+		var t := lz/half_l
+		if absf(t) >= 1.0: return 0.0
+		var tall := float(r_vale_fins[o+6])
+		var width := float(r_vale_fins[o+4])
+		# The crest: a long hump, a little uneven along its length.
+		var top := tall*(0.5+0.5*cos(PI*t))*(1.0+0.1*sin(lz*0.021+float(i)*1.7)+0.05*sin(lz*0.057+float(i)*2.3))
+		var na := float(r_vale_fins[o+9])
+		if na < 1.5:
+			var nw := float(r_vale_fins[o+10])
+			var cut := 1.0-smoothstep(nw,nw+maxf(top*0.4,8.0),absf(lz-na*half_l))
+			top *= 1.0-(1.0-clampf(float(r_vale_fins[o+11]),0.0,1.0))*cut
+		if top <= 0.05: return 0.0
+		var full := clampf(top/tall,0.0,1.0)
+		var bend := float(r_vale_fins[o+7])
+		var spine := bend*sin(PI*t)
+		var slope := bend*PI*cos(PI*t)/half_l
+		var off := lx-spine
+		var side := 1.0 if off >= 0.0 else -1.0
+		var d := absf(off)/sqrt(1.0+slope*slope)
+		d += FIN_WOBBLE*width*(sin(lz*0.047+side*1.3)+0.6*sin(lz*0.121+side*2.9)+0.3*sin(lz*0.29))*sqrt(full)
+		var half_top := float(r_vale_fins[o+5])*0.5*(0.55+0.45*sqrt(full))
+		var half_base := maxf(width*0.5*(0.3+0.7*sqrt(full)),half_top+2.0)
+		if d <= half_top: return top+FIN_CROWN*tall*full*(1.0-pow(d/half_top,2.0))
+		var s := d-half_top
+		var face := float(r_vale_fins[o+8])
+		if face != 0.0 and signf(face) != side:
+			# The back: a grass ramp, its shoulder rounded.
+			var ub := clampf(s/maxf((half_base-half_top)*FIN_BACK,1.0),0.0,1.0)
+			return top*(1.0-ub*ub*(3.0-2.0*ub))
+		var lip := maxf(FIN_FACE*top,1.5)
+		# A waterfall on this side: the face sheer to the floor (no scree) by it,
+		# a plunge pool dug at its foot.
+		var talus := FIN_TALUS
+		var bite := 0.0
+		var fa := float(r_vale_fins[o+12])
+		if fa < 1.5 and side == float(r_vale_fins[o+14]):
+			var along := absf(lz-fa*half_l)
+			bite = 1.0-smoothstep(float(r_vale_fins[o+13]),float(r_vale_fins[o+13])+FIN_BITE_EDGE,along)
+			talus *= 1.0-bite
+			var pr := float(r_vale_fins[o+15])
+			var pd := (s-lip-pr)/pr
+			var pa := along/pr
+			var q := pd*pd+pa*pa
+			if q < 1.0: _fin_dig = minf(_fin_dig,-FIN_POOL_DEEP*(1.0-q)*(1.0-q))
+		if s <= lip:
+			# The lip a little rounded, then sheer.
+			var k := s/lip
+			_fin_rock = maxf(_fin_rock,smoothstep(0.2,0.6,k))
+			return top*lerpf(1.0,talus,k*k*(3.0-2.0*k)*0.25+k*0.75)
+		var run := maxf(half_base-half_top-lip,0.5)
+		var u := (s-lip)/run
+		var h := top*talus*pow(1.0-minf(u,1.0),1.6)
+		_fin_rock = maxf(_fin_rock,1.0-smoothstep(0.6,1.0,u))
+		# Boulders fallen off the face, out past the scree.
+		var apron := FIN_APRON.x+FIN_APRON.y*top
+		var w := (1.0-smoothstep(0.3,1.0+apron/run,u))*(1.0-bite)
+		if w > 0.0:
+			var bump := smoothstep(0.1,0.55,_hills.get_noise_2d(x*9.0-611.0,z*9.0+2087.0))
+			h += FIN_BOULDER*top*bump*w
+		return h
+
+	## Each scarp's world box and heading, from its row.
+	func _scarp_boxes() -> void:
+		_scarp_box = PackedFloat32Array()
+		_scarp_cs = PackedFloat32Array()
+		for i in r_vale_scarps.size()/VALE_SCARP_ROW:
+			var o := i*VALE_SCARP_ROW
+			var hd := deg_to_rad(float(r_vale_scarps[o+2]))
+			var ca := cos(hd)
+			var sa := sin(hd)
+			_scarp_cs.append_array([ca,sa])
+			# Local x across (its span and ends), z along (-back .. front).
+			var ax := float(r_vale_scarps[o+3])+SCARP_END+4.0
+			var z0 := -float(r_vale_scarps[o+6])
+			var z1 := float(r_vale_scarps[o+5])
+			var x0 := INF
+			var x1 := -INF
+			var w0 := INF
+			var w1 := -INF
+			for c in 4:
+				var lx := ax if c%2 == 0 else -ax
+				var lz := z0 if c < 2 else z1
+				var wx := float(r_vale_scarps[o])+lx*ca-lz*sa
+				var wz := float(r_vale_scarps[o+1])+lx*sa+lz*ca
+				x0 = minf(x0,wx)
+				x1 = maxf(x1,wx)
+				w0 = minf(w0,wz)
+				w1 = maxf(w1,wz)
+			_scarp_box.append_array([x0,w0,x1,w1])
+
+	## The scarps' rise over the land at world (x, z) (m; less than 0 in front of
+	## a face, where the ground is let down), and `_scarp_rock`.
+	func _scarps(x: float, z: float) -> float:
+		var up := 0.0
+		_scarp_rock = 0.0
+		for i in _scarp_box.size()/4:
+			var b := i*4
+			if x < _scarp_box[b] or x > _scarp_box[b+2] or z < _scarp_box[b+1] or z > _scarp_box[b+3]: continue
+			var ca := float(_scarp_cs[i*2])
+			var sa := float(_scarp_cs[i*2+1])
+			var dx := x-float(r_vale_scarps[i*VALE_SCARP_ROW])
+			var dz := z-float(r_vale_scarps[i*VALE_SCARP_ROW+1])
+			up += _scarp(i,dx*ca+dz*sa,dx*sa-dz*ca)
+		return up
+
+	## Scarp `i`'s rise at local (lx across, u uphill: back into it from its
+	## middle foot).
+	func _scarp(i: int, lx: float, u: float) -> float:
+		var o := i*VALE_SCARP_ROW
+		var front := float(r_vale_scarps[o+5])
+		var back := float(r_vale_scarps[o+6])
+		if u <= -front or u >= back: return 0.0
+		var e := absf(lx)-float(r_vale_scarps[o+3])
+		if e >= SCARP_END: return 0.0
+		var salt := float(i)*1373.0
+		# Its ends ragged: each dies out over its own length, the lip bending back.
+		var fade := 1.0-smoothstep(-SCARP_END*0.55,SCARP_END,e+70.0*_valley_wide.get_noise_2d(signf(lx)*600.0+salt,u*2.0-377.0))
+		if fade <= 0.0: return 0.0
+		# Gullies cut back between buttresses (a ridged noise's crests, narrow).
+		var g := smoothstep(0.35,0.85,_ridges.get_noise_2d(lx*1.4+salt+71.0,1733.0))
+		var lip := SCARP_WANDER*_valley_wide.get_noise_2d(lx*2.4+salt+311.0,911.0)+SCARP_GULLY*g*g+maxf(e+SCARP_END*0.55,0.0)*0.6
+		var tall := float(r_vale_scarps[o+4])*(0.82+0.3*_valley_wide.get_noise_2d(lx*3.0+salt-517.0,-233.0))*fade
+		# A gully's floor a ramp up to the top; the face gentler as it dies out.
+		var run := SCARP_RUN*(1.0+3.0*g)/(0.3+0.7*fade)
+		var s := u-lip
+		var rise := 0.0
+		if s > 0.0:
+			var t := minf(s/run,1.0)
+			rise = tall*t*t*(3.0-2.0*t)
+			_scarp_rock = smoothstep(0.03,0.15,t)*(1.0-smoothstep(0.8,1.0,t))*smoothstep(0.7,1.5,tall/run)
+		# Scree leaning on the foot and fanned out in front (out of the gullies most).
+		var fan := 0.55+0.45*_tint.get_noise_2d(lx*0.9+salt-401.0,263.0)
+		var apron := tall*SCARP_APRON*fan*(1.0+g)
+		var lean := run*0.3
+		if s < lean and s > -apron:
+			var k := 1.0-(lean-s)/(apron+lean)
+			var scree := tall*SCARP_TALUS*fan*k*k
+			if scree > rise:
+				rise = scree
+				_scarp_rock *= 0.3
+		# Less the level change it gathers (the land's own climb over its run).
+		var lt := clampf((u+front)/(front+back),0.0,1.0)
+		var ez := SCARP_EASE*0.5
+		var pe := 1.0/(1.0-ez)
+		var level := pe*(lt-ez*0.5)
+		if lt < ez: level = pe*lt*lt/(2.0*ez)
+		elif lt > 1.0-ez: level = 1.0-pe*(1.0-lt)*(1.0-lt)/(2.0*ez)
+		return (rise-tall*level)*smoothstep(-front,-front+80.0,u)*smoothstep(back,back-80.0,u)
+
+	## Knolls at (x, z) (shares of `r_vale_knoll`) from the nearest line's cells
+	## (`_vale_line`, `_vale_way`, `_vale_r`), and `_knoll_rock`.
+	func _knolls(x: float, z: float) -> float:
+		_knoll_rock = 0.0
+		var ci := floori(_vale_way/KNOLL_CELL.x)
+		var cj := floori(_vale_r/KNOLL_CELL.y)
+		# Their outlines lumpy (one noise for all of them at the point).
+		var lump := 1.0+0.35*_hills.get_noise_2d(x*3.1-977.0,z*3.1+421.0)
+		var most := 0.0
+		var sum := 0.0
+		var crag := 0.0
+		for di in range(-1,2):
+			for dj in range(-1,2):
+				var h := _cell_hash(_vale_line,ci+di,cj+dj)
+				if _cell_unit(h,0) > KNOLL_SHARE: continue
+				var cu := (float(ci+di)+0.15+0.7*_cell_unit(h,1))*KNOLL_CELL.x
+				var cv := (float(cj+dj)+0.2+0.6*_cell_unit(h,2))*KNOLL_CELL.y
+				var half_l := 45.0+75.0*_cell_unit(h,3)
+				var half_w := 16.0+20.0*_cell_unit(h,4)
+				var a := (_vale_way-cu)/half_l
+				# The steep end one way or the other, the tail the other.
+				var steep := 1.0 if _cell_unit(h,6) < 0.5 else -1.0
+				a *= 2.4 if a*steep > 0.0 else 0.75
+				var b := (_vale_r-cv-(_cell_unit(h,7)-0.5)*1.2*half_w*a*a)/half_w
+				var q := (a*a+b*b)*lump
+				if q >= 1.0: continue
+				var f := 1.0-q
+				var tall := 0.45+0.55*_cell_unit(h,5)
+				var up := tall*f*f
+				sum += up
+				most = maxf(most,up)
+				if q < 0.35 and _cell_unit(h,8) < KNOLL_ROCK: crag = maxf(crag,tall*(1.0-q/0.35))
+		if sum <= 0.0: return 0.0
+		# Where they meet they merge (a soft union).
+		var k := most+0.45*(sum-most)
+		if crag > 0.0:
+			# Rock broken through the crest: craggy, bare.
+			var c := smoothstep(-0.1,0.6,_ridges.get_noise_2d(x*25.0+1999.0,z*25.0-2777.0))*crag
+			k += 0.28*c
+			_knoll_rock = smoothstep(0.3,0.55,c)
+		return k
+
+	## A knoll cell's hash (32 bits) from its line and indices; `_cell_unit` a
+	## 0..1 draw of it (n: which). Integer only, so the native field's agrees.
+	static func _cell_mix(h: int) -> int:
+		h ^= h >> 15
+		h = (h*0x2c1b3c6d) & 0xFFFFFFFF
+		h ^= h >> 12
+		h = (h*0x297a2d39) & 0xFFFFFFFF
+		h ^= h >> 15
+		return h
+
+	static func _cell_hash(a: int, b: int, c: int) -> int:
+		return _cell_mix((((a & 0xFFFFFFFF)*0x27d4eb2d) & 0xFFFFFFFF) ^ (((b & 0xFFFFFFFF)*0x165667b1) & 0xFFFFFFFF) ^ (((c & 0xFFFFFFFF)*0x3c6ef35f) & 0xFFFFFFFF))
+
+	static func _cell_unit(h: int, n: int) -> float:
+		return float(_cell_mix(h ^ ((n*0x45d9f3b) & 0xFFFFFFFF)) & 0xFFFF)/65535.0
 
 	## The world's rim (rim_tall > 0): a ring of mountains the land climbs into
 	## toward the (wobbled) edge line, from r_rim_ramp m short of it, standing
@@ -2104,6 +2524,34 @@ class GDField extends RefCounted:
 		var tall := clampf(_peak.get_noise_2d(x,z)*0.9+0.5,0.0,1.0)
 		var ridge := _ridges.get_noise_2d(x,z)*0.5+0.5
 		var rise := r_rim_tall*p*(0.15+p*(0.45+0.3*tall+0.25*crest*crest)*(0.7+0.3*ridge))
+		if r_rim_relief > 0.0:
+			var up := smoothstep(RIM_RELIEF_FROM.x,RIM_RELIEF_FROM.y,rise)
+			if up > 0.0:
+				# The face's fall: the edge line's normal at the point.
+				var ex := x-float(_coast_edge.x)
+				var ez := z-float(_coast_edge.y)
+				var ddx := absf(ex)-(float(_coast_edge.z)-float(_coast_edge.w))
+				var ddz := absf(ez)-(float(_coast_edge.z)-float(_coast_edge.w))
+				var nx := 0.0
+				var nz := 0.0
+				if ddx > 0.0 and ddz > 0.0:
+					var l := sqrt(ddx*ddx+ddz*ddz)
+					nx = signf(ex)*ddx/l
+					nz = signf(ez)*ddz/l
+				elif ddx > ddz:
+					nx = signf(ex)
+				else:
+					nz = signf(ez)
+				# The point squeezed along it, so the noise runs down the face:
+				# ribs (a ridged noise's crests) and couloirs between, and the
+				# skyline broken up where it climbs to the crest.
+				var fall := (ex*nx+ez*nz)*RIM_RELIEF_SQUEEZE
+				var qx := x-nx*fall
+				var qz := z-nz*fall
+				var rib := _ridges.get_noise_2d(qx*3.0+4127.0,qz*3.0-2459.0)
+				var cut := maxf(_ridges.get_noise_2d(qx*2.2-1543.0,qz*2.2+3061.0),0.0)
+				var sky := _valley_wide.get_noise_2d(qx*2.2-3301.0,qz*2.2+1877.0)
+				rise += r_rim_relief*up*(rib-0.8*cut*cut+0.9*sky*smoothstep(0.55,0.95,p))
 		return Vector2(rise,p)
 
 	## The land before the carve: continents, hills, ranges, meadows, valleys.
@@ -2195,12 +2643,33 @@ class GDField extends RefCounted:
 		# The rim, before the valleys: they cut into its foot and close as it
 		# climbs (`rim_p`), their rivers ending there.
 		var rim_p := 0.0
+		_foot_push = 0.0
 		if r_rim_tall > 0.0:
 			var rim := _rim(x,z)
 			if rim.y > 0.0:
 				# A placed valley notches the rim: a pass between its peaks.
 				var open := 1.0
-				if not r_vale.is_empty(): open = smoothstep(0.0,VALE_RIM,_vale(x,z).y)
+				if not r_vale.is_empty():
+					var va := _vale(x,z)
+					var foot := va.y
+					# The foot not a ruled line: lobes and spurs pushed out onto the
+					# floor, bays and gullies cut back (`r_vale_foot` m), never into
+					# a lake (land under the water stays as it was).
+					# (Further up than VALE_FULL and the push, none of it matters.)
+					var near := va.y < VALE_FULL+r_vale_foot and (r_vale_foot > 0.0 or r_vale_talus > 0.0)
+					var dry := smoothstep(0.0,8.0,va.x) if near else 0.0
+					if r_vale_foot > 0.0 and near:
+						var lobe := _valley_wide.get_noise_2d(x*1.9+517.0,z*1.9-211.0)
+						var rib := _ridges.get_noise_2d(x*2.6-1733.0,z*2.6+977.0)
+						_foot_push = r_vale_foot*(0.45*lobe+0.55*rib)*dry
+					foot += _foot_push
+					open = smoothstep(0.0,VALE_RIM,foot)
+					if r_vale_talus > 0.0 and near and foot < VALE_RIM:
+						# Scree fans at the foot, running out onto the floor (gone
+						# into the rock up the wall).
+						var fan := 0.3+0.7*smoothstep(-0.25,0.45,_tint.get_noise_2d(x*0.9-401.0,z*0.9+263.0))
+						var run := smoothstep(-VALE_TALUS_RUN*fan,VALE_RIM*0.15,foot)*(1.0-smoothstep(VALE_RIM*0.3,VALE_RIM,foot))
+						h += r_vale_talus*fan*run*run*dry*rim.y
 				rim_p = rim.y
 				h += rim.x*open
 				mountain = maxf(mountain,rim.y)
@@ -2348,7 +2817,8 @@ class GDField extends RefCounted:
 		# a floor, all of it VALE_FULL m off one); a floor is a meadow.
 		if not r_vale.is_empty():
 			var vale := _vale(x,z)
-			var keep := r_vale_keep+(1.0-r_vale_keep)*smoothstep(0.0,VALE_FULL,vale.y)
+			# (Under the rim its foot's push moves where the land comes back too.)
+			var keep := r_vale_keep+(1.0-r_vale_keep)*smoothstep(0.0,VALE_FULL,vale.y+_foot_push)
 			if r_vale_river > 0.0:
 				# The river down the line: the floor dead level by it (its banks'
 				# top), the water VALE_RIVER_DROP under that, running the line's way.
@@ -2357,7 +2827,11 @@ class GDField extends RefCounted:
 				last_river_r = _vale_r
 				last_river_w = r_vale_river
 				_river_top = SEA_Y+vale.x
-				last_river_y = _river_top-VALE_RIVER_DROP
+				# Never under the lake's water (the sea's level): there it eases
+				# into it flat, and where the floor sinks under it `_river` ends
+				# the river (else it ran on along the lake's bed, a strip seen
+				# through the water).
+				last_river_y = SEA_Y+_mouth_level(vale.x-VALE_RIVER_DROP)
 				_river_k = 1.0
 				_river_mouth = 0.0
 				_river_bed = RIVER_BED+0.8
@@ -2365,10 +2839,37 @@ class GDField extends RefCounted:
 				last_river_flow = _vale_dir*VALE_RIVER_FLOW
 			h = vale.x+h*keep+_vale_wedge
 			if r_vale_knoll > 0.0 and _vale_busy > 0.0 and vale.y < 60.0:
-				# Rock knolls standing in a busy floor, off the river; trees take them.
-				var kn := smoothstep(0.2,0.5,_hills.get_noise_2d(x*2.3,z*2.3))*minf(_vale_busy*2.5,1.0)*smoothstep(40.0,110.0,absf(_vale_r))*(1.0-smoothstep(0.0,60.0,vale.y))
-				h += kn*r_vale_knoll
-				meadow *= 1.0-smoothstep(0.15,0.5,kn)
+				# Knolls on a busy floor, off the river, in groups; trees take them.
+				var kw := minf(_vale_busy*2.5,1.0)*smoothstep(40.0,110.0,absf(_vale_r))*(1.0-smoothstep(0.0,60.0,vale.y))
+				if kw > 0.0: kw *= smoothstep(KNOLL_GROUP.x,KNOLL_GROUP.y,_valley_wide.get_noise_2d(x*0.8+733.0,z*0.8-1499.0))
+				# None among the fins (their slots stay open), eased in KNOLL_FIN_CLEAR m out of their boxes.
+				if kw > 0.0:
+					for fb in _fin_box.size()/4:
+						var o := fb*4
+						var d := minf(minf(x-_fin_box[o],_fin_box[o+2]-x),minf(z-_fin_box[o+1],_fin_box[o+3]-z))
+						if d > -KNOLL_FIN_CLEAR: kw *= smoothstep(0.0,KNOLL_FIN_CLEAR,-d)
+				if kw > 0.0:
+					var kn := _knolls(x,z)*kw
+					h += kn*r_vale_knoll
+					meadow *= (1.0-smoothstep(0.15,0.5,kn))*(1.0-_knoll_rock*kw)
+			if r_vale_hummock > 0.0 and vale.y < 80.0:
+				# A floor's roll: hummocks and swales in patches, off the river and
+				# the lakes; between the patches the floor stays flat to land on.
+				var hk := (1.0-smoothstep(20.0,80.0,vale.y))*smoothstep(VALE_HUMMOCK_RIVER.x,VALE_HUMMOCK_RIVER.y,absf(_vale_r))*smoothstep(2.0,10.0,vale.x)
+				if hk > 0.0: hk *= smoothstep(0.0,0.3,_valley_wide.get_noise_2d(x*1.4+2311.0,z*1.4-1291.0))
+				if hk > 0.0:
+					h += r_vale_hummock*hk*_hills.get_noise_2d(x*2.6+1201.0,z*2.6-733.0)
+			if not r_vale_fins.is_empty():
+				var fin := _fins(x,z)
+				if fin > 0.0 or _fin_dig < 0.0:
+					h += fin+_fin_dig
+					meadow *= 1.0-_fin_rock
+			if not r_vale_scarps.is_empty():
+				# (The river through it in a gorge of its own cutting.)
+				var sc := _scarps(x,z)*smoothstep(SCARP_GORGE.x,SCARP_GORGE.y,absf(_vale_r))
+				if sc != 0.0:
+					h += sc
+					meadow *= 1.0-_scarp_rock
 			# The walls, spurs and a wedge's cliffs are rock: carved as a mesa's are.
 			_rock = maxf(_rock,_vale_rock)
 			meadow *= 1.0-smoothstep(0.2,0.6,_vale_rock)

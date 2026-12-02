@@ -20,6 +20,7 @@ extends RefCounted
 const KINDS := {
 	"marker": preload("res://scripts/endless/kinds/marker.gd"),
 	"curtain": preload("res://scripts/endless/kinds/curtain.gd"),
+	"megalith": preload("res://scripts/endless/kinds/megalith.gd"),
 }
 
 ## Whether `kind` is in the table.
