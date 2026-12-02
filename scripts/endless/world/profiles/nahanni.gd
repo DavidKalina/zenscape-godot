@@ -103,7 +103,9 @@ func _init() -> void:
 	paint["river_rush"] = 1.0
 	(paint.ground as Dictionary).merge({"alpine_lift":480.0,"turf_high":Vector2(380.0,540.0),"alpine_stone":Vector2(430.0,720.0),"summit_snow":Vector2(700.0,950.0)},true)
 	layers = {"trees":true,"grass":true,"birds":true,"fish":true,"tunnels":0.0,"arches":0.0,"splits":0.0,"stacks":0.0,
-		"balloons":true,"whale":false,"peak":false,"traffic":-1}
+		"balloons":true,"whale":false,"peak":false,"traffic":-1,
+		# The megaliths (world/nahanni/placed.gd) in a dark weathered sarsen grey.
+		"ruin_tone":"sarsen"}
 	# The hot air balloons (endless_balloons.gd): groups only over the valley
 	# floors and the lakes (the vale rows), a little ahead (the valleys bend),
 	# coming more often and overlapping (room), so a handful hang in view;
