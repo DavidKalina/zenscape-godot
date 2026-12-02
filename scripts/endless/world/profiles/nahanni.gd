@@ -59,6 +59,9 @@ func _init() -> void:
 	# The paint's heights (m over the sea) moved up with the land: turf up the
 	# valley sides, bare stone and snow only on the rim.
 	paint["alpine_lift"] = 480.0
+	# The rivers drawn as the falls are, laid flat: white streaks rushing down
+	# (EndlessLook river_rush_wanted; --river-look=mirror the water before).
+	paint["river_rush"] = 1.0
 	(paint.ground as Dictionary).merge({"alpine_lift":480.0,"turf_high":Vector2(380.0,540.0),"alpine_stone":Vector2(430.0,720.0),"summit_snow":Vector2(700.0,950.0)},true)
 	layers = {"trees":true,"grass":true,"birds":true,"fish":true,"tunnels":0.0,"arches":0.0,"splits":0.0,"stacks":0.0,
 		"balloons":false,"whale":false,"peak":false,"traffic":-1}
