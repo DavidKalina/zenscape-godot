@@ -1689,6 +1689,9 @@ class GDField extends RefCounted:
 	var _foot_push := 0.0
 	const VALE_ROW := 9
 	const VALE_JOIN := 40.0
+	## A line's segments passing this much (m) farther than its nearest weigh
+	## e times less in its land (`_vale`); none past five times it.
+	const VALE_BLEND := 50.0
 	const VALE_FULL := 700.0
 	const VALE_RIM := 500.0
 	var r_coast_wobble := 0.0
@@ -2062,8 +2065,6 @@ class GDField extends RefCounted:
 		var best := INF
 		var best_s := INF
 		var best_rock := 0.0
-		var cur := INF
-		var cur_rock := 0.0
 		var near := INF
 		_vale_r = INF
 		_vale_busy = 0.0
@@ -2073,56 +2074,83 @@ class GDField extends RefCounted:
 		var relief := 0.0
 		var relief_read := r_vale_relief <= 0.0
 		var n := r_vale.size()/VALE_ROW
-		for i in range(1,n+1):
-			var q := i*VALE_ROW
-			if i == n or r_vale[q+4] > 0.5:
-				# A line ends: fold it into the rest.
-				if cur < INF:
-					if best == INF:
-						best = cur
-						best_rock = cur_rock
-					else:
-						var m := clampf(0.5+0.5*(best-cur)/VALE_JOIN,0.0,1.0)
-						best = lerpf(best,cur,m)-VALE_JOIN*m*(1.0-m)
-						best_rock = lerpf(best_rock,cur_rock,m)
-				cur = INF
-				continue
-			var p := q-VALE_ROW
-			var ax := float(r_vale[p])
-			var az := float(r_vale[p+1])
-			var ex := float(r_vale[q])-ax
-			var ez := float(r_vale[q+1])-az
-			var t := clampf(((px-ax)*ex+(pz-az)*ez)/maxf(ex*ex+ez*ez,1e-6),0.0,1.0)
-			var dx := px-(ax+ex*t)
-			var dz := pz-(az+ez*t)
-			var dc := sqrt(dx*dx+dz*dz)
-			var left := ex*dz-ez*dx >= 0.0
-			var busy := lerpf(float(r_vale[p+8]),float(r_vale[q+8]),t)
-			if dc < near:
-				near = dc
-				var el := maxf(sqrt(ex*ex+ez*ez),1e-6)
-				_vale_dir = Vector2(ex/el,ez/el)
-				_vale_r = dc if left else -dc
-				_vale_busy = busy
-			var half := lerpf(float(r_vale[p+3]),float(r_vale[q+3]),t)
-			var wall := lerpf(float(r_vale[p+5]),float(r_vale[q+5]),t) if left else lerpf(float(r_vale[p+6]),float(r_vale[q+6]),t)
-			if busy > 0.0:
-				# A spur: this side's wall reaching into the floor, every
-				# VALE_SPUR_EVERY m of the line, the two sides turn about.
-				var c := 0.5+0.5*cos(TAU*(lerpf(float(r_vale[p+7]),float(r_vale[q+7]),t)/VALE_SPUR_EVERY+(0.5 if left else 0.0)))
-				var lobe := c*c*c*c*busy
-				half *= 1.0-lobe
-				wall = maxf(wall,minf(lobe*2.0,1.0))
-			var s := maxf(dc-half,0.0)
-			if wall > 0.0 and not relief_read and dc-half > -r_vale_relief and dc-half < VALE_WALL_RUN*2.0+r_vale_relief:
-				relief = -r_vale_relief*_ridges.get_noise_2d(x*8.0+311.0,z*8.0-907.0)
-				relief_read = true
-			var sw := dc-half+relief if wall > 0.0 else s
-			var v := lerpf(float(r_vale[p+2]),float(r_vale[q+2]),t)+r_vale_slope*s*s/(s+r_vale_ease)+wall*r_vale_wall*smoothstep(0.0,VALE_WALL_RUN,sw)
-			if v < cur:
-				cur = v
-				cur_rock = wall*smoothstep(0.0,VALE_WALL_RUN*0.3,sw)*(1.0-smoothstep(VALE_WALL_RUN,VALE_WALL_RUN*2.0,sw))
-			if s < best_s: best_s = s
+		# Each line's land is read off its nearest stretch: the segments
+		# weighted by how near they pass (VALE_BLEND), not the lowest of them.
+		# (The lowest stood every point on the floor of the farthest segment
+		# end within its half-width downstream: the floor, and the river on
+		# it, in flat terraces with a drop between, one a segment.)
+		var la := 1
+		while la < n:
+			var lb := la
+			while lb < n and not r_vale[lb*VALE_ROW+4] > 0.5: lb += 1
+			# The line's segments are rows la..lb-1 (each from the row before it).
+			var line_near := INF
+			for i in range(la,lb):
+				var q := i*VALE_ROW
+				var p := q-VALE_ROW
+				var ax := float(r_vale[p])
+				var az := float(r_vale[p+1])
+				var ex := float(r_vale[q])-ax
+				var ez := float(r_vale[q+1])-az
+				var t := clampf(((px-ax)*ex+(pz-az)*ez)/maxf(ex*ex+ez*ez,1e-6),0.0,1.0)
+				var dx := px-(ax+ex*t)
+				var dz := pz-(az+ez*t)
+				line_near = minf(line_near,sqrt(dx*dx+dz*dz))
+			var sum_w := 0.0
+			var sum_v := 0.0
+			var sum_rock := 0.0
+			for i in range(la,lb):
+				var q := i*VALE_ROW
+				var p := q-VALE_ROW
+				var ax := float(r_vale[p])
+				var az := float(r_vale[p+1])
+				var ex := float(r_vale[q])-ax
+				var ez := float(r_vale[q+1])-az
+				var t := clampf(((px-ax)*ex+(pz-az)*ez)/maxf(ex*ex+ez*ez,1e-6),0.0,1.0)
+				var dx := px-(ax+ex*t)
+				var dz := pz-(az+ez*t)
+				var dc := sqrt(dx*dx+dz*dz)
+				var left := ex*dz-ez*dx >= 0.0
+				var busy := lerpf(float(r_vale[p+8]),float(r_vale[q+8]),t)
+				if dc < near:
+					near = dc
+					var el := maxf(sqrt(ex*ex+ez*ez),1e-6)
+					_vale_dir = Vector2(ex/el,ez/el)
+					_vale_r = dc if left else -dc
+					_vale_busy = busy
+				var half := lerpf(float(r_vale[p+3]),float(r_vale[q+3]),t)
+				var wall := lerpf(float(r_vale[p+5]),float(r_vale[q+5]),t) if left else lerpf(float(r_vale[p+6]),float(r_vale[q+6]),t)
+				if busy > 0.0:
+					# A spur: this side's wall reaching into the floor, every
+					# VALE_SPUR_EVERY m of the line, the two sides turn about.
+					var c := 0.5+0.5*cos(TAU*(lerpf(float(r_vale[p+7]),float(r_vale[q+7]),t)/VALE_SPUR_EVERY+(0.5 if left else 0.0)))
+					var lobe := c*c*c*c*busy
+					half *= 1.0-lobe
+					wall = maxf(wall,minf(lobe*2.0,1.0))
+				var s := maxf(dc-half,0.0)
+				if s < best_s: best_s = s
+				var off := dc-line_near
+				if off >= VALE_BLEND*5.0: continue
+				if wall > 0.0 and not relief_read and dc-half > -r_vale_relief and dc-half < VALE_WALL_RUN*2.0+r_vale_relief:
+					relief = -r_vale_relief*_ridges.get_noise_2d(x*8.0+311.0,z*8.0-907.0)
+					relief_read = true
+				var sw := dc-half+relief if wall > 0.0 else s
+				var wt := exp(-off/VALE_BLEND)*(1.0-smoothstep(VALE_BLEND*3.0,VALE_BLEND*5.0,off))
+				sum_w += wt
+				sum_v += wt*(lerpf(float(r_vale[p+2]),float(r_vale[q+2]),t)+r_vale_slope*s*s/(s+r_vale_ease)+wall*r_vale_wall*smoothstep(0.0,VALE_WALL_RUN,sw))
+				sum_rock += wt*wall*smoothstep(0.0,VALE_WALL_RUN*0.3,sw)*(1.0-smoothstep(VALE_WALL_RUN,VALE_WALL_RUN*2.0,sw))
+			la = lb+1
+			if sum_w <= 0.0: continue
+			# A line ends: fold it into the rest.
+			var cur := sum_v/sum_w
+			var cur_rock := sum_rock/sum_w
+			if best == INF:
+				best = cur
+				best_rock = cur_rock
+			else:
+				var m := clampf(0.5+0.5*(best-cur)/VALE_JOIN,0.0,1.0)
+				best = lerpf(best,cur,m)-VALE_JOIN*m*(1.0-m)
+				best_rock = lerpf(best_rock,cur_rock,m)
 		# The wedges: each a tongue of land rising from its tail along its line
 		# to its tip, cliffs down its sides and off the tip.
 		var wedge := 0.0
@@ -2537,7 +2565,11 @@ class GDField extends RefCounted:
 				last_river_r = _vale_r
 				last_river_w = r_vale_river
 				_river_top = SEA_Y+vale.x
-				last_river_y = _river_top-VALE_RIVER_DROP
+				# Never under the lake's water (the sea's level): there it eases
+				# into it flat, and where the floor sinks under it `_river` ends
+				# the river (else it ran on along the lake's bed, a strip seen
+				# through the water).
+				last_river_y = SEA_Y+_mouth_level(vale.x-VALE_RIVER_DROP)
 				_river_k = 1.0
 				_river_mouth = 0.0
 				_river_bed = RIVER_BED+0.8
