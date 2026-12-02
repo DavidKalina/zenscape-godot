@@ -662,7 +662,7 @@ private:
 	// land_field.gd `_fin_boxes`: each fin's world box and heading.
 	static constexpr int64_t FIN_ROW = 12;
 	static constexpr double FIN_FACE = 0.06, FIN_CROWN = 0.0133, FIN_TALUS = 0.28, FIN_WOBBLE = 0.033, FIN_BACK = 2.6;
-	static constexpr double FIN_APRON_X = 14.0, FIN_APRON_Y = 0.45, FIN_BOULDER = 0.07;
+	static constexpr double FIN_APRON_X = 10.0, FIN_APRON_Y = 0.25, FIN_BOULDER = 0.05;
 	void fin_boxes() {
 		fin_box.clear();
 		fin_cs.clear();

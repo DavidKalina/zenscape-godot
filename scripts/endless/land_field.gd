@@ -1660,8 +1660,8 @@ class GDField extends RefCounted:
 	const FIN_WOBBLE := 0.033
 	const FIN_BACK := 2.6
 	## Boulders below a sheer face: how far out (m, plus a share of its height) and tall (share).
-	const FIN_APRON := Vector2(14.0,0.45)
-	const FIN_BOULDER := 0.07
+	const FIN_APRON := Vector2(10.0,0.25)
+	const FIN_BOULDER := 0.05
 	var _vale_dir := Vector2.ZERO
 	## The valleys' rock less ruled (all m, 0 off): `vale_relief` buttresses and
 	## gullies in a wall's line and a wedge's sides; `vale_foot` the rim's foot
