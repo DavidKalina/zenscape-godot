@@ -14,10 +14,12 @@
 ##
 ## Where a wisp is born: a spot drawn in a corridor ahead of the camera, as
 ## far as the eye travels in AHEAD seconds (AHEAD_M at least and most), within
-## the view's width; kept if a drift lies there (its weight over BLOOM_MIN)
-## and a gust is passing (bands of gusts rolling downwind, as the meadow's
-## own: so patches go off in turns, not all at once). RATE wisps a second at
-## most, more in a stronger wind.
+## the view; kept if a drift lies there (its weight over BLOOM_MIN), a gust is
+## passing (bands of gusts rolling downwind, as the meadow's own: so patches
+## go off in turns, not all at once), the ground is turf and the eye can see
+## it (no knoll between). RATE wisps a second at most, more in a stronger
+## wind. The specks start over the grass's tops (FROM: the endless grass
+## stands several metres tall and hides anything lower farther out).
 ##
 ## Flags: --flower-pollen=0 none; --flower-pollen=X the wisps' rate (and pool)
 ## times X (1).
@@ -29,7 +31,7 @@ const SHADER = preload("res://shaders/flower_pollen.gdshader")
 
 ## Wisps alive at most (a ring of slots), the specks in each.
 const WISPS := 40
-const SPECKS := 26
+const SPECKS := 22
 ## Wisps born a second at most (at the reference air AIR m/s), and spots tried
 ## a frame for them.
 const RATE := 2.2
@@ -44,26 +46,30 @@ const SIDE := 0.8
 ## A drift's weight a spot needs, and the gusts' share a spot needs.
 const BLOOM_MIN := 0.35
 const GUST_MIN := 0.3
+## The sight test: how high over a drift the wisp is looked for (m), and
+## the land samples along the sight.
+const SEEN_OVER := 6.0
+const SEEN_STEPS := 14
 ## None from this high over the ground (m): thinning from x, none from y.
 const HIGH := Vector2(60.0,140.0)
 ## A wisp: its patch (m across), where its specks start (m over the ground:
-## the flower heads), how long the gust takes to lift them all (s).
-const PATCH := Vector2(1.2,3.0)
-const FROM := Vector2(0.5,1.2)
-const LIFT_TIME := 1.1
+## over the tall grass's tops), how long the gust takes to lift them all (s).
+const PATCH := Vector2(0.8,2.0)
+const FROM := Vector2(4.0,5.5)
+const LIFT_TIME := 1.8
 ## A speck: its size (m), life (s), how high it rises (m), its spread across
 ## the wind (m/s^0.5), the share of the air's speed it rides at, and the
 ## least carry (m/s) so a calm still drifts.
 const SIZE := Vector2(0.045,0.08)
 const LIFE := Vector2(3.2,6.0)
-const RISE := Vector2(0.8,3.5)
-const SPREAD := Vector2(0.35,0.9)
+const RISE := Vector2(1.5,5.0)
+const SPREAD := Vector2(0.2,0.55)
 const CARRY := Vector2(0.7,1.1)
 const CARRY_MIN := 0.9
 ## A speck's opacity and colour (linear): warm pollen gold, a little of the
 ## drift's own wash (TINT of it).
 const OPACITY := 1.0
-const COLOUR := Color(1.0,0.82,0.42)
+const COLOUR := Color(1.0,0.78,0.34)
 const TINT := 0.2
 
 var amount := 1.0
@@ -76,6 +82,8 @@ var _rng := RandomNumberGenerator.new()
 var _look: Object
 var _camera: Camera3D
 var _grass: Callable
+## The land field (its colour, to keep to turf), or null.
+var _field: RefCounted
 var _mm: MultiMesh
 var _mat: ShaderMaterial
 var _slot := 0
@@ -107,6 +115,8 @@ func setup(land_seed: int, look: Object, camera: Camera3D, grass: Callable) -> v
 	_look = look
 	_camera = camera
 	_grass = grass
+	var f: Variant = get_parent().get("field") if get_parent() != null else null
+	if f is RefCounted: _field = f
 	amount = asked()
 	_slots = clampi(roundi(WISPS*maxf(amount,1.0)),1,WISPS*4)
 	var quad := QuadMesh.new()
@@ -132,8 +142,6 @@ func setup(land_seed: int, look: Object, camera: Camera3D, grass: Callable) -> v
 	mmi.top_level = true
 	mmi.custom_aabb = AABB(Vector3.ONE*-1.0e5,Vector3.ONE*2.0e5)
 	add_child(mmi)
-	for a: String in LaunchArgs.user_args():
-		if a.begins_with("--flower-pollen-debug="): _mat.set_shader_parameter("debug_size",float(a.get_slice("=",1)))
 
 func _process(delta: float) -> void:
 	# The drawing camera (the chase camera, or whichever the view now uses).
@@ -143,6 +151,8 @@ func _process(delta: float) -> void:
 	var t0 := Time.get_ticks_usec()
 	_clock += delta
 	_mat.set_shader_parameter("now",_clock)
+	var vp := get_viewport()
+	_mat.set_shader_parameter("screen_h",vp.get_visible_rect().size.y*vp.scaling_3d_scale)
 	var eye := _camera.global_position
 	if _last_eye != Vector3.INF:
 		var v := (eye-_last_eye)/delta
@@ -192,9 +202,33 @@ func _spawn(delta: float, eye: Vector3) -> void:
 		if gust < GUST_MIN or _rng.randf() > bloom.x*gust: continue
 		var ground := float(_grass.call(at.x,at.y))
 		if is_nan(ground): continue
+		var top := Vector3(at.x,ground+SEEN_OVER,at.y)
+		if not _camera.is_position_in_frustum(top) or not _grassy(at) or not _seen(eye,top): continue
 		_wisp(Vector3(at.x,ground,at.y),int(bloom.y),gust,way,air)
 		_owed -= 1.0
 		if _owed < 1.0: return
+
+## Whether the eye sees a wisp born at `p` (SEEN_OVER m over the drift):
+## the land (`grass`, the ground's height) along the sight, SEEN_STEPS
+## samples, below the line. A drift behind a knoll gives off none, so the
+## wisps go to the drifts the player can see coming.
+func _seen(eye: Vector3, p: Vector3) -> bool:
+	for k in range(1,SEEN_STEPS):
+		var q := eye.lerp(p,float(k)/SEEN_STEPS)
+		var h := float(_grass.call(q.x,q.z))
+		if not is_nan(h) and h > q.y: return false
+	return true
+
+## Whether the ground at `at` is turf (the balloons' test: the land's own
+## colour there green), so no wisp lifts off a bare slope the drift mask
+## crosses.
+func _grassy(at: Vector2) -> bool:
+	if _field == null: return true
+	var s: Vector2 = _field.sample(at.x,at.y)
+	var e := 4.0
+	var up := Vector3(_field.height(at.x-e,at.y)-_field.height(at.x+e,at.y),2.0*e,_field.height(at.x,at.y-e)-_field.height(at.x,at.y+e)).normalized().y
+	var c: Color = _field.colour(at.x,at.y,s.x,up,clampf(s.y,0.0,1.0))
+	return c.g > c.r*1.02 and c.g > c.b*1.15 and c.v < 0.75
 
 ## Bands of gusts rolling downwind (EndlessMotes `_gusty`'s shape, wider):
 ## 0 calm .. 1 in a gust's heart.
@@ -226,7 +260,7 @@ func _wisp(at: Vector3, kind: int, gust: float, way: Vector2, air: float) -> voi
 			continue
 		var off := Vector2.from_angle(_rng.randf()*TAU)*r*sqrt(_rng.randf())
 		# Stretched a little along the wind: the gust runs through the drift.
-		off += way*off.dot(way)*0.8
+		off += way*off.dot(way)*2.5
 		var p := at+Vector3(off.x,_rng.randf_range(FROM.x,FROM.y),off.y)
 		var carry := ride*_rng.randf_range(CARRY.x,CARRY.y)
 		var vel := Vector3(way.x*carry,0.0,way.y*carry)
