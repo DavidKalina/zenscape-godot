@@ -140,6 +140,7 @@ const GrassReact = preload("res://scripts/endless/grass_react.gd")
 const EndlessEddies = preload("res://scripts/endless/endless_eddies.gd")
 const EndlessMotes = preload("res://scripts/endless/endless_motes.gd")
 const FlowerPollen = preload("res://scripts/endless/flower_pollen.gd")
+const ValleyMist = preload("res://scripts/endless/valley_mist.gd")
 const LandArches = preload("res://scripts/endless/land_arches.gd")
 const LandRocks = preload("res://scripts/endless/land_rocks.gd")
 const PeakTowers = preload("res://scripts/endless/rocks/peak_towers.gd")
@@ -315,6 +316,8 @@ var lightning: Node3D
 ## The weather's rain and wet (scripts/endless/weather_rain.gd), with weather.
 var weather_rain: Node3D
 ## The 3D's scale following the frame rate (scripts/endless/dynamic_resolution.gd).
+## Dawn mist in the valleys (--valley-mist; scripts/endless/valley_mist.gd).
+var valley_mist: Node3D
 var dynamic_res := preload("res://scripts/endless/dynamic_resolution.gd").new()
 ## The grass carpet round the eye (off at the start under --no-grass), or
 ## null under --plain-look.
@@ -840,6 +843,10 @@ func _ready() -> void:
 		grass.setup(seed,look.ground)
 		add_child(grass)
 		grass.set_enabled(EndlessGrass.wanted())
+		if ValleyMist.wanted():
+			valley_mist = ValleyMist.new()
+			add_child(valley_mist)
+			valley_mist.setup(seed,world,self)
 		if GrassReact.wanted():
 			react = GrassReact.new()
 			add_child(react)
