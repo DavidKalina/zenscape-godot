@@ -35,7 +35,7 @@ layout(set = 0, binding = 0, std430) restrict readonly buffer Params {
 	vec4 size;      // march w, h; render w, h
 	vec4 trail_on;  // points, life (s), radius (m), widening (m/s)
 	vec4 trail_box; // x0, z0, x1, z1 (m)
-	vec4 steps;     // max steps, inside steps, -, -
+	vec4 steps;     // max steps, inside steps, the clearing's radius (m), how much it thins (0..1)
 	vec4 trail[TRAIL]; // xyz; age (s)
 } P;
 
@@ -84,6 +84,9 @@ float wake(vec3 p) {
 	// there (the tube widens with its age): one tube, no seams at the joints.
 	float best = 1e9;
 	float best_life = 0.0;
+	// The clearing: the air the plane stirs thins the mist widely round it
+	// and for a few seconds behind, well short of the tube's clean hole.
+	float wide = 0.0;
 	for (int i = 0; i < n - 1; i++) {
 		vec4 a = P.trail[i];
 		vec4 b = P.trail[i + 1];
@@ -99,11 +102,16 @@ float wake(vec3 p) {
 		float r = P.trail_on.z + P.trail_on.w * sqrt(age * 4.0);
 		float d = length(off * vec3(1.0, 0.85, 1.0)) / r;
 		if (d < best) { best = d; best_life = life; }
+		if (P.steps.z > 0.0) {
+			float lw = 1.0 - smoothstep(P.trail_on.y * 0.08, P.trail_on.y * 0.5, age);
+			wide = max(wide, (1.0 - smoothstep(0.15, 1.0, length(off) / P.steps.z)) * lw);
+		}
 	}
-	if (best > 1.8) return 1.0;
+	float thin = 1.0 - P.steps.w * wide;
+	if (best > 1.8) return thin;
 	float hole = (1.0 - smoothstep(0.45, 1.0, best)) * best_life;
 	float rim = smoothstep(0.7, 1.0, best) * (1.0 - smoothstep(1.0, 1.7, best)) * best_life;
-	return 1.0 - hole + rim * 0.6;
+	return (1.0 - hole + rim * 0.6) * thin;
 }
 
 // The local burn (0 dawn .. 1 gone): ground in sun burns first.
@@ -208,6 +216,8 @@ void main() {
 		float lid;
 		float sigma = density(ps, pl, hfrac, lid);
 		inside++;
+		// Thins out toward the reach, so a far pocket comes in softly.
+		sigma *= 1.0 - smoothstep(P.mist.w * 0.7, P.mist.w, t);
 		if (sigma > 1e-5) {
 			// The light: the sun through the mist toward it (the path to the
 			// lid along the sun, at this density, and one tap), lit only where

@@ -13,21 +13,23 @@ Dawn mist on the Nahanni map as a marched volume, behind a flag, off by default.
 Flags (all in `scripts/endless/valley_mist.gd`):
 
 - `--valley-mist` on (`=always` ignores the hour, `=0` off).
-- `--valley-mist-depth=M` the layer's depth over its floor (26).
+- `--valley-mist-depth=M` the layer's depth over its floor (16).
 - `--valley-mist-density=X` density factor (1).
 - `--valley-mist-hours=A,B,C,D` in from A, full at B, burning from C, gone at D (4.2,5.2,7.4,10.6).
 - `--valley-mist-res=full` march every pixel instead of half size.
 - `--valley-mist-steps=N` most steps a ray takes inside the mist (22).
+- `--valley-mist-patch=A,B` the pockets' cut on the patch noise (-0.2,0.0); lower for more mist. `-0.5,-0.1` is the first build's near-continuous cover.
+- `--valley-mist-clear=R[,K]` the plane thins the mist within R m of it and for a few seconds behind, by K at most. Off by default (150,0.6 was flown and dropped).
 
 ## What was built
 
 - `scripts/endless/valley_mist.gd`: the node made by `studies/endless_flight.gd` when the flag is on.
   - The pool map. It is the shelved ground mist's bake (valley depth term, patch noise, steep-floor gate), with three additions: a deep-valley term (the floor must lie 25-90 m under the ground's mean over about 1.4 km, which keeps mist off shoulders), the river's nearness from `field.grid`, and a sunlit channel (a march over the heights toward the sun).
-  - The map is baked on a worker. It is baked again when the eye moves 900 m or the sun turns 1.5 degrees.
+  - The map is baked on a worker. It is 256 texels over 10.24 km, baked again when the eye moves 600 m or the sun turns 1.5 degrees. The bake's wide means change near the map's edge when it moves, so the map reaches well past what the eye can see (3.2 km plus the 600 m): at 192 texels a re-centre flipped distant pockets on and off.
   - The node also handles the hour (amount, burn), the plane's trail and the draw order.
   - The mist fades in over 4 s once the first map lands. The first map takes about 10-30 s.
 - `scripts/endless/valley_mist_effect.gd` plus `shaders/valley_mist_march.glsl`: a CompositorEffect before the see-through pass, a compute march at half the render's size each axis.
-  - Each ray runs from where it first comes under the highest lid to the scene depth, clamped at the sea plane and 3.4 km.
+  - Each ray runs from where it first comes under the highest lid to the scene depth, clamped at the sea plane and 3.2 km. The density fades out over the last 30% of that reach.
   - Above the lid it skips by the lid's slope bound. Inside it takes up to 22 steps sized to cross the layer in about 12.
   - The start is jittered per pixel and per frame.
   - Density = pool amount x a lid that heaves on two noises with a soft top x drifting 3D noise (the shared CumulusNoise volume), thinned near the top.
@@ -93,3 +95,7 @@ I did not confirm that the run was on the Full preset. The driver does not set a
 - No existing test should break: the flag is off by default, and `studies/endless_flight.gd` only gains the optional node. I did not run the suite.
 - The harness lacked one thing: `shot.py` and `shot_at` draw with their own camera, which carries no CompositorEffect. I used a look_views-style driver on the play camera instead.
 - Gotcha: `tools/godot.py` re-imports only for class_name scripts. After editing a `.glsl`, run `python tools/godot.py --import`, or the old SPIR-V runs.
+
+## After the first flights (2026-12-02)
+
+Tuned from five flights at 07:00, medium weight: depth 26 to 16 m, density 0.028 to 0.0193, the patch cut raised so the mist lies in separate pockets (about 14% of the ground round the launch point, from 19%), the map enlarged so a re-centre no longer changes what is in view, and the reach's far fade. The clearing round the plane was built, flown and turned off. Not settled: whether the appearing mist still jitters in motion (the per-frame step jitter in thin far mist and the launch fade-in were not looked at), and the mist's own cost (no mist-off flight on this map; the flights ran 50.6-56.0 fps with the GPU at 17.6-19.6 ms). Every flight showed a 17-20 ms spike in the tick's `look` part about once a minute; not traced, and not shown to be the mist.

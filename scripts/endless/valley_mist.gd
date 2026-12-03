@@ -19,19 +19,29 @@ extends Node3D
 ## the layer's depth over its floor (DEPTH); --valley-mist-density=X (1);
 ## --valley-mist-hours=A,B,C,D: in from A, full at B, burning from C, gone at D
 ## (HOURS); --valley-mist-res=full marches every pixel (half by default);
-## --valley-mist-steps=N the most steps in the mist a ray takes (STEPS_IN).
+## --valley-mist-steps=N the most steps in the mist a ray takes (STEPS_IN);
+## --valley-mist-clear=R[,K]: the plane thins the mist within R m of it and
+## for a few seconds behind, by K (0..1) at most (CLEAR; off by default,
+## 150 tried);
+## --valley-mist-patch=A,B the pockets' cut (PATCH_CUT; -0.5,-0.1 was the
+## first build's near-continuous cover).
 
 const Field = preload("res://scripts/endless/land_field.gd")
 const LaunchArgs = preload("res://scripts/launch_args.gd")
 const CumulusNoise = preload("res://scripts/cumulus_noise.gd")
 const Effect = preload("res://scripts/endless/valley_mist_effect.gd")
 
-const TEXELS := 192
-const SIDE := 7680.0
-const MOVE := 900.0
-const DEPTH := 26.0
-const DENSITY := 0.028
-const REACH := 3400.0
+## The map: TEXELS a side over SIDE m, baked again once the eye is MOVE m
+## from its middle. The bake's wide means change near the map's edge when it
+## moves, so the map reaches well past REACH + MOVE: what the eye can see of
+## it stays the same from one bake to the next (192 texels flipped distant
+## pockets on and off each time).
+const TEXELS := 256
+const SIDE := 10240.0
+const MOVE := 600.0
+const DEPTH := 16.0
+const DENSITY := 0.0193
+const REACH := 3200.0
 const HOURS := Vector4(4.2,5.2,7.4,10.6)
 const STEPS := 64
 const STEPS_IN := 22
@@ -45,8 +55,10 @@ const HOLLOW := Vector2(5.0,26.0)
 ## (the valleys under the mountains, not a hollow high on a shoulder).
 const WIDE := 18
 const DEEP := Vector2(25.0,90.0)
-const PATCH := 1100.0
-const PATCH_CUT := Vector2(-0.5,-0.1)
+## The pockets: a noise PATCH m across; mist only where it passes PATCH_CUT
+## (from .x, full at .y; lower both for more of the low ground under mist).
+const PATCH := 900.0
+const PATCH_CUT := Vector2(-0.2,0.0)
 const STEEP := Vector2(0.18,0.32)
 const WATER := 0.85
 const RIVER := 0.8
@@ -58,6 +70,8 @@ const TRAIL_EVERY := 0.45
 const TRAIL_LIFE := 14.0
 const TUBE := 11.0
 const TUBE_GROW := 3.2
+## The clearing round the plane: its radius (m) and how much it thins.
+const CLEAR := Vector2(0.0,0.6)
 const TRAIL := Effect.TRAIL
 ## Draw order: over the sea and the forest floor; under the clouds' sheet
 ## while the eye is above the mist, over it from inside.
@@ -68,6 +82,8 @@ var always := false
 var hours := HOURS
 var depth := DEPTH
 var density_k := 1.0
+var clear := CLEAR
+var patch_cut := PATCH_CUT
 var march_scale := 2
 var steps_in := STEPS_IN
 ## The hour's state now: amount (0..1, coming in) and burn (0..1, going).
@@ -124,6 +140,13 @@ func setup(land_seed: int, world: RefCounted, game: Node) -> void:
 		if a == "--valley-mist=always": always = true
 		elif a.begins_with("--valley-mist-depth="): depth = clampf(float(a.get_slice("=",1)),2.0,120.0)
 		elif a.begins_with("--valley-mist-density="): density_k = clampf(float(a.get_slice("=",1)),0.0,10.0)
+		elif a.begins_with("--valley-mist-clear="):
+			var c := a.get_slice("=",1).split(",")
+			clear.x = clampf(float(c[0]),0.0,1000.0)
+			if c.size() > 1: clear.y = clampf(float(c[1]),0.0,1.0)
+		elif a.begins_with("--valley-mist-patch="):
+			var c := a.get_slice("=",1).split(",")
+			if c.size() == 2: patch_cut = Vector2(float(c[0]),float(c[1]))
 		elif a.begins_with("--valley-mist-res="): march_scale = 1 if a.get_slice("=",1) == "full" else 2
 		elif a.begins_with("--valley-mist-steps="): steps_in = clampi(int(a.get_slice("=",1)),4,96)
 		elif a.begins_with("--valley-mist-hours="):
@@ -245,7 +268,7 @@ func _fill(cam: Camera3D, look: Node, eye: Vector3) -> void:
 	var wind: Vector2 = look.get("wind_direction") if look != null else Vector2.RIGHT
 	_drift += wind*1.6*get_process_delta_time()
 	_put4(p,40,Vector4(_drift.x,_drift.y,Field.SEA_Y,float(_frame%64)))
-	_put4(p,56,Vector4(float(STEPS),float(steps_in),0.0,0.0))
+	_put4(p,56,Vector4(float(STEPS),float(steps_in),clear.x,clear.y))
 	_put_trail(p)
 	_effect.pool = RenderingServer.texture_get_rd_texture(_tex.get_rid())
 	var noise := CumulusNoise.request()
@@ -305,7 +328,7 @@ func _put_trail(p: PackedFloat32Array) -> void:
 		_put4(p,60+i*4,q)
 		if i == 0: box = Rect2(Vector2(q.x,q.z),Vector2.ZERO)
 		else: box = box.expand(Vector2(q.x,q.z))
-	box = box.grow(TUBE+TUBE_GROW*sqrt(TRAIL_LIFE*4.0)*1.8+4.0)
+	box = box.grow(maxf(TUBE+TUBE_GROW*sqrt(TRAIL_LIFE*4.0)*1.8+4.0,clear.x))
 	_put4(p,52,Vector4(box.position.x,box.position.y,box.end.x,box.end.y))
 
 # --- The pool map ---------------------------------------------------------------
@@ -349,7 +372,7 @@ func _bake_job(at: Vector2i, old_h: PackedFloat32Array, old_r: PackedFloat32Arra
 	var got := heights(_field,at,old_h,old_r,old_at)
 	var h: PackedFloat32Array = got[0]
 	var r: PackedFloat32Array = got[1]
-	var res := bake(h,r,at,sun,depth)
+	var res := bake(h,r,at,sun,depth,patch_cut)
 	_next_top = res[1]
 	_image = res[0]
 	_next_h = h
@@ -412,7 +435,7 @@ static func _sample(h: PackedFloat32Array, r: PackedFloat32Array, field: RefCoun
 ## The pool map from the heights `h` and river `r`: RGBA float, per texel the
 ## pool's floor, how much mist it holds, the ground, and whether the ground
 ## is in sun along `sun`; and the highest lid over it: [Image, top].
-static func bake(h: PackedFloat32Array, r: PackedFloat32Array, at: Vector2i, sun: Vector3, lid_depth: float) -> Array:
+static func bake(h: PackedFloat32Array, r: PackedFloat32Array, at: Vector2i, sun: Vector3, lid_depth: float, cut := PATCH_CUT) -> Array:
 	var n := TEXELS
 	var texel := SIDE/n
 	var noise := FastNoiseLite.new()
@@ -439,7 +462,7 @@ static func bake(h: PackedFloat32Array, r: PackedFloat32Array, at: Vector2i, sun
 		if low[k] <= Field.SEA_Y+0.5: a = maxf(a,WATER)
 		var x := (at.x+i+0.5)*texel
 		var z := (at.y+j+0.5)*texel
-		amount[k] = a*smoothstep(PATCH_CUT.x,PATCH_CUT.y,noise.get_noise_2d(x,z))
+		amount[k] = a*smoothstep(cut.x,cut.y,noise.get_noise_2d(x,z))
 	amount = _box(_box(amount,n,1),n,1)
 	var lit := _lit(ground,n,texel,sun)
 	var data := PackedFloat32Array()
