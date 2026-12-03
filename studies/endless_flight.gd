@@ -139,6 +139,7 @@ const EndlessGrass = preload("res://scripts/endless/endless_grass.gd")
 const GrassReact = preload("res://scripts/endless/grass_react.gd")
 const EndlessEddies = preload("res://scripts/endless/endless_eddies.gd")
 const EndlessMotes = preload("res://scripts/endless/endless_motes.gd")
+const FlowerPollen = preload("res://scripts/endless/flower_pollen.gd")
 const LandArches = preload("res://scripts/endless/land_arches.gd")
 const LandRocks = preload("res://scripts/endless/land_rocks.gd")
 const PeakTowers = preload("res://scripts/endless/rocks/peak_towers.gd")
@@ -853,6 +854,10 @@ func _ready() -> void:
 				motes = EndlessMotes.new()
 				add_child(motes)
 				motes.setup(seed,Callable(field,"height"))
+			if FlowerPollen.wanted():
+				var fp := FlowerPollen.new()
+				add_child(fp)
+				fp.setup(seed,look,camera,Callable(self,"_grass_at"))
 			if peak != null and PeakSnow.wanted() and not ("--peak-paint=0" in preload("res://scripts/launch_args.gd").user_args()):
 				snow = PeakSnow.new()
 				add_child(snow)
