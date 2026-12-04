@@ -1932,6 +1932,11 @@ void fragment() {
 		vec3 sm_fill = mix(snow, vec3(luma(snow)) * night_grade.yzw, night_grade.x) * hemi * hollow * horizon.y * (1.0 - 0.2 * shade) * (PSNOW_FILL * mix(0.62, 1.0, sm_far) - 1.0) * snowy * ps_on;
 		EMISSION = mix(psnow_emission(EMISSION, snowy * ps_on), EMISSION + sm_fill, sm_use);
 	}
+#ifndef ZS_DRY_LAND
+	// (Land chunks no river reaches draw with ZS_DRY_LAND defined, without this
+	// block: LandStream's dry material, EndlessLook.land_shader(). Its mere
+	// presence cost every land pixel, river or not, about 1 ms a frame at
+	// 2560x1438 on Nahanni: a static cost, it stayed with the block never run.)
 	if (wet > 0.0) {
 		// The river's water, as the sea draws it (endless_sea.gdshader): its
 		// colour by the depth (faked from the way in from the bank), the bed
@@ -2374,6 +2379,7 @@ void fragment() {
 		EMISSION = mix(EMISSION, water_em, wet);
 		if (live_dbg.x >= 0.0) EMISSION = mix(EMISSION, live_dbg, wet);
 	}
+#endif
 	// The haze, with its height term (shaders/endless_height_haze.gdshaderinc).
 	vec4 land_haze = zs_land_haze(VERTEX, world_position.y, INV_VIEW_MATRIX);
 	// The basalt stands in the towers' own haze (their PAINT's haze_height).

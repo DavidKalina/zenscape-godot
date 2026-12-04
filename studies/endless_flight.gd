@@ -762,7 +762,7 @@ func _ready() -> void:
 	land = LandStream.new()
 	land.name = "Land"
 	add_child(land)
-	land.setup(seed,look.ground if look != null else null)
+	land.setup(seed,look.ground if look != null else null,look.ground_dry if look != null else null)
 	arches = LandArches.new()
 	arches.name = "Arches"
 	add_child(arches)

@@ -148,6 +148,9 @@ var _land_seed := 0
 var ground: ShaderMaterial
 ## Copies of `ground` (the rocks' bare one) that take its haze each frame too.
 var ground_copies: Array[ShaderMaterial] = []
+## `ground` without the river's water (land_shader dry), for the land chunks
+## no river reaches (LandStream); kept in step by `_sync_dry`. Null with --dry-land=0.
+var ground_dry: ShaderMaterial
 ## The haze's aerial share by day (AERIAL, or DistanceRead's with --far-haze).
 var _aerial := AERIAL
 ## The haze's curve by day (FOG_CURVE, or DistanceRead's with --far-haze).
@@ -256,16 +259,42 @@ static func reset_season_globals() -> void:
 ## --land-paint=old (`old` true) the same file compiled with ZS_LAND_OLD: the
 ## paint before the noise lattices and its skipped work (per-pixel hashes,
 ## docs/design/endless-flight/handoff-land-paint.md), its own variant so the new path pays nothing.
-static func land_shader(old := "--land-paint=old" in LaunchArgs.user_args()) -> Shader:
+## `dry`: the same compiled with ZS_DRY_LAND, without the river's water (for
+## the chunks no river reaches: `ground_dry`).
+static func land_shader(old := "--land-paint=old" in LaunchArgs.user_args(), dry := false) -> Shader:
 	var base: Shader = preload("res://shaders/endless_ground.gdshader")
-	if not old: return base
-	if _old_land == null:
-		_old_land = Shader.new()
+	if not old and not dry: return base
+	var key := int(old)+2*int(dry)
+	if not _land_variants.has(key):
+		var sh := Shader.new()
 		var code := base.code
 		var at := code.find("\n")
-		_old_land.code = code.substr(0,at+1)+"#define ZS_LAND_OLD\n"+code.substr(at+1)
-	return _old_land
-static var _old_land: Shader
+		sh.code = code.substr(0,at+1)+("#define ZS_LAND_OLD\n" if old else "")+("#define ZS_DRY_LAND\n" if dry else "")+code.substr(at+1)
+		_land_variants[key] = sh
+	return _land_variants[key]
+static var _land_variants := {}
+
+## Whether the land splits off the chunks no river reaches onto `ground_dry`
+## (--dry-land=0 off: every chunk on `ground`, as before).
+static func dry_land_wanted() -> bool:
+	return not "--dry-land=0" in LaunchArgs.user_args()
+
+## `ground_dry` kept in step with `ground`: every one of its parameters as
+## `ground` has it, checked each frame just before drawing (after every
+## script's `ground.set_shader_parameter` that frame).
+func _sync_dry() -> void:
+	if ground_dry == null or ground == null: return
+	if _dry_names.is_empty():
+		for u: Dictionary in ground.shader.get_shader_uniform_list():
+			_dry_names.append(StringName(u.name))
+	for n: StringName in _dry_names:
+		var v: Variant = ground.get_shader_parameter(n)
+		var had: Variant = _dry_seen.get(n)
+		if typeof(v) == typeof(had) and v == had: continue
+		ground_dry.set_shader_parameter(n,v)
+		_dry_seen[n] = v
+var _dry_names: Array[StringName] = []
+var _dry_seen := {}
 
 ## Whether the full look runs (not --plain-look, not the Compatibility
 ## renderer).
@@ -410,6 +439,10 @@ func setup(land_seed: int) -> void:
 	_wind_angle = float(absi(hash(land_seed))%6283)/1000.0
 	ground = ShaderMaterial.new()
 	ground.shader = land_shader()
+	if dry_land_wanted():
+		ground_dry = ShaderMaterial.new()
+		ground_dry.shader = land_shader("--land-paint=old" in LaunchArgs.user_args(),true)
+		if not RenderingServer.frame_pre_draw.is_connected(_sync_dry): RenderingServer.frame_pre_draw.connect(_sync_dry)
 	# The paint's noise lattices (tools/bake_land_noise.py), read in place of
 	# per-pixel hashes (er_tnoise, zs_tnoise).
 	ground.set_shader_parameter("er_noise_tex",load("res://assets/textures/land_noise_3d.png"))
@@ -1046,6 +1079,7 @@ func hour() -> float:
 	return fposmod(land_phase(),1.0)*24.0
 
 func _exit_tree() -> void:
+	if RenderingServer.frame_pre_draw.is_connected(_sync_dry): RenderingServer.frame_pre_draw.disconnect(_sync_dry)
 	if post != null: post.free_buffers()
 	if water != null: water.finish()
 	if wind != null:
