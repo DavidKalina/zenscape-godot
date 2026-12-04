@@ -170,13 +170,13 @@ const BLOOM_COMPANION := 0.12
 const BLOOM_KIND := 0.12
 const FAR_WASH := 0.35
 ## A world's placed flower fields (flora `flower_fields`, Patch `field_rows`;
-## --flower-fields=0 none). Their cells may sow FIELD_MORE times BLOOM_TRIES
-## again, kept inside a field (native placement only; --flower-field-more=X):
-## off, as a field's own weight already keeps nearly every try (0.6 cost about
-## 3 ms more GPU skimming one and looked the same).
-const FIELD_MORE := 0.0
+## --flower-fields=0 none). A field keeps at most FIELD_KEEP of its flower
+## tries, whatever the kind (native placement only; --flower-field-keep=X): the
+## ground's paint carries its colour between them, and every try kept costs
+## the GPU (all of them cost about 4 ms skimming one).
+const FIELD_KEEP := 0.35
 var flower_fields := true
-static var field_more := FIELD_MORE
+static var field_keep := FIELD_KEEP
 ## The silvery undersides the wind flips into view (shaders/
 ## grass_silver.gdshaderinc): their strength (0: off), on the near tufts,
 ## the far ring and the paint alike. With them on, the bowed blades' old
@@ -539,7 +539,7 @@ func setup(land_seed: int, ground_material: ShaderMaterial = null) -> void:
 		elif a.begins_with("--flower-drifts="): drifts = maxf(a.get_slice("=",1).to_float(),0.0)
 		elif a == "--no-drifts": drifts = 0.0
 		elif a.begins_with("--flower-fields="): flower_fields = a.get_slice("=",1) != "0"
-		elif a.begins_with("--flower-field-more="): field_more = maxf(a.get_slice("=",1).to_float(),0.0)
+		elif a.begins_with("--flower-field-keep="): field_keep = clampf(a.get_slice("=",1).to_float(),0.0,1.0)
 		elif a.begins_with("--flower-head="): flower_head = maxf(a.get_slice("=",1).to_float(),0.0)
 		elif a == "--flower-fade=old":
 			bloom_on = false
@@ -940,7 +940,7 @@ const NATIVE_CLASS := &"ZenScapeGrass"
 ## The newest library this script knows (2: grow_cell takes a band cell's
 ## dither; 3: the alpine tufts, ALP_*; 4: the grass areas, area_amount;
 ## 5: their retune; 6: flower_part, the bloom layer's drifts; 7: the placed
-## flower fields, bloom_fields and field_more); any from 1 places the tufts.
+## flower fields, bloom_fields and field_keep); any from 1 places the tufts.
 const NATIVE_VERSION := 7
 static func native_wanted() -> bool:
 	var args := LaunchArgs.user_args()
@@ -1055,7 +1055,7 @@ static func native_config(site_values: Dictionary, far_share: float, rings: Vect
 	c.area_edge = Patch.area_edge
 	c.bloom_amount = Patch.bloom_amount
 	c.bloom_fields = Patch.fields
-	c.field_more = field_more
+	c.field_keep = field_keep
 	c.plain = Patch.plain()
 	c.tint_step = TINT_STEP
 	c.sink = SINK

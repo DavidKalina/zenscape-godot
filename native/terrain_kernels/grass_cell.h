@@ -502,7 +502,7 @@ struct Config {
 	float high_x = 36.0f, high_y = 58.0f;
 	Color tuft_tone = Color(1, 1, 1);
 	double bloom_peak = 16.0, bloom_companion = 0.12, bloom_kind = 0.12, far_wash = 0.35;
-	double field_more = 0.0; // a placed flower field's extra tries (a share of flower_tries)
+	double field_keep = 1.0; // the most of a placed flower field's tries kept
 	float drift_x = 0.68f, drift_y = 0.82f, drift_z = 6.0f;
 	double drift_scale = 55.0;
 	float flower_lift_x = 0.8f, flower_lift_y = 1.3f;
@@ -566,6 +566,9 @@ public:
 	// The drifts' grid (Patch bloom, every TINT_STEP m).
 	int tg = 0;
 	std::vector<Vector2> blooms;
+	// The placed flower fields' share (Patch field_share) on the same grid; empty
+	// in a cell no field reaches.
+	std::vector<float> fshare;
 	Vector2 box_pos, box_end;
 	double area = 0.0;
 	// A band cell's dither (endless_grass `_dither`): the groups' weights on a
@@ -879,6 +882,14 @@ public:
 		}
 	}
 
+	double field_at(const Vector2 &p) const {
+		const double u = clampf((double(p.x) - x0) / cfg.tint_step, 0.0, double(tg) - 1.001);
+		const double v = clampf((double(p.y) - z0) / cfg.tint_step, 0.0, double(tg) - 1.001);
+		const int i = int(u), j = int(v);
+		const double fu = u - i, fv = v - j;
+		return lerpf(lerpf(fshare[j * tg + i], fshare[j * tg + i + 1], fu), lerpf(fshare[(j + 1) * tg + i], fshare[(j + 1) * tg + i + 1], fu), fv);
+	}
+
 	Vector2 bloom_at(const Vector2 &p) const {
 		const double u = clampf((double(p.x) - x0) / cfg.tint_step, 0.0, double(tg) - 1.001);
 		const double v = clampf((double(p.y) - z0) / cfg.tint_step, 0.0, double(tg) - 1.001);
@@ -970,21 +981,10 @@ public:
 		if (!cfg.flowers) return;
 		const int64_t flower_n = int64_t(box_area * cfg.flower_tries);
 		const bool lift_on = !is_equal_approx(cfg.flower_tall, 1.0);
-		// A placed flower field's cells sow field_more times as many again
-		// after the rest (so every other cell's flowers stay as they were),
-		// each kept as far as it lies in a field (Patch field_share).
-		int64_t extra_n = 0;
-		if (cfg.field_more > 0.0 && !blooms.empty() && !cfg.patch.fields.empty()) {
-			const Vector4 &fb = cfg.patch.field_box;
-			const double pad = 40.0; // (bloom's warp reaches 15 m; the box is generous)
-			if (double(box_end.x) > fb.x - pad && double(box_pos.x) < fb.z + pad && double(box_end.y) > fb.y - pad && double(box_pos.y) < fb.w + pad)
-				extra_n = int64_t(box_area * cfg.flower_tries * cfg.field_more);
-		}
-		for (int64_t c = 0; c < flower_n + extra_n; ++c) {
+		for (int64_t c = 0; c < flower_n; ++c) {
 			const float px = rng.randf_range(box_pos.x, box_end.x); // (in order: C++ leaves argument order open)
 			const float pz = rng.randf_range(box_pos.y, box_end.y);
 			const Vector2 p(px, pz);
-			if (c >= flower_n && double(rng.randf()) >= cfg.patch.field_share(cfg.patch.warped_at(px, pz))) continue;
 			if (dithered_out(p)) continue;
 			const double pres = presence(p);
 			int kind = kind_at(p, rng.randf());
@@ -1007,6 +1007,9 @@ public:
 			const Kind &k = cfg.kinds[size_t(kind)];
 			double keep = std::pow(pres, 1.2) * k.packing * FLOWER_SHARE;
 			keep *= drift_by;
+			// A placed field keeps at most field_keep of its tries, whatever the
+			// kind's packing (the paint carries its colour between them).
+			if (!fshare.empty()) keep = lerpf(keep, std::min(keep, cfg.field_keep), field_at(p));
 			if (double(rng.randf()) > maxf(keep, STRAY)) continue;
 			double lift = 1.0;
 			if (lift_on) {
@@ -1076,7 +1079,7 @@ public:
 	// 4: the grass areas (config `area_amount`, `area_edge`). 5: their retune (lime
 	// the largest, two vivid greens), tint_check. 6: config `flower_part` (the
 	// drifts' flowers grown apart from the rest). 7: the placed flower fields
-	// (config `bloom_fields`, `field_more`), bloom_check.
+	// (config `bloom_fields`, `field_keep`), bloom_check.
 	int64_t version() const { return 7; }
 
 	// The configured Patch `bloom` at a world point (endless_patch.gd `bloom`).
@@ -1167,7 +1170,7 @@ public:
 		cfg.patch.region_amount = num(d, "region_amount", 1.0);
 		cfg.patch.bloom_amount = num(d, "bloom_amount", 1.0);
 		cfg.patch.set_fields(d.get("bloom_fields", PackedFloat32Array()));
-		cfg.field_more = num(d, "field_more", 0.0);
+		cfg.field_keep = num(d, "field_keep", 1.0);
 		cfg.patch.area_amount = num(d, "area_amount", 0.0);
 		cfg.patch.area_edge = d.get("area_edge", Vector2());
 		cfg.patch.plain = d.get("plain", Vector3());
@@ -1327,6 +1330,13 @@ public:
 			cell.blooms.resize(size_t(tg * tg));
 			for (int tj = 0; tj < tg; ++tj)
 				for (int ti = 0; ti < tg; ++ti) cell.blooms[size_t(tj * tg + ti)] = cfg.patch.bloom(x0 + ti * cfg.tint_step, z0 + tj * cfg.tint_step);
+			const Vector4 &fb = cfg.patch.field_box;
+			const double pad = 40.0; // (bloom's warp reaches 15 m)
+			if (cfg.field_keep < 1.0 && !cfg.patch.fields.empty() && x0 + 64.0 > fb.x - pad && x0 < fb.z + pad && z0 + 64.0 > fb.y - pad && z0 < fb.w + pad) {
+				cell.fshare.resize(size_t(tg * tg));
+				for (int tj = 0; tj < tg; ++tj)
+					for (int ti = 0; ti < tg; ++ti) cell.fshare[size_t(tj * tg + ti)] = float(cfg.patch.field_share(cfg.patch.warped_at(x0 + ti * cfg.tint_step, z0 + tj * cfg.tint_step)));
+			}
 		}
 		// (A cell with no carpet turf grows none of it: the alpine tufts alone.)
 		if (any) cell.grow(grow_seed);

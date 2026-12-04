@@ -92,7 +92,7 @@ const FLOWER_FIELDS := [
 		"kind":"magenta","heart":1.3,"feather":45.0},
 	# Below the bend: the open reach on the river's east bank, down to the lake.
 	{"spine":[Vector3(2150.0,-2150.0,100.0),Vector3(2300.0,-2340.0,150.0),Vector3(2450.0,-2500.0,130.0),Vector3(2620.0,-2560.0,80.0)],
-		"kind":"lupine","heart":1.3,"feather":60.0},
+		"kind":"buttercup","heart":1.3,"feather":60.0},
 ]
 ## A curve's points stand this far apart (m).
 const STEP := 80.0
