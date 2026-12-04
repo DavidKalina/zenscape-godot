@@ -452,6 +452,29 @@ struct Patch {
 		q += (Vector2(float(noise(double(q.x) / 41.0 + 4.2, double(q.y) / 41.0 - 2.6)), float(noise(double(q.x) / 41.0 - 3.3, double(q.y) / 41.0 + 7.9))) - Vector2(0.5, 0.5)) * float(30.0);
 		return q - offset;
 	}
+
+	// Dandelions (endless_patch.gd `weed`, `weed_kind`): the share of the
+	// meadow's own flowers (not a drift's own kind) that come up as dandelions
+	// at a point: weed_share times WEED_LEAST in the plain meadow up to all of
+	// it in a weedy patch (value noise WEED_PATCH m across); 0 with weed_amount
+	// 0. Of those, weed_clock gone to seed clocks.
+	static constexpr double WEED_PATCH = 38.0, WEED_LEAST = 0.25;
+	double weed_amount = 0.0, weed_share = 0.3, weed_clock = 0.4;
+	double weed(double x, double z) const {
+		if (weed_amount <= 0.0) return 0.0;
+		const double qx = x + double(offset.x), qz = z + double(offset.y);
+		const double n = noise(qx / WEED_PATCH - 6.7, qz / WEED_PATCH + 3.1);
+		return weed_share * weed_amount * lerpf(WEED_LEAST, 1.0, ss(0.35, 0.65, n));
+	}
+	// What a flower at (x, z) comes up as: 0 its own kind, 1 a dandelion, 2 a
+	// seed clock (a hash of the point under its weed share).
+	int weed_kind(double x, double z) const {
+		const double w = weed(x, z);
+		if (w <= 0.0) return 0;
+		const double u = hash_unit(x, z, 67.0);
+		if (u >= w) return 0;
+		return u < w * weed_clock ? 2 : 1;
+	}
 };
 
 // --- The configuration (endless_grass.gd `_native_config`) ---------------------------
@@ -461,6 +484,8 @@ struct Kind {
 	float size_lo = 0.85f, size_hi = 1.1f;
 	bool standing_in = false;
 	double head = 0.0, height = 0.0, fb_top = 1.0, fb_head = 1.0;
+	// The share of the flowers' stem lift (flower_tall) this kind takes.
+	double lift = 1.0;
 	std::vector<Color> tints; // empty: the asset's own colour
 };
 struct GrassPart {
@@ -498,6 +523,8 @@ struct Config {
 	double meadow_cover = 0.62, meadow_frequency = 0.2, meadow_mix = 0.3;
 	std::vector<int> bloom_kinds;
 	std::vector<double> bloom_variants;
+	// The dandelion's and the seed clock's kinds (Patch weed_kind; -1: none).
+	int weed_dandelion = -1, weed_clock = -1;
 	int wheat = -1;
 	Color thatch_straw;
 	double tint_step = 2.0, sink = 0.04, sea_y = -40.0;
@@ -983,6 +1010,7 @@ public:
 		if (!cfg.flowers) return;
 		const int64_t flower_n = int64_t(box_area * cfg.flower_tries);
 		const bool lift_on = !is_equal_approx(cfg.flower_tall, 1.0);
+		const bool weed_on = cfg.patch.weed_amount > 0.0 && cfg.weed_dandelion >= 0 && cfg.weed_clock >= 0;
 		for (int64_t c = 0; c < flower_n; ++c) {
 			const float px = rng.randf_range(box_pos.x, box_end.x); // (in order: C++ leaves argument order open)
 			const float pz = rng.randf_range(box_pos.y, box_end.y);
@@ -1013,25 +1041,34 @@ public:
 			// kind's packing (the paint carries its colour between them).
 			if (!fshare.empty()) keep = std::min(keep, field_at(p));
 			if (double(rng.randf()) > maxf(keep, STRAY)) continue;
+			// Dandelions: a share of the meadow's own flowers kept (not a
+			// drift's own kind, none in a placed field) come up as dandelions
+			// or seed clocks instead (Patch weed_kind), so the count is the same.
+			const Kind *kp = &k;
+			if (!took && weed_on && (fshare.empty() || field_at(p) >= 0.999)) {
+				const int w = cfg.patch.weed_kind(double(p.x), double(p.y));
+				if (w > 0) kp = &cfg.kinds[size_t(w == 2 ? cfg.weed_clock : cfg.weed_dandelion)];
+			}
+			const Kind &kk = *kp;
 			double lift = 1.0;
 			if (lift_on) {
 				const double h = hash_unit(p.x, p.y, 31.0);
-				lift = 1.0 + (cfg.flower_tall - 1.0) * (double(cfg.flower_lift_x) + (double(cfg.flower_lift_y) - double(cfg.flower_lift_x)) * h);
+				lift = 1.0 + (cfg.flower_tall - 1.0) * (double(cfg.flower_lift_x) + (double(cfg.flower_lift_y) - double(cfg.flower_lift_x)) * h) * kk.lift;
 			}
-			const double fsize = rng.randf_range(k.size_lo, k.size_hi);
+			const double fsize = rng.randf_range(kk.size_lo, kk.size_hi);
 			const double fangle = double(rng.randf()) * TAU;
 			double rsize;
 			bool has_pose;
 			Basis pose;
-			form(k, fsize, fangle, lift, rsize, has_pose, pose);
+			form(kk, fsize, fangle, lift, rsize, has_pose, pose);
 			Color t;
-			const bool tinted = !k.tints.empty() && kind_tint(k, var >= 0.0 ? var : variant(p), t);
+			const bool tinted = !kk.tints.empty() && kind_tint(kk, var >= 0.0 ? var : variant(p), t);
 			// Not this grow's part: the random number add would have spent.
 			if (cfg.flower_part > 0 && took == (cfg.flower_part == 2)) {
 				if (!std::isnan(probe(p))) rng.randf();
 				continue;
 			}
-			add(k.asset, p, rsize, tinted, t, has_pose, pose);
+			add(kk.asset, p, rsize, tinted, t, has_pose, pose);
 		}
 	}
 };
@@ -1059,6 +1096,7 @@ protected:
 		ClassDB::bind_method(D_METHOD("hash_check", "x", "y"), &ZenScapeGrass::hash_check);
 		ClassDB::bind_method(D_METHOD("randf_check", "seed", "count"), &ZenScapeGrass::randf_check);
 		ClassDB::bind_method(D_METHOD("bloom_check", "x", "z"), &ZenScapeGrass::bloom_check);
+		ClassDB::bind_method(D_METHOD("weed_check", "x", "z"), &ZenScapeGrass::weed_check);
 		ClassDB::bind_method(D_METHOD("tint_check", "x", "z", "meadow", "over", "up", "hue"), &ZenScapeGrass::tint_check);
 		ClassDB::bind_method(D_METHOD("cull_tiles", "boxes", "reach_of", "state", "show", "lods"), &ZenScapeGrass::cull_tiles);
 	}
@@ -1081,11 +1119,16 @@ public:
 	// 4: the grass areas (config `area_amount`, `area_edge`). 5: their retune (lime
 	// the largest, two vivid greens), tint_check. 6: config `flower_part` (the
 	// drifts' flowers grown apart from the rest). 7: the placed flower fields
-	// (config `bloom_fields`, `bloom_field_keep`), bloom_check.
-	int64_t version() const { return 7; }
+	// (config `bloom_fields`, `bloom_field_keep`), bloom_check. 8: dandelions
+	// (config `weed_amount`, `weed_share`, `weed_clock_share`, `weed_dandelion`,
+	// `weed_clock`, a kind's `lift`), weed_check.
+	int64_t version() const { return 8; }
 
 	// The configured Patch `bloom` at a world point (endless_patch.gd `bloom`).
 	Vector2 bloom_check(double x, double z) const { return cfg.patch.bloom(x, z); }
+	// The configured Patch `weed` and `weed_kind` at a world point
+	// (endless_patch.gd `weed`, `weed_kind`).
+	Vector2 weed_check(double x, double z) const { return Vector2(float(cfg.patch.weed(x, z)), float(cfg.patch.weed_kind(x, z))); }
 
 	// endless_grass.gd `cull_tiles`, the same answers: one cell's tiles (a
 	// box, a ring and a state each: bit 0 shown, the bits over it the far lod)
@@ -1177,6 +1220,11 @@ public:
 			cfg.patch.field_keeps.clear();
 			for (int64_t i = 0; i < fk.size(); ++i) cfg.patch.field_keeps.push_back(fk[i]);
 		}
+		cfg.patch.weed_amount = num(d, "weed_amount", 0.0);
+		cfg.patch.weed_share = num(d, "weed_share", 0.3);
+		cfg.patch.weed_clock = num(d, "weed_clock_share", 0.4);
+		cfg.weed_dandelion = int(d.get("weed_dandelion", -1));
+		cfg.weed_clock = int(d.get("weed_clock", -1));
 		cfg.patch.area_amount = num(d, "area_amount", 0.0);
 		cfg.patch.area_edge = d.get("area_edge", Vector2());
 		cfg.patch.plain = d.get("plain", Vector3());
@@ -1228,6 +1276,7 @@ public:
 			kd.height = num(k, "height", 0.0);
 			kd.fb_top = num(k, "fb_top", 1.0);
 			kd.fb_head = num(k, "fb_head", 1.0);
+			kd.lift = num(k, "lift", 1.0);
 			const PackedColorArray tints = k.get("tints", PackedColorArray());
 			for (int64_t t = 0; t < tints.size(); ++t) kd.tints.push_back(tints[t]);
 			cfg.kinds.push_back(kd);

@@ -140,6 +140,8 @@ const GrassReact = preload("res://scripts/endless/grass_react.gd")
 const EndlessEddies = preload("res://scripts/endless/endless_eddies.gd")
 const EndlessMotes = preload("res://scripts/endless/endless_motes.gd")
 const FlowerPollen = preload("res://scripts/endless/flower_pollen.gd")
+const ClockSeeds = preload("res://scripts/endless/clock_seeds.gd")
+const WeedRule = preload("res://scripts/endless/endless_patch.gd")
 const ValleyMist = preload("res://scripts/endless/valley_mist.gd")
 const LandArches = preload("res://scripts/endless/land_arches.gd")
 const LandRocks = preload("res://scripts/endless/land_rocks.gd")
@@ -329,6 +331,9 @@ var react: Node
 var eddies: Node3D
 ## The pollen and the grass the wash kicks up (scripts/endless/endless_motes.gd).
 var motes: Node3D
+## Seeds off the seed clocks the wash blows (scripts/endless/clock_seeds.gd),
+## or null (--clock-seeds=0, --dandelions=0, no grass react).
+var clock_seeds: Node3D
 var snow: Node
 ## The arches over the land (scripts/endless/land_arches.gd).
 var arches: Node3D
@@ -865,6 +870,10 @@ func _ready() -> void:
 				var fp := FlowerPollen.new()
 				add_child(fp)
 				fp.setup(seed,look,camera,Callable(self,"_grass_at"))
+			if ClockSeeds.wanted() and WeedRule.weed_amount > 0.0:
+				clock_seeds = ClockSeeds.new()
+				add_child(clock_seeds)
+				clock_seeds.setup(seed,look,grass)
 			if peak != null and PeakSnow.wanted() and not ("--peak-paint=0" in preload("res://scripts/launch_args.gd").user_args()):
 				snow = PeakSnow.new()
 				add_child(snow)
@@ -1912,6 +1921,7 @@ func _react(delta: float) -> void:
 		var skims: Array = eddies.ribbons.ribbons if eddies != null else []
 		if snow != null: skims = snow.off_snow(skims)
 		motes.step(delta,camera.global_position,look.wind_direction,look.plant_drift,wash,skims,Callable(self,"_grass_at"))
+	if clock_seeds != null: clock_seeds.step(delta,wash)
 
 ## The land's height where grass grows (open turf over the beach), else NAN.
 func _grass_at(x: float, z: float) -> float:
