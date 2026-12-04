@@ -312,8 +312,8 @@ static func _layer(q: Vector2, cell: float, chance: float, rad: Vector2, salt: i
 			if w > best.x: best = Vector2(w,float(KIND_SLOTS[(h >> 28) & 15]))
 	return best
 
-## The flower drifts at a world point: x their weight (0..1), y the kind
-## (KINDS' index).
+## The flower drifts at a world point: x their weight (0..1; up to a field's
+## heart inside a placed field), y the kind (KINDS' index).
 static func bloom(x: float, z: float) -> Vector2:
 	var best := Vector2.ZERO
 	var amount := bloom_amount
@@ -322,5 +322,87 @@ static func bloom(x: float, z: float) -> Vector2:
 	q += (Vector2(noise(q.x/41.0+4.2,q.y/41.0-2.6),noise(q.x/41.0-3.3,q.y/41.0+7.9))-Vector2(0.5,0.5))*30.0
 	best = _layer(q,46.0,0.44*amount,Vector2(0.28,0.5),7151,best)
 	best = _layer(q,15.0,0.16*amount,Vector2(0.2,0.38),9241,best)
-	best.x *= lerpf(0.45,1.0,_ss(0.3,0.68,noise(q.x/6.5+2.9,q.y/6.5-8.1)))
+	var clump := _ss(0.3,0.68,noise(q.x/6.5+2.9,q.y/6.5-8.1))
+	best.x *= lerpf(0.45,1.0,clump)
+	if not fields.is_empty(): best = _field(q-offset,clump,best)
+	return best
+
+# --- Placed flower fields ------------------------------------------------------
+# A world's `flower_fields` (world profile flora; endless_grass.gd sets them,
+# --flower-fields=0 none): wide fields of one kind laid along a spine, read in
+# `bloom` over the drifts (the shader's ep_bloom with EP_FLOWER_FIELDS and
+# grass_cell.h Patch::field keep the same rule).
+
+## The kinds a field row may name, by KINDS' index.
+const FIELD_KINDS := {"buttercup":0,"daisy":1,"poppy":2,"lupine":3,"pink":4,"magenta":5,"dandelion":6}
+## Floats a field piece: a, b (x, z of its spine's two ends), their half-widths,
+## the feather (m), the heart's weight, the kind (KINDS' index).
+const FIELD_ROW := 9
+## The most pieces (the shader's arrays).
+const FIELD_MOST := 16
+## A field's weight at its edge's inner side, as a share of its heart's.
+const FIELD_EDGE := 0.65
+## How much the drifts' clumps thin a field (their share where thinnest).
+const FIELD_CLUMP := 0.7
+## The fields' pieces (FIELD_ROW floats each) and the box round them all
+## (x0, z0, x1, z1). Set once before any worker runs.
+static var fields := PackedFloat32Array()
+static var field_box := Vector4.ZERO
+## Each piece's paint strength (the row's `paint`, 1 by default): the ground's
+## colour for it only, not the flowers (endless_grass.gd `_field_uniforms`);
+## and the most of its flower tries kept (the row's `keep`; grass_cell.h
+## Patch::field_cap). Neither is part of `bloom`.
+static var field_paint := PackedFloat32Array()
+static var field_keep := PackedFloat32Array()
+
+## A world's field rows ({"spine": [Vector3(x, z, half-width) ...], "kind":
+## FIELD_KINDS' name, "heart", "feather"}) as pieces, one a spine's span.
+static func field_rows(list: Array) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	for f: Dictionary in list:
+		var spine: Array = f.spine
+		var kind := float(FIELD_KINDS.get(String(f.get("kind","magenta")),5))
+		for i in spine.size()-1:
+			var a: Vector3 = spine[i]
+			var b: Vector3 = spine[i+1]
+			out.append_array([a.x,a.y,b.x,b.y,a.z,b.z,maxf(float(f.get("feather",40.0)),1.0),float(f.get("heart",1.0)),kind])
+	return out
+
+## Each piece's value of `key` (as `field_rows` lays the pieces out): the row's,
+## else `fallback`; `fallback` for every row with `over`.
+static func field_values(list: Array, key: String, fallback: float, over := false) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	for f: Dictionary in list:
+		var v := fallback if over else float(f.get(key,fallback))
+		for i in (f.spine as Array).size()-1: out.append(v)
+	return out
+
+## Sets the fields (`field_rows`' pieces; empty: none) and their box.
+static func set_fields(rows: PackedFloat32Array) -> void:
+	fields = rows.slice(0,mini(rows.size(),FIELD_MOST*FIELD_ROW))
+	var box := Vector4(INF,INF,-INF,-INF)
+	for s in range(0,fields.size(),FIELD_ROW):
+		var reach := maxf(fields[s+4],fields[s+5])
+		box = Vector4(minf(box.x,minf(fields[s],fields[s+2])-reach),minf(box.y,minf(fields[s+1],fields[s+3])-reach),
+			maxf(box.z,maxf(fields[s],fields[s+2])+reach),maxf(box.w,maxf(fields[s+1],fields[s+3])+reach))
+	field_box = box if not fields.is_empty() else Vector4.ZERO
+
+## The fields over `best` at the warped point p (q less the offset): each
+## piece a tapered band round its span, full inside its half-width less the
+## feather, its weight the heart's at the spine down to FIELD_EDGE of it at
+## the edge, thinned a little by the drifts' clumps; the strongest of the
+## drifts and the pieces kept.
+static func _field(p: Vector2, clump: float, best: Vector2) -> Vector2:
+	if p.x < field_box.x or p.y < field_box.y or p.x > field_box.z or p.y > field_box.w: return best
+	var thin := lerpf(FIELD_CLUMP,1.0,clump)
+	for s in range(0,fields.size(),FIELD_ROW):
+		var a := Vector2(fields[s],fields[s+1])
+		var ab := Vector2(fields[s+2],fields[s+3])-a
+		var t := clampf((p-a).dot(ab)/maxf(ab.dot(ab),1e-6),0.0,1.0)
+		var d := p.distance_to(a+ab*t)
+		var r := lerpf(fields[s+4],fields[s+5],t)
+		var f := 1.0-_ss(r-fields[s+6],r,d)
+		if f <= 0.0: continue
+		var w := fields[s+7]*f*lerpf(1.0,FIELD_EDGE,_ss(0.0,r,d))*thin
+		if w > best.x: best = Vector2(w,fields[s+8])
 	return best
