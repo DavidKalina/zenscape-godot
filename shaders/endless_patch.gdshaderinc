@@ -159,14 +159,55 @@ void ep_drift_layer(vec2 q, float cell, float chance, vec2 rad, int salt, inout 
 // the drift's kind (ep_wash). `amount` scales how many drifts there are (0:
 // none). Drifts (DRIFT m cells) and small patches (PATCH m), their edges
 // ragged by a warp.
-vec2 ep_bloom(vec2 p, float amount, vec2 off) {
+#ifdef EP_FLOWER_FIELDS
+// The placed flower fields (endless_patch.gd `_field`, set by endless_grass.gd
+// `_field_uniforms`): each piece a tapered band round a span of its spine,
+// its ends (x, z, x, z), their half-widths, feather and heart's weight, its
+// kind; the box (x0, z0, x1, z1) round them all.
+uniform int flower_field_count = 0;
+uniform vec4 flower_field_box = vec4(0.0);
+uniform vec4 flower_field_seg[16];
+uniform vec4 flower_field_arg[16];
+uniform float flower_field_kind[16];
+#endif
+
+// ep_bloom, and `field` the strongest placed field's weight there (0 none),
+// for the paint to hold a field's colour from up high.
+vec2 ep_bloom_field(vec2 p, float amount, vec2 off, out float field) {
 	vec2 best = vec2(0.0);
+	field = 0.0;
 	if (amount <= 0.0) return best;
 	vec2 q = p + off;
 	q += (vec2(ep_noise(q / 41.0 + vec2(4.2, -2.6)), ep_noise(q / 41.0 + vec2(-3.3, 7.9))) - 0.5) * 30.0;
 	ep_drift_layer(q, 46.0, 0.44 * amount, vec2(0.28, 0.5), 7151, best);
 	ep_drift_layer(q, 15.0, 0.16 * amount, vec2(0.2, 0.38), 9241, best);
 	// Clumps: a drift thick in places, thin in others.
-	best.x *= mix(0.45, 1.0, smoothstep(0.3, 0.68, ep_noise(q / 6.5 + vec2(2.9, -8.1))));
+	float clump = smoothstep(0.3, 0.68, ep_noise(q / 6.5 + vec2(2.9, -8.1)));
+	best.x *= mix(0.45, 1.0, clump);
+#ifdef EP_FLOWER_FIELDS
+	vec2 w = q - off;
+	if (flower_field_count > 0 && w.x > flower_field_box.x && w.y > flower_field_box.y && w.x < flower_field_box.z && w.y < flower_field_box.w) {
+		float thin = mix(0.7, 1.0, clump);
+		for (int s = 0; s < flower_field_count; s++) {
+			vec4 seg = flower_field_seg[s];
+			vec4 arg = flower_field_arg[s];
+			vec2 a = seg.xy;
+			vec2 ab = seg.zw - a;
+			float t = clamp(dot(w - a, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
+			float d = length(w - (a + ab * t));
+			float r = mix(arg.x, arg.y, t);
+			float f = 1.0 - smoothstep(r - arg.z, r, d);
+			if (f <= 0.0) continue;
+			float fw = arg.w * f * mix(1.0, 0.65, smoothstep(0.0, r, d)) * thin;
+			field = max(field, fw);
+			if (fw > best.x) best = vec2(fw, flower_field_kind[s]);
+		}
+	}
+#endif
 	return best;
+}
+
+vec2 ep_bloom(vec2 p, float amount, vec2 off) {
+	float field;
+	return ep_bloom_field(p, amount, off, field);
 }

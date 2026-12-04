@@ -169,6 +169,14 @@ const BLOOM_TRIES := 3.4
 const BLOOM_COMPANION := 0.12
 const BLOOM_KIND := 0.12
 const FAR_WASH := 0.35
+## A world's placed flower fields (flora `flower_fields`, Patch `field_rows`;
+## --flower-fields=0 none). Their cells may sow FIELD_MORE times BLOOM_TRIES
+## again, kept inside a field (native placement only; --flower-field-more=X):
+## off, as a field's own weight already keeps nearly every try (0.6 cost about
+## 3 ms more GPU skimming one and looked the same).
+const FIELD_MORE := 0.0
+var flower_fields := true
+static var field_more := FIELD_MORE
 ## The silvery undersides the wind flips into view (shaders/
 ## grass_silver.gdshaderinc): their strength (0: off), on the near tufts,
 ## the far ring and the paint alike. With them on, the bowed blades' old
@@ -530,6 +538,8 @@ func setup(land_seed: int, ground_material: ShaderMaterial = null) -> void:
 		elif a.begins_with("--grass-patches="): patches = clampf(a.get_slice("=",1).to_float(),0.0,1.0)
 		elif a.begins_with("--flower-drifts="): drifts = maxf(a.get_slice("=",1).to_float(),0.0)
 		elif a == "--no-drifts": drifts = 0.0
+		elif a.begins_with("--flower-fields="): flower_fields = a.get_slice("=",1) != "0"
+		elif a.begins_with("--flower-field-more="): field_more = maxf(a.get_slice("=",1).to_float(),0.0)
 		elif a.begins_with("--flower-head="): flower_head = maxf(a.get_slice("=",1).to_float(),0.0)
 		elif a == "--flower-fade=old":
 			bloom_on = false
@@ -583,6 +593,10 @@ func setup(land_seed: int, ground_material: ShaderMaterial = null) -> void:
 	Patch.region_amount = regions
 	_set_areas()
 	Patch.bloom_amount = drifts if flowers else 0.0
+	var field_list: Array = world.flora_value("flower_fields",[])
+	Patch.set_fields(Patch.field_rows(field_list) if flower_fields and Patch.bloom_amount > 0.0 else PackedFloat32Array())
+	if not Patch.fields.is_empty() and native_wanted() and int((ClassDB.instantiate(NATIVE_CLASS) as Object).version()) < 7:
+		push_warning("EndlessGrass: the native kernels predate the flower fields (ZenScapeGrass version < 7); the fields are painted but grow no flowers of their own. Rebuild the kernels (tools/build_native_kernels.py).")
 	# The isle's carpet settings, read here once (the workers copy them).
 	var s := KitFlora.Site.new()
 	Carpet.carpeted(s)
@@ -685,6 +699,7 @@ func setup(land_seed: int, ground_material: ShaderMaterial = null) -> void:
 		ground.set_shader_parameter("area_edge",Patch.area_edge)
 		ground.set_shader_parameter("bloom_amount",Patch.bloom_amount)
 		ground.set_shader_parameter("bloom_fade",wash_fade())
+		_field_uniforms(ground)
 		_silver(ground,"wind_sheen",SILVER_WIND_SHEEN)
 		GrassSheen.apply(ground)
 		world.apply_ground(ground)
@@ -700,6 +715,28 @@ func setup(land_seed: int, ground_material: ShaderMaterial = null) -> void:
 			for one: Array in layer.regional:
 				one[1] = ClassDB.instantiate(NATIVE_CLASS)
 				(one[1] as Object).configure(native_config(one[0],layer.share,lod))
+
+## The placed flower fields for the ground's ep_bloom (EP_FLOWER_FIELDS):
+## each piece's ends, its half-widths, feather and heart, its kind, and the
+## box round them all.
+static func _field_uniforms(m: ShaderMaterial) -> void:
+	var seg := PackedVector4Array()
+	var arg := PackedVector4Array()
+	var kind := PackedFloat32Array()
+	var f := Patch.fields
+	for s in range(0,f.size(),Patch.FIELD_ROW):
+		seg.append(Vector4(f[s],f[s+1],f[s+2],f[s+3]))
+		arg.append(Vector4(f[s+4],f[s+5],f[s+6],f[s+7]))
+		kind.append(f[s+8])
+	var n := seg.size()
+	seg.resize(Patch.FIELD_MOST)
+	arg.resize(Patch.FIELD_MOST)
+	kind.resize(Patch.FIELD_MOST)
+	m.set_shader_parameter("flower_field_count",n)
+	m.set_shader_parameter("flower_field_box",Patch.field_box)
+	m.set_shader_parameter("flower_field_seg",seg)
+	m.set_shader_parameter("flower_field_arg",arg)
+	m.set_shader_parameter("flower_field_kind",kind)
 
 ## Where the drifts' painted heads take over from their drawn flowers (ring
 ## m; the ground's `bloom_fade`, the far tufts' `wash_in`): from where the
@@ -902,9 +939,9 @@ static func _join(parts: Array) -> Array:
 const NATIVE_CLASS := &"ZenScapeGrass"
 ## The newest library this script knows (2: grow_cell takes a band cell's
 ## dither; 3: the alpine tufts, ALP_*; 4: the grass areas, area_amount;
-## 5: their retune; 6: flower_part, the bloom layer's drifts); any from 1
-## places the tufts.
-const NATIVE_VERSION := 6
+## 5: their retune; 6: flower_part, the bloom layer's drifts; 7: the placed
+## flower fields, bloom_fields and field_more); any from 1 places the tufts.
+const NATIVE_VERSION := 7
 static func native_wanted() -> bool:
 	var args := LaunchArgs.user_args()
 	if "--grass-native=0" in args or "--gdscript-kernels" in args: return false
@@ -1017,6 +1054,8 @@ static func native_config(site_values: Dictionary, far_share: float, rings: Vect
 	c.area_amount = Patch.area_amount
 	c.area_edge = Patch.area_edge
 	c.bloom_amount = Patch.bloom_amount
+	c.bloom_fields = Patch.fields
+	c.field_more = field_more
 	c.plain = Patch.plain()
 	c.tint_step = TINT_STEP
 	c.sink = SINK

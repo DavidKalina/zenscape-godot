@@ -386,8 +386,68 @@ struct Patch {
 		q += (Vector2(float(noise(double(q.x) / 41.0 + 4.2, double(q.y) / 41.0 - 2.6)), float(noise(double(q.x) / 41.0 - 3.3, double(q.y) / 41.0 + 7.9))) - Vector2(0.5, 0.5)) * float(30.0);
 		best = layer(q, 46.0, 0.44 * amount, Vector2(0.28, 0.5), 7151, best);
 		best = layer(q, 15.0, 0.16 * amount, Vector2(0.2, 0.38), 9241, best);
-		best.x = float(double(best.x) * lerpf(0.45, 1.0, ss(0.3, 0.68, noise(double(q.x) / 6.5 + 2.9, double(q.y) / 6.5 - 8.1))));
+		const double clump = ss(0.3, 0.68, noise(double(q.x) / 6.5 + 2.9, double(q.y) / 6.5 - 8.1));
+		best.x = float(double(best.x) * lerpf(0.45, 1.0, clump));
+		if (!fields.empty()) best = field(q - offset, clump, best);
 		return best;
+	}
+
+	// The placed flower fields (endless_patch.gd `_field`, FIELD_ROW floats a
+	// piece: a, b, their half-widths, feather, heart, kind) and their box.
+	static constexpr int FIELD_ROW = 9;
+	static constexpr double FIELD_EDGE = 0.65, FIELD_CLUMP = 0.7;
+	std::vector<float> fields;
+	Vector4 field_box;
+	void set_fields(const PackedFloat32Array &rows) {
+		fields.clear();
+		const int64_t n = (rows.size() / FIELD_ROW) * FIELD_ROW;
+		for (int64_t i = 0; i < n && i < 16 * FIELD_ROW; ++i) fields.push_back(rows[i]);
+		double bx0 = INFINITY, bz0 = INFINITY, bx1 = -INFINITY, bz1 = -INFINITY;
+		for (size_t s = 0; s < fields.size(); s += FIELD_ROW) {
+			const double reach = std::max(double(fields[s + 4]), double(fields[s + 5]));
+			bx0 = std::min(bx0, std::min(double(fields[s]), double(fields[s + 2])) - reach);
+			bz0 = std::min(bz0, std::min(double(fields[s + 1]), double(fields[s + 3])) - reach);
+			bx1 = std::max(bx1, std::max(double(fields[s]), double(fields[s + 2])) + reach);
+			bz1 = std::max(bz1, std::max(double(fields[s + 1]), double(fields[s + 3])) + reach);
+		}
+		field_box = fields.empty() ? Vector4() : Vector4(float(bx0), float(bz0), float(bx1), float(bz1));
+	}
+	// The field pieces' own weight at the warped point p (no heart, no
+	// clumps): whether a point is in a field at all (the extra tries).
+	double field_share(const Vector2 &p) const {
+		if (fields.empty() || p.x < field_box.x || p.y < field_box.y || p.x > field_box.z || p.y > field_box.w) return 0.0;
+		double most = 0.0;
+		for (size_t s = 0; s < fields.size(); s += FIELD_ROW) {
+			const Vector2 a(fields[s], fields[s + 1]);
+			const Vector2 ab = Vector2(fields[s + 2], fields[s + 3]) - a;
+			const double t = clampf(double((p - a).dot(ab)) / std::max(double(ab.dot(ab)), 1e-6), 0.0, 1.0);
+			const double d = double(p.distance_to(a + ab * float(t)));
+			const double r = lerpf(double(fields[s + 4]), double(fields[s + 5]), t);
+			most = std::max(most, 1.0 - ss(r - double(fields[s + 6]), r, d));
+		}
+		return most;
+	}
+	Vector2 field(const Vector2 &p, double clump, Vector2 best) const {
+		if (p.x < field_box.x || p.y < field_box.y || p.x > field_box.z || p.y > field_box.w) return best;
+		const double thin = lerpf(FIELD_CLUMP, 1.0, clump);
+		for (size_t s = 0; s < fields.size(); s += FIELD_ROW) {
+			const Vector2 a(fields[s], fields[s + 1]);
+			const Vector2 ab = Vector2(fields[s + 2], fields[s + 3]) - a;
+			const double t = clampf(double((p - a).dot(ab)) / std::max(double(ab.dot(ab)), 1e-6), 0.0, 1.0);
+			const double d = double(p.distance_to(a + ab * float(t)));
+			const double r = lerpf(double(fields[s + 4]), double(fields[s + 5]), t);
+			const double f = 1.0 - ss(r - double(fields[s + 6]), r, d);
+			if (f <= 0.0) continue;
+			const double w = double(fields[s + 7]) * f * lerpf(1.0, FIELD_EDGE, ss(0.0, r, d)) * thin;
+			if (w > double(best.x)) best = Vector2(float(w), fields[s + 8]);
+		}
+		return best;
+	}
+	// The warped point bloom reads at (its q less the offset).
+	Vector2 warped_at(double x, double z) const {
+		Vector2 q = Vector2(float(x), float(z)) + offset;
+		q += (Vector2(float(noise(double(q.x) / 41.0 + 4.2, double(q.y) / 41.0 - 2.6)), float(noise(double(q.x) / 41.0 - 3.3, double(q.y) / 41.0 + 7.9))) - Vector2(0.5, 0.5)) * float(30.0);
+		return q - offset;
 	}
 };
 
@@ -442,6 +502,7 @@ struct Config {
 	float high_x = 36.0f, high_y = 58.0f;
 	Color tuft_tone = Color(1, 1, 1);
 	double bloom_peak = 16.0, bloom_companion = 0.12, bloom_kind = 0.12, far_wash = 0.35;
+	double field_more = 0.0; // a placed flower field's extra tries (a share of flower_tries)
 	float drift_x = 0.68f, drift_y = 0.82f, drift_z = 6.0f;
 	double drift_scale = 55.0;
 	float flower_lift_x = 0.8f, flower_lift_y = 1.3f;
@@ -909,10 +970,21 @@ public:
 		if (!cfg.flowers) return;
 		const int64_t flower_n = int64_t(box_area * cfg.flower_tries);
 		const bool lift_on = !is_equal_approx(cfg.flower_tall, 1.0);
-		for (int64_t c = 0; c < flower_n; ++c) {
+		// A placed flower field's cells sow field_more times as many again
+		// after the rest (so every other cell's flowers stay as they were),
+		// each kept as far as it lies in a field (Patch field_share).
+		int64_t extra_n = 0;
+		if (cfg.field_more > 0.0 && !blooms.empty() && !cfg.patch.fields.empty()) {
+			const Vector4 &fb = cfg.patch.field_box;
+			const double pad = 40.0; // (bloom's warp reaches 15 m; the box is generous)
+			if (double(box_end.x) > fb.x - pad && double(box_pos.x) < fb.z + pad && double(box_end.y) > fb.y - pad && double(box_pos.y) < fb.w + pad)
+				extra_n = int64_t(box_area * cfg.flower_tries * cfg.field_more);
+		}
+		for (int64_t c = 0; c < flower_n + extra_n; ++c) {
 			const float px = rng.randf_range(box_pos.x, box_end.x); // (in order: C++ leaves argument order open)
 			const float pz = rng.randf_range(box_pos.y, box_end.y);
 			const Vector2 p(px, pz);
+			if (c >= flower_n && double(rng.randf()) >= cfg.patch.field_share(cfg.patch.warped_at(px, pz))) continue;
 			if (dithered_out(p)) continue;
 			const double pres = presence(p);
 			int kind = kind_at(p, rng.randf());
@@ -981,6 +1053,7 @@ protected:
 		ClassDB::bind_method(D_METHOD("assets"), &ZenScapeGrass::assets);
 		ClassDB::bind_method(D_METHOD("hash_check", "x", "y"), &ZenScapeGrass::hash_check);
 		ClassDB::bind_method(D_METHOD("randf_check", "seed", "count"), &ZenScapeGrass::randf_check);
+		ClassDB::bind_method(D_METHOD("bloom_check", "x", "z"), &ZenScapeGrass::bloom_check);
 		ClassDB::bind_method(D_METHOD("tint_check", "x", "z", "meadow", "over", "up", "hue"), &ZenScapeGrass::tint_check);
 		ClassDB::bind_method(D_METHOD("cull_tiles", "boxes", "reach_of", "state", "show", "lods"), &ZenScapeGrass::cull_tiles);
 	}
@@ -1002,8 +1075,12 @@ public:
 	// 2: grow_cell takes a band cell's dither. 3: the alpine tufts (config `alp`).
 	// 4: the grass areas (config `area_amount`, `area_edge`). 5: their retune (lime
 	// the largest, two vivid greens), tint_check. 6: config `flower_part` (the
-	// drifts' flowers grown apart from the rest).
-	int64_t version() const { return 6; }
+	// drifts' flowers grown apart from the rest). 7: the placed flower fields
+	// (config `bloom_fields`, `field_more`), bloom_check.
+	int64_t version() const { return 7; }
+
+	// The configured Patch `bloom` at a world point (endless_patch.gd `bloom`).
+	Vector2 bloom_check(double x, double z) const { return cfg.patch.bloom(x, z); }
 
 	// endless_grass.gd `cull_tiles`, the same answers: one cell's tiles (a
 	// box, a ring and a state each: bit 0 shown, the bits over it the far lod)
@@ -1089,6 +1166,8 @@ public:
 		cfg.patch.offset = d.get("patch_offset", Vector2());
 		cfg.patch.region_amount = num(d, "region_amount", 1.0);
 		cfg.patch.bloom_amount = num(d, "bloom_amount", 1.0);
+		cfg.patch.set_fields(d.get("bloom_fields", PackedFloat32Array()));
+		cfg.field_more = num(d, "field_more", 0.0);
 		cfg.patch.area_amount = num(d, "area_amount", 0.0);
 		cfg.patch.area_edge = d.get("area_edge", Vector2());
 		cfg.patch.plain = d.get("plain", Vector3());

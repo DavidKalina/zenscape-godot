@@ -24,6 +24,8 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 #include "res://shaders/cloud_volume_shadow.gdshaderinc"
 #include "res://shaders/land_horizon.gdshaderinc"
 #include "res://shaders/distance_read.gdshaderinc"
+// The placed flower fields in ep_bloom (their uniforms, flower_field_*).
+#define EP_FLOWER_FIELDS
 #include "res://shaders/endless_patch.gdshaderinc"
 #include "res://shaders/endless_rock.gdshaderinc"
 
@@ -328,6 +330,13 @@ uniform vec2 bloom_wash = vec2(0.10, 0.9);
 // The painted heads' sizes (m), on two lattices.
 uniform vec2 bloom_dots = vec2(0.38, 0.62);
 uniform vec2 bloom_fade = vec2(22.0, 55.0);
+// How evenly a placed flower field holds its colour from up high (0 blotched as a drift .. 1 even).
+const float FIELD_SOLID = 0.8;
+// A field's heads' share from up high (a drift's 0.34), and the least wash it holds past its flowers.
+const float FIELD_HIGH = 0.6;
+const float FIELD_WASH = 0.6;
+// The share of that wash under a field's drawn flowers (a thin kind's ground reads its colour too).
+const float FIELD_UNDER = 0.4;
 uniform vec2 region_offset = vec2(0.0);
 // Rivers (docs/design/endless-flight/rivers-handoff.md): the land's river
 // channel comes in CUSTOM1 (signed distance from its line, the water's
@@ -1627,7 +1636,8 @@ void fragment() {
 		// so it doesn't shimmer.
 		float bloom_on = carpet_turf * (1.0 - smoothstep(4.0, 12.0, fp));
 		if (bloom_amount > 0.0 && bloom_on > 0.0) {
-			vec2 bloom = ep_bloom(gxz, bloom_amount, region_offset);
+			float field_w;
+			vec2 bloom = ep_bloom_field(gxz, bloom_amount, region_offset, field_w);
 			float bloom_w = bloom.x * bloom_on;
 			if (bloom_w > 0.0) {
 				float d = endless_ring_d(CAMERA_POSITION_WORLD, p);
@@ -1639,8 +1649,14 @@ void fragment() {
 				// Their mean as the pixel outgrows a head.
 				dots = mix(dots, bloom_w * 0.42, smoothstep(bloom_dots.x * 0.4, bloom_dots.y * 1.2, fp));
 				// From high up the dots melt into soft blooms of colour.
-				dots = mix(dots, bloom_w * smoothstep(0.30, 0.85, zs_tnoise(gxz / 38.0 + 3.0)) * 0.34, wc_up);
+				// (A placed field holds its colour more evenly.)
+				float blot_n = smoothstep(0.30, 0.85, zs_tnoise(gxz / 38.0 + 3.0));
+				float blot = mix(blot_n, 1.0, clamp(field_w, 0.0, 1.0) * FIELD_SOLID);
+				float field_on = clamp(field_w, 0.0, 1.0);
+				dots = mix(dots, bloom_w * blot * mix(0.34, FIELD_HIGH, field_on), wc_up);
 				float wash = mix(bloom_wash.x * bloom_w, bloom_wash.y * dots, past);
+				// A field's colour held under and past its drawn flowers, so it reads as a patch.
+				wash = max(wash, field_on * FIELD_WASH * mix(FIELD_UNDER, 1.0, past) * mix(0.55, 1.0, blot_n) * mix(0.8, 1.0, dots));
 				grass = mix(grass, ep_wash(int(bloom.y + 0.5)), clamp(wash, 0.0, 1.0));
 			}
 		}
