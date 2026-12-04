@@ -386,8 +386,94 @@ struct Patch {
 		q += (Vector2(float(noise(double(q.x) / 41.0 + 4.2, double(q.y) / 41.0 - 2.6)), float(noise(double(q.x) / 41.0 - 3.3, double(q.y) / 41.0 + 7.9))) - Vector2(0.5, 0.5)) * float(30.0);
 		best = layer(q, 46.0, 0.44 * amount, Vector2(0.28, 0.5), 7151, best);
 		best = layer(q, 15.0, 0.16 * amount, Vector2(0.2, 0.38), 9241, best);
-		best.x = float(double(best.x) * lerpf(0.45, 1.0, ss(0.3, 0.68, noise(double(q.x) / 6.5 + 2.9, double(q.y) / 6.5 - 8.1))));
+		const double clump = ss(0.3, 0.68, noise(double(q.x) / 6.5 + 2.9, double(q.y) / 6.5 - 8.1));
+		best.x = float(double(best.x) * lerpf(0.45, 1.0, clump));
+		if (!fields.empty()) best = field(q - offset, clump, best);
 		return best;
+	}
+
+	// The placed flower fields (endless_patch.gd `_field`, FIELD_ROW floats a
+	// piece: a, b, their half-widths, feather, heart, kind) and their box.
+	static constexpr int FIELD_ROW = 9;
+	static constexpr double FIELD_EDGE = 0.65, FIELD_CLUMP = 0.7;
+	std::vector<float> fields;
+	Vector4 field_box;
+	void set_fields(const PackedFloat32Array &rows) {
+		fields.clear();
+		const int64_t n = (rows.size() / FIELD_ROW) * FIELD_ROW;
+		for (int64_t i = 0; i < n && i < 16 * FIELD_ROW; ++i) fields.push_back(rows[i]);
+		double bx0 = INFINITY, bz0 = INFINITY, bx1 = -INFINITY, bz1 = -INFINITY;
+		for (size_t s = 0; s < fields.size(); s += FIELD_ROW) {
+			const double reach = std::max(double(fields[s + 4]), double(fields[s + 5]));
+			bx0 = std::min(bx0, std::min(double(fields[s]), double(fields[s + 2])) - reach);
+			bz0 = std::min(bz0, std::min(double(fields[s + 1]), double(fields[s + 3])) - reach);
+			bx1 = std::max(bx1, std::max(double(fields[s]), double(fields[s + 2])) + reach);
+			bz1 = std::max(bz1, std::max(double(fields[s + 1]), double(fields[s + 3])) + reach);
+		}
+		field_box = fields.empty() ? Vector4() : Vector4(float(bx0), float(bz0), float(bx1), float(bz1));
+	}
+	// The most of a flower try kept at the warped point p: each piece's keep
+	// (field_keeps) as far as p lies in it, the least of them; 1 outside.
+	std::vector<float> field_keeps;
+	double field_cap(const Vector2 &p) const {
+		if (fields.empty() || p.x < field_box.x || p.y < field_box.y || p.x > field_box.z || p.y > field_box.w) return 1.0;
+		double cap = 1.0;
+		for (size_t s = 0, k = 0; s < fields.size(); s += FIELD_ROW, ++k) {
+			const Vector2 a(fields[s], fields[s + 1]);
+			const Vector2 ab = Vector2(fields[s + 2], fields[s + 3]) - a;
+			const double t = clampf(double((p - a).dot(ab)) / std::max(double(ab.dot(ab)), 1e-6), 0.0, 1.0);
+			const double d = double(p.distance_to(a + ab * float(t)));
+			const double r = lerpf(double(fields[s + 4]), double(fields[s + 5]), t);
+			const double share = 1.0 - ss(r - double(fields[s + 6]), r, d);
+			const double keep = k < field_keeps.size() ? double(field_keeps[k]) : 1.0;
+			cap = std::min(cap, lerpf(1.0, keep, share));
+		}
+		return cap;
+	}
+	Vector2 field(const Vector2 &p, double clump, Vector2 best) const {
+		if (p.x < field_box.x || p.y < field_box.y || p.x > field_box.z || p.y > field_box.w) return best;
+		const double thin = lerpf(FIELD_CLUMP, 1.0, clump);
+		for (size_t s = 0; s < fields.size(); s += FIELD_ROW) {
+			const Vector2 a(fields[s], fields[s + 1]);
+			const Vector2 ab = Vector2(fields[s + 2], fields[s + 3]) - a;
+			const double t = clampf(double((p - a).dot(ab)) / std::max(double(ab.dot(ab)), 1e-6), 0.0, 1.0);
+			const double d = double(p.distance_to(a + ab * float(t)));
+			const double r = lerpf(double(fields[s + 4]), double(fields[s + 5]), t);
+			const double f = 1.0 - ss(r - double(fields[s + 6]), r, d);
+			if (f <= 0.0) continue;
+			const double w = double(fields[s + 7]) * f * lerpf(1.0, FIELD_EDGE, ss(0.0, r, d)) * thin;
+			if (w > double(best.x)) best = Vector2(float(w), fields[s + 8]);
+		}
+		return best;
+	}
+	// The warped point bloom reads at (its q less the offset).
+	Vector2 warped_at(double x, double z) const {
+		Vector2 q = Vector2(float(x), float(z)) + offset;
+		q += (Vector2(float(noise(double(q.x) / 41.0 + 4.2, double(q.y) / 41.0 - 2.6)), float(noise(double(q.x) / 41.0 - 3.3, double(q.y) / 41.0 + 7.9))) - Vector2(0.5, 0.5)) * float(30.0);
+		return q - offset;
+	}
+
+	// Dandelions (endless_patch.gd `weed`, `weed_kind`): the share of the
+	// meadow's own flowers (not a drift's own kind) that come up as dandelions
+	// at a point: weed_share times WEED_LEAST in the plain meadow up to all of
+	// it in a weedy patch (value noise WEED_PATCH m across); 0 with weed_amount
+	// 0. Of those, weed_clock gone to seed clocks.
+	static constexpr double WEED_PATCH = 38.0, WEED_LEAST = 0.25;
+	double weed_amount = 0.0, weed_share = 0.3, weed_clock = 0.4;
+	double weed(double x, double z) const {
+		if (weed_amount <= 0.0) return 0.0;
+		const double qx = x + double(offset.x), qz = z + double(offset.y);
+		const double n = noise(qx / WEED_PATCH - 6.7, qz / WEED_PATCH + 3.1);
+		return weed_share * weed_amount * lerpf(WEED_LEAST, 1.0, ss(0.35, 0.65, n));
+	}
+	// What a flower at (x, z) comes up as: 0 its own kind, 1 a dandelion, 2 a
+	// seed clock (a hash of the point under its weed share).
+	int weed_kind(double x, double z) const {
+		const double w = weed(x, z);
+		if (w <= 0.0) return 0;
+		const double u = hash_unit(x, z, 67.0);
+		if (u >= w) return 0;
+		return u < w * weed_clock ? 2 : 1;
 	}
 };
 
@@ -398,6 +484,8 @@ struct Kind {
 	float size_lo = 0.85f, size_hi = 1.1f;
 	bool standing_in = false;
 	double head = 0.0, height = 0.0, fb_top = 1.0, fb_head = 1.0;
+	// The share of the flowers' stem lift (flower_tall) this kind takes.
+	double lift = 1.0;
 	std::vector<Color> tints; // empty: the asset's own colour
 };
 struct GrassPart {
@@ -435,6 +523,8 @@ struct Config {
 	double meadow_cover = 0.62, meadow_frequency = 0.2, meadow_mix = 0.3;
 	std::vector<int> bloom_kinds;
 	std::vector<double> bloom_variants;
+	// The dandelion's and the seed clock's kinds (Patch weed_kind; -1: none).
+	int weed_dandelion = -1, weed_clock = -1;
 	int wheat = -1;
 	Color thatch_straw;
 	double tint_step = 2.0, sink = 0.04, sea_y = -40.0;
@@ -505,6 +595,9 @@ public:
 	// The drifts' grid (Patch bloom, every TINT_STEP m).
 	int tg = 0;
 	std::vector<Vector2> blooms;
+	// The placed flower fields' cap on a try's keep (Patch field_cap) on the same
+	// grid; empty in a cell no field reaches.
+	std::vector<float> fshare;
 	Vector2 box_pos, box_end;
 	double area = 0.0;
 	// A band cell's dither (endless_grass `_dither`): the groups' weights on a
@@ -818,6 +911,14 @@ public:
 		}
 	}
 
+	double field_at(const Vector2 &p) const {
+		const double u = clampf((double(p.x) - x0) / cfg.tint_step, 0.0, double(tg) - 1.001);
+		const double v = clampf((double(p.y) - z0) / cfg.tint_step, 0.0, double(tg) - 1.001);
+		const int i = int(u), j = int(v);
+		const double fu = u - i, fv = v - j;
+		return lerpf(lerpf(fshare[j * tg + i], fshare[j * tg + i + 1], fu), lerpf(fshare[(j + 1) * tg + i], fshare[(j + 1) * tg + i + 1], fu), fv);
+	}
+
 	Vector2 bloom_at(const Vector2 &p) const {
 		const double u = clampf((double(p.x) - x0) / cfg.tint_step, 0.0, double(tg) - 1.001);
 		const double v = clampf((double(p.y) - z0) / cfg.tint_step, 0.0, double(tg) - 1.001);
@@ -909,6 +1010,7 @@ public:
 		if (!cfg.flowers) return;
 		const int64_t flower_n = int64_t(box_area * cfg.flower_tries);
 		const bool lift_on = !is_equal_approx(cfg.flower_tall, 1.0);
+		const bool weed_on = cfg.patch.weed_amount > 0.0 && cfg.weed_dandelion >= 0 && cfg.weed_clock >= 0;
 		for (int64_t c = 0; c < flower_n; ++c) {
 			const float px = rng.randf_range(box_pos.x, box_end.x); // (in order: C++ leaves argument order open)
 			const float pz = rng.randf_range(box_pos.y, box_end.y);
@@ -935,26 +1037,38 @@ public:
 			const Kind &k = cfg.kinds[size_t(kind)];
 			double keep = std::pow(pres, 1.2) * k.packing * FLOWER_SHARE;
 			keep *= drift_by;
+			// A placed field keeps at most its keep of its tries, whatever the
+			// kind's packing (the paint carries its colour between them).
+			if (!fshare.empty()) keep = std::min(keep, field_at(p));
 			if (double(rng.randf()) > maxf(keep, STRAY)) continue;
+			// Dandelions: a share of the meadow's own flowers kept (not a
+			// drift's own kind, none in a placed field) come up as dandelions
+			// or seed clocks instead (Patch weed_kind), so the count is the same.
+			const Kind *kp = &k;
+			if (!took && weed_on && (fshare.empty() || field_at(p) >= 0.999)) {
+				const int w = cfg.patch.weed_kind(double(p.x), double(p.y));
+				if (w > 0) kp = &cfg.kinds[size_t(w == 2 ? cfg.weed_clock : cfg.weed_dandelion)];
+			}
+			const Kind &kk = *kp;
 			double lift = 1.0;
 			if (lift_on) {
 				const double h = hash_unit(p.x, p.y, 31.0);
-				lift = 1.0 + (cfg.flower_tall - 1.0) * (double(cfg.flower_lift_x) + (double(cfg.flower_lift_y) - double(cfg.flower_lift_x)) * h);
+				lift = 1.0 + (cfg.flower_tall - 1.0) * (double(cfg.flower_lift_x) + (double(cfg.flower_lift_y) - double(cfg.flower_lift_x)) * h) * kk.lift;
 			}
-			const double fsize = rng.randf_range(k.size_lo, k.size_hi);
+			const double fsize = rng.randf_range(kk.size_lo, kk.size_hi);
 			const double fangle = double(rng.randf()) * TAU;
 			double rsize;
 			bool has_pose;
 			Basis pose;
-			form(k, fsize, fangle, lift, rsize, has_pose, pose);
+			form(kk, fsize, fangle, lift, rsize, has_pose, pose);
 			Color t;
-			const bool tinted = !k.tints.empty() && kind_tint(k, var >= 0.0 ? var : variant(p), t);
+			const bool tinted = !kk.tints.empty() && kind_tint(kk, var >= 0.0 ? var : variant(p), t);
 			// Not this grow's part: the random number add would have spent.
 			if (cfg.flower_part > 0 && took == (cfg.flower_part == 2)) {
 				if (!std::isnan(probe(p))) rng.randf();
 				continue;
 			}
-			add(k.asset, p, rsize, tinted, t, has_pose, pose);
+			add(kk.asset, p, rsize, tinted, t, has_pose, pose);
 		}
 	}
 };
@@ -981,6 +1095,8 @@ protected:
 		ClassDB::bind_method(D_METHOD("assets"), &ZenScapeGrass::assets);
 		ClassDB::bind_method(D_METHOD("hash_check", "x", "y"), &ZenScapeGrass::hash_check);
 		ClassDB::bind_method(D_METHOD("randf_check", "seed", "count"), &ZenScapeGrass::randf_check);
+		ClassDB::bind_method(D_METHOD("bloom_check", "x", "z"), &ZenScapeGrass::bloom_check);
+		ClassDB::bind_method(D_METHOD("weed_check", "x", "z"), &ZenScapeGrass::weed_check);
 		ClassDB::bind_method(D_METHOD("tint_check", "x", "z", "meadow", "over", "up", "hue"), &ZenScapeGrass::tint_check);
 		ClassDB::bind_method(D_METHOD("cull_tiles", "boxes", "reach_of", "state", "show", "lods"), &ZenScapeGrass::cull_tiles);
 	}
@@ -1002,8 +1118,17 @@ public:
 	// 2: grow_cell takes a band cell's dither. 3: the alpine tufts (config `alp`).
 	// 4: the grass areas (config `area_amount`, `area_edge`). 5: their retune (lime
 	// the largest, two vivid greens), tint_check. 6: config `flower_part` (the
-	// drifts' flowers grown apart from the rest).
-	int64_t version() const { return 6; }
+	// drifts' flowers grown apart from the rest). 7: the placed flower fields
+	// (config `bloom_fields`, `bloom_field_keep`), bloom_check. 8: dandelions
+	// (config `weed_amount`, `weed_share`, `weed_clock_share`, `weed_dandelion`,
+	// `weed_clock`, a kind's `lift`), weed_check.
+	int64_t version() const { return 8; }
+
+	// The configured Patch `bloom` at a world point (endless_patch.gd `bloom`).
+	Vector2 bloom_check(double x, double z) const { return cfg.patch.bloom(x, z); }
+	// The configured Patch `weed` and `weed_kind` at a world point
+	// (endless_patch.gd `weed`, `weed_kind`).
+	Vector2 weed_check(double x, double z) const { return Vector2(float(cfg.patch.weed(x, z)), float(cfg.patch.weed_kind(x, z))); }
 
 	// endless_grass.gd `cull_tiles`, the same answers: one cell's tiles (a
 	// box, a ring and a state each: bit 0 shown, the bits over it the far lod)
@@ -1089,6 +1214,17 @@ public:
 		cfg.patch.offset = d.get("patch_offset", Vector2());
 		cfg.patch.region_amount = num(d, "region_amount", 1.0);
 		cfg.patch.bloom_amount = num(d, "bloom_amount", 1.0);
+		cfg.patch.set_fields(d.get("bloom_fields", PackedFloat32Array()));
+		{
+			const PackedFloat32Array fk = d.get("bloom_field_keep", PackedFloat32Array());
+			cfg.patch.field_keeps.clear();
+			for (int64_t i = 0; i < fk.size(); ++i) cfg.patch.field_keeps.push_back(fk[i]);
+		}
+		cfg.patch.weed_amount = num(d, "weed_amount", 0.0);
+		cfg.patch.weed_share = num(d, "weed_share", 0.3);
+		cfg.patch.weed_clock = num(d, "weed_clock_share", 0.4);
+		cfg.weed_dandelion = int(d.get("weed_dandelion", -1));
+		cfg.weed_clock = int(d.get("weed_clock", -1));
 		cfg.patch.area_amount = num(d, "area_amount", 0.0);
 		cfg.patch.area_edge = d.get("area_edge", Vector2());
 		cfg.patch.plain = d.get("plain", Vector3());
@@ -1140,6 +1276,7 @@ public:
 			kd.height = num(k, "height", 0.0);
 			kd.fb_top = num(k, "fb_top", 1.0);
 			kd.fb_head = num(k, "fb_head", 1.0);
+			kd.lift = num(k, "lift", 1.0);
 			const PackedColorArray tints = k.get("tints", PackedColorArray());
 			for (int64_t t = 0; t < tints.size(); ++t) kd.tints.push_back(tints[t]);
 			cfg.kinds.push_back(kd);
@@ -1248,6 +1385,13 @@ public:
 			cell.blooms.resize(size_t(tg * tg));
 			for (int tj = 0; tj < tg; ++tj)
 				for (int ti = 0; ti < tg; ++ti) cell.blooms[size_t(tj * tg + ti)] = cfg.patch.bloom(x0 + ti * cfg.tint_step, z0 + tj * cfg.tint_step);
+			const Vector4 &fb = cfg.patch.field_box;
+			const double pad = 40.0; // (bloom's warp reaches 15 m)
+			if (!cfg.patch.field_keeps.empty() && !cfg.patch.fields.empty() && x0 + 64.0 > fb.x - pad && x0 < fb.z + pad && z0 + 64.0 > fb.y - pad && z0 < fb.w + pad) {
+				cell.fshare.resize(size_t(tg * tg));
+				for (int tj = 0; tj < tg; ++tj)
+					for (int ti = 0; ti < tg; ++ti) cell.fshare[size_t(tj * tg + ti)] = float(cfg.patch.field_cap(cfg.patch.warped_at(x0 + ti * cfg.tint_step, z0 + tj * cfg.tint_step)));
+			}
 		}
 		// (A cell with no carpet turf grows none of it: the alpine tufts alone.)
 		if (any) cell.grow(grow_seed);

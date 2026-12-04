@@ -225,6 +225,15 @@ uniform float flower_head_grow = 0.0;
 // 6 + r the core, 8 + r the bracts.
 uniform bool flower_cycle = false;
 uniform vec4 flower_cycle_times = vec4(30.0, 50.0, 2.0, 5.0);
+// The endless land's seed clocks (scripts/endless/clock_seeds.gd), on their
+// material only: the clocks the plane's wash blew, each `clock_blown` (xy
+// its root's xz, z when, on `clock_blow_now`'s clock). A blown clock's seeds
+// go in their ranks' order over `clock_blow_times.x` s, it stands bare till
+// `.y` s and its seeds come back over `.z` s. `clock_blow_count` 0: none.
+uniform int clock_blow_count = 0;
+uniform vec4 clock_blown[96];
+uniform float clock_blow_now = 0.0;
+uniform vec3 clock_blow_times = vec3(0.4, 40.0, 6.0);
 // A crop that ripens and is cut (MeadowFlowerMesh RIPEN_KINDS: wheat,
 // docs/scenic/wheat.md), read against the `zs_season` global: its straw keeps
 // the mesh's own gold rather than the living green, greens with the spring
@@ -545,6 +554,15 @@ void vertex() {
 				* (1.0 - smoothstep(cycle_closes, cycle_shut, cycle_age));
 			cycle_back = clamp((cycle_age - cycle_shut + 0.5 * flower_cycle_times.z) / max(flower_cycle_times.w, 0.1), 0.0, 1.0);
 			cycle_lost = 1.0;
+		}
+		vec2 blow_root = MODEL_MATRIX[3].xz;
+		for (int i = 0; i < clock_blow_count; i++) {
+			vec4 blown = clock_blown[i];
+			if (abs(blow_root.x - blown.x) + abs(blow_root.y - blown.y) > 0.05) continue;
+			float blow_age = clock_blow_now - blown.z;
+			float blow_gone = clamp(blow_age / clock_blow_times.x, 0.0, 0.999)
+				* (1.0 - smoothstep(clock_blow_times.y, clock_blow_times.y + clock_blow_times.z, blow_age));
+			cycle_lost = max(cycle_lost, blow_gone);
 		}
 		float cycle_role = CUSTOM0.w < 4.0 ? 2.0 : CUSTOM0.w < 6.0 ? 4.0 : CUSTOM0.w < 8.0 ? 6.0 : 8.0;
 		float cycle_value = CUSTOM0.w - cycle_role;
