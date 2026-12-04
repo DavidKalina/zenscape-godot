@@ -327,6 +327,37 @@ static func bloom(x: float, z: float) -> Vector2:
 	if not fields.is_empty(): best = _field(q-offset,clump,best)
 	return best
 
+# --- Dandelions ----------------------------------------------------------------
+# A share of the meadow's own flowers (the strays and a drift's companions,
+# never a drift's own kind or a placed field's) come up as dandelions, and a
+# share of those as seed clocks: grass_cell.h Patch::weed and weed_kind keep
+# the same rule (the native grower applies it; endless_grass.gd sets these).
+# Not painted on the ground: the strays never were.
+
+## How many (0: none, --dandelions=0), the share of the meadow's flowers at
+## most (in a weedy patch; WEED_LEAST of it elsewhere), and the share of those
+## that are seed clocks. Set once before any worker runs.
+static var weed_amount := 1.0
+static var weed_share := 0.3
+static var weed_clock := 0.4
+const WEED_PATCH := 38.0
+const WEED_LEAST := 0.25
+
+## The share of the meadow's flowers that are dandelions at a world point.
+static func weed(x: float, z: float) -> float:
+	if weed_amount <= 0.0: return 0.0
+	var n := noise((x+offset.x)/WEED_PATCH-6.7,(z+offset.y)/WEED_PATCH+3.1)
+	return weed_share*weed_amount*lerpf(WEED_LEAST,1.0,_ss(0.35,0.65,n))
+
+## What a meadow flower at a world point comes up as: 0 its own kind, 1 a
+## dandelion, 2 a seed clock (a hash of the point under its share).
+static func weed_kind(x: float, z: float) -> int:
+	var w := weed(x,z)
+	if w <= 0.0: return 0
+	var u := float(hash(Vector2i(roundi(x*67.0),roundi(z*67.0)))%10007)/10007.0
+	if u >= w: return 0
+	return 2 if u < w*weed_clock else 1
+
 # --- Placed flower fields ------------------------------------------------------
 # A world's `flower_fields` (world profile flora; endless_grass.gd sets them,
 # --flower-fields=0 none): wide fields of one kind laid along a spine, read in

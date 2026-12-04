@@ -261,6 +261,17 @@ static func build_far(kind: String) -> ArrayMesh:
 		_: return build(kind)
 	return plant.commit()
 
+static var _airy_clock: ArrayMesh = null
+## The seed clock as the endless land draws it (scripts/endless/
+## endless_grass.gd, Plant `airy_clock`), built once, no material (the
+## batch's own).
+static func airy_clock_mesh() -> ArrayMesh:
+	if _airy_clock == null:
+		var plant := Plant.new("dandelion_clock", float(SPEC["dandelion_clock"].height))
+		plant.airy_clock()
+		_airy_clock = plant.commit()
+	return _airy_clock
+
 static func build(kind: String) -> ArrayMesh:
 	var plant := Plant.new(kind, float(SPEC[kind].height))
 	match kind:
@@ -564,6 +575,8 @@ class Plant:
 			ranks[j] = swap
 		for s in range(points.size()):
 			var p: Vector3 = points[s]
+			# Lit as the matching seed up top, so the underside is as white.
+			var lit := Vector3(p.x, absf(p.y), p.z)
 			rank = ranks[s]
 			var r := radius * rng.randf_range(0.9, 1.1)
 			var c: Vector3 = h.centre + p * r
@@ -698,6 +711,62 @@ class Plant:
 		disc(bloom, 0.009, 0.012, 6, deep, deep, 0.0)
 		kite_petals = false
 		role = 0.0
+
+	## The seed clock as the endless land draws it: the same stalk, bracts and
+	## rosette, a small pale core, and each of its 42 seeds a fine spoke out
+	## from the core flaring into a thin fan of a parachute, so the ball is airy
+	## and the grass shows through it. The seeds keep their ranks (ROLE_SEED),
+	## so a blown clock (reference_surface `clock_blown`) thins as the round's
+	## does. No gold head: nothing blooms again there.
+	func airy_clock() -> void:
+		var neck := Vector3(0.015, 0.34, 0.0)
+		stem(Vector3.ZERO, neck, 0.0038, Vector3(0.015, 0.0, 0.0), 4, 4)
+		var radius := 0.052
+		var h := head(neck, Vector3(0.1, 1.0, 0.0), radius, 0.046, 1.0)
+		h.dome = h.centre
+		role = ROLE_CORE
+		puff(h, radius * 0.3, MeadowFlowerColor.of("d6d0b4"), PUFF, Vector2(0.95, 1.03), false)
+		role = ROLE_SEED
+		var points: Array = _icosphere(true)[0]
+		var ranks: Array = []
+		for i in range(points.size()): ranks.append((float(i) + 0.5) / points.size())
+		var shuffle := RandomNumberGenerator.new()
+		shuffle.seed = 5521
+		for i in range(ranks.size() - 1, 0, -1):
+			var j := shuffle.randi_range(0, i)
+			var swap: float = ranks[i]
+			ranks[i] = ranks[j]
+			ranks[j] = swap
+		var spoke := MeadowFlowerColor.of("d8d5c8")
+		var white := MeadowFlowerColor.of("fbfaf4")
+		for s in range(points.size()):
+			var p: Vector3 = points[s]
+			# Lit as the matching seed up top, so the underside is as white.
+			var lit := Vector3(p.x, absf(p.y), p.z)
+			rank = ranks[s]
+			var r := radius * rng.randf_range(0.88, 1.08)
+			var t1 := p.cross(Vector3.UP if absf(p.y) < 0.9 else Vector3.RIGHT).normalized()
+			var t2 := p.cross(t1).normalized()
+			var root: Vector3 = h.centre + p * radius * 0.26
+			var tip: Vector3 = h.centre + p * r * 0.66
+			var w := radius * 0.04
+			var spoke_v: Array = [headed(h, root - t1 * w, spoke, PUFF), headed(h, root + t1 * w, spoke, PUFF), headed(h, tip, spoke, PUFF)]
+			for v: Array in spoke_v: v[1] = lit
+			tri(spoke_v[0], spoke_v[1], spoke_v[2])
+			# The parachute: a thin fan flaring out from the spoke's tip.
+			var turn := rng.randf() * TAU
+			var t := t1 * cos(turn) + t2 * sin(turn)
+			var spread := radius * 0.085
+			var fan: Array = [headed(h, h.centre + p * r * 0.5, white, PUFF),
+				headed(h, h.centre + p * r - t * spread, white * rng.randf_range(0.95, 1.02), PUFF),
+				headed(h, h.centre + p * r + t * spread, white * rng.randf_range(0.95, 1.02), PUFF)]
+			for v: Array in fan: v[1] = lit
+			tri(fan[0], fan[1], fan[2])
+		role = ROLE_BRACT
+		bracts(h, 8, 0.018, 0.005, 1.4)
+		role = 0.0
+		rank = -1.0
+		rosette(4, Vector2(0.1, 0.13), 0.022, LANCE, 0.7, 0.1)
 
 	## Eight broad notched petals round a small gold disc, on a tall wiry
 	## branching stem with thread-fine leaves; a closed bud beside.
