@@ -89,16 +89,9 @@ const EastRock = preload("res://scripts/endless/world/nahanni/east_rock.gd")
 ## drift's kind, more for a dark kind) and an optional keep (the share of
 ## flower tries kept inside the field, EndlessGrass FIELD_KEEP 0.35 if left
 ## out). The drifts' warp rags the edges. At most 16 spans in all.
-const FLOWER_FIELDS := [
-	# The east valley's mouth: on the river's north bank from the main
-	# valley's edge into the narrowing.
-	{"spine":[Vector3(420.0,-520.0,80.0),Vector3(640.0,-610.0,100.0),Vector3(880.0,-705.0,80.0),Vector3(1060.0,-730.0,50.0)],
-		"kind":"magenta","heart":1.3,"feather":45.0},
-	# Below the bend: the open reach on the river's east bank, down to the lake.
-	# Poppy: lupine read grey-green from 70 m and thin when skimmed.
-	{"spine":[Vector3(2150.0,-2150.0,100.0),Vector3(2300.0,-2340.0,150.0),Vector3(2450.0,-2500.0,130.0),Vector3(2620.0,-2560.0,80.0)],
-		"kind":"poppy","heart":1.3,"feather":60.0},
-]
+## None placed: the two east valley fields (magenta at the mouth, poppy on the
+## reach above the lake) were flown and taken out.
+const FLOWER_FIELDS := []
 ## A curve's points stand this far apart (m).
 const STEP := 80.0
 
