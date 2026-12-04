@@ -169,13 +169,15 @@ uniform vec4 flower_field_box = vec4(0.0);
 uniform vec4 flower_field_seg[16];
 uniform vec4 flower_field_arg[16];
 uniform float flower_field_kind[16];
+// How strongly each piece's kind paints the ground (1 as set; endless_grass.gd).
+uniform float flower_field_paint[16];
 #endif
 
-// ep_bloom, and `field` the strongest placed field's weight there (0 none),
-// for the paint to hold a field's colour from up high.
-vec2 ep_bloom_field(vec2 p, float amount, vec2 off, out float field) {
+// ep_bloom, and `field` the strongest placed field's weight there (x, 0 none)
+// and its paint (y), for the paint to hold a field's colour from up high.
+vec2 ep_bloom_field(vec2 p, float amount, vec2 off, out vec2 field) {
 	vec2 best = vec2(0.0);
-	field = 0.0;
+	field = vec2(0.0, 1.0);
 	if (amount <= 0.0) return best;
 	vec2 q = p + off;
 	q += (vec2(ep_noise(q / 41.0 + vec2(4.2, -2.6)), ep_noise(q / 41.0 + vec2(-3.3, 7.9))) - 0.5) * 30.0;
@@ -199,7 +201,7 @@ vec2 ep_bloom_field(vec2 p, float amount, vec2 off, out float field) {
 			float f = 1.0 - smoothstep(r - arg.z, r, d);
 			if (f <= 0.0) continue;
 			float fw = arg.w * f * mix(1.0, 0.65, smoothstep(0.0, r, d)) * thin;
-			field = max(field, fw);
+			if (fw > field.x) field = vec2(fw, flower_field_paint[s]);
 			if (fw > best.x) best = vec2(fw, flower_field_kind[s]);
 		}
 	}
@@ -208,6 +210,6 @@ vec2 ep_bloom_field(vec2 p, float amount, vec2 off, out float field) {
 }
 
 vec2 ep_bloom(vec2 p, float amount, vec2 off) {
-	float field;
+	vec2 field;
 	return ep_bloom_field(p, amount, off, field);
 }

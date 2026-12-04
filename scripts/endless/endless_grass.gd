@@ -170,13 +170,15 @@ const BLOOM_COMPANION := 0.12
 const BLOOM_KIND := 0.12
 const FAR_WASH := 0.35
 ## A world's placed flower fields (flora `flower_fields`, Patch `field_rows`;
-## --flower-fields=0 none). A field keeps at most FIELD_KEEP of its flower
-## tries, whatever the kind (native placement only; --flower-field-keep=X): the
+## --flower-fields=0 none). A field keeps at most FIELD_KEEP (or its row's
+## `keep`) of its flower tries, whatever the kind (native placement only;
+## --flower-field-keep=X over every row): the
 ## ground's paint carries its colour between them, and every try kept costs
 ## the GPU (all of them cost about 4 ms skimming one).
 const FIELD_KEEP := 0.35
 var flower_fields := true
 static var field_keep := FIELD_KEEP
+static var field_keep_flag := false
 ## The silvery undersides the wind flips into view (shaders/
 ## grass_silver.gdshaderinc): their strength (0: off), on the near tufts,
 ## the far ring and the paint alike. With them on, the bowed blades' old
@@ -539,7 +541,9 @@ func setup(land_seed: int, ground_material: ShaderMaterial = null) -> void:
 		elif a.begins_with("--flower-drifts="): drifts = maxf(a.get_slice("=",1).to_float(),0.0)
 		elif a == "--no-drifts": drifts = 0.0
 		elif a.begins_with("--flower-fields="): flower_fields = a.get_slice("=",1) != "0"
-		elif a.begins_with("--flower-field-keep="): field_keep = clampf(a.get_slice("=",1).to_float(),0.0,1.0)
+		elif a.begins_with("--flower-field-keep="):
+			field_keep = clampf(a.get_slice("=",1).to_float(),0.0,1.0)
+			field_keep_flag = true
 		elif a.begins_with("--flower-head="): flower_head = maxf(a.get_slice("=",1).to_float(),0.0)
 		elif a == "--flower-fade=old":
 			bloom_on = false
@@ -595,6 +599,8 @@ func setup(land_seed: int, ground_material: ShaderMaterial = null) -> void:
 	Patch.bloom_amount = drifts if flowers else 0.0
 	var field_list: Array = world.flora_value("flower_fields",[])
 	Patch.set_fields(Patch.field_rows(field_list) if flower_fields and Patch.bloom_amount > 0.0 else PackedFloat32Array())
+	Patch.field_paint = Patch.field_values(field_list,"paint",1.0) if not Patch.fields.is_empty() else PackedFloat32Array()
+	Patch.field_keep = Patch.field_values(field_list,"keep",field_keep,field_keep_flag) if not Patch.fields.is_empty() else PackedFloat32Array()
 	if not Patch.fields.is_empty() and native_wanted() and int((ClassDB.instantiate(NATIVE_CLASS) as Object).version()) < 7:
 		push_warning("EndlessGrass: the native kernels predate the flower fields (ZenScapeGrass version < 7); the fields are painted but grow no flowers of their own. Rebuild the kernels (tools/build_native_kernels.py).")
 	# The isle's carpet settings, read here once (the workers copy them).
@@ -723,6 +729,7 @@ static func _field_uniforms(m: ShaderMaterial) -> void:
 	var seg := PackedVector4Array()
 	var arg := PackedVector4Array()
 	var kind := PackedFloat32Array()
+	var paint := Patch.field_paint.duplicate()
 	var f := Patch.fields
 	for s in range(0,f.size(),Patch.FIELD_ROW):
 		seg.append(Vector4(f[s],f[s+1],f[s+2],f[s+3]))
@@ -732,11 +739,13 @@ static func _field_uniforms(m: ShaderMaterial) -> void:
 	seg.resize(Patch.FIELD_MOST)
 	arg.resize(Patch.FIELD_MOST)
 	kind.resize(Patch.FIELD_MOST)
+	paint.resize(Patch.FIELD_MOST)
 	m.set_shader_parameter("flower_field_count",n)
 	m.set_shader_parameter("flower_field_box",Patch.field_box)
 	m.set_shader_parameter("flower_field_seg",seg)
 	m.set_shader_parameter("flower_field_arg",arg)
 	m.set_shader_parameter("flower_field_kind",kind)
+	m.set_shader_parameter("flower_field_paint",paint)
 
 ## Where the drifts' painted heads take over from their drawn flowers (ring
 ## m; the ground's `bloom_fade`, the far tufts' `wash_in`): from where the
@@ -1055,7 +1064,7 @@ static func native_config(site_values: Dictionary, far_share: float, rings: Vect
 	c.area_edge = Patch.area_edge
 	c.bloom_amount = Patch.bloom_amount
 	c.bloom_fields = Patch.fields
-	c.field_keep = field_keep
+	c.bloom_field_keep = Patch.field_keep
 	c.plain = Patch.plain()
 	c.tint_step = TINT_STEP
 	c.sink = SINK

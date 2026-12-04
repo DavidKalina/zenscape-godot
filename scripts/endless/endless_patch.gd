@@ -348,6 +348,12 @@ const FIELD_CLUMP := 0.7
 ## (x0, z0, x1, z1). Set once before any worker runs.
 static var fields := PackedFloat32Array()
 static var field_box := Vector4.ZERO
+## Each piece's paint strength (the row's `paint`, 1 by default): the ground's
+## colour for it only, not the flowers (endless_grass.gd `_field_uniforms`);
+## and the most of its flower tries kept (the row's `keep`; grass_cell.h
+## Patch::field_cap). Neither is part of `bloom`.
+static var field_paint := PackedFloat32Array()
+static var field_keep := PackedFloat32Array()
 
 ## A world's field rows ({"spine": [Vector3(x, z, half-width) ...], "kind":
 ## FIELD_KINDS' name, "heart", "feather"}) as pieces, one a spine's span.
@@ -360,6 +366,15 @@ static func field_rows(list: Array) -> PackedFloat32Array:
 			var a: Vector3 = spine[i]
 			var b: Vector3 = spine[i+1]
 			out.append_array([a.x,a.y,b.x,b.y,a.z,b.z,maxf(float(f.get("feather",40.0)),1.0),float(f.get("heart",1.0)),kind])
+	return out
+
+## Each piece's value of `key` (as `field_rows` lays the pieces out): the row's,
+## else `fallback`; `fallback` for every row with `over`.
+static func field_values(list: Array, key: String, fallback: float, over := false) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	for f: Dictionary in list:
+		var v := fallback if over else float(f.get(key,fallback))
+		for i in (f.spine as Array).size()-1: out.append(v)
 	return out
 
 ## Sets the fields (`field_rows`' pieces; empty: none) and their box.

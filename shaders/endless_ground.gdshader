@@ -1636,7 +1636,7 @@ void fragment() {
 		// so it doesn't shimmer.
 		float bloom_on = carpet_turf * (1.0 - smoothstep(4.0, 12.0, fp));
 		if (bloom_amount > 0.0 && bloom_on > 0.0) {
-			float field_w;
+			vec2 field_w;
 			vec2 bloom = ep_bloom_field(gxz, bloom_amount, region_offset, field_w);
 			float bloom_w = bloom.x * bloom_on;
 			if (bloom_w > 0.0) {
@@ -1651,12 +1651,12 @@ void fragment() {
 				// From high up the dots melt into soft blooms of colour.
 				// (A placed field holds its colour more evenly.)
 				float blot_n = smoothstep(0.30, 0.85, zs_tnoise(gxz / 38.0 + 3.0));
-				float blot = mix(blot_n, 1.0, clamp(field_w, 0.0, 1.0) * FIELD_SOLID);
-				float field_on = clamp(field_w, 0.0, 1.0);
-				dots = mix(dots, bloom_w * blot * mix(0.34, FIELD_HIGH, field_on), wc_up);
+				float field_on = clamp(field_w.x, 0.0, 1.0);
+				float blot = mix(blot_n, 1.0, field_on * FIELD_SOLID);
+				dots = mix(dots, bloom_w * blot * mix(0.34, FIELD_HIGH * field_w.y, field_on), wc_up);
 				float wash = mix(bloom_wash.x * bloom_w, bloom_wash.y * dots, past);
 				// A field's colour held under and past its drawn flowers, so it reads as a patch.
-				wash = max(wash, field_on * FIELD_WASH * mix(FIELD_UNDER, 1.0, past) * mix(0.55, 1.0, blot_n) * mix(0.8, 1.0, dots));
+				wash = max(wash, field_on * FIELD_WASH * field_w.y * mix(FIELD_UNDER, 1.0, past) * mix(0.55, 1.0, blot_n) * mix(0.8, 1.0, dots));
 				grass = mix(grass, ep_wash(int(bloom.y + 0.5)), clamp(wash, 0.0, 1.0));
 			}
 		}
