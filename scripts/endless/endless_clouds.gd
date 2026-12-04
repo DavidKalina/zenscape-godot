@@ -479,8 +479,10 @@ func _ground(eye: Vector3) -> void:
 func _take_ground() -> void:
 	if _ground_image == null: return
 	_ground_cpu = _ground_image
-	if ground.get_image() != null and ground.get_size() == Vector2(_ground_image.get_size()): ground.update(_ground_image)
-	else: ground.set_image(_ground_image)
+	# set_image, not update: updating a texture in place waits out a whole
+	# frame on the GPU (16 ms at any size); a fresh one takes under 1 ms and
+	# keeps the same RID.
+	ground.set_image(_ground_image)
 	ground_at = _ground_next
 
 ## The valley fog's map round `eye`, as the ground map is kept.
@@ -504,8 +506,8 @@ func _fog(eye: Vector3) -> void:
 
 func _take_fog() -> void:
 	if _fog_image == null: return
-	if fog.get_image() != null and fog.get_size() == Vector2(_fog_image.get_size()): fog.update(_fog_image)
-	else: fog.set_image(_fog_image)
+	# (set_image: see _take_ground.)
+	fog.set_image(_fog_image)
 	fog_at = _fog_next
 	# The highest floor the fog lies on in this map (the march's slab top).
 	var top := -1e3

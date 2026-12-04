@@ -793,8 +793,10 @@ func _depth(eye: Vector3) -> void:
 
 func _take() -> void:
 	if _image == null: return
-	if depth.get_image() != null and depth.get_size() == Vector2(_image.get_size()): depth.update(_image)
-	else: depth.set_image(_image)
+	# set_image, not update: updating a texture in place waits out a whole
+	# frame on the GPU (16 ms at any size); a fresh one takes under 1 ms and
+	# keeps the same RID.
+	depth.set_image(_image)
 	depth_at = _next
 	material.set_shader_parameter("depth_at",depth_at)
 

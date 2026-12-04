@@ -381,8 +381,9 @@ func _bake_job(at: Vector2i, old_h: PackedFloat32Array, old_r: PackedFloat32Arra
 
 func _take() -> void:
 	if _image == null: return
-	if _tex.get_image() != null and _tex.get_size() == Vector2(_image.get_size()): _tex.update(_image)
-	else: _tex.set_image(_image)
+	# set_image, not update: an in-place update waits out a whole frame on
+	# the GPU (see EndlessClouds._take_ground).
+	_tex.set_image(_image)
 	_shown = _image
 	_image = null
 	_h = _next_h
