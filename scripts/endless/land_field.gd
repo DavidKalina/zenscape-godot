@@ -368,7 +368,8 @@ static func recipe_defaults() -> Dictionary:
 ## 3 also takes the built land's forms (V3_KEYS); a version-2 library still
 ## grows a recipe that leaves them off. 7: the placed valleys' fins and relief.
 ## 8: fins with a waterfall, knolls in cells, scarps, the rim's relief.
-const NATIVE_VERSION := 8
+## 9: blocks and scars (vale_blocks).
+const NATIVE_VERSION := 9
 const V3_KEYS := ["ridge_crisp","notch","notch_scale","notch_width","terrace","terrace_step","terrace_flat","terrace_scale","terrace_band",
 	"mesa","mesa_tall","mesa_scale","mesa_level","mesa_edge","mesa_steps","mesa_gap","mesa_keep","mesa_mask_scale","mesa_band"]
 ## The recipe's sharp forms (gable crests, notches, terraces, mesas): their
@@ -703,8 +704,10 @@ static func _stock(k: Dictionary) -> bool:
 ## a sea round it (coast_ keys), 5 a rim, 6 placed valleys, 7 their fins and
 ## relief (vale_fins, vale_relief, vale_foot, vale_talus, vale_hummock), 8
 ## fins of 16 (a waterfall's bite and pool), knolls in cells, scarps
-## (vale_scarps) and the rim's relief (rim_relief).
+## (vale_scarps) and the rim's relief (rim_relief), 9 blocks and scars
+## (vale_blocks).
 static func _need(k: Dictionary) -> int:
+	if not (k.get("vale_blocks",PackedFloat32Array()) as PackedFloat32Array).is_empty(): return 9
 	if not (k.get("vale_scarps",PackedFloat32Array()) as PackedFloat32Array).is_empty(): return 8
 	if float(k.get("rim_relief",0.0)) > 0.0 or float(k.get("vale_knoll",0.0)) > 0.0: return 8
 	if not (k.get("vale_fins",PackedFloat32Array()) as PackedFloat32Array).is_empty(): return 8
@@ -1744,6 +1747,41 @@ class GDField extends RefCounted:
 	var _scarp_cs := PackedFloat32Array()
 	## Set by `_scarps`: how much of the last point is a scarp's bare rock.
 	var _scarp_rock := 0.0
+	## Rock blocks and boulders standing on the land, and scars dug into it
+	## (recipe `vale_blocks`): rows of VALE_BLOCK_ROW floats [x, z, radius
+	## (m, across), height (m; under 0 a scar dug that deep), heading's cos and
+	## sin (its length runs along it), stretch (its length per its width),
+	## round (0 its outline the facets' polygon .. 1 an ellipse), tilt across
+	## and along (its top leaning: share of its height per radius), the
+	## profile's power (the crown's breadth), sink (m: its foot under the
+	## land; under 0 a heap: added to the land under the blocks, no cracks),
+	## then VALE_BLOCK_FACETS facets' outward normals, each over its distance
+	## (in radii)]. Laid on the land after the river's cut, so a block stands
+	## in the water where one is placed; the tallest block standing at a point
+	## is the one there, on the tallest heap there and every scar's dig.
+	var r_vale_blocks := PackedFloat32Array()
+	const VALE_BLOCK_ROW := 24
+	const VALE_BLOCK_FACETS := 6
+	## A block's profile under its crown: (1-d^power)^BLOCK_SIDE, so its sides
+	## steepen to its foot.
+	const BLOCK_SIDE := 0.8
+	## Its cracks: how deep (share of its height), how wide (in radii) and how
+	## far off its middle (in radii) each runs.
+	const BLOCK_CRACK := 0.07
+	const BLOCK_CRACK_WIDE := 0.07
+	const BLOCK_CRACK_OFF := [0.18,-0.24]
+	## The blocks bucketed on a grid of BLOCK_CELL m cells: each cell's rows
+	## from _block_start[c] to _block_start[c+1] in _block_list.
+	const BLOCK_CELL := 48.0
+	var _block_x0 := 0.0
+	var _block_z0 := 0.0
+	var _block_nx := 0
+	var _block_nz := 0
+	var _block_start := PackedInt32Array()
+	var _block_list := PackedInt32Array()
+	## Set by `_blocks`: how much of the last point is a block's or a scar's bare
+	## rock (0..1).
+	var _block_rock := 0.0
 	## The rim's upper faces broken (`r_rim_relief` m): ribs and couloirs down
 	## them and a ragged skyline, from RIM_RELIEF_FROM m of the rim's rise up
 	## (its foot, where the valleys and their sites are, left as it was); the
@@ -1941,6 +1979,8 @@ class GDField extends RefCounted:
 		_fin_boxes()
 		r_vale_scarps = k.get("vale_scarps",PackedFloat32Array())
 		_scarp_boxes()
+		r_vale_blocks = k.get("vale_blocks",PackedFloat32Array())
+		_block_cells()
 		r_rim_relief = float(k.get("rim_relief",r_rim_relief))
 		_noise(_notch,19,r_notch_scale,1,FastNoiseLite.FRACTAL_NONE)
 		_noise(_terrace,20,r_terrace_scale,2,FastNoiseLite.FRACTAL_FBM)
@@ -2032,6 +2072,13 @@ class GDField extends RefCounted:
 			var reach := rw+rbk+RIVER_RAMP+(RIVER_PLAIN.y*RIVER_PLAIN_SPREAD if last_inland < 0.95 else 0.0)
 			if absf(rr) < reach: s.x = _river(s.x)
 			else: last_river = absf(rr)-rw
+		# The blocks and scars on it all (after the river's cut: one placed in the
+		# water stands there), bare rock.
+		if _block_nx > 0:
+			var b := _blocks(x,z)
+			if b != 0.0:
+				s.x += b
+				s.y *= 1.0-_block_rock
 		return s
 
 	## The river's channel at a point whose land (after the carve) is `h`
@@ -2362,6 +2409,107 @@ class GDField extends RefCounted:
 			var bump := smoothstep(0.1,0.55,_hills.get_noise_2d(x*9.0-611.0,z*9.0+2087.0))
 			h += FIN_BOULDER*top*bump*w
 		return h
+
+	## The blocks' rows bucketed by the BLOCK_CELL cells their reach covers.
+	func _block_cells() -> void:
+		_block_start = PackedInt32Array()
+		_block_list = PackedInt32Array()
+		_block_nx = 0
+		_block_nz = 0
+		var n := r_vale_blocks.size()/VALE_BLOCK_ROW
+		if n == 0: return
+		var x0 := INF
+		var z0 := INF
+		var x1 := -INF
+		var z1 := -INF
+		for i in n:
+			var o := i*VALE_BLOCK_ROW
+			var reach := _block_reach(i)
+			x0 = minf(x0,float(r_vale_blocks[o])-reach)
+			z0 = minf(z0,float(r_vale_blocks[o+1])-reach)
+			x1 = maxf(x1,float(r_vale_blocks[o])+reach)
+			z1 = maxf(z1,float(r_vale_blocks[o+1])+reach)
+		_block_x0 = x0
+		_block_z0 = z0
+		_block_nx = int(floor((x1-x0)/BLOCK_CELL))+1
+		_block_nz = int(floor((z1-z0)/BLOCK_CELL))+1
+		var lists: Array[PackedInt32Array] = []
+		lists.resize(_block_nx*_block_nz)
+		for i in n:
+			var o := i*VALE_BLOCK_ROW
+			var reach := _block_reach(i)
+			var ia := int(floor((float(r_vale_blocks[o])-reach-x0)/BLOCK_CELL))
+			var ib := int(floor((float(r_vale_blocks[o])+reach-x0)/BLOCK_CELL))
+			var ja := int(floor((float(r_vale_blocks[o+1])-reach-z0)/BLOCK_CELL))
+			var jb := int(floor((float(r_vale_blocks[o+1])+reach-z0)/BLOCK_CELL))
+			for j in range(maxi(ja,0),mini(jb,_block_nz-1)+1):
+				for c in range(maxi(ia,0),mini(ib,_block_nx-1)+1):
+					lists[j*_block_nx+c].append(i)
+		_block_start.resize(_block_nx*_block_nz+1)
+		for c in lists.size():
+			_block_start[c] = _block_list.size()
+			_block_list.append_array(lists[c])
+		_block_start[lists.size()] = _block_list.size()
+
+	## How far (m) block `i` can reach from its middle.
+	func _block_reach(i: int) -> float:
+		var o := i*VALE_BLOCK_ROW
+		return float(r_vale_blocks[o+2])*maxf(float(r_vale_blocks[o+6]),1.0)*1.5+1.0
+
+	## The blocks' rise at world (x, z) (m: the tallest block there, plus the
+	## scars' digs, under 0), and `_block_rock`.
+	func _blocks(x: float, z: float) -> float:
+		_block_rock = 0.0
+		var c := int(floor((x-_block_x0)/BLOCK_CELL))
+		var r := int(floor((z-_block_z0)/BLOCK_CELL))
+		if c < 0 or r < 0 or c >= _block_nx or r >= _block_nz: return 0.0
+		var cell := r*_block_nx+c
+		var up := 0.0
+		var heap := 0.0
+		var dig := 0.0
+		for k in range(_block_start[cell],_block_start[cell+1]):
+			var i := _block_list[k]
+			var b := _block(i,x,z)
+			if float(r_vale_blocks[i*VALE_BLOCK_ROW+3]) < 0.0: dig += b
+			elif float(r_vale_blocks[i*VALE_BLOCK_ROW+11]) < 0.0: heap = maxf(heap,b)
+			elif b > up: up = b
+		_block_rock = maxf(smoothstep(0.2,1.5,up),smoothstep(0.5,3.0,-dig))
+		return up+heap+dig
+
+	## Block `i`'s rise over the land at world (x, z) (m; a scar's dig is under
+	## 0; nothing past its outline): its outline the facets' polygon eased to
+	## an ellipse by its round, its crown (1-d^power)^BLOCK_SIDE leaning by
+	## its tilt, its foot sunk.
+	func _block(i: int, x: float, z: float) -> float:
+		var o := i*VALE_BLOCK_ROW
+		var dx := x-float(r_vale_blocks[o])
+		var dz := z-float(r_vale_blocks[o+1])
+		var ca := float(r_vale_blocks[o+4])
+		var sa := float(r_vale_blocks[o+5])
+		var r := float(r_vale_blocks[o+2])
+		var qx := (dx*ca+dz*sa)/r
+		var qz := (dz*ca-dx*sa)/(r*float(r_vale_blocks[o+6]))
+		var dr := sqrt(qx*qx+qz*qz)
+		if dr >= 1.5: return 0.0
+		var da := -INF
+		for f in VALE_BLOCK_FACETS:
+			var p := o+12+f*2
+			da = maxf(da,qx*float(r_vale_blocks[p])+qz*float(r_vale_blocks[p+1]))
+		var d := lerpf(da,dr,float(r_vale_blocks[o+7]))
+		if d >= 1.0: return 0.0
+		var tall := float(r_vale_blocks[o+3])
+		var lean := maxf(1.0+float(r_vale_blocks[o+8])*qx+float(r_vale_blocks[o+9])*qz,0.0)
+		var h := tall*pow(1.0-pow(maxf(d,0.0),float(r_vale_blocks[o+10])),BLOCK_SIDE)*lean
+		if tall < 0.0 or float(r_vale_blocks[o+11]) < 0.0: return h
+		# Two cracks across it (along its first and third facets, a little off
+		# its middle), V-cut BLOCK_CRACK of its height deep.
+		for c in 2:
+			var p := o+12+c*4
+			var fx := float(r_vale_blocks[p])
+			var fz := float(r_vale_blocks[p+1])
+			var s := absf((qz*fx-qx*fz)/maxf(sqrt(fx*fx+fz*fz),1e-6)-BLOCK_CRACK_OFF[c])
+			if s < BLOCK_CRACK_WIDE: h -= tall*BLOCK_CRACK*(1.0-s/BLOCK_CRACK_WIDE)
+		return maxf(h-float(r_vale_blocks[o+11]),0.0)
 
 	## Each scarp's world box and heading, from its row.
 	func _scarp_boxes() -> void:

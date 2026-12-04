@@ -163,6 +163,15 @@ public:
 	std::vector<float> vale_scarps;
 	std::vector<double> scarp_box, scarp_cs;
 	double scarp_rock = 0.0;
+	// land_field.gd `r_vale_blocks` (rows of 24: x, z, radius, height (under 0 a
+	// scar), heading's cos and sin, stretch, round, tilt across and along, power,
+	// sink (under 0 a heap: the tallest one there lifts the blocks), 6 facets' normals over their distance), bucketed on BLOCK_CELL m
+	// cells (block_cells: cell c's rows block_list[block_start[c] ..
+	// block_start[c+1]]), the bare rock at the last point (blocks_at).
+	std::vector<float> vale_blocks;
+	std::vector<int32_t> block_start, block_list;
+	double block_x0 = 0.0, block_z0 = 0.0, block_rock = 0.0;
+	int64_t block_nx = 0, block_nz = 0;
 	// land_field.gd `r_rim_relief` (m, 0 off).
 	double RIM_RELIEF = 0.0;
 	// vale_at's shortlist: per cell of a grid over the lines, the segments that
@@ -283,6 +292,7 @@ public:
 		vale_grid_build();
 		fin_boxes();
 		scarp_boxes();
+		block_cells();
 	}
 
 	// Vector2(world height, meadow) at a world XZ point (`sample`).
@@ -327,7 +337,107 @@ public:
 			if (absf(rr) < reach) s.x = float(river_at(s.x));
 			else last_river = absf(rr) - rw;
 		}
+		// The blocks and scars on it all (land_field.gd `sample`), bare rock.
+		if (block_nx > 0) {
+			const double b = blocks_at(x, z);
+			if (b != 0.0) {
+				s.x = float(double(s.x) + b);
+				s.y = float(double(s.y) * (1.0 - block_rock));
+			}
+		}
 		return s;
+	}
+
+	// land_field.gd `_block_cells`: the blocks' rows bucketed by the cells their reach covers.
+	static constexpr int64_t BLOCK_ROW = 24, BLOCK_FACETS = 6;
+	static constexpr double BLOCK_SIDE = 0.8, BLOCK_CELL = 48.0;
+	static constexpr double BLOCK_CRACK = 0.07, BLOCK_CRACK_WIDE = 0.07, BLOCK_CRACK_OFF_0 = 0.18, BLOCK_CRACK_OFF_1 = -0.24;
+	double block_reach(int64_t i) const {
+		const float *r = vale_blocks.data() + i * BLOCK_ROW;
+		return double(r[2]) * maxf(double(r[6]), 1.0) * 1.5 + 1.0;
+	}
+	void block_cells() {
+		block_start.clear();
+		block_list.clear();
+		block_nx = 0;
+		block_nz = 0;
+		const int64_t n = int64_t(vale_blocks.size()) / BLOCK_ROW;
+		if (n == 0) return;
+		double x0 = INF, z0 = INF, x1 = -INF, z1 = -INF;
+		for (int64_t i = 0; i < n; ++i) {
+			const float *r = vale_blocks.data() + i * BLOCK_ROW;
+			const double reach = block_reach(i);
+			x0 = minf(x0, double(r[0]) - reach);
+			z0 = minf(z0, double(r[1]) - reach);
+			x1 = maxf(x1, double(r[0]) + reach);
+			z1 = maxf(z1, double(r[1]) + reach);
+		}
+		block_x0 = x0;
+		block_z0 = z0;
+		block_nx = int64_t(std::floor((x1 - x0) / BLOCK_CELL)) + 1;
+		block_nz = int64_t(std::floor((z1 - z0) / BLOCK_CELL)) + 1;
+		std::vector<std::vector<int32_t>> lists(size_t(block_nx * block_nz));
+		for (int64_t i = 0; i < n; ++i) {
+			const float *r = vale_blocks.data() + i * BLOCK_ROW;
+			const double reach = block_reach(i);
+			const int64_t ia = int64_t(std::floor((double(r[0]) - reach - x0) / BLOCK_CELL));
+			const int64_t ib = int64_t(std::floor((double(r[0]) + reach - x0) / BLOCK_CELL));
+			const int64_t ja = int64_t(std::floor((double(r[1]) - reach - z0) / BLOCK_CELL));
+			const int64_t jb = int64_t(std::floor((double(r[1]) + reach - z0) / BLOCK_CELL));
+			for (int64_t j = std::max<int64_t>(ja, 0); j <= std::min<int64_t>(jb, block_nz - 1); ++j)
+				for (int64_t c = std::max<int64_t>(ia, 0); c <= std::min<int64_t>(ib, block_nx - 1); ++c)
+					lists[size_t(j * block_nx + c)].push_back(int32_t(i));
+		}
+		block_start.resize(size_t(block_nx * block_nz + 1));
+		for (size_t c = 0; c < lists.size(); ++c) {
+			block_start[c] = int32_t(block_list.size());
+			block_list.insert(block_list.end(), lists[c].begin(), lists[c].end());
+		}
+		block_start[lists.size()] = int32_t(block_list.size());
+	}
+
+	// land_field.gd `_blocks`: the tallest block at (x, z) plus the scars' digs, and block_rock.
+	double blocks_at(double x, double z) {
+		block_rock = 0.0;
+		const int64_t c = int64_t(std::floor((x - block_x0) / BLOCK_CELL));
+		const int64_t r = int64_t(std::floor((z - block_z0) / BLOCK_CELL));
+		if (c < 0 || r < 0 || c >= block_nx || r >= block_nz) return 0.0;
+		const int64_t cell = r * block_nx + c;
+		double up = 0.0, heap = 0.0, dig = 0.0;
+		for (int32_t k = block_start[size_t(cell)]; k < block_start[size_t(cell + 1)]; ++k) {
+			const int32_t i = block_list[size_t(k)];
+			const double b = block_at(i, x, z);
+			if (vale_blocks[size_t(i * BLOCK_ROW + 3)] < 0.0f) dig += b;
+			else if (vale_blocks[size_t(i * BLOCK_ROW + 11)] < 0.0f) heap = maxf(heap, b);
+			else if (b > up) up = b;
+		}
+		block_rock = maxf(smoothstep(0.2, 1.5, up), smoothstep(0.5, 3.0, -dig));
+		return up + heap + dig;
+	}
+
+	// land_field.gd `_block`: block i's rise over the land at (x, z) (a scar's dig under 0).
+	double block_at(int64_t i, double x, double z) const {
+		const float *r = vale_blocks.data() + i * BLOCK_ROW;
+		const double dx = x - double(r[0]), dz = z - double(r[1]);
+		const double ca = double(r[4]), sa = double(r[5]), rad = double(r[2]);
+		const double qx = (dx * ca + dz * sa) / rad;
+		const double qz = (dz * ca - dx * sa) / (rad * double(r[6]));
+		const double dr = std::sqrt(qx * qx + qz * qz);
+		if (dr >= 1.5) return 0.0;
+		double da = -INF;
+		for (int64_t f = 0; f < BLOCK_FACETS; ++f) da = maxf(da, qx * double(r[12 + f * 2]) + qz * double(r[13 + f * 2]));
+		const double d = lerpf(da, dr, double(r[7]));
+		if (d >= 1.0) return 0.0;
+		const double tall = double(r[3]);
+		const double lean = maxf(1.0 + double(r[8]) * qx + double(r[9]) * qz, 0.0);		double h = tall * POW(1.0 - POW(maxf(d, 0.0), double(r[10])), BLOCK_SIDE) * lean;
+		if (tall < 0.0 || r[11] < 0.0f) return h;
+		// Two cracks across it (land_field.gd BLOCK_CRACK*).
+		for (int64_t c = 0; c < 2; ++c) {
+			const double fx = double(r[12 + c * 4]), fz = double(r[13 + c * 4]);
+			const double s = absf((qz * fx - qx * fz) / maxf(std::sqrt(fx * fx + fz * fz), 1e-6) - (c == 0 ? BLOCK_CRACK_OFF_0 : BLOCK_CRACK_OFF_1));
+			if (s < BLOCK_CRACK_WIDE) h -= tall * BLOCK_CRACK * (1.0 - s / BLOCK_CRACK_WIDE);
+		}
+		return maxf(h - double(r[11]), 0.0);
 	}
 
 	double height(double x, double z) { return sample(x, z).x; }
