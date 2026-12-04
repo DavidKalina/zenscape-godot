@@ -79,6 +79,7 @@ const FINS := [
 const SCARPS := [
 	{"at":Vector2(-1577.0,-2504.0),"heading":125.0,"half":480.0,"tall":75.0,"front":350.0,"back":950.0},
 ]
+const EastRock = preload("res://scripts/endless/world/nahanni/east_rock.gd")
 ## A curve's points stand this far apart (m).
 const STEP := 80.0
 
@@ -107,6 +108,11 @@ func _init() -> void:
 		"rim_tall":1500.0,"rim_ramp":2600.0,
 		# Its upper faces broken: ribs and couloirs down them, a ragged skyline (m).
 		"rim_relief":190.0},true)
+	# The east valley's rock (world/nahanni/east_rock.gd: boulders at its
+	# mouth and in the narrows' river, the slide at the bend and its
+	# outrun, boulders in the lake's shallows); --east-rock=0 none.
+	if "--east-rock=0" not in preload("res://scripts/launch_args.gd").user_args():
+		land["vale_blocks"] = _block_rows(EastRock.ALL)
 	# The woods a little thinner, and up the slopes to a tree line moved up with the land.
 	flora["forest"] = 0.35
 	# Copses and lone trees out on the valley floors and the meadows
@@ -146,6 +152,32 @@ static func _fin_rows(fins: Array) -> PackedFloat32Array:
 			float(f.get("face",0.0)),float(f.get("notch_at",2.0)),float(f.get("notch_half",0.0)),float(f.get("notch_floor",1.0)),
 			float(f.get("fall_at",2.0)),float(f.get("fall_half",0.0)),float(f.get("fall_side",1.0)),float(f.get("pool_r",10.0))])
 	return out
+
+## Blocks (world/nahanni/east_rock.gd's rows) as LandField's `vale_blocks`
+## rows (24 floats each): the heading as its cos and sin, the facets' normals
+## (each over its distance, in radii) from the row's seed (as
+## tools/nahanni_rock.py's preview reads them), the last repeated to fill six.
+static func _block_rows(groups: Array) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	for rows: Array in groups:
+		for b: Array in rows:
+			var hd := deg_to_rad(float(b[4]))
+			out.append_array([float(b[0]),float(b[1]),float(b[2]),float(b[3]),cos(hd),sin(hd),float(b[5]),float(b[6]),float(b[7]),float(b[8]),float(b[9]),float(b[10])])
+			var n := clampi(int(b[11]),3,6)
+			var seed := float(b[12])
+			var first := Vector2.ZERO
+			for k in 6:
+				var f := first
+				if k < n:
+					var a := TAU*(k+0.6*(_hash01(seed,k)-0.5))/n
+					f = Vector2(cos(a),sin(a))/(0.86+0.26*_hash01(seed,k+17))
+					if k == 0: first = f
+				out.append_array([f.x,f.y])
+	return out
+
+static func _hash01(seed: float, k: int) -> float:
+	var v := sin(seed*12.9898+k*78.233)*43758.5453
+	return v-floor(v)
 
 ## SCARPS as LandField's `vale_scarps` rows (7 floats each).
 static func _scarp_rows(scarps: Array) -> PackedFloat32Array:
