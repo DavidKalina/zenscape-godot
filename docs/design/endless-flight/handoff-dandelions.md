@@ -18,7 +18,11 @@ fields merge). Prototype round: smoke checks and throwaway drivers only.
   lifted 0.7 of a flower's lift so they sit low. Clocks use a new
   `MeadowFlowers.airy_clock_mesh()` (348 verts, under lupine's 422 and the
   other flowers'; 42 seeds as thin spokes flaring into fans, a small core,
-  bracts, a rosette), lifted 1.05. A per-kind `lift` was added to the native
+  bracts, a rosette), lifted 1.05. Each seed under the equator is lit as
+  its mirror above (normal's y made positive), so the underside is as
+  white as the top; the shape is unchanged. (A camera-facing painted ball
+  card was tried in its place and dropped: it read as a worse version of
+  the daisy.) A per-kind `lift` was added to the native
   `Kind`.
 - **Where clocks are**: the native grower's records (CPU, no readback) give
   each near cell's clock heads, kept on the cell node as `clocks` meta;
@@ -78,6 +82,9 @@ two on/off pairs, GPU ms:
 | skim 3.5 m | 10.05 | 10.10 | 9.92 | 9.87 |
 | skim 5 m | 10.58 | 10.48 | 10.36 | 10.36 |
 | 12 m | 10.45 | 10.38 | 10.26 | 10.24 |
+
+After the underside fix, one more pair (on / off): skim 3.5 m 9.88 / 9.88,
+skim 5 m 10.33 / 10.43.
 
 Differences are 0.1 ms or less, inside the run-to-run noise. Flower counts
 are unchanged by construction; the clock mesh is 348 verts (the dandelion

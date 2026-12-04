@@ -575,6 +575,8 @@ class Plant:
 			ranks[j] = swap
 		for s in range(points.size()):
 			var p: Vector3 = points[s]
+			# Lit as the matching seed up top, so the underside is as white.
+			var lit := Vector3(p.x, absf(p.y), p.z)
 			rank = ranks[s]
 			var r := radius * rng.randf_range(0.9, 1.1)
 			var c: Vector3 = h.centre + p * r
@@ -739,6 +741,8 @@ class Plant:
 		var white := MeadowFlowerColor.of("fbfaf4")
 		for s in range(points.size()):
 			var p: Vector3 = points[s]
+			# Lit as the matching seed up top, so the underside is as white.
+			var lit := Vector3(p.x, absf(p.y), p.z)
 			rank = ranks[s]
 			var r := radius * rng.randf_range(0.88, 1.08)
 			var t1 := p.cross(Vector3.UP if absf(p.y) < 0.9 else Vector3.RIGHT).normalized()
@@ -747,7 +751,7 @@ class Plant:
 			var tip: Vector3 = h.centre + p * r * 0.66
 			var w := radius * 0.04
 			var spoke_v: Array = [headed(h, root - t1 * w, spoke, PUFF), headed(h, root + t1 * w, spoke, PUFF), headed(h, tip, spoke, PUFF)]
-			for v: Array in spoke_v: v[1] = p
+			for v: Array in spoke_v: v[1] = lit
 			tri(spoke_v[0], spoke_v[1], spoke_v[2])
 			# The parachute: a thin fan flaring out from the spoke's tip.
 			var turn := rng.randf() * TAU
@@ -756,7 +760,7 @@ class Plant:
 			var fan: Array = [headed(h, h.centre + p * r * 0.5, white, PUFF),
 				headed(h, h.centre + p * r - t * spread, white * rng.randf_range(0.95, 1.02), PUFF),
 				headed(h, h.centre + p * r + t * spread, white * rng.randf_range(0.95, 1.02), PUFF)]
-			for v: Array in fan: v[1] = p
+			for v: Array in fan: v[1] = lit
 			tri(fan[0], fan[1], fan[2])
 		role = ROLE_BRACT
 		bracts(h, 8, 0.018, 0.005, 1.4)
