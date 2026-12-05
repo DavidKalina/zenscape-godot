@@ -31,6 +31,8 @@ extends RefCounted
 ##             standing [columns 0..5], stumps [columns], bays {bay: piece}
 
 const TempleKit = preload("res://scripts/temple_kit.gd")
+const PlacedList = preload("res://scripts/endless/placed_list.gd")
+const WorldProfile = preload("res://scripts/endless/world/world_profile.gd")
 
 const ROUND := 1
 const SLICED := 2
@@ -69,6 +71,65 @@ static func plan(skin: String, p: Dictionary, h: Callable, wet: Callable, seed_v
 		"tholos": return _tholos(p,h,rng)
 	push_warning("temple_ruin: no skin '%s'" % skin)
 	return []
+
+# --- The grass kept off -----------------------------------------------------------
+
+## The grass kept off the street's paving and kerbs and the round temple's
+## base (endless_grass.gd grow_cell, as street_site.gd's on the wilderness):
+## the nodes over them read as a river's water (`river` -1). For the rows in
+## play in this world (placed_list.gd: its region holds them, --ruins=0 none).
+const GRASS_STREET_HALF := ST_ROW+1.6
+const GRASS_THOLOS_R := TH_STYLO+1.0
+static var _grass_shapes: Array = []
+static var _grass_read := false
+static var _grass_lock := Mutex.new()
+
+## [[kind "line"/"disc", a, b or r]...] from the rows in play.
+static func _grass_shapes_now() -> Array:
+	_grass_lock.lock()
+	if not _grass_read:
+		_grass_read = true
+		for s: Dictionary in PlacedList.in_play(WorldProfile.current()):
+			if str(s.get("kind","")) != "temple_ruin": continue
+			var p: Dictionary = s.params
+			match str(s.get("skin","")):
+				"street":
+					var pts := _pts(p.line)
+					for k in range(pts.size()-1): _grass_shapes.append(["line",pts[k],pts[k+1]])
+				"tholos": _grass_shapes.append(["disc",_v2(p.at),GRASS_THOLOS_R])
+	var out := _grass_shapes
+	_grass_lock.unlock()
+	return out
+
+static func grass_off(got: Dictionary, _land_seed: int, x0: float, z0: float, n: int, pad: int) -> void:
+	if not got.has("river"): return
+	var shapes := _grass_shapes_now()
+	if shapes.is_empty(): return
+	var gx0 := x0-pad
+	var gz0 := z0-pad
+	var rs: PackedFloat32Array = got.river
+	var hit := false
+	for sh: Array in shapes:
+		var a: Vector2 = sh[1]
+		var line: bool = sh[0] == "line"
+		var b: Vector2 = sh[2] if line else a
+		var r: float = GRASS_STREET_HALF if line else float(sh[2])
+		var i0 := maxi(ceili(minf(a.x,b.x)-r-gx0),0)
+		var i1 := mini(floori(maxf(a.x,b.x)+r-gx0),n-1)
+		var j0 := maxi(ceili(minf(a.y,b.y)-r-gz0),0)
+		var j1 := mini(floori(maxf(a.y,b.y)+r-gz0),n-1)
+		if i0 > i1 or j0 > j1: continue
+		var ab := b-a
+		var len2 := maxf(ab.length_squared(),1e-6)
+		for jj in range(j0,j1+1):
+			for ii in range(i0,i1+1):
+				var q := Vector2(gx0+ii,gz0+jj)
+				var t := clampf((q-a).dot(ab)/len2,0.0,1.0) if line else 0.0
+				if q.distance_squared_to(a+ab*t) > r*r: continue
+				var at := jj*n+ii
+				rs[at] = minf(rs[at],-1.0)
+				hit = true
+	if hit: got.river = rs
 
 # --- Helpers -------------------------------------------------------------------
 
