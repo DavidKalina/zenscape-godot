@@ -1,6 +1,32 @@
 # Nahanni ruins
 
+## 2026-12-05: the shadow cost was a measuring error (isle-bake task 4b)
+
+**What went wrong in task 4's numbers.** The timing driver waits until the ruins are built before it flies. With `--ruins=0` there is nothing to build, so it waited out its 4000-frame timeout, about a minute, and then flew a world whose land had finished streaming. The baked run flew after 146 frames and the code kit's after 809, while the land was still streaming. A headless count of the shadow casters within 900 m at the gate showed 25 or more land chunks casting in the early baked run. The `--ruins=0` run showed none after its long wait. So the extra shadow triangles were land, not ruin.
+
+**Proof, rendered, by switching shadow casters off one group at a time** (`scratch/isle_ruin/fly_t.gd --caster=MODE`, through `scratch/isle_ruin/cast_ab.py`). In the unequal-wait runs, turning off every isle caster removed only 0.08 M of the 1.16 M shadow tris, and GPU time didn't drop (6.61 ms against 6.44 ms with all casters on). The baked ivy already casts nothing (`IsleKit.piece`). The far meshes don't cast inside the 220 m range either, because the visibility range holds in the shadow pass: turning off only the near stone removed the same 0.08 M as turning off everything.
+
+**Fair timing.** Every config now waits 4000 frames after launch before it flies (`--settle=4000`). Same line, same settings as task 4: lower_s9 river, medium, no Boost, 16:30, 1440x900, vsync off.
+
+| Run | GPU median | GPU p95 | Shadow draw calls / tris | Visible draw calls / tris | Frames over 20 ms |
+|---|---|---|---|---|---|
+| baked 1 | 5.22 | 6.30 | 237 / 0.82 M | 387 / 1.96 M | 0 |
+| baked 2 | 5.24 | 7.55 | 246 / 0.87 M | 379 / 1.93 M | 1: 22.8 ms at (-65, 261, 2711) |
+| baked, no isle shadows | 5.20 | 7.48 | 189 / 0.77 M | 375 / 1.90 M | 1: 22.9 ms at (-60, 261, 2705) |
+| code kit | 5.18 | 7.60 | 156 / 0.73 M | 399 / 2.09 M | 0 |
+| `--ruins=0` 1 | 4.78 | 5.63 | 168 / 0.71 M | 291 / 1.48 M | 1: 23.7 ms at (20, 244, 2598) |
+| `--ruins=0` 2 | 4.77 | 5.60 | 166 / 0.71 M | 271 / 1.25 M | 1: 23.4 ms at (24, 243, 2593) |
+
+- **The baked kit costs +0.44 to +0.47 ms GPU median against `--ruins=0`, inside the 0.5 ms budget.** All of the isle's shadows together cost about 0.03 ms (5.20 against 5.22 and 5.24 ms), which is below the noise.
+- The code kit costs the same once the land is settled (5.18 ms). Task 4's figures of +2.5 ms for the code kit and +1.0 to +1.3 ms for the baked kit both came from the land streaming.
+- The p95 is higher with the ruins: 7.5 ms, against 5.6 ms without.
+- **No code changed.** The ivy already casts nothing, and the stone's shadow costs nothing measurable, so there is nothing to cut that would be worth any risk to the look. The look is unchanged, so there are no before and after stills.
+- **The one frame over 20 ms near (-60, 261, 2705)** shows up in 3 of 4 settled baked runs, at the same place, and also with all isle shadows off. It doesn't show up in the code kit's settled run. So it isn't the shadows, and it isn't the build: with the 4000-frame wait the site was built long before. It sits about 200 m before the gate, about where the pieces swap from far to near at 220 m. My guess is the first draw of the near pieces (each piece has its own stone material). Not proved. `--ruins=0` has its own 23 ms frame further on, at (22, 243, 2595).
+- In earlier runs another agent's window held the shared window lock (`.git/harness-window.lock`) for about 15 minutes, which made `drive.py --rendered` look hung. The runs above each ran with no other window open.
+
 ## 2026-12-05: the baked isle kit, flown and timed (isle-bake task 4)
+
+*Superseded by the section above: the frame-time and draw-call figures here compare a young world (baked, code) with a settled one (`--ruins=0`).*
 
 The isle ruins now build from the baked kit by default (`--isle-kit=code` brings back the code kit).
 
