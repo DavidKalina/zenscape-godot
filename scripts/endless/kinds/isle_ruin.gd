@@ -85,8 +85,14 @@ static var _ivy: ShaderMaterial
 var _site := {}
 var _task := -1
 var _made := {}
-var _quit := false
+## The worker's own state ({site, quit, made}): the build is static and
+## holds only this, so a site that leaves the tree mid-build doesn't wait on
+## it (the worker can wait on the main thread, e.g. the renderer's answer to
+## a material duplicate, and that deadlocked). Its task is reaped later.
+var _job := {}
 var stats := {}
+## Builds whose site left the tree: [task, job], reaped when done.
+static var _orphans: Array = []
 
 static func build(site: Dictionary) -> Node3D:
 	var node: Node3D = (load("res://scripts/endless/kinds/isle_ruin.gd") as GDScript).new()
@@ -108,19 +114,35 @@ static func grow_of(p: Dictionary) -> float:
 	return float(p.get("grow",GROW))
 
 func _process(_delta: float) -> void:
+	_reap()
 	if _task < 0 and not _made.is_empty():
 		_commit()
 		return
 	if _task < 0:
 		if _busy or has_meta("solid"): return
 		_busy = true
-		_task = WorkerThreadPool.add_task(_make,false,"IsleRuin")
+		_job = {"site":_site,"quit":false,"made":{}}
+		_task = WorkerThreadPool.add_task(Callable(get_script(),"_make").bind(_job),false,"IsleRuin")
 		return
 	if not WorkerThreadPool.is_task_completed(_task): return
 	WorkerThreadPool.wait_for_task_completion(_task)
 	_task = -1
 	_busy = false
+	_made = _job.made
+	_job = {}
 	_commit()
+
+## The orphaned builds that finished: waited on (they're done) and their
+## nodes freed; the next site may build.
+static func _reap() -> void:
+	for i in range(_orphans.size()-1,-1,-1):
+		var o: Array = _orphans[i]
+		if not WorkerThreadPool.is_task_completed(int(o[0])): continue
+		WorkerThreadPool.wait_for_task_completion(int(o[0]))
+		var made: Dictionary = (o[1] as Dictionary).made
+		for ch: Dictionary in made.get("chunks",[]): (ch.node as Node).free()
+		_orphans.remove_at(i)
+		if _orphans.is_empty(): _busy = false
 
 # --- The layout ------------------------------------------------------------------
 
@@ -273,23 +295,24 @@ static func _feet(piers: int, ground: Callable) -> Array:
 # --- The build -------------------------------------------------------------------
 
 ## On a worker: the chunks built full and coarse, their boxes, the solid.
-func _make() -> void:
+static func _make(job: Dictionary) -> void:
+	var site: Dictionary = job.site
 	var began := Time.get_ticks_usec()
-	var p: Dictionary = _site.params
-	var field := LandField.new(int(_site.seed))
+	var p: Dictionary = site.params
+	var field := LandField.new(int(site.seed))
 	var h := func(x: float, z: float) -> float: return float(field.height(x,z))
-	var seed_value := int(p.get("seed",absi(hash(str(_site.handle)))%100000))
+	var seed_value := int(p.get("seed",absi(hash(str(site.handle)))%100000))
 	var g := grow_of(p)
 	var near := float(p.get("near",NEAR))
-	var chunks := plan(str(_site.skin),p,h,seed_value,g)
-	var inv: Transform3D = (_site.coded as Transform3D).affine_inverse()
+	var chunks := plan(str(site.skin),p,h,seed_value,g)
+	var inv: Transform3D = (site.coded as Transform3D).affine_inverse()
 	var made: Array = []
 	var all_boxes: Array = []
 	var tris := {"near_stone":0,"near_growth":0,"far_stone":0,"far_growth":0}
 	var use_baked := baked()
 	tris["kit"] = "baked" if use_baked else "code"
 	for ch: Dictionary in chunks:
-		if _quit: return
+		if job.quit: return
 		var make: Callable = ch.make
 		var site_xf: Transform3D = inv*(ch.frame as Transform3D)
 		var bk: Node3D = (ch.bake as Callable).call() if use_baked and ch.has("bake") else null
@@ -366,7 +389,7 @@ func _make() -> void:
 	tris["chunks"] = made.size()
 	tris["boxes"] = all_boxes.size()
 	tris["grow"] = g
-	_made = {"chunks":made,"solid":{"g":solid,"reach":far+2.0},"stats":tris}
+	job.made = {"chunks":made,"solid":{"g":solid,"reach":far+2.0},"stats":tris}
 
 ## A chunk of baked pieces (`root`, the chunk's frame, kit units): its
 ## hulls grown into boxes as the code chunk's, its triangles from the
@@ -489,9 +512,14 @@ func _commit() -> void:
 		print("isle_ruin %s: %s" % [_site.handle,str(stats)])
 
 func _exit_tree() -> void:
-	_quit = true
 	if _task >= 0:
-		WorkerThreadPool.wait_for_task_completion(_task)
+		_job.quit = true
+		if WorkerThreadPool.is_task_completed(_task):
+			WorkerThreadPool.wait_for_task_completion(_task)
+			for ch: Dictionary in (_job.made as Dictionary).get("chunks",[]): (ch.node as Node).free()
+			_busy = false
+		else: _orphans.append([_task,_job])
 		_task = -1
-		_busy = false
+		_job = {}
+	for ch: Dictionary in _made.get("chunks",[]): (ch.node as Node).free()
 	_made = {}
