@@ -145,6 +145,60 @@ lists (`tools/isle_kit.py` piece choices, `tools/isle_kit/export.gd`
    meets the wall only at an abutment or a seat block; measure every piece
    against the land and move or drop any that cuts into rock elsewhere or
    floats. Flags (task 3) belong at the gate and the chapel.
+   **The user's verdict on round 3 (five beats, 40 pieces, flown
+   2026-12-05): "Closer."** Then, from two photos they took: "the floating
+   arch is bad. This is why I'm wondering if we need to extend the kit. I
+   like how it looks...until you see that it's floating." The collapse's
+   pillars: "fine. Too symmetrical. Just feels like idk. Lack of space
+   usage." Overall: "I'm really going for something with idk. A slightly
+   gamey, adventurey feel. This just feels like a ruin slop junkyard."
+   Agreed plan, round 4 ("Yes, that feel"): fewer, full-height structures
+   with clear ways through. Every kit piece so far was made to stand on
+   flat ground; the gorge needs pieces that reach from the river to the rim
+   and root into the cliffs. So first three piece lanes (below, **Round 4
+   lanes**), then three landmarks with bare gorge between them, and nothing
+   small:
+   1. **The gate**, at the head: a curtain wall across the whole gorge,
+      river to near the rim, with three ways through: a low river arch, a
+      main portal, a high broken window.
+   2. **The bridge**, in the open reach: a three-tier arcade from floor to
+      rim; the flyer picks a tier and an arch.
+   3. **The slalom**, in the lower pinch: tall half-walls (fins) jutting
+      from alternate sides at different heights and lengths, so the line
+      weaves left, right, over and under. Not parallel, not evenly spaced.
+   Each landmark fills the gorge's cross-section, stands on piers that
+   reach the floor, and meets each cliff through an abutment. Nothing
+   floats, nothing ends in mid-air or mid-wall, nothing lies in the grass.
+   Gone: the round 3 gate arches, viaduct, struts, bridge wreck and chapel
+   (keep their rows behind `--gorge-ruins=old` only if that is cheap;
+   otherwise delete). Each way through is hand-flyable at medium weight
+   with and without Boost (the tighter gorge gaps above still apply to the
+   slalom; the gate's and bridge's openings are at least 12 m wide and
+   9 m high). **The loop pauses for the user's verdict after the
+   landmarks are placed.**
+
+   **Round 4 lanes** (in parallel, one agent each, own worktree; same
+   rules as the lanes above; budgets: a module up to about 6,000 triangles
+   near, 1,500 far):
+   - **Lane `gorge-piers`**: a tall pier as stackable sections (footing in
+     the river bank, shaft section about 20 m, a cap that springs an arch,
+     a ragged broken top), sized to carry the existing aqueduct and span
+     pieces 40 to 100 m up; and a cliff abutment: masonry that grows out
+     of a rock face (stepped, ragged, ivy) and gives an arch or wall end a
+     root, deep enough at the back to bury in uneven rock.
+   - **Lane `gorge-wall`**: curtain-wall modules that tile into a face
+     35 to 60 m wide and up to 90 m tall: a plain panel, a portal panel
+     (one great pointed opening, at least 14 m by 12 m clear), a window
+     panel (a broken rose or tall lancet opening a plane can pass, at
+     least 12 m by 9 m clear), a river-arch base panel, and a ragged
+     broken top and broken edge. The same modules must also stand as a
+     fin: a half-wall jutting 12 to 25 m from one cliff with a broken
+     free end.
+   - **Lane `gorge-arcade`**: an arcade bay that stacks in tiers and
+     repeats sideways: a tall bottom bay (opening at least 14 m by 20 m,
+     feet that can stand in the river), a middle bay and a top bay with a
+     deck, each with a whole and a broken variant, so three tiers reach
+     about 70 to 90 m and a run spans 40 to 60 m.
 2. **The ridge.** Rebuild `nahanni/isle_wedge` (91.6, 797.8) as one
    composed ruin using the wider kit, with the fly-through kept and made
    the point of the design. Old layout behind a flag. **Pause for the
