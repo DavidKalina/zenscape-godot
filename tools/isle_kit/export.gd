@@ -23,6 +23,7 @@ const Aqueduct = preload("res://scripts/ruin_kit_aqueduct.gd")
 const RuinKit = preload("res://scripts/ruin_kit.gd")
 const IvyCards = preload("res://tools/isle_kit/ivy_cards.gd")
 const LaunchArgs = preload("res://scripts/launch_args.gd")
+const Span = preload("res://scripts/ruin_kit_span.gd")
 
 const OUT_MODELS := "res://assets/models/isle_kit"
 const OUT_SOURCE := "res://scratch/isle_kit"
@@ -34,10 +35,14 @@ const IVY_FAR := 300
 ## The gothic pieces the wedge's arcade places (placed.gd nahanni/isle_wedge),
 ## baked as gothic_<piece>_<variant>; the rest are aqueduct_<piece>_<variant>.
 const GOTHIC := ["arch","lancet_wall","buttress","pier","fallen_pier"]
+## The rest of the gothic kit, baked for composed sites (loop isle-sets, lane
+## pieces-bake): gothic_<piece>_<variant> too.
+const SETS := ["wall","rose_gable","stairs","grand_stair","turret","vault","floor"]
 
 ## A piece's baked id.
 static func id_of(piece: String, variant: String) -> String:
-	return "%s_%s_%s" % ["gothic" if piece in GOTHIC else "aqueduct",piece,variant]
+	if piece in Span.PIECES: return "span_%s_%s" % [piece,variant]
+	return "%s_%s_%s" % ["gothic" if piece in GOTHIC or piece in SETS else "aqueduct",piece,variant]
 
 static func _arg(key: String, fallback: String) -> String:
 	for a: String in LaunchArgs.user_args():
@@ -71,7 +76,10 @@ static func build(piece: String, seed_value: int, weathered: float, coarse := fa
 	# The wedge's gothic pieces (isle_ruin's arcade skin: RuinKit.piece, seated
 	# on the land whole). The kit has no coarse build of them: the far is the
 	# bake's cut of the near.
-	if piece in GOTHIC: return RuinKit.piece(piece,seed_value,weathered)
+	if piece in GOTHIC or piece in SETS: return RuinKit.piece(piece,seed_value,weathered)
+	# The gorge's spans (scripts/ruin_kit_span.gd, span_<piece>_<variant>):
+	# no coarse build, the far is the bake's cut of the near.
+	if piece in Span.PIECES: return Span.build(piece,seed_value,weathered)
 	push_error("isle kit export: no piece %s" % piece)
 	return null
 

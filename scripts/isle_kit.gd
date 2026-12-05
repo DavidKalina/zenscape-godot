@@ -237,8 +237,11 @@ static func extend(node: Node3D, feet: Array, seed_value: int, broken := false) 
 ## how many arches the line placed before this one, so neighbours differ);
 ## the lancet wall, buttress, pier and fallen pier, placed once, only a.
 ## Seated whole as isle_ruin seats the code piece (no extensions).
+## The set pieces (loop isle-sets, lane pieces-bake) baked with more than one
+## variant, and how many; taken in turn by `nth` as the arch's are.
+const VARIANTS := {"arch":3,"wall":3,"stairs":2,"vault":2,"floor":2}
 static func gothic(id: String, nth: int) -> StringName:
-	var v := "abc"[nth%3] if id == "arch" else "a"
+	var v := "abc"[nth%int(VARIANTS.get(id,1))]
 	return StringName("gothic_%s_%s" % [id,v])
 
 static var _ids: Array = []
@@ -291,6 +294,20 @@ static func hulls(id: StringName) -> Array:
 	_lock.lock()
 	_hulls[id] = out
 	_lock.unlock()
+	return out
+
+## The piece's hulls as convex shapes grown by `g` (m), for a placer that
+## must keep them snug (a tilted or yawed span, whose hulls as boxes are
+## fat): one CollisionShape3D each, under a body with the piece's turn and
+## origin but no scale (physics takes no scale). Built fresh each call.
+static func convex_shapes(id: StringName, g: float) -> Array[ConvexPolygonShape3D]:
+	var out: Array[ConvexPolygonShape3D] = []
+	for hull: PackedVector3Array in hulls(id):
+		var shape := ConvexPolygonShape3D.new()
+		var pts := PackedVector3Array()
+		for q in hull: pts.append(q*g)
+		shape.points = pts
+		out.append(shape)
 	return out
 
 ## Every hull under `root` (baked pieces, each tagged by `piece` with meta

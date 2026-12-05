@@ -73,6 +73,56 @@ const SITES := [
 		"line":[[2061.0,-2542.0],[2824.0,-3064.0]],"runs":[[400.0,"<SSSS>..<SSS>.<>",-27.0],
 			[684.16,".<SS>..","=0"],[808.48,"<TTTTT>.",-33.0],[950.56,"<SSSS>..<S>","=0"]],
 		"clear_line":[[35.0,[[2382.9,-2762.2],[2634.6,-2934.4]]],[30.0,[[2634.6,-2934.4],[3010.1,-3191.3]]]]}],
+	# The gorge ruins, kind `gorge_ruin` (scripts/endless/kinds/gorge_ruin.gd):
+	# a road came down the gorge on a gallery borne by stone struts wedged wall
+	# to wall, over a bridge at the upper pinch and a great bridge over the open
+	# reach; the gallery fell, the struts stand, some snapped or slipped to a
+	# diagonal. The span kit's baked pieces, items in world coordinates
+	# [id, x, y, z, yaw, pitch, scale] (laid out by the isle-sets loop's solver,
+	# spec-isle-sets.md task 1). --gorge-ruins=0 or --ruins=0: none.
+	# The upper pinch: the first bridge, a low strut, the stacked pair (a 10 m slot), a tilted strut, a snapped one.
+	["nahanni/gorge_upper","gorge_ruin","",-617.56,-617.2,0.0,{"y":0.0,"off":["--gorge-ruins=0","--ruins=0"],"reach":1600.0,
+		"items":[["span_bridge_a",-519.93,52.18,-624.66,89.59,0,1.1],
+			["span_col50_a",-563.86,33.81,-593.92,92.16,0,1],
+			["span_seat_a",-564.16,33.51,-601.91,92.16,0,1],
+			["span_seat_a",-565.44,33.51,-635.89,-87.84,0,1],
+			["span_col50_a",-608.26,47.18,-598.34,89.24,0,1],
+			["span_seat_a",-608.2,46.88,-603.47,89.24,0,1],
+			["span_seat_a",-607.67,46.88,-643.21,-90.76,0,1],
+			["span_col35_a",-617.53,32.18,-604.48,88.1,0,1],
+			["span_seat_a",-617.34,31.88,-610.23,88.1,0,1],
+			["span_seat_a",-616.56,31.88,-633.72,-91.9,0,1],
+			["span_col50_tilt_a",-666.11,31.74,-609.32,55.69,0,1],
+			["span_col50_snapt_a",-703.16,41.35,-615.79,61.42,0,1],
+			["span_seat_a",-702.08,41.05,-617.76,61.42,0,1],
+			["span_seat_a",-685.58,41.05,-648.06,-118.58,0,1]]}],
+	# The the open reach: the great bridge broken (20 m gap) and the gallery's two wall stubs.
+	["nahanni/gorge_reach","gorge_ruin","",-672.07,-827.4,0.0,{"y":0.0,"off":["--gorge-ruins=0","--ruins=0"],"reach":1600.0,
+		"items":[["span_bridge_brokent_a",-699.91,61.69,-755.7,-25.19,0,2],
+			["span_stub_a",-713.98,48.65,-851.29,-14.6,0,1],
+			["span_stub_a",-602.32,56.18,-875.19,177.56,0,1]]}],
+	# The lower pinch: low strut, snapped, tilted, the stacked pair, snapped tight, snapped tilted, the last strut.
+	["nahanni/gorge_lower","gorge_ruin","",-1013.64,-1074.04,0.0,{"y":0.0,"off":["--gorge-ruins=0","--ruins=0"],"reach":1600.0,
+		"items":[["span_col50_a",-932.37,26.63,-990.75,84.2,0,1],
+			["span_seat_a",-931.94,26.33,-994.97,84.2,0,1],
+			["span_seat_a",-927.75,26.33,-1036.26,-95.8,0,1],
+			["span_col50_snap_a",-979.82,31.17,-996.45,77.82,0,1],
+			["span_seat_a",-979.24,30.87,-999.13,77.82,0,1],
+			["span_seat_a",-969.85,30.87,-1042.63,-102.18,0,1],
+			["span_col50_tilt_a",-1001.22,24.95,-1044.38,-136.42,0,1],
+			["span_col50_a",-1055.46,39.77,-1029.79,36.01,0,1],
+			["span_seat_a",-1053.34,39.47,-1031.34,36.01,0,1],
+			["span_seat_a",-1017.14,39.47,-1057.65,-143.99,0,1],
+			["span_col35_a",-1052.62,24.14,-1040.55,36.01,0,1],
+			["span_seat_a",-1049.79,23.84,-1042.61,36.01,0,1],
+			["span_seat_a",-1027.14,23.84,-1059.07,-143.99,0,1],
+			["span_col50_snapt_a",-1062.48,30.81,-1136.91,-13.95,0,1],
+			["span_seat_a",-1058.84,30.51,-1136,-13.95,0,1],
+			["span_seat_a",-1016.62,30.51,-1125.51,166.05,0,1],
+			["span_col50_snap_tilt_a",-1046.97,18.86,-1166.96,-27.17,0,1],
+			["span_col50_a",-1052.44,23.15,-1188.77,-19.33,0,1],
+			["span_seat_a",-1048.9,22.85,-1187.53,-19.33,0,1],
+			["span_seat_a",-1008.8,22.85,-1173.46,160.67,0,1]]}],
 	#
 	# The temple-kit ruins, kind `temple_ruin` (scripts/endless/kinds/
 	# temple_ruin.gd, layouts in temple_ruin_lay.gd), behind --ruins=temple.
