@@ -368,8 +368,9 @@ static func recipe_defaults() -> Dictionary:
 ## 3 also takes the built land's forms (V3_KEYS); a version-2 library still
 ## grows a recipe that leaves them off. 7: the placed valleys' fins and relief.
 ## 8: fins with a waterfall, knolls in cells, scarps, the rim's relief.
-## 9: blocks and scars (vale_blocks).
-const NATIVE_VERSION := 9
+## 9: blocks and scars (vale_blocks). 10: gorges (a vale row's wall over 1)
+## and falls down a line (vale_falls).
+const NATIVE_VERSION := 10
 const V3_KEYS := ["ridge_crisp","notch","notch_scale","notch_width","terrace","terrace_step","terrace_flat","terrace_scale","terrace_band",
 	"mesa","mesa_tall","mesa_scale","mesa_level","mesa_edge","mesa_steps","mesa_gap","mesa_keep","mesa_mask_scale","mesa_band"]
 ## The recipe's sharp forms (gable crests, notches, terraces, mesas): their
@@ -705,8 +706,12 @@ static func _stock(k: Dictionary) -> bool:
 ## relief (vale_fins, vale_relief, vale_foot, vale_talus, vale_hummock), 8
 ## fins of 16 (a waterfall's bite and pool), knolls in cells, scarps
 ## (vale_scarps) and the rim's relief (rim_relief), 9 blocks and scars
-## (vale_blocks).
+## (vale_blocks), 10 gorges (a vale row's wall over 1) and falls (vale_falls).
 static func _need(k: Dictionary) -> int:
+	if not (k.get("vale_falls",PackedFloat32Array()) as PackedFloat32Array).is_empty(): return 10
+	var vale: PackedFloat32Array = k.get("vale",PackedFloat32Array())
+	for i in vale.size()/9:
+		if vale[i*9+5] > 1.0 or vale[i*9+6] > 1.0: return 10
 	if not (k.get("vale_blocks",PackedFloat32Array()) as PackedFloat32Array).is_empty(): return 9
 	if not (k.get("vale_scarps",PackedFloat32Array()) as PackedFloat32Array).is_empty(): return 8
 	if float(k.get("rim_relief",0.0)) > 0.0 or float(k.get("vale_knoll",0.0)) > 0.0: return 8
@@ -1652,6 +1657,33 @@ class GDField extends RefCounted:
 	var r_vale_knoll := 0.0
 	var r_vale_wedge := PackedFloat32Array()
 	const VALE_WALL_RUN := 55.0
+	## A gorge: a row's wall share over 1 (to 2), by the share over 1 (`g`):
+	## its walls GORGE_TALL more of r_vale_wall taller, their run GORGE_RUN
+	## shorter (steep), the walls' relief GORGE_CALM less (it would choke the
+	## slot); the river's channel by it cut no wider than the slot (GORGE_CUT,
+	## m a m, added to the cut's rise off the banks).
+	const GORGE_TALL := 0.7
+	const GORGE_RUN := 0.55
+	const GORGE_CALM := 0.6
+	const GORGE_CUT := 25.0
+	const GORGE_END := 6.0
+	const GORGE_BLEND := 0.8
+	const GORGE_SWING := 0.6
+	## (Only so near the line (m): farther out the blend is the valleys' own,
+	## or its segments' seams run out over the slopes.)
+	const GORGE_NEAR := Vector2(70.0,170.0)
+	## Set by `_vale`: the nearest segment's gorge share (0..1).
+	var _vale_gorge := 0.0
+	## Falls down a line (recipe `vale_falls`): rows of VALE_FALL_ROW floats
+	## [line (its index in the vale rows), the way along it (m), the drop (m),
+	## how far behind and in front (m) the line's own fall is gathered into
+	## it]: the floor and its walls lifted behind and let down in front so the
+	## fall over that run drops at once, a face FALL_FACE m long; nothing of it
+	## FALL_SIDE.y m off the line, all of it within FALL_SIDE.x.
+	var r_vale_falls := PackedFloat32Array()
+	const VALE_FALL_ROW := 5
+	const FALL_FACE := 3.0
+	const FALL_SIDE := Vector2(90.0,220.0)
 	const VALE_SPUR_EVERY := 420.0
 	const VALE_WEDGE_EDGE := 24.0
 	## How far (m) the scree runs out from a wedge's cliff foot, at most.
@@ -1894,6 +1926,8 @@ class GDField extends RefCounted:
 	var _river_bed := RIVER_BED
 	# This side's bank run (m, RIVER_BANK_SWING), for `_river`.
 	var _river_bank := RIVER_BANK
+	# How much of a gorge the river runs in (0..1), for `_river`.
+	var _river_gorge := 0.0
 	var _river_side := FastNoiseLite.new()
 	var _river_meander := FastNoiseLite.new()
 	var _river_wide := FastNoiseLite.new()
@@ -1981,6 +2015,7 @@ class GDField extends RefCounted:
 		_scarp_boxes()
 		r_vale_blocks = k.get("vale_blocks",PackedFloat32Array())
 		_block_cells()
+		r_vale_falls = k.get("vale_falls",PackedFloat32Array())
 		r_rim_relief = float(k.get("rim_relief",r_rim_relief))
 		_noise(_notch,19,r_notch_scale,1,FastNoiseLite.FRACTAL_NONE)
 		_noise(_terrace,20,r_terrace_scale,2,FastNoiseLite.FRACTAL_FBM)
@@ -2041,6 +2076,7 @@ class GDField extends RefCounted:
 		var rm := _river_mouth
 		var rb := _river_bed
 		var rbk := _river_bank
+		var rg := _river_gorge
 		# A mesa's walls are carved as a range's are (`_rock`; 0 without mesas).
 		var rock := maxf(last_mountain,_rock)
 		if carve > 0.0 and rock > CARVE_MOUNTAIN.x and detail < CARVE_DETAIL_OFF:
@@ -2067,6 +2103,7 @@ class GDField extends RefCounted:
 		_river_mouth = rm
 		_river_bed = rb
 		_river_bank = rbk
+		_river_gorge = rg
 		last_river = INF
 		if rk > 0.0:
 			var reach := rw+rbk+RIVER_RAMP+(RIVER_PLAIN.y*RIVER_PLAIN_SPREAD if last_inland < 0.95 else 0.0)
@@ -2134,7 +2171,7 @@ class GDField extends RefCounted:
 			cut = water+drop*u*u*(3.0-2.0*u)
 		else:
 			var o := s-core
-			cut = water+drop+o*(1.0+o*0.04)
+			cut = water+drop+o*(1.0+o*0.04+GORGE_CUT*_river_gorge)
 		# A coarse chunk's grid can't hold the channel: it fades out there (the
 		# ground shader still draws the water, per pixel).
 		var keep := 1.0
@@ -2182,11 +2219,14 @@ class GDField extends RefCounted:
 		var near := INF
 		_vale_r = INF
 		_vale_busy = 0.0
+		_vale_gorge = 0.0
 		# The walls' line broken (`r_vale_relief`): pushed out in buttresses, cut
 		# back in sharp gullies (a ridged noise turned over), read once, and only
 		# where a wall's foot is near enough for it to matter.
 		var relief := 0.0
 		var relief_read := r_vale_relief <= 0.0
+		var swing := 0.0
+		var swing_read := false
 		var n := r_vale.size()/VALE_ROW
 		_vale_line = 0
 		_vale_way = 0.0
@@ -2203,6 +2243,9 @@ class GDField extends RefCounted:
 			while lb < n and not r_vale[lb*VALE_ROW+4] > 0.5: lb += 1
 			# The line's segments are rows la..lb-1 (each from the row before it).
 			var line_near := INF
+			# (And the gorge share where the line passes nearest: in a gorge
+			# every segment of it weighs as a gorge's does, below.)
+			var line_g := 0.0
 			for i in range(la,lb):
 				var q := i*VALE_ROW
 				var p := q-VALE_ROW
@@ -2213,10 +2256,17 @@ class GDField extends RefCounted:
 				var t := clampf(((px-ax)*ex+(pz-az)*ez)/maxf(ex*ex+ez*ez,1e-6),0.0,1.0)
 				var dx := px-(ax+ex*t)
 				var dz := pz-(az+ez*t)
-				line_near = minf(line_near,sqrt(dx*dx+dz*dz))
+				var dn := sqrt(dx*dx+dz*dz)
+				if dn < line_near:
+					line_near = dn
+					line_g = clampf(maxf(lerpf(float(r_vale[p+5]),float(r_vale[q+5]),t),lerpf(float(r_vale[p+6]),float(r_vale[q+6]),t))-1.0,0.0,1.0)
 			var sum_w := 0.0
 			var sum_v := 0.0
 			var sum_rock := 0.0
+			# (The line's own nearest: its way there and the distance off it, for its falls.)
+			var line_dc := INF
+			var line_way := 0.0
+			var line_r := 0.0
 			for i in range(la,lb):
 				var q := i*VALE_ROW
 				var p := q-VALE_ROW
@@ -2224,12 +2274,17 @@ class GDField extends RefCounted:
 				var az := float(r_vale[p+1])
 				var ex := float(r_vale[q])-ax
 				var ez := float(r_vale[q+1])-az
-				var t := clampf(((px-ax)*ex+(pz-az)*ez)/maxf(ex*ex+ez*ez,1e-6),0.0,1.0)
+				var t_raw := ((px-ax)*ex+(pz-az)*ez)/maxf(ex*ex+ez*ez,1e-6)
+				var t := clampf(t_raw,0.0,1.0)
 				var dx := px-(ax+ex*t)
 				var dz := pz-(az+ez*t)
 				var dc := sqrt(dx*dx+dz*dz)
 				var left := ex*dz-ez*dx >= 0.0
 				var busy := lerpf(float(r_vale[p+8]),float(r_vale[q+8]),t)
+				if dc < line_dc:
+					line_dc = dc
+					line_way = lerpf(float(r_vale[p+7]),float(r_vale[q+7]),t)
+					line_r = dc
 				if dc < near:
 					near = dc
 					var el := maxf(sqrt(ex*ex+ez*ez),1e-6)
@@ -2238,6 +2293,7 @@ class GDField extends RefCounted:
 					_vale_busy = busy
 					_vale_line = line
 					_vale_way = lerpf(float(r_vale[p+7]),float(r_vale[q+7]),t)
+					_vale_gorge = clampf(maxf(lerpf(float(r_vale[p+5]),float(r_vale[q+5]),t),lerpf(float(r_vale[p+6]),float(r_vale[q+6]),t))-1.0,0.0,1.0)
 				var half := lerpf(float(r_vale[p+3]),float(r_vale[q+3]),t)
 				var wall := lerpf(float(r_vale[p+5]),float(r_vale[q+5]),t) if left else lerpf(float(r_vale[p+6]),float(r_vale[q+6]),t)
 				if busy > 0.0:
@@ -2254,16 +2310,35 @@ class GDField extends RefCounted:
 				if wall > 0.0 and not relief_read and dc-half > -r_vale_relief and dc-half < VALE_WALL_RUN*2.0+r_vale_relief:
 					relief = -r_vale_relief*_ridges.get_noise_2d(x*8.0+311.0,z*8.0-907.0)
 					relief_read = true
-				var sw := dc-half+relief if wall > 0.0 else s
+				# (A gorge's wall: taller, steeper, its relief calmer.)
+				var g := clampf(wall-1.0,0.0,1.0)
+				var run := VALE_WALL_RUN*(1.0-GORGE_RUN*g)
+				if g > 0.0 and swing_read == false:
+					# (Its rim not one level: its height swings GORGE_SWING along it, read once.)
+					swing = GORGE_SWING*_hills.get_noise_2d(x*1.5+1733.0,z*1.5-2911.0)
+					swing_read = true
+				var tall := minf(wall,1.0)+GORGE_TALL*g*(1.0+swing)
+				var sw := dc-half+relief*(1.0-GORGE_CALM*g) if wall > 0.0 else s
 				var wt := exp(-off/VALE_BLEND)*(1.0-smoothstep(VALE_BLEND*3.0,VALE_BLEND*5.0,off))
+				var gb := minf(maxf(g,line_g)*3.0,1.0)*(1.0-smoothstep(GORGE_NEAR.x,GORGE_NEAR.y,line_near))
+				if gb > 0.0:
+					# A gorge's slot is narrower than the blend: a segment weighs
+					# little past its own ends (GORGE_END m), or the walls of its
+					# stretches up and down the line stand in the slot.
+					# (And its blend narrower: GORGE_BLEND.)
+					var past := maxf(maxf(-t_raw,t_raw-1.0),0.0)*sqrt(ex*ex+ez*ez)
+					wt *= lerpf(1.0,exp(-past/GORGE_END),gb)*exp(-off*(1.0/(VALE_BLEND*(1.0-GORGE_BLEND*gb))-1.0/VALE_BLEND))
 				sum_w += wt
-				sum_v += wt*(lerpf(float(r_vale[p+2]),float(r_vale[q+2]),t)+r_vale_slope*s*s/(s+r_vale_ease)+wall*r_vale_wall*smoothstep(0.0,VALE_WALL_RUN,sw))
-				sum_rock += wt*wall*smoothstep(0.0,VALE_WALL_RUN*0.3,sw)*(1.0-smoothstep(VALE_WALL_RUN,VALE_WALL_RUN*2.0,sw))
+				sum_v += wt*(lerpf(float(r_vale[p+2]),float(r_vale[q+2]),t)+r_vale_slope*s*s/(s+r_vale_ease)+tall*r_vale_wall*smoothstep(0.0,run,sw))
+				sum_rock += wt*minf(wall,1.0)*smoothstep(0.0,run*0.3,sw)*(1.0-smoothstep(run,run*2.0,sw))
 			la = lb+1
 			if sum_w <= 0.0: continue
 			# A line ends: fold it into the rest.
 			var cur := sum_v/sum_w
 			var cur_rock := sum_rock/sum_w
+			# Its falls: the land by it lifted behind and let down in front, so
+			# the line's fall over that run drops at once.
+			if not r_vale_falls.is_empty(): cur += _vale_fall(line,line_way,line_r)
 			if best == INF:
 				best = cur
 				best_rock = cur_rock
@@ -2306,6 +2381,22 @@ class GDField extends RefCounted:
 		_vale_rock = best_rock
 		_vale_wedge = wedge
 		return Vector2(best,best_s)
+
+	## The falls' shift (m) on line `line`'s land at a point `way` m along it
+	## and `off` m off it (`r_vale_falls`).
+	func _vale_fall(line: int, way: float, off: float) -> float:
+		var shift := 0.0
+		for i in r_vale_falls.size()/VALE_FALL_ROW:
+			var o := i*VALE_FALL_ROW
+			if int(r_vale_falls[o]) != line: continue
+			var d := way-float(r_vale_falls[o+1])
+			var back := float(r_vale_falls[o+3])
+			var front := float(r_vale_falls[o+4])
+			if d <= -back or d >= front: continue
+			var u := (d+back)/(back+front)
+			var face := smoothstep(-FALL_FACE*0.5,FALL_FACE*0.5,d)
+			shift += float(r_vale_falls[o+2])*(u-face)*(1.0-smoothstep(FALL_SIDE.x,FALL_SIDE.y,off))
+		return shift
 
 	## Each fin's world box and heading, from its row.
 	func _fin_boxes() -> void:
@@ -2834,6 +2925,7 @@ class GDField extends RefCounted:
 		_river_mouth = 0.0
 		_river_bed = RIVER_BED
 		_river_bank = RIVER_BANK
+		_river_gorge = 0.0
 		if inland > 0.0 and valleys > 0.0:
 			var vx := x+_valley_warp.get_noise_2d(x,z)*r_valley_warp_move
 			var vz := z+_valley_warp.get_noise_2d(x-4111.0,z+2027.0)*r_valley_warp_move
@@ -2984,6 +3076,7 @@ class GDField extends RefCounted:
 				_river_mouth = 0.0
 				_river_bed = RIVER_BED+0.8
 				_river_bank = RIVER_BANK
+				_river_gorge = _vale_gorge
 				last_river_flow = _vale_dir*VALE_RIVER_FLOW
 			h = vale.x+h*keep+_vale_wedge
 			if r_vale_knoll > 0.0 and _vale_busy > 0.0 and vale.y < 60.0:

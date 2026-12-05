@@ -1,0 +1,265 @@
+# Nahanni ruins
+
+## Round 2: the aqueduct isle's own kit (the default now)
+
+The user compared the archived aqueduct isle (tag `archive/before-the-cut`, `studies/aqueduct_isle.tscn`) with round 1's temple-kit viaduct and said it "looks totally different". They asked for the archived aqueducts as they were, "scaled up a bit". The ruins on `--world=nahanni` are now built from the isle's own kit, the code ruin kit. Round 1's temple-kit ruins stay behind `--ruins=temple` (described below, unchanged).
+
+A tint on the temple kit was tried first: the limestone recoloured to the isle's charcoal and RuinGrowth ivy hung on it. It is commit `e2ac71c9`, taken out again in `9c7ae7ad`, because a tint can't give the isle's shapes.
+
+### What the isle's look is made of (read from the tag)
+
+- **Stone.** The code ruin kit, `scripts/ruin_kit.gd` and `scripts/ruin_kit_aqueduct.gd` (both still on HEAD), in the "eroded" look of `scripts/ruin_stone_style.gd`. The isle never chose another look, and the endless game doesn't either.
+  - The look gives rough coursed blocks with chipped arrises and chunks out, a charcoal grey-blue stone (`5a5d63`/`52575f`), and pointed arches with a hood mould.
+  - It is drawn by `shaders/ruin_stone.gdshader`, with folk lighting, the Olmec weathering (`kit_weather`) and the baked stone tile.
+- **Overgrowth.** The kit grows its own growth (`scripts/ruin_growth.gd`): ivy curtains hanging off the decks and arches (`_hang`), ivy up the piers, moss on the tops, tufts and rubble.
+  - The isle's aqueduct art (`scripts/shared/aqueduct_isle_art.gd`, also still on HEAD) adds more hanging ivy (`b.hang`) under the deck and from broken pier feet.
+- **Shape.** The isle's own aqueduct is a bespoke 7-span run: a blind wall, a fallen span, and piers hanging over the sky.
+  - It is built from the same kit parts as `Aqueduct.span`/`broken` (`_pier`, `_arch_ring`, `_courses`, `_deck`), with arches `WorldScale.opening(4.0)`, about 7.2 m.
+  - The kit's own spans are `opening(4.7)`: 9.4 m clear at today's defaults, an 11.1 m bay.
+- Reference stills of the isle are in `scratch/isle_shots/`, rendered from the tag exported to `scratch/isle_ref/` (git-ignored): `1-establishing`, `2-southwest`, `5-floating-south`, `9-close`.
+
+### What was built
+
+A new kind, `isle_ruin` (`scripts/endless/kinds/isle_ruin.gd`). Its header lists the skins and their parameters.
+
+- **`aqueduct` skin.** Runs of the kit's spans along a line, one character per span:
+  - `S` span, `T` two-tier span.
+  - `>` broken span (its left pier, the arch and channel snapped off over a stump); `<` the same turned round.
+  - `.` fallen.
+  - Each pier is grown down to the land; the deck is level over the run's base.
+- **`arcade` skin.** The kit's gothic pieces (`arch`, `lancet_wall`, `pier`, `fallen_pier`, `buttress`, ...) seated on the land along a line.
+- **Scale.** Everything is grown uniformly by `grow`: 1.6 for the aqueducts, 1.85 for the wedge arcade. The stones are the isle's, only bigger.
+- **Build.** Each run is cut into chunks of 4 spans, built on a worker one site at a time.
+  - Each chunk is the kit's pieces merged into one mesh with its LOD levels (`RuinKit.merge`, `scripts/ruin_lod.gd`).
+  - The full build is drawn within 220 m past the chunk's own reach; past that, the same chunk is built `coarse` (the kit's bridge build: bigger stones, leaner growth).
+  - Gothic pieces have no coarse build; they use the LOD levels only.
+- **Collision.** From the kit's own hulls, grown:
+  - The aqueducts' hulls are turned into column boxes, as the wilderness aqueducts do (`arch_build.gd` `columns`/`collider_boxes`).
+  - The gothic pieces' hull boxes are merged.
+  - One StaticBody3D per chunk on LandArches' layer, and the flight's solid (`meta solid`).
+- **Look on Nahanni.** The kit's stone material is duplicated with `fill` 16 (the kit's own is 1.45) and `albedo` tinted warm (1.12, 1.0, 0.86); its growth material gets `fill` 5.
+  - Without that, Nahanni's hard sun and dim sky draw this dark stone black, even on faces in the sun.
+  - Knobs: `--isle-fill=`, `--ivy-fill=`.
+- `scripts/endless/placed_list.gd`: a row's `params.off` may now be a list of flags, and `params.on` names a flag the row needs. This is how `--ruins=temple` swaps the two sets.
+
+### The compositions (`scripts/endless/world/nahanni/placed.gd`)
+
+They are isle-sized: about 11-13 spans each, not round 1's kilometre lines. A kit span with its growth is about 35-47k triangles, against the temple bay's 5.6k.
+
+1. **`nahanni/isle_viaduct`.** Two tiers across the main river, where the upper valley opens out of the narrows.
+   - Pattern `<TTT>.<TTTTT>`, from 350 m along round 1's line: 13 bays of 17.8 m, 231 m in all, centre about (12, 2519).
+   - The lower arches are 15 m clear, crowned about 18 m over the run's base and taller over the river. The upper arches are 15.7 m clear, 20-30 m up. The upper deck is about 36 m over the base (y ≈ 270).
+   - A fallen span (slot 5) has a stump either side. The river runs under slot 9.
+2. **`nahanni/isle_wedge`.** A broken gothic arcade along the wedge's top, replacing the colonnade and the round temple, which have no match in the isle's kit.
+   - Four pointed `arch`es in a line to fly through one after another, about 15.5 m clear at grow 1.85 and broken open at the crown (weathered 0.6).
+   - Beside them: a lancet wall, a fallen pier, a buttress and a pier.
+   - Chosen over dropping the composition: in the stills it reads as the isle's hilltop ruin, and it keeps the wedge's line.
+3. **`nahanni/isle_lake`.** From the east valley's shore out into the east lake.
+   - Pattern `<SSSS>..<SSS>.<>`, from 400 m along round 1's line, base y -27 (the lake is at -40).
+   - Low arches over the shore, two spans fallen at the water's edge, then three arches standing in the water with the openings about 30 m over it.
+   - Past a gap, one pier stands alone in the lake with broken stubs either side.
+
+Off: `--ruins=0` (no ruins) and `--ruins=temple` (round 1's temple kit instead). `--isle-grow=F` tries another grow on every row.
+
+### Fly it
+
+```
+python tools/play.py -- --world=nahanni --weight=medium                                  # spawn: the viaduct is ahead
+python tools/play.py -- --world=nahanni --weight=medium --at=280,1350 --alt=40 --heading=20  # up the wedge's tail into the arcade
+python tools/play.py -- --world=nahanni --weight=medium --at=2815,-2700 --alt=20 --heading=34  # low over the lake toward its arches
+python tools/play.py -- --world=nahanni --weight=medium --ruins=temple                   # round 1, to compare
+```
+
+### Proof
+
+**Smoke** (`tools/smoke.py`): PASS with 0 errors for `--world=nahanni`, `--world=nahanni --ruins=temple` and the default world.
+- With `--ruin-log`, the viaduct and wedge build and commit inside the run.
+- A quit while a ruin is still building returns at once. An early version hung there: the triangle count read meshes back from the renderer on the worker while the main thread waited on it. It now counts from the arrays the kit keeps.
+
+**The grow factor.** The driver is `scratch/isle_ruin/fly.gd` (the real play loop on the stick, `--weight=medium`). The lake's two water arches were flown at grow 1.4 and 1.6, with lateral offsets ±3 m and vertical ±2 m:
+
+| Grow | Clear opening | Crashes | Tightest clearance |
+|---|---|---|---|
+| 1.4 | 13.2 m | 0 | 2.2 m |
+| 1.6 | 15.0 m | 0 | 3.1 m |
+
+Clearance is measured from the plane's middle to the ruin's colliders; the wingtip is 1.4 m. 1.4 leaves under a metre past the wingtip, so 1.6 is the smallest grow with margin. The wedge's lone gothic arches are narrower than the aqueduct's, and gave 1.95 m at grow 1.6, so that row is grown 1.85 (2.65 m).
+
+**Flights at the chosen grows.** Each line was flown at lateral offsets ±3 m, vertical ±2 m, and once with a ±2 m sinusoidal wobble, with and without Boost: 132 runs, 0 crashes, 0 scrapes, every gate passed.
+
+| Line | Runs | Tightest clearance |
+|---|---|---|
+| Viaduct: lower arch slot 2 | 12 | 2.4 m |
+| Viaduct: lower arch over the river, slot 9 | 12 | 3.16 m |
+| Viaduct: lower arch slot 11 | 12 | 2.88 m |
+| Viaduct: upper arch slot 8 | 12 | 2.98 m |
+| Viaduct: through the fallen span, slot 5 | 12 | 8.1 m |
+| Lake: water arches, slots 9 and 11 | 24 | 3.09 m |
+| Lake: shore arch, slot 2 | 12 | 3.15 m |
+| Lake: the two gaps, slots 6 and 13 | 24 | 12 m |
+| Wedge: the four arches in a row, followed along the top | 12 | 2.65 m |
+
+**Triangles.** Counted before Godot's mesh LOD (`scripts/ruin_lod.gd`), which thins both stone and growth further with distance. Growth (the ivy) is most of it.
+
+| Composition | Full build, within 220 m | Coarse build, past it |
+|---|---|---|
+| Viaduct (11 spans built, 2 tiers) | 477k (100k stone, 377k growth) | 153k (46k, 107k) |
+| Lake (13 spans) | 417k (73k, 344k) | 141k (32k, 109k) |
+| Wedge (8 pieces) | 157k (34k, 123k) | the same (no coarse build for gothic pieces) |
+
+**Build cost.** On a worker: the viaduct takes 6.2-6.4 s, the lake 5.0 s and the wedge 1.1 s. GDScript builds every chunk twice (full and coarse); one site builds at a time. The commit is at most 1.1 ms a frame, one chunk a frame.
+
+**Frame time.** Rendered at 1440x900 with vsync off, flying the same line under the viaduct's lower arch over the river (the largest composition, its full build in view the whole pass), at 16:30:
+
+| Run | Median wall | p95 wall | Max wall | Median GPU |
+|---|---|---|---|---|
+| Isle ruins, run 1 | 7.82 ms | 9.60 ms | 40.3 ms | 8.27 ms |
+| `--ruins=0`, run 1 | 6.20 ms | 9.52 ms | 14.5 ms | 5.99 ms |
+| Isle ruins, run 2 | 8.10 ms | 10.30 ms | 41.2 ms | 8.31 ms |
+| `--ruins=0`, run 2 | 6.08 ms | 9.63 ms | 16.1 ms | 5.78 ms |
+| Coarse build near too (`--isle-coarse`), run 1 | 7.28 ms | 9.80 ms | 23.9 ms | 7.09 ms |
+| Coarse build near too, run 2 | 7.47 ms | 10.43 ms | 34.0 ms | 7.35 ms |
+
+- The isle ruins cost about +2.4 ms median GPU and +1.8 ms median wall, against round 1's +0.15 ms GPU.
+- The coarse build near too saves about 1.1 ms of that GPU time.
+- Both isle runs had one frame of about 40 ms that `--ruins=0` didn't. Its cause wasn't traced; it is likely a pipeline compile the first time the kit's stone or growth is drawn. Fly with `--frame-log` to pin it.
+
+**Stills.** They are in `scratch/isle_ruin/shots/` (git-ignored). Each composition has the same three cameras.
+- Sheets: `ab_viaduct.png`, `ab_street.png` (the wedge) and `ab_lake.png`. Rows top to bottom:
+  1. Round 1's temple kit (`--ruins=temple`) at 16:30.
+  2. The isle kit at 16:30.
+  3. The isle kit at 07:00.
+  4. The isle reference stills (close, south-west, establishing).
+- Singles: `<comp>_<view>_<tag>.png`.
+- Driver: `scratch/isle_ruin/stills.gd` with `run.py`; `batch.py` makes the lot.
+- Changes made after looking at the stills:
+  - The first stills drew the kit's stone near-black under Nahanni's light, so it now gets the bigger fill and the warm tint.
+  - The wedge's arches were grown to 1.85 after their flights.
+
+### Look changes elsewhere
+
+None outside Nahanni's ruins. The kit's shared stone and growth materials are duplicated for these ruins, not changed, so the wilderness's ruins and bridges look as they did. The street's grass clearing from the first commit only applies while `--ruins=temple` is on. Nahanni's land hash changes because the trees and rocks are cleared along the new lines, not the old ones.
+
+### Not verified, not matched
+
+- **Not hand-flown.** The lines were flown by the driver's stick autopilot only.
+- **The stone isn't the isle's exact tone.** The isle's rig lit it warm and soft all round. Nahanni's sun is hard and its sky blue and dim, so the stone takes a bigger sky fill (16 vs 1.45) and a warm tint to read as the isle's warm dark grey, not black or blue.
+  - Faces out of the sun still read darker and cooler than the isle's lit faces.
+  - At 07:00 the low orange sun warms the lit faces.
+- **The ivy is the kit's own.** It is grown at the kit's density for a span, with no extra `hang` strands like the isle's bespoke aqueduct art had.
+- **The isle's bespoke run was not rebuilt.** The blind wall, the hanging piers over the sky and the channel water are not here. The compositions use the kit's span/two-tier/broken pieces, dry (no channel water or spill).
+- **Frame cost.** +2.4 ms GPU under the viaduct is more than round 1's. If it matters, the levers are the coarse build near (`--isle-coarse`, -1.1 ms), fewer spans, or fewer ivy strands. The 40 ms frame is untraced.
+- **Not checked rendered:** the 220 m swap from full to coarse in motion (a pop), and the far LOD levels.
+- **The tholos and the colonnade are gone** from the default world (still under `--ruins=temple`).
+
+### Tests likely broken
+
+None found. No test reads Nahanni's placed list, the kinds table or `placed_list.gd`'s `off`.
+
+---
+
+# Round 1: temple-kit ruins (now behind --ruins=temple)
+
+This round adds three ruin compositions to `--world=nahanni`, each a line to fly. They are built from the Blender temple kit's pieces. Every composition is a row in `scripts/endless/world/nahanni/placed.gd`, in the same list as the megaliths. The new kind is `temple_ruin`: `scripts/endless/kinds/temple_ruin.gd` builds it, and `temple_ruin_lay.gd` lays it out (its header lists the skins and their params).
+
+**Off flag:** `--ruins=0`. It removes the rows and their tree and rock clears.
+
+## The compositions
+
+Spawn is at (-80, 4000), heading down the valley (north). The compositions in the order you meet them:
+
+1. **Viaduct across the upper valley.** Row `nahanni/viaduct`. The line runs from (-360, 2240) toward (560, 2930); its middle is about (-16, 2498), 1.5 km straight ahead of spawn, where the valley opens out of the narrows.
+   - Two tiers, 13 lower bays. The lower deck is at y 270 and the upper is 27 m above it.
+   - Lower spans are 45 m clear and up to 38 m tall over the floor. Upper spans are 28 m clear and 22 m tall.
+   - The main river passes under lower span 7.
+   - Breaks:
+     - Over the side valley's river, two lower bays are down, with a stump between them. This opens a gap of about 130 m.
+     - Over the main river, the upper tier has lost two arches; a lone upper pier stands between the two open-topped slots.
+     - The west end stops broken in the air.
+   - Lines: thread any lower arch, thread an upper arch, climb through the open-topped upper slot, or dive through the low gap either side of the stump.
+2. **Colonnade and round temple on the wedge.** Rows `nahanni/wedge_street` and `nahanni/wedge_tholos`. The street runs from (135, 915) to (48, 680) along the wedge's flat top, about 100 m above the field. The tholos stands at (31, 634), at the wedge's tip over the cliff.
+   - Ride up the wedge's tail from the south and enter the street through its arch. The street has 19 stations with columns 16 m clear between the rows, beams across at about 22 m, and a second arch.
+   - At the end, fly through the tholos between two columns (14.5 m gap) under the three-bay entablature, then off the cliff over the field.
+   - One fallen column's drums lie across the street, about 3 m tall: an obstacle to hop.
+3. **Aqueduct to the east lake.** Row `nahanni/lake_aqueduct`. The line runs from (2061, -2542) to (2824, -3064). It strides across the east valley's lower floor and over the river near its mouth, runs low over the shore's rise (where four spans have collapsed), then out into the lake.
+   - It has 50 bays. Openings are 14.5 m wide. Over the water they are about 34 m tall; on the shore they are 12-20 m.
+   - Three single-span gaps stand over the water. The last three piers stand alone in the lake past a gap.
+
+The compositions stand 0.6 km or more from every megalith: the viaduct is about 1 km from the narrows gate, and the tholos is 0.57 km from the great ring. They also stay well clear of the gorge lane's west branch. The ruins use the temple kit's own stone; the sarsen tone is not applied to them.
+
+## Fly it
+
+```
+python tools/play.py -- --world=nahanni --weight=medium                                  # spawn: the viaduct is ahead
+python tools/play.py -- --world=nahanni --weight=medium --at=280,1350 --alt=40 --heading=20  # up the wedge's tail into the street
+python tools/play.py -- --world=nahanni --weight=medium --at=2815,-2700 --alt=20 --heading=34  # low over the lake toward its arches
+```
+
+## Kit
+
+Every piece comes from the Blender temple kit:
+
+| Composition | Pieces |
+|---|---|
+| Viaduct | `viaduct_*` |
+| Street | `column`, `column_broken`, `column_drums`, `lintel`, `street_*` |
+| Tholos | `tholos_*`, `column`, `agora_drum` |
+| Lake aqueduct | `aqueduct_*` |
+
+The rubble is `aqueduct_rubble`. The code ruin kit is not used anywhere.
+
+## Proof
+
+**Smoke** (`tools/smoke.py`): PASS for `--world=nahanni`, for `--world=nahanni --ruins=0`, and for the default world. There were no script errors.
+
+**Flights.** The driver is `scratch/ruins/fly.gd`. It flies the real play loop on the stick, `--weight=medium`, and each line with and without Boost. Every line was flown at lateral offsets (±6 m in the viaduct's openings, ±3 m everywhere else), at vertical offsets (±2 or ±3 m) and once with a sinusoidal wobble (±1.5 to ±3 m). There were 144 runs:
+
+| Line | Runs | Crashes | Tightest clearance |
+|---|---|---|---|
+| Viaduct: 2 lower arches, 1 upper arch, the upper slot, the low gap either side of the stump | 72 | 0 | 4.0 m (the upper slot) |
+| Lake aqueduct: 2 water arches, 1 water gap, the river arch | 60 | 0 | 3.8 m |
+| Street and tholos, one continuous line | 12 | 0 | 3.9 m |
+
+- There were 0 scrapes on the final driver.
+- Clearance is measured from the plane's middle to the ruin's own box colliders, so subtract 1.4 m for a wingtip.
+- On the street and tholos line, the tightest clearance is height over the kerbs, the tholos's base and the drums, not a column.
+- The collision you hit is what you see: piers, arches, columns, beams, the drums and the tholos base are the kit's per-piece boxes.
+- In an earlier run, the driver sagged low and hit the fallen drums at 1.7 m over the street. That was correct, since the drums are a visible obstacle.
+
+**Stills** are at 16:30; the street is also at 07:00. Each composition has approach, above, on-line, and under or tholos views, in `scratch/ruins/shots/`:
+
+- Sheets: `viaduct_sheet.png`, `street_sheet.png`, `lake_sheet.png`.
+- Singles: `*_2.png`.
+
+Changes made after looking at the stills:
+- The viaduct was raised 6 m.
+- The tree clears were widened, because trees were standing in the arches.
+
+**Frame time.** The run was rendered at 1440x900 with vsync off, flying the same line under viaduct span 5, with ruins on and with `--ruins=0`.
+
+| Run | Median wall | p95 wall | Median GPU |
+|---|---|---|---|
+| Ruins on, run 1 | 8.91 ms | 10.98 ms | 9.59 ms |
+| Ruins off, run 1 | 8.64 ms | 10.96 ms | 9.45 ms |
+| Ruins on, run 2 | 8.85 ms | 10.57 ms | 9.48 ms |
+| Ruins off, run 2 | 8.48 ms | 10.63 ms | 9.32 ms |
+
+That is about +0.3 ms median wall and +0.15 ms median GPU, with p95 unchanged. One frame of the second ruins-on run took 22 ms (the slowest off frame was 15.8 ms); its cause was not traced. Rerun it with `--frame-log` on a real flight if it shows.
+
+Build cost:
+- The viaduct builds in 39 ms on a worker. Its commit is at most 1.7 ms a frame, one chunk a frame.
+- The street builds in 14 ms and the tholos in 9 ms.
+- One site builds at a time.
+
+## Tests likely broken
+
+None found. No test reads Nahanni's placed list or the kinds table. Nahanni's land hash (`tools/land_hash.py`) changes, because trees and rock groups are cleared along the lines.
+
+## Unverified and next
+
+- Not hand-flown by a person. The lines were flown by the driver's stick autopilot only.
+- No grass is kept off the street's paving, so grass grows through it. The wilderness street's `grass_off` hook is wilderness-only.
+- The tholos's 46 m retaining drum is only partly seen at the cliff edge.
+- The upper viaduct slot over the river has a lone pier in its middle. It is flyable on either side, but it could be removed if it reads as clutter.
+- Idea for a fourth composition: a broken aqueduct striding across the open field east of the wedge's dip at z 1200-1300. It was not built, to keep the main valley uncrowded.
+- Scratch tools: `scratch/ruins/fly.gd` (flights, `--time`), `stills.gd`, `build.gd` (seating check), `land.py` (height maps and profiles).

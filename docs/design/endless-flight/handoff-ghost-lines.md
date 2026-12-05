@@ -1,0 +1,168 @@
+# Handoff: ghost lines, a HORSE chase test (2026-12-04)
+
+Branch `worktree-agent-a36557c5ae9c413ca`, on top of 8831b8d9. Prototype
+round: smoke checks and throwaway drivers only, nothing committed as tests.
+
+## What it is
+
+An offline test of whether chasing a recorded line is fun, behind
+`--ghost-lines` (off by default). One recorded line at a time sits parked
+at its start as a pale plane with its owner's name over it. Fly low over it
+(or land beside it and take off again) and it takes off and flies its line;
+stay with it to the end and the line's owner takes a letter, lose it and you
+take one. H-O-R-S-E, kept per line.
+
+Files: `scripts/endless/ghost_lines.gd` (recorder, lines on disk, the parked
+plane, starts, the stay-close rule, letters), `scripts/endless/ghost_lines_hud.gd`
+(the result tag and the drain bar), `assets/ghost_lines/` (the two sample
+lines), five lines in `studies/endless_flight.gd` (create when wanted, step
+after the race).
+
+## Play it
+
+```
+python tools/play.py -- --world=nahanni --ghost-lines
+```
+
+(or `.\run-endless-flight.cmd --world=nahanni --ghost-lines`). The samples
+are Nahanni's, so `--world=nahanni` is needed to find one; on another world
+only your own lines for that world park. `--ghost-line=hard` (or `gentle`,
+or a kept line's id) pins which one parks; without it one is picked at
+random, and after each chase the next is picked among the others.
+`--ghost-dir=PATH` moves the save folder (default `user://ghost_lines/`).
+
+## Controls
+
+- **Y** (pad: d-pad down) keeps a line: the stretch flown since your last
+  takeoff, from where the plane last stood still, at most 90 s after the
+  wheels left (a press after 90 s keeps the first 90 s). A tag says LINE
+  KEPT and its length, or NO LINE (no takeoff taped yet: the game starts in
+  the air, so land and take off first; the title menu's takeoff counts).
+  Recording ends when you stop on the ground; a touch-and-go keeps going.
+- Kept lines are saved as `<world>-<date-time>.json` with the world id, a
+  map version (`MAPS` in ghost_lines.gd, bump it when a world's land is
+  reshaped) and the land's height every second along the line; a line whose
+  land moved more than 1.5 m is left out with a warning. Owner is "You"
+  (there is no player name in the save).
+
+## Where the sample planes sit (Nahanni, spawn (-80, 4000) heading north)
+
+Both start on dry meadow beside the river, nose down the valley, and both
+are well clear of the west branch (they never go south of z 640).
+
+- **Sample · Hard** at (-5, 2743): about 1.26 km straight ahead (north) of
+  the spawn, 75 m right of the line ahead, on the valley floor where the
+  valley bends east. Low (7-15 m over the ground), weaving across the floor
+  (12 bank reversals), down the valley through the narrows at about
+  (420, 2000), ends near (290, 760). 69 s, 1.7 s of roll.
+- **Sample · Gentle** at (213, 2362): about 1.66 km ahead and 290 m right
+  of the spawn, on the flat where the side valley joins. 40-50 m up, down
+  the main valley past the narrows and the wedge, ends near (104, 323).
+  63 s, 1.7 s of roll.
+
+The name label draws over the land (no depth test) at a fixed small size,
+and the plane is built within 2.6 km of the eye, so from the spawn the
+label is already on screen ahead.
+
+"Threaded gaps" for the hard one are the valley's narrows and the weave
+between its trees flown low; Nahanni has no arches or slots in the main
+valley outside the west branch, which was off limits.
+
+## Starts
+
+- **Low pass**: under 45 m above it, once you have been 160 m away since it
+  was parked. Coming in straight at it (aimed within about 14 degrees) it
+  goes from **150 m out**, so you pass over it as it lifts and come out
+  behind it; from any other way it goes when you are within 45 m across.
+  Its taped roll plays at once (hurried if it was over 3 s): wheels off
+  **1.7 s** after the trigger on both samples (measured). The first try
+  started it only when overhead, which left the ghost behind you and out of
+  sight (the takeoff still showed only the player); the approach trigger
+  fixes that.
+- **Landing beside it**: on the ground within 90 m arms it; it lifts **the
+  moment your own wheels leave** (it skips its roll, so you lift together).
+  Measured: touchdown 76 m from it, stopped 2.3 s later, boost, it went
+  **1.9 s** after the boost (our own takeoff roll).
+
+## The stay-close rule
+
+"With it" = within **45 m** of where the ghost is, was up to **3 s** ago, or
+will be up to **2 s** on (so trailing on its line or leading a little both
+count). Nothing counts for the first **3 s** after its wheels leave. Out of
+that for **3 s** running: it peels away (banks off your side, climbs, gone
+in 4 s), you take a letter. With it to the end of the line: the owner takes
+one; the ghost then peels away (or sits 5 s if the line ended stopped), and
+the next line parks. At five letters the tag says who is out and that line's
+letters start again. Letters live in `<ghost dir>/letters.json` per line id.
+
+Mid-chase the screen stays clean except a short slanted bar under the plane
+draining while you are out of touch (gone when you are back with it). The
+numbers are first guesses tuned only by the driver (see below); the
+driver's pursuit held 1-16 m, so the bar was never tested by a hand.
+
+## The tag
+
+After a chase, a small tilted tag by the plane's left, under where the
+near-miss plate hangs: MATCHED in gilt or LOST IT in coral on the dark plate,
+and under it a cream strip with YOU and the owner, each with H O R S E and
+the ones taken inked red. LINE KEPT / NO LINE use the same plate.
+
+## Proof (throwaway, `scratch/ghost/`)
+
+- Smoke: `tools/smoke.py studies/endless_flight.tscn` with no flag, with
+  `--ghost-lines` on the default world, and with
+  `--world=nahanni --ghost-lines`: PASS, 0 errors.
+- `scratch/ghost/rec_sample.gd` recorded both samples through the real
+  stick (an autopilot on the move actions, boost to roll, pull back), medium
+  weight, parked on a spot the title menu's spot finder accepts.
+- `scratch/ghost/chase.gd --mode=` (all on medium, real input actions):
+  - `record`: parked, took off, flew 20 s, **Y** (a real key event) kept it;
+    relaunched with `--ghost-line=<id>`: parked at its start, label "You";
+    `pass` on it: matched.
+  - `pass` on hard (approach trigger): started 150 m out, 21 m up, lift
+    1.7 s later, matched; trailing it by 45 m the rule's gap stayed 1-11 m.
+  - `pass` on gentle: matched, gap 1-16 m over 63 s.
+  - `lose` on hard: turned away 2 s after the lift: lost 12.6 s into the
+    chase, letter to you.
+  - `land` on gentle: landed 76 m beside it, stopped, boost: started 1.9 s
+    after the boost, matched.
+  - Letters carried across the four relaunches on one ghost dir
+    (hard you 1 them 1, gentle them 2).
+
+## Stills
+
+`captures/ghost_lines/` (git-ignored, on this PC):
+
+- `match_1_parked.png`: Sample · Hard parked ahead with its label, from
+  about 300 m (the plane itself is a small mark under the label there).
+- `match_1b_ghost_three.png`: the parked ghost up close. Taken before the
+  livery went pale: its body was slate then; it is now pale silver-blue
+  with a sky-blue trim (`LIVERY`), not re-shot up close.
+- `match_2_takeoff.png`, `lose_2_takeoff.png`: just after the approach
+  start; the ghost is the small pale plane ahead, lifting.
+- `match_3_chase.png`: mid-chase, trailing it by about 45 m.
+- `match_4_result.png`: MATCHED with the letters (owner H).
+- `lose_6_losing.png`: out of touch; the drain bar is at the screen's
+  left edge there (the plane was banked hard at the edge of the view).
+- `lose_4_result.png`: LOST IT (you H), under a near-miss plate.
+
+The first round of stills showed the samples parked in the river (the
+recorder had parked on the valley's lowest line); they were recorded again
+from spots the title menu's spot finder accepts (dry, level turf, a clear
+run), and the ghost was invisible after a pass start (behind you), which
+gave the approach trigger.
+
+## Tests likely broken
+
+None known: the change is new files plus five lines in the study behind the
+flag. Not run (prototype round).
+
+## Not verified
+
+- A human flying it: whether 45 m / 3 s feels fair, too loose or too tight,
+  and whether the low-pass start reads (it lifts 1.7 s after you pass, so you
+  are ahead of it at first and have to ease off).
+- The pad's d-pad down for keep (only the key was driven).
+- How the ghost reads in motion at distance in a window (stills only).
+- An exported build reading `assets/ghost_lines/*.json` (the export filter
+  already takes `assets/**/*.json`).

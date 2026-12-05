@@ -80,6 +80,11 @@ const SCARPS := [
 	{"at":Vector2(-1577.0,-2504.0),"heading":125.0,"half":480.0,"tall":75.0,"front":350.0,"back":950.0},
 ]
 const EastRock = preload("res://scripts/endless/world/nahanni/east_rock.gd")
+## The west valley's gorge (world/nahanni/gorge.gd; --gorge=0 none): its rows
+## in WEST in place of WEST's two upper rows, its fall a `vale_falls` row.
+const Gorge = preload("res://scripts/endless/world/nahanni/gorge.gd")
+## The west line's index among the lines (MAIN, WEST, EAST, SIDE).
+const WEST_LINE := 1
 ## Placed flower fields (EndlessPatch `field_rows`; --flower-fields=0 none):
 ## each a spine of Vector3(x, z, half-width m) laid along the land, its kind
 ## (EndlessPatch FIELD_KINDS: buttercup, daisy, poppy, lupine, pink, magenta,
@@ -92,15 +97,22 @@ const EastRock = preload("res://scripts/endless/world/nahanni/east_rock.gd")
 ## None placed: the two east valley fields (magenta at the mouth, poppy on the
 ## reach above the lake) were flown and taken out.
 const FLOWER_FIELDS := []
-## A curve's points stand this far apart (m).
+## A curve's points stand this far apart (m); GORGE_STEP on a span to or
+## from a gorge's row (a wall over 1), so its bends and slot stay round.
 const STEP := 80.0
+const GORGE_STEP := 25.0
+## A half-width is never under 30 m, a gorge's line's under GORGE_HALF.
+const GORGE_HALF := 8.0
 
 func _init() -> void:
 	super()
 	id = "nahanni"
 	title = "Nahanni"
 	var vale := PackedFloat32Array()
-	for line: Array in [MAIN,WEST,EAST,SIDE]: vale.append_array(_curve(line))
+	var west: Array = WEST
+	var gorge := Gorge.wanted()
+	if gorge: west = [WEST[0]]+Gorge.rows()+WEST.slice(3)
+	for line: Array in [MAIN,west,EAST,SIDE]: vale.append_array(_curve(line))
 	land.merge({
 		# The land off the valleys: rolling, the ranges tall on the high ground
 		# between them; no tiers, and none of the noise's own valleys (so none of their rivers).
@@ -125,6 +137,11 @@ func _init() -> void:
 	# outrun, boulders in the lake's shallows); --east-rock=0 none.
 	if "--east-rock=0" not in preload("res://scripts/launch_args.gd").user_args():
 		land["vale_blocks"] = _block_rows(EastRock.ALL)
+	# The gorge's fall at its head: the floor's fall over 50 m each side of
+	# it gathered into one face.
+	if gorge:
+		var way := _way_near(_curve(west),Gorge.fall_at())
+		land["vale_falls"] = PackedFloat32Array([WEST_LINE,way,Gorge.FALL_DROP,50.0,50.0])
 	# The woods a little thinner, and up the slopes to a tree line moved up with the land.
 	flora["forest"] = 0.35
 	# Copses and lone trees out on the valley floors and the meadows
@@ -209,13 +226,17 @@ static func _curve(line: Array) -> PackedFloat32Array:
 	var n := line.size()
 	var way := 0.0
 	var last := Vector2(float(line[0][0]),float(line[0][1]))
+	# (Walls over 1 only on a line with a gorge's rows; else the share is held to 1 as ever.)
+	var wall_most := 1.0
+	for r: Array in line: wall_most = maxf(wall_most,minf(maxf(float(r[4]),float(r[5])),2.0))
 	for i in n-1:
 		var p0: Array = line[maxi(i-1,0)]
 		var p1: Array = line[i]
 		var p2: Array = line[i+1]
 		var p3: Array = line[mini(i+2,n-1)]
 		var span := Vector2(float(p2[0])-float(p1[0]),float(p2[1])-float(p1[1])).length()
-		var cuts := maxi(int(ceil(span/STEP)),1)
+		var gorge := maxf(maxf(float(p1[4]),float(p1[5])),maxf(float(p2[4]),float(p2[5]))) > 1.0
+		var cuts := maxi(int(ceil(span/(GORGE_STEP if gorge else STEP))),1)
 		for c in cuts+(1 if i == n-2 else 0):
 			var t := float(c)/float(cuts)
 			var v := PackedFloat32Array()
@@ -227,5 +248,19 @@ static func _curve(line: Array) -> PackedFloat32Array:
 				v.append(0.5*((2.0*b)+(d-a)*t+(2.0*a-5.0*b+4.0*d-e)*t*t+(3.0*b-a-3.0*d+e)*t*t*t))
 			way += Vector2(v[0],v[1]).distance_to(last)
 			last = Vector2(v[0],v[1])
-			out.append_array([v[0],v[1],v[2],maxf(v[3],30.0),1.0 if i == 0 and c == 0 else 0.0,clampf(v[4],0.0,1.0),clampf(v[5],0.0,1.0),way,clampf(v[6],0.0,0.6)])
+			out.append_array([v[0],v[1],v[2],maxf(v[3],30.0 if wall_most <= 1.0 else GORGE_HALF),1.0 if i == 0 and c == 0 else 0.0,clampf(v[4],0.0,wall_most),clampf(v[5],0.0,wall_most),way,clampf(v[6],0.0,0.6)])
 	return out
+
+## The way (m) along a line's curve rows (`_curve`) where it passes nearest `p`.
+static func _way_near(rows: PackedFloat32Array, p: Vector2) -> float:
+	var best := INF
+	var way := 0.0
+	for i in range(1,rows.size()/9):
+		var a := Vector2(rows[(i-1)*9],rows[(i-1)*9+1])
+		var b := Vector2(rows[i*9],rows[i*9+1])
+		var t := clampf((p-a).dot(b-a)/maxf((b-a).length_squared(),1e-6),0.0,1.0)
+		var d := p.distance_to(a.lerp(b,t))
+		if d < best:
+			best = d
+			way = lerpf(rows[(i-1)*9+7],rows[i*9+7],t)
+	return way
