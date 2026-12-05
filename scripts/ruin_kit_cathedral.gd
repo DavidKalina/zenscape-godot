@@ -127,7 +127,7 @@ static func bay(seed_value: int, weathered: float, kind: String) -> Node3D:
 	_rib(b,kind)
 	if fallen: _fallen_heap(b,-1.0)
 	var node := b.finish()
-	node.set_meta("cathedral",{"clear":BAY_CLEAR,"rib_crown":_rib_crown(),"step":STEP})
+	node.set_meta("cathedral",{"clear":BAY_CLEAR,"rib_crown":_rib_crown(),"step":STEP,"dropped":b.dropped})
 	return node
 
 ## The rib's soffit at its crown (m).
@@ -164,7 +164,7 @@ static func _clerestory(b: Build, side: float) -> void:
 	var pose := Transform3D(Basis(Vector3.UP,-PI*0.5),Vector3(px,0.0,0.0))
 	var d := _k(WALL_THICK)*0.5
 	var spring := _k(ARCADE)
-	var reach := [-_k(b.rng.randf_range(WALL_HALF.x,WALL_HALF.y)),_k(b.rng.randf_range(WALL_HALF.x,WALL_HALF.y))]
+	var reach: Array[float] = [-_k(b.rng.randf_range(WALL_HALF.x,WALL_HALF.y)),_k(b.rng.randf_range(WALL_HALF.x,WALL_HALF.y))]
 	var line := RuinKit._ruin_line(b,reach[0],reach[1],_k(WALL_TOP.x),_k(WALL_TOP.y),b.weathered)
 	# The ends torn down: steeply, ragged, toward each end.
 	var torn := func(x: float) -> float:
@@ -394,7 +394,7 @@ static func tower_stage(seed_value: int, weathered: float, stage: int) -> Node3D
 		# fell to the ground, far below. A stone or two on the wall heads.
 		pass
 	var node := b.finish()
-	node.set_meta("cathedral",{"height":height*G,"foot":y0*G})
+	node.set_meta("cathedral",{"height":height*G,"foot":y0*G,"dropped":b.dropped})
 	return node
 
 ## A lancet slit's hole (`at` its centre x 0): from `low` to its springing
