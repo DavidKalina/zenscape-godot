@@ -4,17 +4,19 @@ extends Node3D
 ## for a place laid out by hand or a solver (the Nahanni gorge's struts and
 ## bridges: docs/design/isle-kit/spec-isle-sets.md, trunk task 1).
 ##
-## params.items [[id, x, y, z, yaw, pitch, scale]...]: the piece `id` with its
+## params.items [[id, x, y, z, yaw, pitch, scale, ext?]...]: the piece `id` with its
 ## origin at world (x, y, z), turned `yaw` degrees about up (0 lays its +X
 ## east, 90 north: atan2(-dz, dx) of where +X points), then `pitch` degrees
 ## about its own Z, grown GROW x scale. Give the row params.y 0 and heading 0:
-## the site's frame is then the world's, moved to the row's x, z.
+## the site's frame is then the world's, moved to the row's x, z. `ext`, for an
+## aqueduct piece: {"feet":[[x,y,z]...],"brk":bool,"seed":int}, its piers
+## extended to those feet (its frame, kit units; IsleKit.extend).
 ##
 ## Built on a worker as isle_ruin builds (one site at a time, a site that
 ## leaves mid-build orphaned and reaped), committed a piece a frame on the
 ## main thread. Collision: a StaticBody3D a piece on LandArches' layer (the
 ## near misses' wing rays), the piece's turn and origin and no scale, its
-## hulls as convex shapes (IsleKit.convex_shapes' shapes, SHAPES a frame).
+## hulls and its extensions' (IsleKit.hulls_under) as convex shapes, SHAPES a frame.
 ## The flight's solid (meta
 ## `solid`, placed_sites.gd): each hull sliced every SLICE m along the piece's
 ## long axis (the column's, tilted or not) and each slice's box in the site's
@@ -112,9 +114,18 @@ static func _make(job: Dictionary) -> void:
 		var g := GROW*(float(it[6]) if it.size() > 6 else 1.0)
 		var local := inv*frame_of(it)
 		var node := IsleKit.piece(id)
+		# An aqueduct piece's piers extended down to its feet (as isle_ruin's
+		# baked spans are, IsleKit.extend).
+		if it.size() > 7 and it[7] is Dictionary:
+			var ext: Dictionary = it[7]
+			var feet: Array = []
+			for q: Array in ext.get("feet",[]): feet.append(Vector3(float(q[0]),float(q[1]),float(q[2])))
+			if not feet.is_empty(): IsleKit.extend(node,feet,int(ext.get("seed",0)),bool(ext.get("brk",false)))
 		node.transform = Transform3D(local.basis*Basis.from_scale(Vector3.ONE*g),local.origin)
 		var to_site := Transform3D(local.basis*Basis.from_scale(Vector3.ONE*g),local.origin)
-		for hull: PackedVector3Array in IsleKit.hulls(id):
+		# The piece's hulls and its extensions' (its frame, kit units).
+		var hulls := IsleKit.hulls_under(node)
+		for hull: PackedVector3Array in hulls:
 			_slices(hull,axis_of(str(id)),g,to_site,boxes)
 		var c := IsleKit.counts(id)
 		var cards: Dictionary = c.get("ivy_cards",{})
@@ -122,7 +133,7 @@ static func _make(job: Dictionary) -> void:
 		tris.near_ivy += int(cards.get("near",0))
 		tris.far_stone += int(c.get("far_tris",0))
 		tris.far_ivy += int(cards.get("far",0))
-		pieces.append({"node":node,"id":id,"g":g,"xf":local})
+		pieces.append({"node":node,"id":id,"g":g,"xf":local,"src":hulls})
 	var far := 0.0
 	for box: AABB in boxes:
 		far = maxf(far,maxf(maxf(absf(box.position.x),absf(box.end.x)),maxf(absf(box.position.z),absf(box.end.z))))
@@ -191,8 +202,8 @@ func _commit() -> void:
 			body.collision_mask = 0
 			body.transform = pc.xf
 			pc.body = body
-			# IsleKit.convex_shapes' shapes, made SHAPES at a time.
-			pc.hulls = IsleKit.hulls(pc.id).duplicate()
+			# The piece's hulls (IsleKit.hulls_under), SHAPES at a time.
+			pc.hulls = (pc.src as Array).duplicate()
 			add_child(pc.node)
 			add_child(body)
 		var hulls: Array = pc.hulls
