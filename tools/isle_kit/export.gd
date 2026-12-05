@@ -30,6 +30,9 @@ const GorgePier = preload("res://scripts/ruin_kit_gorge_pier.gd")
 # --- lane gorge-arcade (loop isle-sets): the gorge's arcade bays.
 const Arcade = preload("res://scripts/ruin_kit_gorge_arcade.gd")
 # --- end lane gorge-arcade
+# --- lane gorge-wall (loop isle-sets) ---
+const GorgeWall = preload("res://scripts/ruin_kit_gorge_wall.gd")
+# --- end lane gorge-wall ---
 
 const OUT_MODELS := "res://assets/models/isle_kit"
 const OUT_SOURCE := "res://scratch/isle_kit"
@@ -51,6 +54,8 @@ static func id_of(piece: String, variant: String) -> String:
 	if piece in GorgePier.PIECES: return "gorge_%s_%s" % [piece,variant] # lane gorge-piers
 	# lane gorge-arcade: the piece name is the id's stem (arcade_<tier>...).
 	if piece in Arcade.PIECES: return "%s_%s" % [piece,variant]
+	# --- lane gorge-wall: gwall_<piece>_<variant> ---
+	if piece in GorgeWall.PIECES: return "gwall_%s_%s" % [piece,variant]
 	return "%s_%s_%s" % ["gothic" if piece in GOTHIC or piece in SETS else "aqueduct",piece,variant]
 
 static func _arg(key: String, fallback: String) -> String:
@@ -94,6 +99,9 @@ static func build(piece: String, seed_value: int, weathered: float, coarse := fa
 	# lane gorge-arcade: the gorge's arcade (scripts/ruin_kit_gorge_arcade.gd),
 	# no coarse build: the far is the bake's cut of the near.
 	if piece in Arcade.PIECES: return Arcade.build(piece,seed_value,weathered)
+	# --- lane gorge-wall: the gorge curtain wall (scripts/ruin_kit_gorge_wall.gd),
+	# no coarse build, the far is the bake's cut of the near ---
+	if piece in GorgeWall.PIECES: return GorgeWall.build(piece,seed_value,weathered)
 	push_error("isle kit export: no piece %s" % piece)
 	return null
 
