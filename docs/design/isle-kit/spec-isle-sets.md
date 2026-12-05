@@ -122,6 +122,29 @@ lists (`tools/isle_kit.py` piece choices, `tools/isle_kit/export.gd`
    Several lines at different heights should each meet something to
    thread every few seconds; prove a low, a middle and a high line. **The loop pauses here for the
    user's verdict.**
+   **The user's verdict on round 2 (176 pieces, flown 2026-12-05): "Not
+   bad. Feels a bit messy. Some stuff clipping in the walls. Too cluttered
+   overall. Just lacks story telling idk."** Agreed plan, round 3 ("Yes,
+   five beats"): one road down the gorge from a gate to a chapel, told in
+   five beats with 150 to 250 m of bare gorge between them, about 50 to 60
+   pieces in all.
+   1. The gate, at the head by the fall: one tall gate arch with a turret
+      on each wall; the plane enters the gorge through it.
+   2. The aqueduct, in the first open stretch: one two-storey viaduct,
+      mostly whole (the round 2 crossing V4 read well), threaded high or
+      low.
+   3. The collapse, in the tight pinch: the mean stretch. Five or six
+      struts where the road's gallery fell, stepping down in one clear
+      diagonal sequence so the line can be read before it is flown; tight
+      gaps stay here.
+   4. The broken bridge, in the open reach: one great bridge with its
+      middle gone and its fallen deck lying in the river below.
+   5. The chapel, at the mouth: a rose-window gable and vault on a
+      terrace, the place the road led; flown past or through.
+   Gone: the cliff galleries, corbels, stubs and stacked extras. A piece
+   meets the wall only at an abutment or a seat block; measure every piece
+   against the land and move or drop any that cuts into rock elsewhere or
+   floats. Flags (task 3) belong at the gate and the chapel.
 2. **The ridge.** Rebuild `nahanni/isle_wedge` (91.6, 797.8) as one
    composed ruin using the wider kit, with the fly-through kept and made
    the point of the design. Old layout behind a flag. **Pause for the
