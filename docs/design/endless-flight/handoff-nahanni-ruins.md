@@ -1,5 +1,61 @@
 # Nahanni ruins
 
+## 2026-12-05: the baked isle kit, flown and timed (isle-bake task 4)
+
+The isle ruins now build from the baked kit by default (`--isle-kit=code` brings back the code kit).
+
+**Flights.** Baked kit, medium weight, with and without Boost, offsets lateral ±3 m, vertical ±2 m, wobble 2 m. Collision comes from the baked hulls.
+
+| Site | Lines | Runs | Crashes | Scrapes | Gates | Closest pass |
+|---|---|---|---|---|---|---|
+| Viaduct | lower_s2, s9 river, upper_s8, gap_s5, lower_s11 | 60 | 0 | 0 | all | 2.17 m (lower_s2; code kit 2.4) |
+| Wedge (street) | 1 | 12 | 0 | 0 | all | 3.38 m |
+| Lake | water_s9, water_s11, gap_s13, shore_s2, gap_s6 | 60 | 0 | 0 | 60/60 | 2.94 m (water_s11) |
+
+The lake ran after the fix for the freeze when a site leaves mid-build: 0 failed checks, Godot exit 0, 0 errors.
+
+**Build time per site** (from `--ruin-log`, code kit to baked):
+
+| Site | Code kit | Baked |
+|---|---|---|
+| Viaduct | 6318 ms | 362-688 ms |
+| Lake | 5337 ms | 162 ms |
+| Wedge | 1175 ms | 235 ms |
+
+Under the viaduct, the code kit's site took 809 frames to come in and the baked one took 146.
+
+**Frame time under the viaduct.** The test flies the lower_s9 river line on medium without Boost at 16:30. It runs rendered on the Windows PC at 1440x900 with vsync off, twice each. GPU times are in ms, wall times are the time between frames. The first 20 frames are dropped.
+
+| Run | GPU median | GPU p95 | GPU max | Wall median | Wall p99 | Frames over 20 ms |
+|---|---|---|---|---|---|---|
+| baked 1 | 6.38 | 7.75 | 8.40 | 6.82 | 12.58 | 1: 23.5 ms, frame 210, at (-59, 261, 2704) |
+| baked 2 | 6.66 | 7.76 | 8.40 | 6.99 | 11.92 | 1: 23.2 ms, frame 212, at (-59, 261, 2703) |
+| code 1 | 7.90 | 8.55 | 8.98 | 7.74 | 12.33 | 1: 22.1 ms, frame 93, at (-102, 262, 2761) |
+| code 2 | 7.90 | 8.64 | 9.45 | 7.89 | 12.60 | 1: 23.5 ms, frame 96, at (-101, 262, 2760) |
+| `--ruins=0` 1 | 5.36 | 7.35 | 8.13 | 6.03 | 12.38 | 0 |
+| `--ruins=0` 2 | 5.35 | 7.52 | 8.46 | 6.00 | 11.88 | 0 |
+
+- **The baked kit misses the 0.5 ms budget.** Against `--ruins=0` it costs +1.02 ms and +1.31 ms GPU at the median. The code kit costs +2.54 ms and +2.55 ms. The bake saves about 1.4 ms but doesn't reach the budget.
+- **The spikes.** Each kit has one spike of 22-25 ms on the same frame in every run, at the same place, and `--ruins=0` has none.
+  - The baked kit's spike comes about 60 frames after its site has finished building. The code kit's comes while its site is still building.
+  - The cause is not measured. It may be the first time the near meshes are drawn, or the commit of a piece of the build.
+
+**What the extra GPU time is.** I ran one more rendered pass of each and counted draw calls and triangles per frame (medians):
+
+| | Visible draw calls | Visible tris | Shadow draw calls | Shadow tris |
+|---|---|---|---|---|
+| `--ruins=0` | 380 | 1.99 M | 155 | 0.39 M |
+| Baked | 394 | 2.12 M | 296 | 1.18 M |
+| Code | 532 | 3.10 M | 425 | 2.91 M |
+
+Most of the baked kit's cost is in the **shadow passes**. The visible pass gains only 14 draw calls and 0.13 M tris. The shadow passes nearly double their draw calls (+141) and gain 0.79 M tris, about 12 times the viaduct's 67k near tris. That suggests every piece and its ivy cast shadows into several cascades, and the far meshes may cast too.
+
+Likely ways to fix it, none tried yet:
+- Turn off shadow casting for the ivy and the far meshes.
+- Cast shadows only from the stone, or from a cheap shadow proxy.
+
+Ivy overdraw was not measured on its own.
+
 ## Round 2: the aqueduct isle's own kit (the default now)
 
 The user compared the archived aqueduct isle (tag `archive/before-the-cut`, `studies/aqueduct_isle.tscn`) with round 1's temple-kit viaduct and said it "looks totally different". They asked for the archived aqueducts as they were, "scaled up a bit". The ruins on `--world=nahanni` are now built from the isle's own kit, the code ruin kit. Round 1's temple-kit ruins stay behind `--ruins=temple` (described below, unchanged).
