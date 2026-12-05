@@ -77,6 +77,21 @@ thick ivy. A bake that smooths the silhouette or thins the ivy fails.
    side, stone and ivy. Report the triangle split (stone against ivy) for
    both. **The loop pauses here for the user's verdict**; iteration 1 stops
    after this task whatever else remains.
+1b. **The ivy, before any other piece** (user's verdict on task 1: the stone
+   is accepted as it is; "fix ivy first"). Close up, the baked ivy reads as
+   large stamped clumps of the same leaf cluster, where the code ivy is fine
+   hanging strands; at 300 m the far ivy turns into blobs. Fix it on
+   `aqueduct_span_a`: add strand-shaped cards for the hanging vines (a new
+   cell or cells from `art/blender/ivy_cards/ivy_cards_build.py`; the atlas
+   has leaf clusters only), smaller and more varied cards on walls and tops,
+   and move budget from stone to ivy if it helps (about half and half of the
+   5,000 is fine; the stone must still read as it does now). Fix the far
+   ivy's blobs. Ivy shadows: match the code ivy (no cast shadow) unless a
+   still shows the stone looks wrong without it; say which. Also try the
+   stone maps at 1024 px and keep them if the close stills hold. Reshoot both
+   sheets at 07:00 and 16:30, with an extra close pair on the hanging ivy.
+   **The loop pauses again here for the user's look**, since every later
+   piece reuses this ivy.
 2. **The aqueduct family**: two-tier, broken (both ends), stump, head and
    pillar, with variants. Pier bases that reach sloping ground: the code kit
    grows each pier down to the land (`ground` callable); give the baked kit
