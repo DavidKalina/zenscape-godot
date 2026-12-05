@@ -1,5 +1,54 @@
 # Nahanni ruins
 
+## 2026-12-05: the viaduct and the lake aqueduct lengthened (isle-bake task 5)
+
+**The flag.** `--isle-long=0` builds each aqueduct row's first run only, the lengths before this step. It is for the A/B. Without it you get the long ones:
+
+```
+python tools/play.py -- --world=nahanni --weight=medium                                  # long (default)
+python tools/play.py -- --world=nahanni --weight=medium --isle-long=0                    # old lengths
+python tools/play.py -- --world=nahanni --weight=medium --at=2815,-2700 --alt=20 --heading=34  # the lake
+```
+
+**What was added.** Each row now has more runs (`params.runs` in `scripts/endless/world/nahanni/placed.gd`). A run's base can be `"=N"`, meaning run N's ground level. `clear_line` can be a list of lines, each with its own radius. Only baked pieces that already existed are used: `_r` pieces, variants, broken ends, stump piers and pier extensions.
+
+- **Viaduct**: 13 to 29 span positions (231 m to 515 m along the line).
+  - West, past a one-span gap: single-tier spans with their deck level with the two-tier's top deck (base 238.7), over the dip beyond the knoll, one fallen span among them (`<SS>.<SSS>.`).
+  - East, past a fallen span: a short single tier stepped up 4 m onto the rising slope, broken off (`.<SS>`, base 243).
+  - It goes no further either way. The real Nahanni land (surveyed with the study's own field, `scratch/isle_ruin/survey3.gd`) climbs from 233 m to 338 m in the 400 m east of the old end, and to 316 m within 550 m to the west. Going on would bury spans in the slope or need a step at every span.
+  - The piers sink up to about 2 to 4 m where the land rises under a run's ends. Nothing is buried deeper than that.
+  - The new spans stand beside the side channel west of the river. They don't cross the river.
+- **Lake**: 16 to 42 span positions (284 m to 746 m), out across the lake toward its far shallows.
+  - Two spans past a gap (`.<SS>..`).
+  - A two-tier stretch over the deep water at base -33, so its upper deck is level with the single tier's (`<TTTTT>.`). Its lower arches stand about 7 m of pier above the water.
+  - A gap, four single-tier spans, a fallen pair, then a last broken span in the shallows (`<SSSS>..<S>`).
+
+**Triangles and build time** (the in-game stats, real Nahanni land):
+
+| Site | Near, old | Near, long | Far, old | Far, long | Build on the worker, old | Build on the worker, long | Commit |
+|---|---|---|---|---|---|---|---|
+| Viaduct | 66,955 | 140,813 | 15,858 | 33,166 | 355 ms | 566 ms | 0.82 ms/frame |
+| Lake | 79,848 | 214,141 | 19,108 | 52,142 | 403 ms | 656 ms | 0.52 ms/frame |
+
+**Frame time, settled.** Every run waited 4000 frames before flying (`--settle=4000`). Rendered at 1440x900, vsync off, 16:30, medium weight, no Boost, twice each. The viaduct was flown on lower_s9 and the lake on water_s11 (`scratch/isle_ruin/timing5.py`, log `scratch/bg/timing5.log`). Times are GPU median in ms.
+
+| Site | Long | Old (`--isle-long=0`) | `--ruins=0` | Long minus none | Old minus none |
+|---|---|---|---|---|---|
+| Viaduct | 5.57, 5.09 | 5.01, 5.25 | 4.73, 4.56 | **+0.69** (+0.36 to +1.01) | +0.49 |
+| Lake | 5.44, 5.78 | 5.26, 5.51 | 5.22, 5.26 | **+0.37** (+0.18 to +0.56) | +0.15 |
+
+- **The long viaduct is over the spec's 0.5 ms.** Its mean is +0.69 ms, under the 0.8 ms aim, but one pairing reaches +1.0 ms. The runs are noisy: two long runs 0.5 ms apart.
+- The lake is inside 0.5 ms on its mean.
+- Shadow tris: the viaduct goes from 0.48 M to 0.54 M. One long lake run read 1.69 M against 0.52 M in the other. That looks like land streaming, not the ruins, but it isn't proved.
+- The viaduct's one frame over 20 ms (22-23 ms near (-70, 261, 2715), the far-to-near swap) is still there, as it is at the old length.
+
+**Flown** (`scratch/isle_ruin/fly.gd`, headless, medium weight, lateral ±3 m, vertical ±2 m, wobble 2 m, with and without Boost; logs `fly_viaduct_long.log` and `fly_lake_long.log`):
+- Viaduct: 8 lines, 96 runs. Every gate passed, with 0 crashes and 0 scrapes. The new lines are west_s1 (least clearance 3.39 m), west_s6 (2.96 m) and east_s2 (3.05 m). Least overall: 2.47 m, on lower_s2.
+- Lake: 10 lines, 120 runs. Every gate passed, with 0 crashes and 0 scrapes. The new lines are more_s2 (3.07 m), tier_low_s2 (3.08 m, under the lower tier), tier_up_s4 (3.02 m), far_s2 (2.79 m) and far_lone (2.65 m).
+- No line along the run (a long skim) was added.
+
+**Stills** (`captures/isle_kit/`, git-ignored). The sheets are `long_vlong_long1630.png`, `long_vlong_long0700.png` and `long_vlong_old1630.png` (the viaduct), and `long_llong_*.png` (the lake). Each sheet has the same five cameras: from the air, along the line from each end, a mid view and a skim. The old-length sheet uses the same cameras, so the two can be compared frame by frame.
+
 ## 2026-12-05: the shadow cost was a measuring error (isle-bake task 4b)
 
 **What went wrong in task 4's numbers.** The timing driver waits until the ruins are built before it flies. With `--ruins=0` there is nothing to build, so it waited out its 4000-frame timeout, about a minute, and then flew a world whose land had finished streaming. The baked run flew after 146 frames and the code kit's after 809, while the land was still streaming. A headless count of the shadow casters within 900 m at the gate showed 25 or more land chunks casting in the early baked run. The `--ruins=0` run showed none after its long wait. So the extra shadow triangles were land, not ruin.

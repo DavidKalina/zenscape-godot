@@ -43,10 +43,16 @@ const SITES := [
 	# Two tiers striding over the main river where the upper valley opens out
 	# of the narrows: ragged broken ends, a fallen span (a stump either side)
 	# west of the river, the river under the lower arcade's fourth arch east of
-	# the gap; thread the lower arches (15 m clear) or the upper.
+	# the gap; thread the lower arches (15 m clear) or the upper. Lengthened
+	# (runs after the first; --isle-long=0 builds the first alone): west,
+	# past a gap, single-tier spans at the two-tier's upper deck level where
+	# its lower tier has sunk into the knoll, over the dip beyond with a fallen
+	# span; east, past a fallen span, a short single tier stepped up onto the
+	# rising slope, broken off. Further either way the land climbs too fast.
 	["nahanni/isle_viaduct","isle_ruin","aqueduct",12.0,2519.0,-36.87,{"seed":31,"off":["--ruins=0","--ruins=temple"],"reach":3600.0,
-		"line":[[-360.0,2240.0],[560.0,2930.0]],"runs":[[350.0,"<TTT>.<TTTTT>"]],
-		"clear_line":[40.0,[[-88.0,2444.0],[112.0,2594.0]]]}],
+		"line":[[-360.0,2240.0],[560.0,2930.0]],"runs":[[350.0,"<TTT>.<TTTTT>"],
+			[154.64,"<SS>.<SSS>.",238.7],[580.88,".<SS>",243.0]],
+		"clear_line":[[40.0,[[-88.0,2444.0],[112.0,2594.0]]],[30.0,[[-240.0,2330.0],[-88.0,2444.0]]],[30.0,[[112.0,2594.0],[184.0,2648.0]]]]}],
 	# A broken gothic arcade along the wedge's top: four pointed arches in a
 	# line to fly through one after the other, lancet walls, a buttress and a
 	# fallen pier beside them, then off the wedge's tip over the field. Grown a
@@ -58,10 +64,15 @@ const SITES := [
 	# From the east valley's shore out into the east lake: low over the shore,
 	# two spans fallen at the water's edge, tall over the water (the arches
 	# some 30 m over it), a gap, then one pier alone in the lake with its
-	# broken spans either side.
+	# broken spans either side. Lengthened (--isle-long=0: the first run
+	# alone) on out across the lake: two spans past a gap,
+	# a two-tier stretch over the deep water (its upper deck level with the
+	# single tier's), a gap, single-tier spans, a fallen pair, and a last
+	# broken pier in the shallows.
 	["nahanni/isle_lake","isle_ruin","aqueduct",2508.3,-2848.0,34.38,{"seed":41,"off":["--ruins=0","--ruins=temple"],"reach":3200.0,
-		"line":[[2061.0,-2542.0],[2824.0,-3064.0]],"runs":[[400.0,"<SSSS>..<SSS>.<>",-27.0]],
-		"clear_line":[35.0,[[2382.9,-2762.2],[2634.6,-2934.4]]]}],
+		"line":[[2061.0,-2542.0],[2824.0,-3064.0]],"runs":[[400.0,"<SSSS>..<SSS>.<>",-27.0],
+			[684.16,".<SS>..","=0"],[808.48,"<TTTTT>.",-33.0],[950.56,"<SSSS>..<S>","=0"]],
+		"clear_line":[[35.0,[[2382.9,-2762.2],[2634.6,-2934.4]]],[30.0,[[2634.6,-2934.4],[3010.1,-3191.3]]]]}],
 	#
 	# The temple-kit ruins, kind `temple_ruin` (scripts/endless/kinds/
 	# temple_ruin.gd, layouts in temple_ruin_lay.gd), behind --ruins=temple.

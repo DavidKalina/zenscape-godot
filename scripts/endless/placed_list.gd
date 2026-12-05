@@ -113,10 +113,13 @@ static func clears(profile: RefCounted) -> Array:
 				out.append(Vector3(w.x,w.z,float(q[2])))
 			# params.clear_line [r, [[x, z]...]]: circles of r every r/2 m along a
 			# line in world XZ at the coded spot, moved with the site.
-			if line.size() == 2:
-				var lr := float(line[0])
+			# Or a list of them ([[r, [[x, z]...]]...]), each its own r.
+			var lines: Array = line if not line.is_empty() and line[0] is Array else [line]
+			for one: Array in lines:
+				if one.size() != 2: continue
+				var lr := float(one[0])
 				var moved := xf*coded.affine_inverse()
-				var pts: Array = line[1]
+				var pts: Array = one[1]
 				for i in range(pts.size()-1):
 					var a := Vector2(float(pts[i][0]),float(pts[i][1]))
 					var b := Vector2(float(pts[i+1][0]),float(pts[i+1][1]))

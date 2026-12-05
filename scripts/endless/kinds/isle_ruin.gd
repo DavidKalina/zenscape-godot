@@ -159,8 +159,16 @@ static func plan(skin: String, p: Dictionary, h: Callable, seed_value: int, g: f
 	var out: Array = []
 	if skin == "aqueduct":
 		var r := 0
-		for run: Array in p.get("runs",[]):
-			_run(out,a+dir*float(run[0]),dir,yaw,str(run[1]),run[2] if run.size() > 2 else null,h,seed_value+1000*r,weathered,g)
+		var bases: Array = []
+		var runs: Array = p.get("runs",[])
+		# --isle-long=0: the first run only (the lengths before task 5 of
+		# spec-isle-kit-bake.md; the A/B).
+		if not long(): runs = runs.slice(0,1)
+		for run: Array in runs:
+			var base_at: Variant = run[2] if run.size() > 2 else null
+			# "=N": run N's ground level (the same decks, a run further on).
+			if base_at is String: base_at = bases[int((base_at as String).trim_prefix("="))]
+			bases.append(_run(out,a+dir*float(run[0]),dir,yaw,str(run[1]),base_at,h,seed_value+1000*r,weathered,g))
 			r += 1
 	elif skin == "arcade":
 		var i := 0
@@ -199,8 +207,13 @@ static func plan(skin: String, p: Dictionary, h: Callable, seed_value: int, g: f
 static func _jit(sd: int) -> float:
 	return float(absi(hash([sd,"isle ruin"]))%2001)/1000.0-1.0
 
-## One run's chunks.
-static func _run(out: Array, start: Vector2, dir: Vector2, yaw: float, pattern: String, base_at: Variant, h: Callable, seed_value: int, weathered: float, g: float) -> void:
+## Whether the aqueduct rows build all their runs (not --isle-long=0: only
+## each row's first, as they were before they were lengthened).
+static func long() -> bool:
+	return not "--isle-long=0" in LaunchArgs.user_args()
+
+## One run's chunks; its ground level.
+static func _run(out: Array, start: Vector2, dir: Vector2, yaw: float, pattern: String, base_at: Variant, h: Callable, seed_value: int, weathered: float, g: float) -> float:
 	var n := pattern.length()
 	var span: float = Aqueduct.SPAN
 	var span_m := span*g
@@ -275,6 +288,7 @@ static func _run(out: Array, start: Vector2, dir: Vector2, yaw: float, pattern: 
 					root.add_child(node)
 				return root})
 		k0 = k1
+	return base
 
 ## The feet a code span would have (Aqueduct._finish "feet": each pier of
 ## `piers` (1 left, 2 right), FOOTING under the lowest ground under it,
