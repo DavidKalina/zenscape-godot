@@ -1,15 +1,15 @@
 {
  "id": "gwall_window_a",
- "near_tris": 3997,
+ "near_tris": 3996,
  "far_tris": 1100,
  "tex": 1024,
  "code_near": {
-  "ivy": 42222,
-  "stone": 3558
+  "ivy": 35529,
+  "stone": 3915
  },
  "code_coarse": {
-  "ivy": 42222,
-  "stone": 3558
+  "ivy": 35529,
+  "stone": 3915
  },
  "ivy_cards": {
   "far": 400,

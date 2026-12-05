@@ -1,19 +1,19 @@
 {
  "id": "gwall_river_a",
- "near_tris": 3997,
+ "near_tris": 3991,
  "far_tris": 1100,
  "tex": 1024,
  "code_near": {
-  "ivy": 36029,
-  "stone": 4118
+  "ivy": 31878,
+  "stone": 4341
  },
  "code_coarse": {
-  "ivy": 36029,
-  "stone": 4118
+  "ivy": 31878,
+  "stone": 4341
  },
  "ivy_cards": {
   "far": 400,
-  "near": 2000
+  "near": 1998
  },
  "seed": 11,
  "weathered": 0.6,

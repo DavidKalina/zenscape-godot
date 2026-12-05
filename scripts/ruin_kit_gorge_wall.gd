@@ -63,9 +63,13 @@ const IVY_GAIN := 2.6
 ## sill (the hole's foot), springing, the arch's radius over its clear span.
 const OPENINGS := {
 	"portal": {"half":7.0,"sill":0.0,"spring":14.0,"pitch":0.8},
-	"window": {"half":7.0,"sill":1.0,"spring":5.6,"pitch":0.8},
+	"window": {"half":7.0,"sill":1.0,"spring":5.8,"pitch":0.8},
 	"river": {"half":7.5,"sill":-FOOT,"spring":4.0,"pitch":0.65},
 }
+## The cut's margin past each opening's stated clear way (m): rough stones
+## poke a few cm in, so the cut is this much wider and lower, and the stated
+## half, sill and spring stay clear of every hull.
+const OPEN_PAD := 0.15
 
 ## The ids (tools/isle_kit.py, tools/isle_kit/export.gd), gwall_<piece>_a.
 const PIECES := ["plain","plain_t","plain_r","plain_rt","plain_rf","plain_f","portal","window","window_t","river",
@@ -124,9 +128,9 @@ static func wall(seed_value: int, weathered: float, kind: String, run_on: bool, 
 	var spring := 0.0
 	var crown_y := 0.0
 	if not open.is_empty():
-		oh = float(open.half)/G
+		oh = (float(open.half)+OPEN_PAD)/G
 		radius = oh*2.0*float(open.pitch)
-		sill = float(open.sill)/G
+		sill = (float(open.sill)-(OPEN_PAD if float(open.sill) > 0.0 else 0.0))/G
 		spring = float(open.spring)/G
 		crown_y = spring+RuinKit._rise(oh,radius)
 	var hole_at := func(y: float, off: float) -> Vector2:
@@ -241,11 +245,14 @@ static func _band(b: Build, x0: float, x1: float, y0: float, y1: float, d: float
 		while x < end-0.1:
 			var l := minf(b.rng.randf_range(1.0,2.0)*b.course*0.7,end-x)
 			if end-(x+l) < 0.5: l = end-x
-			# Weathered, a stone of it gone now and then.
-			if b.rng.randf() < 0.1*b.weathered and l < end-x:
+			# Weathered, a stone of it worn back to the faces now and then (not
+			# gone: a gap there would be a slot through the wall).
+			var worn := b.rng.randf() < 0.1*b.weathered and l < end-x
+			var half := Vector3(l*0.5-0.01,(y1-y0)*0.5,d-0.04 if worn else d+proud)
+			if worn:
+				b.solid(RuinKit._box(b,half),RuinKit._settle(b,Vector3(x+l*0.5,(y0+y1)*0.5,0.0),0.15),RuinKit._stone(b,0.97))
 				x += l
 				continue
-			var half := Vector3(l*0.5-0.01,(y1-y0)*0.5,d+proud)
 			var planes := RuinKit._box(b,half)
 			for s: float in [-1.0,1.0]:
 				var n := Vector3(0.0,1.0,s*0.8).normalized()
@@ -262,12 +269,19 @@ static func _curtains(b: Build, x0: float, x1: float, rows: int, hh: float, d: f
 		if ragged and k == rows-1: continue
 		var under := (k+1)*hh-BAND.x/G
 		for s: float in [-1.0,1.0]:
+			# A clump or two per face, not a fringe under every course: the
+			# clumps fall at their own seeded x, so stacked modules differ.
+			var clumps: Array = []
+			for i in b.rng.randi_range(0,2):
+				clumps.append(Vector2(b.rng.randf_range(x0,x1),b.rng.randf_range(1.5,3.5)))
 			var x := x0+b.rng.randf_range(0.3,1.2)
 			while x < x1-0.3:
 				if oh <= 0.0 or absf(x-cx) > oh+1.2:
 					if edge_at.is_valid() and x > float(edge_at.call(under))-0.5: break
-					if b.rng.randf() < 0.75: b.hang(Vector3(x,0.0,s*(d+proud*0.6)),b.rng.randf_range(1.5,4.5)*reach,true,under)
-				x += b.rng.randf_range(0.8,1.8)
+					var near := 0.0
+					for c: Vector2 in clumps: near = maxf(near,1.0-absf(x-c.x)/c.y)
+					if b.rng.randf() < 0.06+0.85*near: b.hang(Vector3(x,0.0,s*(d+proud*0.6)),b.rng.randf_range(1.5,4.5)*reach*(0.6+0.6*near),true,under)
+				x += b.rng.randf_range(0.6,1.4)
 	if edge_at.is_valid():
 		# Down the broken end, from its ledges.
 		var y := hh*rows-0.5

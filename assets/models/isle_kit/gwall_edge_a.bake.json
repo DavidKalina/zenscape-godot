@@ -4,16 +4,16 @@
  "far_tris": 1100,
  "tex": 1024,
  "code_near": {
-  "ivy": 56500,
+  "ivy": 46742,
   "stone": 2802
  },
  "code_coarse": {
-  "ivy": 56500,
+  "ivy": 46742,
   "stone": 2802
  },
  "ivy_cards": {
   "far": 400,
-  "near": 2000
+  "near": 1998
  },
  "seed": 11,
  "weathered": 0.6,

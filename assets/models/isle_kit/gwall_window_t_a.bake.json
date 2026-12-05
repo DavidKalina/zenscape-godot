@@ -1,19 +1,19 @@
 {
  "id": "gwall_window_t_a",
- "near_tris": 3998,
+ "near_tris": 4000,
  "far_tris": 1100,
  "tex": 1024,
  "code_near": {
-  "ivy": 44405,
-  "stone": 2354
+  "ivy": 38320,
+  "stone": 2419
  },
  "code_coarse": {
-  "ivy": 44405,
-  "stone": 2354
+  "ivy": 38320,
+  "stone": 2419
  },
  "ivy_cards": {
   "far": 400,
-  "near": 2000
+  "near": 1998
  },
  "seed": 11,
  "weathered": 0.6,
