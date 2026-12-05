@@ -105,7 +105,22 @@ lists (`tools/isle_kit.py` piece choices, `tools/isle_kit/export.gd`
    rim is always possible; nothing is a blind wall straight after a bend
    with no time to react at full speed (say the sight time before each
    obstacle, at least about 1.2 s with Boost).
-   The handoff's old gorge lines need not survive; replace them. **The loop pauses here for the
+   The handoff's old gorge lines need not survive; replace them.
+   **The user's verdict on the first gorge build (37 pieces, flown
+   2026-12-05): "It was a good start. But not enough. Still felt empty,
+   and too many of the set pieces were too close to the ground."** So,
+   round 2 of the gorge: fill the height. The walls are 100 to 135 m; the
+   first build sat almost everything 3 to 22 m over the floor. Put the
+   bulk of the structure between about 20 and 80 m over the floor, in
+   tiers: struts and bridges at two or three levels above one another,
+   aqueduct and two-tier spans crossing wall to wall high up, galleries of
+   wall, vault and arch pieces on the cliffs with stairs and turrets
+   joining the levels, stubs and hanging remains on the walls between
+   crossings, so there is always stone ahead, above and beside the plane
+   and the open reach is no longer bare. Aim for about three times the
+   pieces (100 to 130), with a few low pieces kept as the bottom tier.
+   Several lines at different heights should each meet something to
+   thread every few seconds; prove a low, a middle and a high line. **The loop pauses here for the
    user's verdict.**
 2. **The ridge.** Rebuild `nahanni/isle_wedge` (91.6, 797.8) as one
    composed ruin using the wider kit, with the fly-through kept and made
