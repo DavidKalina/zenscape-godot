@@ -92,6 +92,12 @@ thick ivy. A bake that smooths the silhouette or thins the ivy fails.
    sheets at 07:00 and 16:30, with an extra close pair on the hanging ivy.
    **The loop pauses again here for the user's look**, since every later
    piece reuses this ivy.
+   User's verdict on 1b: go on. One tweak rides with task 2, done first on
+   `aqueduct_span_a` and shown in a close pair: the baked ivy is brighter
+   and yellower than the code ivy and its leaves hide the stems; darken and
+   cool the green to match the code ivy at 07:00 and 16:30, and thin the
+   leaves so more of the vine stems show. No further ivy-only steps; the
+   loop no longer pauses, and runs task by task to the end.
 2. **The aqueduct family**: two-tier, broken (both ends), stump, head and
    pillar, with variants. Pier bases that reach sloping ground: the code kit
    grows each pier down to the land (`ground` callable); give the baked kit
@@ -105,8 +111,8 @@ thick ivy. A bake that smooths the silhouette or thins the ivy fails.
 5. **Spend the saving**: lengthen the viaduct and the lake aqueduct toward
    what the valley wants (the user found them short), inside the budgets.
 
-After task 1 is approved, tasks 2 and 3 are independent pieces and may run
-as lanes.
+Tasks run in order in this worktree, one per iteration (no lanes: a fresh
+lane worktree would lack this branch's rebuilt native kernels).
 
 ## The cap
 
