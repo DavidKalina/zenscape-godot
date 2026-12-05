@@ -26,6 +26,7 @@ const DIR := "res://assets/models/isle_kit/"
 const SHADER := preload("res://shaders/ruin_stone_baked.gdshader")
 const IsleRuin = preload("res://scripts/endless/kinds/isle_ruin.gd")
 const RuinKit = preload("res://scripts/ruin_kit.gd")
+const LaunchArgs = preload("res://scripts/launch_args.gd")
 
 ## Where a piece swaps to its far meshes (m from the camera): isle_ruin's
 ## NEAR, where its code chunks swap to the coarse build.
@@ -42,10 +43,20 @@ const CARD_FLOOR := 0.6
 ## they shrink instead of holding solid; at 0.3 they read as green blobs at
 ## 300 m, where the code kit's coarse ivy has all but faded.
 const FAR_CARD_HOLD := 0.0
-## The strand leaves' tint (the growth shader's card_tint): the strand
-## atlas's open leaves came out brighter and yellower in sun than the code
-## ivy's deep green (user, after task 1b); darker, the red cut most.
-const CARD_TINT := Vector3(0.52, 0.66, 0.74)
+## The cards' leaves' tint in the sun's light (the growth shader's
+## card_tint: direct light and the glow through): the strand atlas's open
+## leaves came out brighter and yellower in sun than the code ivy's deep green
+## (user, after task 1b), and a sunlit curtain still read lime after a first
+## (0.52, 0.66, 0.74) (user, after task 2c); darker, the red cut most.
+const CARD_TINT := Vector3(0.32, 0.4, 0.52)
+## Their tint in the sky's fill (card_shade_tint): the sun's tint on the fill
+## too darkened the shaded leaves past the code ivy's.
+const CARD_SHADE_TINT := Vector3(1.0, 1.15, 1.15)
+## Their own light above its mean (card_peak): a sunlit curtain's brightest
+## leaves toned down.
+const CARD_PEAK := 0.4
+## All four can be tried at launch: --ivy-card-tint=r,g,b
+## --ivy-card-shade=r,g,b --ivy-card-peak=x --ivy-card-floor=x.
 
 static var _meshes := {}
 static var _stone := {}
@@ -80,13 +91,23 @@ static func ivy_material(far := false) -> ShaderMaterial:
 		_ivy = (kit.growth as ShaderMaterial).duplicate()
 		_ivy.set_shader_parameter("fill",IsleRuin._arg("--ivy-fill=",IsleRuin.IVY_FILL))
 		_ivy.set_shader_parameter("card_fill",CARD_FILL)
-		_ivy.set_shader_parameter("card_floor",CARD_FLOOR)
-		_ivy.set_shader_parameter("card_tint",CARD_TINT)
+		_ivy.set_shader_parameter("card_floor",IsleRuin._arg("--ivy-card-floor=",CARD_FLOOR))
+		_ivy.set_shader_parameter("card_tint",_vec_arg("--ivy-card-tint=",CARD_TINT))
+		_ivy.set_shader_parameter("card_shade_tint",_vec_arg("--ivy-card-shade=",CARD_SHADE_TINT))
+		_ivy.set_shader_parameter("card_peak",IsleRuin._arg("--ivy-card-peak=",CARD_PEAK))
 		_ivy_far = _ivy.duplicate()
 		_ivy_far.set_shader_parameter("card_hold",FAR_CARD_HOLD)
 	var out := _ivy_far if far else _ivy
 	_lock.unlock()
 	return out
+
+## A launch arg's x,y,z (the look's tuning), else `fallback`.
+static func _vec_arg(key: String, fallback: Vector3) -> Vector3:
+	for a: String in LaunchArgs.user_args():
+		if a.begins_with(key):
+			var p := a.trim_prefix(key).split(",")
+			if p.size() == 3: return Vector3(float(p[0]),float(p[1]),float(p[2]))
+	return fallback
 
 ## A piece's meshes: {near, far, ivy, ivy_far}, loaded once.
 static func meshes(id: StringName) -> Dictionary:

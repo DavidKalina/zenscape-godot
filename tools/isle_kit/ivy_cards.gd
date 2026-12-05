@@ -134,6 +134,8 @@ static func _card(out: RefCounted, bins: Dictionary, key: Vector4i, cube: float,
 	var leafy := Color(0,0,0,0)
 	var leafy_w := 0.0
 	var face := Vector2.ZERO
+	# The leafy vertices: index, weight.
+	var leaves: Array = []
 	for t: int in tris:
 		var w := areas[t]
 		total += w
@@ -147,8 +149,28 @@ static func _card(out: RefCounted, bins: Dictionary, key: Vector4i, cube: float,
 			if c[i].g > c[i].r*1.15:
 				leafy += c[i]*(w/3.0)
 				leafy_w += w/3.0
+				leaves.append([i,w/3.0])
 	centre /= total
 	colour = leafy/leafy_w if leafy_w > total*0.1 else colour/total
+	# A card on a face or a top: the brighter half of its leaves' green, and
+	# their mean root-to-tip share on every corner. The mean of all of them
+	# and the corners' nearest vertices (often a root) turned the stump's
+	# cards near black beside the code ivy, whose bright leaves are what
+	# shows. A curtain's cards keep the mean and each corner's share (dark at
+	# the root, lit to the tip).
+	var along := -1.0
+	if kind != HANGING and leafy_w > total*0.1:
+		leaves.sort_custom(func(x: Array, y: Array) -> bool: return c[x[0]].g > c[y[0]].g)
+		var bright := Color(0,0,0,0)
+		var bright_w := 0.0
+		var sum_along := 0.0
+		for e: Array in leaves:
+			if bright_w >= leafy_w*0.5: break
+			bright += c[e[0]]*e[1]
+			sum_along += cu[e[0]*4+3]*e[1]
+			bright_w += e[1]
+		colour = bright/bright_w
+		along = sum_along/bright_w
 	# Its plane: (across, down) and the way it faces.
 	var normal: Vector3
 	var across: Vector3
@@ -224,7 +246,7 @@ static func _card(out: RefCounted, bins: Dictionary, key: Vector4i, cube: float,
 		var uvs := PackedVector2Array([Vector2(0,0),Vector2(1,0),Vector2(1,1),Vector2(0,1)])
 		if flip:
 			for i in range(4): uvs[i].x = 1.0-uvs[i].x
-		_emit(out,corners,uvs,cell,nrm,colour,tris,order,v,uv,uv2,cu)
+		_emit(out,corners,uvs,cell,nrm,colour,along,tris,order,v,uv,uv2,cu)
 
 ## The way the bin's points spread most across x, z (unit, horizontal).
 static func _spread_xz(tris: PackedInt32Array, order: PackedInt32Array, v: PackedVector3Array, centre: Vector3) -> Vector3:
@@ -241,8 +263,8 @@ static func _spread_xz(tris: PackedInt32Array, order: PackedInt32Array, v: Packe
 	return Vector3(cos(angle),0.0,sin(angle))
 
 ## A card's two triangles, each corner the sway data of the nearest growth
-## vertex of its bin.
-static func _emit(out: RefCounted, corners: PackedVector3Array, uvs: PackedVector2Array, cell: int, normal: Vector3, colour: Color, tris: PackedInt32Array,
+## vertex of its bin (its root-to-tip share `along` if that is not negative).
+static func _emit(out: RefCounted, corners: PackedVector3Array, uvs: PackedVector2Array, cell: int, normal: Vector3, colour: Color, along: float, tris: PackedInt32Array,
 		order: PackedInt32Array, v: PackedVector3Array, uv: PackedVector2Array, uv2: PackedVector2Array, cu: PackedFloat32Array) -> void:
 	var near := PackedInt32Array()
 	for p: Vector3 in corners:
@@ -265,5 +287,5 @@ static func _emit(out: RefCounted, corners: PackedVector3Array, uvs: PackedVecto
 		f.c.append(colour)
 		f.uv.append(uv[src])
 		f.uv2.append(uv2[src])
-		f.cu.append_array([cu[src*4],cu[src*4+1],cu[src*4+2],cu[src*4+3]])
+		f.cu.append_array([cu[src*4],cu[src*4+1],cu[src*4+2],along if along >= 0.0 else cu[src*4+3]])
 		f.cd.append_array([uvs[i].x+2.0+2.0*cell,uvs[i].y])
