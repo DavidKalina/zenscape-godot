@@ -181,6 +181,13 @@ static func _curtains_round(b: Build, y: float, hx: float, hz: float, out: float
 			if b.rng.randf() < 0.75: b.hang(Vector3(s*(hx+out),0.0,z),b.rng.randf_range(long.x,long.y)*(0.4+b.weathered),true,y)
 			z += b.rng.randf_range(every*0.6,every*1.3)
 
+## Curtains along an abutment's face (x `x`, the underside at `y`).
+static func _curtains_front(b: Build, y: float, x: float, hz: float, every: float, long: Vector2) -> void:
+	var z := -hz+b.rng.randf_range(0.1,every)
+	while z < hz-0.1:
+		if b.rng.randf() < 0.85: b.hang(Vector3(x,0.0,z),b.rng.randf_range(long.x,long.y)*(0.4+b.weathered),true,y)
+		z += b.rng.randf_range(every*0.6,every*1.2)
+
 static func _hull(b: Build, lo: Vector3, hi: Vector3) -> void:
 	var pts := PackedVector3Array()
 	for i in range(8):
@@ -294,7 +301,9 @@ static func top(seed_value: int, weathered: float) -> Node3D:
 		var u := clampf((x+hx)/(hx*2.0),0.0,1.0)
 		var v := clampf((z+hz)/(hz*2.0),0.0,1.0)
 		var h := lerpf(lerpf(corners[0],corners[1],u),lerpf(corners[2],corners[3],u),v)
-		return h+noise.get_noise_2d(x*40.0,z*40.0)*1.2
+		# Stepped and notched, a stone's height or two at a time.
+		var n := noise.get_noise_2d(x*37.0,z*37.0)*2.6+noise.get_noise_2d(x*90.0+13.0,z*90.0)*1.4
+		return snappedf(h+n,COURSE*0.5)
 	_string(b,0.0,hx,hz)
 	var high := 0.0
 	for c in corners: high = maxf(high,c)
@@ -334,11 +343,19 @@ static func abutment(seed_value: int, weathered: float, height: float) -> Node3D
 		_mass(b,c,0.0,(front+ABUT_IN)*0.5,half_z,y,y1,si < stages-1)
 		_hull(b,Vector3(-ABUT_IN,y,-half_z),Vector3(front,y1,half_z))
 		if si < stages-1:
-			_curtains_round(b,y1-0.02,front,half_z,-0.05,1.3,Vector2(1.5,3.0))
+			# A drip band along the face at the set-off: proud, the curtains
+			# hang from under it.
+			var zs := _cuts(b,half_z+0.1,b.rng.randf_range(-0.3,0.3))
+			for i in range(zs.size()-1):
+				_stone(b,front-0.4,front+0.22,y1-0.32,y1,zs[i],zs[i+1],1.06,true,[],0.15)
+			_curtains_front(b,y1-0.34,front+0.1,half_z,1.0,Vector2(2.0,4.0))
 		y = y1
 		front -= 0.28
-	# Curtains from under the bed's lip (what it carries overhangs it).
-	_curtains_round(b,0.02,front+0.28,ABUT_HALF,0.05,1.4,Vector2(2.0,4.0))
+	# A drip band under the bed's lip, and curtains from it.
+	var zs := _cuts(b,ABUT_HALF+0.1,0.2)
+	for i in range(zs.size()-1):
+		_stone(b,front+0.28-0.4,front+0.28+0.25,-0.75,-0.4,zs[i],zs[i+1],1.06,true,[],0.15)
+	_curtains_front(b,-0.77,front+0.4,ABUT_HALF,0.9,Vector2(2.5,5.0))
 	return _done(b,"abutment%d" % int(round(height*1.6)),y0,0.0)
 
 static func _done(b: Build, piece: String, foot: float, head: float) -> Node3D:
