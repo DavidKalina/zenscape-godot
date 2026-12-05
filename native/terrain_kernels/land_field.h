@@ -169,6 +169,10 @@ public:
 	// cells (block_cells: cell c's rows block_list[block_start[c] ..
 	// block_start[c+1]]), the bare rock at the last point (blocks_at).
 	std::vector<float> vale_blocks;
+	// land_field.gd `r_vale_falls` (rows of 5: line, way along it, drop, back,
+	// front), and the gorge share at the nearest segment (`_vale_gorge`).
+	std::vector<float> vale_falls;
+	double vale_gorge = 0.0;
 	std::vector<int32_t> block_start, block_list;
 	double block_x0 = 0.0, block_z0 = 0.0, block_rock = 0.0;
 	int64_t block_nx = 0, block_nz = 0;
@@ -180,7 +184,7 @@ public:
 	// Built once for a set of lines and shared by every field of them (a field
 	// is made per worker and per grass cell).
 	struct ValeGrid {
-		std::vector<float> rows;
+		std::vector<float> rows, falls;
 		double warp = 0.0, slope = 0.0, ease = 0.0, wall = 0.0;
 		std::vector<int32_t> cell_at, cell_seg, all, line;
 		double gx = 0.0, gz = 0.0;
@@ -307,7 +311,7 @@ public:
 		last_ridge = 0.0;
 		const double rr = last_river_r, rw = last_river_w, ry = last_river_y;
 		const V2 rf = last_river_flow;
-		const double rtop = river_top, rk = river_k, rm = river_mouth_s, rb = river_bed, rbk = river_bank;
+		const double rtop = river_top, rk = river_k, rm = river_mouth_s, rb = river_bed, rbk = river_bank, rg = river_gorge;
 		// A mesa's walls are carved as a range's are (`rock_`; 0 without mesas).
 		const double rock = maxf(last_mountain, rock_);
 		if (carve > 0.0 && rock > double(CARVE_MOUNTAIN_X) && detail < CARVE_DETAIL_OFF) {
@@ -331,6 +335,7 @@ public:
 		river_mouth_s = rm;
 		river_bed = rb;
 		river_bank = rbk;
+		river_gorge = rg;
 		last_river = INF;
 		if (rk > 0.0) {
 			const double reach = rw + rbk + RIVER_RAMP + (last_inland < 0.95 ? double(RIVER_PLAIN_Y) * RIVER_PLAIN_SPREAD : 0.0);
@@ -494,7 +499,7 @@ private:
 	FNL n_notch, n_terrace, n_mesa, n_mesa_mask, n_coast;
 	double floor_y_ = -INF;
 	double rock_ = 0.0;
-	double river_top = -INF, river_k = 0.0, river_mouth_s = 0.0, river_bed = RIVER_BED, river_bank = RIVER_BANK;
+	double river_top = -INF, river_k = 0.0, river_mouth_s = 0.0, river_bed = RIVER_BED, river_bank = RIVER_BANK, river_gorge = 0.0;
 	// The carve's memos and lattice caches (land_field.gd), kept as GDScript
 	// keeps them: they hold only what a recompute would give, but `last_floor`
 	// after a carved sample is whatever the carve's last broad read left.
@@ -561,12 +566,13 @@ private:
 		static std::mutex lock;
 		static std::shared_ptr<const ValeGrid> shared;
 		std::lock_guard<std::mutex> hold(lock);
-		if (shared && shared->rows == vale && shared->warp == VALE_WARP && shared->slope == VALE_SLOPE && shared->ease == VALE_EASE && shared->wall == VALE_WALL) {
+		if (shared && shared->rows == vale && shared->falls == vale_falls && shared->warp == VALE_WARP && shared->slope == VALE_SLOPE && shared->ease == VALE_EASE && shared->wall == VALE_WALL) {
 			vale_grid = shared;
 			return;
 		}
 		std::shared_ptr<ValeGrid> made = std::make_shared<ValeGrid>();
 		made->rows = vale;
+		made->falls = vale_falls;
 		made->warp = VALE_WARP;
 		made->slope = VALE_SLOPE;
 		made->ease = VALE_EASE;
@@ -597,6 +603,10 @@ private:
 		// every segment that could be in that window from somewhere in the
 		// cell, and a line's highest is the highest of those.
 		const double window = 2.0 * reach + 5.0 * 50.0;
+		// (The falls lift a line's land behind them and let it down in front by
+		// at most their drop.)
+		double fall_most = 0.0;
+		for (size_t o = 0; o + 4 < vale_falls.size(); o += 5) fall_most += absf(double(vale_falls[o + 2]));
 		const size_t lines = vale_all.empty() ? 0 : size_t(vale_line[size_t(vale_all.back())]) + 1;
 		std::vector<double> lo(vale_all.size()), nearby(vale_all.size()), dist(vale_all.size()), hi(vale_all.size());
 		std::vector<double> line_d(lines), line_hi(lines);
@@ -613,10 +623,13 @@ private:
 					const double half_hi = maxf(double(vale[p + 3]), double(vale[q + 3]));
 					const double half_lo = minf(double(vale[p + 3]), double(vale[q + 3])) * 0.4;
 					const double s_lo = maxf(d - reach - half_hi, 0.0), s_hi = maxf(d + reach - half_lo, 0.0);
-					lo[k] = minf(double(vale[p + 2]), double(vale[q + 2])) + VALE_SLOPE * s_lo * s_lo / (s_lo + VALE_EASE);
+					lo[k] = minf(double(vale[p + 2]), double(vale[q + 2])) + VALE_SLOPE * s_lo * s_lo / (s_lo + VALE_EASE) - fall_most;
 					nearby[k] = s_lo;
 					dist[k] = d;
-					hi[k] = maxf(double(vale[p + 2]), double(vale[q + 2])) + VALE_SLOPE * s_hi * s_hi / (s_hi + VALE_EASE) + VALE_WALL;
+					// (A gorge's walls stand taller: GORGE_TALL.)
+					const double wall_most = maxf(maxf(double(vale[p + 5]), double(vale[p + 6])), maxf(double(vale[q + 5]), double(vale[q + 6])));
+					const double tall_most = maxf(1.0, minf(wall_most, 1.0) + GORGE_TALL * (1.0 + GORGE_SWING) * clampf(wall_most - 1.0, 0.0, 1.0));
+					hi[k] = maxf(double(vale[p + 2]), double(vale[q + 2])) + VALE_SLOPE * s_hi * s_hi / (s_hi + VALE_EASE) + VALE_WALL * tall_most + fall_most;
 					const size_t L = size_t(vale_line[size_t(vale_all[k])]);
 					if (d < line_d[L]) line_d[L] = d;
 				}
@@ -642,6 +655,27 @@ private:
 		vale_grid = made;
 	}
 
+	// land_field.gd GORGE_*, FALL_*: a gorge's walls (a row's wall over 1) and
+	// the falls down a line.
+	static constexpr double GORGE_TALL = 0.7, GORGE_RUN = 0.55, GORGE_CALM = 0.6, GORGE_CUT = 25.0, GORGE_END = 6.0, GORGE_BLEND = 0.8, GORGE_SWING = 0.6, GORGE_NEAR_X = 70.0, GORGE_NEAR_Y = 170.0;
+	static constexpr double FALL_FACE = 3.0, FALL_SIDE_X = 90.0, FALL_SIDE_Y = 220.0;
+
+	// land_field.gd `_vale_fall`: the falls' shift on line `line`'s land at a
+	// point `way` m along it and `off` m off it.
+	double vale_fall(int64_t line, double way, double off) const {
+		double shift = 0.0;
+		for (size_t o = 0; o + 4 < vale_falls.size(); o += 5) {
+			if (int64_t(vale_falls[o]) != line) continue;
+			const double d = way - double(vale_falls[o + 1]);
+			const double back = double(vale_falls[o + 3]), front = double(vale_falls[o + 4]);
+			if (d <= -back || d >= front) continue;
+			const double u = (d + back) / (back + front);
+			const double face = smoothstep(-FALL_FACE * 0.5, FALL_FACE * 0.5, d);
+			shift += double(vale_falls[o + 2]) * (u - face) * (1.0 - smoothstep(FALL_SIDE_X, FALL_SIDE_Y, off));
+		}
+		return shift;
+	}
+
 	V2 vale_at(double x, double z) {
 		if (x == vale_memo_x && z == vale_memo_z) return vale_memo;
 		const double JOIN = 40.0, WALL_RUN = 55.0, SPUR_EVERY = 420.0, EDGE = 24.0, WEDGE_APRON = 90.0;
@@ -654,6 +688,7 @@ private:
 		double best = INF, best_s = INF, best_rock = 0.0, near = INF;
 		vale_r = INF;
 		vale_busy = 0.0;
+		vale_gorge = 0.0;
 		vale_line_i = 0;
 		vale_way = 0.0;
 		// The point's shortlist (every segment off the grid).
@@ -662,6 +697,8 @@ private:
 		// (Only where a wall's foot is near enough for it to matter.)
 		double relief = 0.0;
 		bool relief_read = VALE_RELIEF <= 0.0;
+		double swing = 0.0;
+		bool swing_read = false;
 		const std::vector<int32_t> &vale_cell_at = vale_grid->cell_at, &vale_cell_seg = vale_grid->cell_seg, &vale_all = vale_grid->all, &vale_line = vale_grid->line;
 		const double vale_gx = vale_grid->gx, vale_gz = vale_grid->gz;
 		const int64_t vale_gn = vale_grid->gn;
@@ -686,6 +723,8 @@ private:
 			int64_t lb = la;
 			while (lb < count && vale_line[size_t(list[lb])] == line) ++lb;
 			double line_near = INF;
+			// (And the gorge share where the line passes nearest.)
+			double line_g = 0.0;
 			for (int64_t k = la; k < lb; ++k) {
 				const int64_t q = int64_t(list[k]) * ROW;
 				const int64_t p = q - ROW;
@@ -693,19 +732,31 @@ private:
 				const double ex = double(vale[q]) - ax, ez = double(vale[q + 1]) - az;
 				const double t = clampf(((px - ax) * ex + (pz - az) * ez) / maxf(ex * ex + ez * ez, 1e-6), 0.0, 1.0);
 				const double dx = px - (ax + ex * t), dz = pz - (az + ez * t);
-				line_near = minf(line_near, std::sqrt(dx * dx + dz * dz));
+				const double dn = std::sqrt(dx * dx + dz * dz);
+				if (dn < line_near) {
+					line_near = dn;
+					line_g = clampf(maxf(lerpf(double(vale[p + 5]), double(vale[q + 5]), t), lerpf(double(vale[p + 6]), double(vale[q + 6]), t)) - 1.0, 0.0, 1.0);
+				}
 			}
 			double sum_w = 0.0, sum_v = 0.0, sum_rock = 0.0;
+			// (The line's own nearest: its way there and the distance off it, for its falls.)
+			double line_dc = INF, line_way = 0.0, line_r = 0.0;
 			for (int64_t k = la; k < lb; ++k) {
 				const int64_t q = int64_t(list[k]) * ROW;
 				const int64_t p = q - ROW;
 				const double ax = double(vale[p]), az = double(vale[p + 1]);
 				const double ex = double(vale[q]) - ax, ez = double(vale[q + 1]) - az;
-				const double t = clampf(((px - ax) * ex + (pz - az) * ez) / maxf(ex * ex + ez * ez, 1e-6), 0.0, 1.0);
+				const double t_raw = ((px - ax) * ex + (pz - az) * ez) / maxf(ex * ex + ez * ez, 1e-6);
+				const double t = clampf(t_raw, 0.0, 1.0);
 				const double dx = px - (ax + ex * t), dz = pz - (az + ez * t);
 				const double dc = std::sqrt(dx * dx + dz * dz);
 				const bool left = ex * dz - ez * dx >= 0.0;
 				const double busy = lerpf(double(vale[p + 8]), double(vale[q + 8]), t);
+				if (dc < line_dc) {
+					line_dc = dc;
+					line_way = lerpf(double(vale[p + 7]), double(vale[q + 7]), t);
+					line_r = dc;
+				}
 				if (dc < near) {
 					near = dc;
 					const double el = maxf(std::sqrt(ex * ex + ez * ez), 1e-6);
@@ -715,6 +766,7 @@ private:
 					vale_busy = busy;
 					vale_line_i = line;
 					vale_way = lerpf(double(vale[p + 7]), double(vale[q + 7]), t);
+					vale_gorge = clampf(maxf(lerpf(double(vale[p + 5]), double(vale[q + 5]), t), lerpf(double(vale[p + 6]), double(vale[q + 6]), t)) - 1.0, 0.0, 1.0);
 				}
 				double half = lerpf(double(vale[p + 3]), double(vale[q + 3]), t);
 				double wall = left ? lerpf(double(vale[p + 5]), double(vale[q + 5]), t) : lerpf(double(vale[p + 6]), double(vale[q + 6]), t);
@@ -732,16 +784,35 @@ private:
 					relief = -VALE_RELIEF * nz(n_ridges, x * 8.0 + 311.0, z * 8.0 - 907.0);
 					relief_read = true;
 				}
-				const double sw = wall > 0.0 ? dc - half + relief : s;
-				const double wt = std::exp(-off / BLEND) * (1.0 - smoothstep(BLEND * 3.0, BLEND * 5.0, off));
+				// (A gorge's wall: taller, steeper, its relief calmer.)
+				const double g = clampf(wall - 1.0, 0.0, 1.0);
+				const double run = WALL_RUN * (1.0 - GORGE_RUN * g);
+				if (g > 0.0 && !swing_read) {
+					// (Its rim not one level: its height swings GORGE_SWING along it, read once.)
+					swing = GORGE_SWING * nz(n_hills, x * 1.5 + 1733.0, z * 1.5 - 2911.0);
+					swing_read = true;
+				}
+				const double tall = minf(wall, 1.0) + GORGE_TALL * g * (1.0 + swing);
+				const double sw = wall > 0.0 ? dc - half + relief * (1.0 - GORGE_CALM * g) : s;
+				double wt = std::exp(-off / BLEND) * (1.0 - smoothstep(BLEND * 3.0, BLEND * 5.0, off));
+				const double gb = minf(maxf(g, line_g) * 3.0, 1.0) * (1.0 - smoothstep(GORGE_NEAR_X, GORGE_NEAR_Y, line_near));
+				if (gb > 0.0) {
+					// A gorge's slot is narrower than the blend: a segment weighs
+					// little past its own ends (GORGE_END m), its blend narrower.
+					const double past = maxf(maxf(-t_raw, t_raw - 1.0), 0.0) * std::sqrt(ex * ex + ez * ez);
+					wt *= lerpf(1.0, std::exp(-past / GORGE_END), gb) * std::exp(-off * (1.0 / (BLEND * (1.0 - GORGE_BLEND * gb)) - 1.0 / BLEND));
+				}
 				sum_w += wt;
-				sum_v += wt * (lerpf(double(vale[p + 2]), double(vale[q + 2]), t) + VALE_SLOPE * s * s / (s + VALE_EASE) + wall * VALE_WALL * smoothstep(0.0, WALL_RUN, sw));
-				sum_rock += wt * wall * smoothstep(0.0, WALL_RUN * 0.3, sw) * (1.0 - smoothstep(WALL_RUN, WALL_RUN * 2.0, sw));
+				sum_v += wt * (lerpf(double(vale[p + 2]), double(vale[q + 2]), t) + VALE_SLOPE * s * s / (s + VALE_EASE) + tall * VALE_WALL * smoothstep(0.0, run, sw));
+				sum_rock += wt * minf(wall, 1.0) * smoothstep(0.0, run * 0.3, sw) * (1.0 - smoothstep(run, run * 2.0, sw));
 			}
 			la = lb;
 			if (sum_w <= 0.0) continue;
-			// A line ends: fold it into the rest.
-			const double cur = sum_v / sum_w, cur_rock = sum_rock / sum_w;
+			// A line ends: fold it into the rest (its falls first: the land by
+			// it lifted behind and let down in front).
+			double cur = sum_v / sum_w;
+			const double cur_rock = sum_rock / sum_w;
+			if (!vale_falls.empty()) cur += vale_fall(line, line_way, line_r);
 			if (best == INF) {
 				best = cur;
 				best_rock = cur_rock;
@@ -1225,6 +1296,7 @@ private:
 		river_mouth_s = 0.0;
 		river_bed = RIVER_BED;
 		river_bank = RIVER_BANK;
+		river_gorge = 0.0;
 		if (inland > 0.0 && valleys > 0.0) {
 			const double vx = x + nz(n_valley_warp, x, z) * VALLEY_WARP_MOVE;
 			const double vz = z + nz(n_valley_warp, x - 4111.0, z + 2027.0) * VALLEY_WARP_MOVE;
@@ -1342,6 +1414,7 @@ private:
 				river_mouth_s = 0.0;
 				river_bed = RIVER_BED + 0.8;
 				river_bank = RIVER_BANK;
+				river_gorge = vale_gorge;
 				last_river_flow = V2::of(float(vale_dx * 2.6), float(vale_dz * 2.6));
 			}
 			h = double(va.x) + h * keep + vale_wedge;
@@ -1474,7 +1547,7 @@ private:
 			cut = water + drop * u * u * (3.0 - 2.0 * u);
 		} else {
 			const double o = s - core;
-			cut = water + drop + o * (1.0 + o * 0.04);
+			cut = water + drop + o * (1.0 + o * 0.04 + GORGE_CUT * river_gorge);
 		}
 		double keep = 1.0;
 		if (detail > 1.0) keep = smoothstep(2.5, 4.5, (core * 2.0) / detail);

@@ -119,8 +119,9 @@ public:
 	// 6: and placed valleys (vale keys); 7: their fins and relief (vale_fins,
 	// vale_relief, vale_foot, vale_talus, vale_hummock); 8: fins of 16 (a
 	// waterfall's bite and pool), knolls in cells, scarps (vale_scarps) and the
-	// rim's relief (rim_relief); 9: blocks and scars (vale_blocks).
-	int64_t version() const { return 9; }
+	// rim's relief (rim_relief); 9: blocks and scars (vale_blocks); 10: gorges
+	// (a vale row's wall over 1) and falls down a line (vale_falls).
+	int64_t version() const { return 10; }
 
 	// The flags LandField parsed (see land_field.gd), then the noises built.
 	void configure(int64_t seed, double floor_half, const Dictionary &knobs) {
@@ -228,6 +229,10 @@ public:
 		{
 			const PackedFloat32Array blocks = knobs.get("vale_blocks", PackedFloat32Array());
 			f.vale_blocks.assign(blocks.ptr(), blocks.ptr() + blocks.size());
+		}
+		{
+			const PackedFloat32Array falls = knobs.get("vale_falls", PackedFloat32Array());
+			f.vale_falls.assign(falls.ptr(), falls.ptr() + falls.size());
 		}
 		{
 			const PackedFloat32Array vale = knobs.get("vale", PackedFloat32Array());

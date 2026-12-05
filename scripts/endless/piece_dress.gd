@@ -16,11 +16,18 @@ const FIN_POOL_DEEP := 4.0
 ## (m) under the pool's rim.
 const FIN_FALL_HALF := 6.0
 const FIN_POOL_UNDER := 0.8
+## A fall down a valley's line (LandField `vale_falls`, rows of 5): its sheet's
+## half-width (m, about the river's).
+const VALE_FALL_ROW := 5
+const VALE_FALL_HALF := 8.0
+const Gorge = preload("res://scripts/endless/world/nahanni/gorge.gd")
 
-## Whether the world's land has fins with a waterfall (endless_flight.gd adds
-## this node for them as for the pieces).
+## Whether the world's land has fins with a waterfall, or falls down its
+## valleys' lines (endless_flight.gd adds this node for them as for the pieces).
 static func has_fin_falls(field: RefCounted) -> bool:
-	return not _fin_falls_of(field).is_empty()
+	if not _fin_falls_of(field).is_empty(): return true
+	var world: Variant = field.get("world")
+	return world != null and not ((world.get("land") as Dictionary).get("vale_falls",PackedFloat32Array()) as PackedFloat32Array).is_empty()
 
 static func _fin_falls_of(field: RefCounted) -> Array:
 	var out: Array = []
@@ -43,6 +50,8 @@ func setup(game: Node) -> void:
 					if String(d.get("kind","")) == "waterfall": _fall(field,ps,i,d)
 	var rows: PackedFloat32Array = (field.world.land as Dictionary).get("vale_fins",PackedFloat32Array())
 	for i: int in _fin_falls_of(field): _fin_fall(field,rows,i)
+	var falls: PackedFloat32Array = (field.world.land as Dictionary).get("vale_falls",PackedFloat32Array())
+	for i in falls.size()/VALE_FALL_ROW: _vale_fall(field,falls,i)
 
 func _fall(field: RefCounted, ps: RefCounted, i: int, d: Dictionary) -> void:
 	var tall: float = ps.tall_of(i)
@@ -107,6 +116,59 @@ func _fin_fall(field: RefCounted, rows: PackedFloat32Array, i: int) -> void:
 	Waterfall.dress(root,{"lip": lip, "out": Vector3(out.x,0.0,out.y), "pool": pool,
 		"drop": lip.y-pool.y, "half": FIN_FALL_HALF},{})
 	_pool_water("FinPoolWater%d" % i,pool,pool_r*0.8)
+
+## Fall `i` down a valley's line (LandField `vale_falls`): its middle found on
+## the line at its way (the line's point moved into the world: Gorge
+## `to_world`), then its lip the top of the steepest drop along the line's
+## way down there, its pool the foot.
+func _vale_fall(field: RefCounted, falls: PackedFloat32Array, i: int) -> void:
+	var o := i*VALE_FALL_ROW
+	var land: Dictionary = field.world.land
+	var rows := Gorge.line_of(land.get("vale",PackedFloat32Array()),int(falls[o]))
+	if rows.size() < 2: return
+	var at_dir := Gorge.at_way(rows,float(falls[o+1]))
+	var mid := Gorge.to_world(at_dir[0],int(field.seed),float(land.get("vale_warp",0.0)))
+	var down: Vector2 = at_dir[1]
+	# The lowest across (the river) at the middle, then along the way down: the steepest step.
+	var across := Vector2(-down.y,down.x)
+	var low := INF
+	var on_line := mid
+	for j in range(-30,31):
+		var p := on_line+across*float(j)
+		var y := float(field.height(p.x,p.y))
+		if y < low:
+			low = y
+			mid = p
+	var best := 0.0
+	var lip_w := mid
+	var k := -30.0
+	while k < 30.0:
+		var a := mid+down*k
+		var b := mid+down*(k+1.0)
+		var d := float(field.height(a.x,a.y))-float(field.height(b.x,b.y))
+		if d > best:
+			best = d
+			lip_w = a
+		k += 0.5
+	# Back up to the face's top edge, and out to its foot.
+	while float(field.height(lip_w.x,lip_w.y))-float(field.height(lip_w.x+down.x*1.5,lip_w.y+down.y*1.5)) > 0.4 and lip_w.distance_to(mid) < 40.0: lip_w -= down*0.5
+	var lip := Vector3(lip_w.x,float(field.height(lip_w.x,lip_w.y)),lip_w.y)
+	var foot := lip_w+down*2.0
+	var foot_y := float(field.height(foot.x,foot.y))
+	while foot.distance_to(lip_w) < 30.0:
+		var n := foot+down
+		var y := float(field.height(n.x,n.y))
+		if foot_y-y < 0.3: break
+		foot = n
+		foot_y = y
+	# The pool's water: the river's there (its level), else the foot's ground.
+	var water := float(field.river_y(foot.x,foot.y))
+	var pool := Vector3(foot.x,water if not is_nan(water) else foot_y,foot.y)
+	var root := Node3D.new()
+	root.name = "ValeFall%d" % i
+	add_child(root)
+	Waterfall.dress(root,{"lip": lip, "out": Vector3(down.x,0.0,down.y), "pool": pool,
+		"drop": lip.y-pool.y, "half": VALE_FALL_HALF},{})
 
 func _pool_water(name: String, at: Vector3, r: float) -> void:
 	var water := MeshInstance3D.new()
