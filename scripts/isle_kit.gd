@@ -63,21 +63,35 @@ static var _meshes := {}
 static var _stone := {}
 static var _ivy: ShaderMaterial
 static var _ivy_far: ShaderMaterial
+## Guards the caches and the loads (two threads loading the same mesh at
+## once broke its RIDs). Never held across a material's duplicate: on a
+## worker that waits on the main thread (the renderer's answer), and a
+## main-thread caller (a yard script's IsleKit.piece) waiting on this lock
+## meanwhile froze the game for good. A material made twice at once is
+## made twice; the first stored is kept. isle_ruin warms them all on the
+## main thread first (`warm`), so its worker only reads the caches.
 static var _lock := Mutex.new()
 
 ## The piece's stone material: isle_ruin's stone (the kit's, with Nahanni's
 ## fill and tint) on the baked shader, with the piece's maps.
 static func stone_material(id: StringName) -> ShaderMaterial:
 	_lock.lock()
-	if not _stone.has(id):
-		var kit: Dictionary = RuinKit.Build.materials()
-		var m := (kit.stone as ShaderMaterial).duplicate() as ShaderMaterial
-		m.shader = SHADER
-		m.set_shader_parameter("fill",IsleRuin._arg("--isle-fill=",IsleRuin.FILL))
-		m.set_shader_parameter("albedo",IsleRuin.TINT)
-		m.set_shader_parameter("baked_colour",load(DIR+String(id)+"_colour.png"))
-		m.set_shader_parameter("baked_normal",load(DIR+String(id)+"_normal.png"))
-		_stone[id] = m
+	var cached: ShaderMaterial = _stone.get(id)
+	_lock.unlock()
+	if cached != null: return cached
+	_lock.lock()
+	var colour: Texture2D = load(DIR+String(id)+"_colour.png")
+	var normal: Texture2D = load(DIR+String(id)+"_normal.png")
+	_lock.unlock()
+	var kit: Dictionary = RuinKit.Build.materials()
+	var m := (kit.stone as ShaderMaterial).duplicate() as ShaderMaterial
+	m.shader = SHADER
+	m.set_shader_parameter("fill",IsleRuin._arg("--isle-fill=",IsleRuin.FILL))
+	m.set_shader_parameter("albedo",IsleRuin.TINT)
+	m.set_shader_parameter("baked_colour",colour)
+	m.set_shader_parameter("baked_normal",normal)
+	_lock.lock()
+	if not _stone.has(id): _stone[id] = m
 	var out: ShaderMaterial = _stone[id]
 	_lock.unlock()
 	return out
@@ -87,20 +101,28 @@ static func stone_material(id: StringName) -> ShaderMaterial:
 ## distance.
 static func ivy_material(far := false) -> ShaderMaterial:
 	_lock.lock()
-	if _ivy == null:
-		var kit: Dictionary = RuinKit.Build.materials()
-		_ivy = (kit.growth as ShaderMaterial).duplicate()
-		_ivy.set_shader_parameter("fill",IsleRuin._arg("--ivy-fill=",IsleRuin.IVY_FILL))
-		_ivy.set_shader_parameter("card_fill",CARD_FILL)
-		_ivy.set_shader_parameter("card_floor",IsleRuin._arg("--ivy-card-floor=",CARD_FLOOR))
-		_ivy.set_shader_parameter("card_tint",_vec_arg("--ivy-card-tint=",CARD_TINT))
-		_ivy.set_shader_parameter("card_shade_tint",_vec_arg("--ivy-card-shade=",CARD_SHADE_TINT))
-		_ivy.set_shader_parameter("card_peak",IsleRuin._arg("--ivy-card-peak=",CARD_PEAK))
-		_ivy_far = _ivy.duplicate()
-		_ivy_far.set_shader_parameter("card_hold",FAR_CARD_HOLD)
-	var out := _ivy_far if far else _ivy
+	var near_m := _ivy
+	var far_m := _ivy_far
 	_lock.unlock()
-	return out
+	if near_m == null:
+		var kit: Dictionary = RuinKit.Build.materials()
+		near_m = (kit.growth as ShaderMaterial).duplicate()
+		near_m.set_shader_parameter("fill",IsleRuin._arg("--ivy-fill=",IsleRuin.IVY_FILL))
+		near_m.set_shader_parameter("card_fill",CARD_FILL)
+		near_m.set_shader_parameter("card_floor",IsleRuin._arg("--ivy-card-floor=",CARD_FLOOR))
+		near_m.set_shader_parameter("card_tint",_vec_arg("--ivy-card-tint=",CARD_TINT))
+		near_m.set_shader_parameter("card_shade_tint",_vec_arg("--ivy-card-shade=",CARD_SHADE_TINT))
+		near_m.set_shader_parameter("card_peak",IsleRuin._arg("--ivy-card-peak=",CARD_PEAK))
+		far_m = near_m.duplicate()
+		far_m.set_shader_parameter("card_hold",FAR_CARD_HOLD)
+		_lock.lock()
+		if _ivy == null:
+			_ivy = near_m
+			_ivy_far = far_m
+		near_m = _ivy
+		far_m = _ivy_far
+		_lock.unlock()
+	return far_m if far else near_m
 
 ## A launch arg's x,y,z (the look's tuning), else `fallback`.
 static func _vec_arg(key: String, fallback: Vector3) -> Vector3:
@@ -218,6 +240,33 @@ static func extend(node: Node3D, feet: Array, seed_value: int, broken := false) 
 static func gothic(id: String, nth: int) -> StringName:
 	var v := "abc"[nth%3] if id == "arch" else "a"
 	return StringName("gothic_%s_%s" % [id,v])
+
+static var _ids: Array = []
+static var _warm_at := 0
+
+## Every piece's meshes and materials made, a few at a time (`budget_usec`
+## a call), on the main thread, before isle_ruin's worker builds: true when
+## all are. Made on the worker, a material's duplicate waits on the main
+## thread (the renderer's answer) and anything on main waiting on the worker
+## or on a lock it holds froze the game (a yard script's IsleKit.piece, the
+## quit while a site was building).
+static func warm(budget_usec := 3000) -> bool:
+	if _ids.is_empty():
+		for f: String in DirAccess.get_files_at(DIR):
+			# An exported build lists the .glb's .import (its remap) instead.
+			var name := f.trim_suffix(".import")
+			if name.ends_with(".glb"): _ids.append(StringName(name.get_basename()))
+		if _ids.is_empty(): _ids.append(&"")
+	var t0 := Time.get_ticks_usec()
+	while _warm_at < _ids.size():
+		var id: StringName = _ids[_warm_at]
+		if id != &"":
+			meshes(id)
+			stone_material(id)
+		_warm_at += 1
+		if Time.get_ticks_usec()-t0 > budget_usec: break
+	ivy_material()
+	return _warm_at >= _ids.size()
 
 ## Whether a baked piece `id` is in the kit.
 static func has(id: StringName) -> bool:

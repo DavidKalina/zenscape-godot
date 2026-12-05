@@ -102,6 +102,10 @@ static func build(site: Dictionary) -> Node3D:
 	keep["seed"] = int((site.field as RefCounted).get("seed")) if site.get("field") != null else 1
 	keep["coded"] = Transform3D(Basis(Vector3.UP,deg_to_rad(float(site.heading))),Vector3(float(site.x),float(site.y),float(site.z)))
 	node._site = keep
+	# The kit's shared materials made here, on the main thread, before any
+	# worker (as megalith.gd does): made on a worker they raced a main-thread
+	# caller's.
+	RuinKit.materials()
 	return node
 
 ## Whether the rows build the baked kit (not --isle-kit=code).
@@ -120,6 +124,9 @@ func _process(_delta: float) -> void:
 		return
 	if _task < 0:
 		if _busy or has_meta("solid"): return
+		# The baked kit's meshes and materials made here first, on the main
+		# thread, so the worker never waits on it (IsleKit.warm).
+		if baked() and not IsleKit.warm(): return
 		_busy = true
 		_job = {"site":_site,"quit":false,"made":{}}
 		_task = WorkerThreadPool.add_task(Callable(get_script(),"_make").bind(_job),false,"IsleRuin")
