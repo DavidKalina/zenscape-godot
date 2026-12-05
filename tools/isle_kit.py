@@ -31,7 +31,7 @@ def run(cmd):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("piece", help="span")
+    p.add_argument("piece", choices=["span", "two_tier", "broken"])
     p.add_argument("--variant", default="a")
     p.add_argument("--seed", type=int, default=11)
     p.add_argument("--weathered", type=float, default=0.6)

@@ -40,6 +40,10 @@ static func build(piece: String, seed_value: int, weathered: float, coarse := fa
 	var flat := func(_x: float, _z: float) -> float: return 0.0
 	match piece:
 		"span": return Aqueduct.span(seed_value,weathered,3,false,flat,coarse)
+		"two_tier": return Aqueduct.two_tier(seed_value,weathered,3,false,flat,coarse)
+		# isle_ruin's ">" (and "<", the same piece turned): the left pier
+		# standing, the right fallen to a stump.
+		"broken": return Aqueduct.broken(seed_value,weathered,true,"stump",false,flat,coarse)
 	push_error("isle kit export: no piece %s" % piece)
 	return null
 

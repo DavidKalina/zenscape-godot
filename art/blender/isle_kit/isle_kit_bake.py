@@ -355,7 +355,7 @@ def main():
         export_cameras=False, export_lights=False, export_morph=False, export_skins=False)
     info = {"id": a.id, "near_tris": near_tris, "far_tris": far_tris, "tex": size,
             "code_near": meta["code_near"], "code_coarse": meta["code_coarse"], "ivy_cards": meta["ivy_cards"],
-            "seed": meta["seed"], "weathered": meta["weathered"]}
+            "seed": meta["seed"], "weathered": meta["weathered"], "piece": meta.get("piece", "span")}
     (MODELS / f"{a.id}.bake.json").write_text(json.dumps(info, indent=1) + "\n")
     print(f"ISLE_KIT {a.id}: stone {near_tris} near, {far_tris} far (code {meta['stone_tris']}) -> {glb}")
 

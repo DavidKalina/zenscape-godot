@@ -39,7 +39,7 @@ func drive() -> void:
 	say("yard at %s" % base)
 	var g := IsleRuin.GROW
 	# The code piece, as isle_ruin builds a chunk.
-	var piece := str(id).trim_prefix("aqueduct_").get_slice("_",0)
+	var piece := str(info.get("piece",str(id).trim_prefix("aqueduct_").rsplit("_",true,1)[0]))
 	var code := Node3D.new()
 	code.name = "CodePiece"
 	var full := Export.build(piece,int(info.seed),float(info.weathered))
