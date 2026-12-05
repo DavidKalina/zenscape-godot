@@ -46,6 +46,17 @@ const K := 2.5
 ## Its stones' size over the kit's (Build `course`): big enough to read at
 ## speed.
 const COURSE := 1.5
+## The column's drums' length (local, the pier's: x K x G m), the open
+## joint between them, how much the base and capital stand proud of the
+## kit's (their scale).
+const DRUM := Vector2(0.8,1.1)
+const JOINT := 0.07
+const PROUD := 1.3
+## Its ivy: strands at most (Build `ivy_cap`), and how much more its tops
+## ask (`ivy_gain`; its tops are the shafts' narrow crowns).
+const COL_IVY := 36
+const COL_IVY_GAIN := 3.0
+const TILT_IVY_GAIN := 1.6
 ## A snapped column's clear gap between its stubs (m, grown): wide, tight.
 const SNAP_GAP := 14.0
 const SNAP_TIGHT := 9.5
@@ -105,39 +116,79 @@ static func _build(seed_value: int, weathered: float, label: String) -> Build:
 static func column(seed_value: int, weathered: float, length: float, pitch := 0.0, gap := 0.0) -> Node3D:
 	var b := _build(seed_value,weathered,"SpanColumn")
 	b.frame = Transform3D(Basis(Vector3.BACK,deg_to_rad(pitch)),Vector3.ZERO)
+	# It lies over a void (a gorge): room under it for the curtains, and no
+	# face taken for buried.
+	b.terrain = func(_x: float, _z: float) -> float: return -40.0
+	b.ivy_cap = COL_IVY
+	# Pitched, its high tops' strands would hang as long as the gain lets
+	# them (to y 0, 14 m): the aqueducts' gain there, a curtain's length.
+	b.ivy_gain = COL_IVY_GAIN if pitch == 0.0 else TILT_IVY_GAIN
 	var total := length/G/K
 	var lie := Transform3D(Basis(Vector3.BACK,-PI*0.5).scaled(Vector3.ONE*K),Vector3.ZERO)
+	var spans: Array = []
 	if gap <= 0.0:
 		_shaft(b,lie,total,0.0,INF)
+		spans.append(Vector2(0.0,total))
 	else:
 		var g := gap/G/K
 		var mid := total*0.5+b.rng.randf_range(-0.08,0.08)*total
 		_shaft(b,lie,total,0.0,mid-g*0.5)
 		_shaft(b,lie,total,mid+g*0.5,INF)
+		spans.append(Vector2(0.0,mid-g*0.5))
+		spans.append(Vector2(mid+g*0.5,total))
+	_curtains(b,lie,spans)
 	var node := b.finish()
 	node.set_meta("span",{"length":length/G,"pitch":pitch,"gap":gap/G})
 	return node
 
+## The free curtains under a lying column (Build `hang`): rows along its
+## underside and down its flanks, over the stretches `spans` (local x0..x1
+## along it) that stand, thickest toward the broken ends.
+static func _curtains(b: Build, pose: Transform3D, spans: Array) -> void:
+	for s: Vector2 in spans:
+		var t := s.x+b.rng.randf_range(0.1,0.5)
+		while t < s.y-0.2:
+			var axis := b.frame*(pose*Vector3(0.0,t,0.0))
+			var side := b.rng.randf_range(-0.85,0.85)*0.56*K
+			var long := b.rng.randf_range(1.0,2.6)*(0.4+b.weathered)
+			var under := axis.y-sqrt(maxf(0.0,pow(0.56*K,2.0)-side*side))
+			if b.rng.randf() < 0.85: b.hang(Vector3(axis.x,0.0,axis.z+side),long,true,under)
+			t += b.rng.randf_range(0.35,0.7)
+		# The broken ends (and the capital and base) a heavier hang.
+		for end: float in [s.x+0.25,s.y-0.25]:
+			var axis := b.frame*(pose*Vector3(0.0,end,0.0))
+			b.hang(Vector3(axis.x,0.0,axis.z+b.rng.randf_range(-0.6,0.6)),b.rng.randf_range(2.0,3.0)*(0.4+b.weathered),true,axis.y-0.56*K)
+
 ## A clustered shaft at `pose` (local units, the kit pier's, +Y along it),
 ## `total` long from its base's foot to its abacus: only the stones between
 ## `from` and `to` (local), the drums cut there broken; the base if `from`
-## is 0, the capital if `to` reaches the end.
+## is 0, the capital if `to` reaches the end. The base and capital are the
+## kit's grown PROUD over the shafts, so they stand out of the line; the
+## drums are long, with open joints between them; a drum or two slipped.
 static func _shaft(b: Build, pose: Transform3D, total: float, from: float, to: float) -> void:
 	var y := 0.0
 	if from <= 0.0:
 		var sub := RuinKit.SUB_BASE
-		b.solid(RuinKit._box(b,Vector3(sub.y*0.5,sub.x*0.5,sub.y*0.5)),pose*RuinKit._settle(b,Vector3(0.0,sub.x*0.5,0.0),0.3),RuinKit._stone(b,0.9))
-		b.solid(RuinKit._prism(8,0.66,0.6,0.0,0.24,PI/8.0),pose*RuinKit._settle(b,Vector3(0.0,sub.x,0.0),0.4),RuinKit._stone(b,0.96))
-		b.solid(RuinKit._prism(16,0.6,0.52,0.0,0.13),pose*RuinKit._settle(b,Vector3(0.0,sub.x+0.24,0.0),0.4),RuinKit._stone(b,1.02))
-	y = RuinKit.SUB_BASE.x+0.37
-	var shaft_top := total-0.62
-	var rings := [lerpf(y,shaft_top,0.33),lerpf(y,shaft_top,0.67)]
+		var bp := pose*Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*PROUD),Vector3.ZERO)
+		b.solid(RuinKit._box(b,Vector3(sub.y*0.5,sub.x*0.5,sub.y*0.5)),bp*RuinKit._settle(b,Vector3(0.0,sub.x*0.5,0.0),0.3),RuinKit._stone(b,0.9))
+		b.solid(RuinKit._prism(8,0.66,0.6,0.0,0.24,PI/8.0),bp*RuinKit._settle(b,Vector3(0.0,sub.x,0.0),0.4),RuinKit._stone(b,0.96))
+		b.solid(RuinKit._prism(16,0.6,0.52,0.0,0.13),bp*RuinKit._settle(b,Vector3(0.0,sub.x+0.24,0.0),0.4),RuinKit._stone(b,1.02))
+	y = (RuinKit.SUB_BASE.x+0.37)*PROUD
+	var shaft_top := total-0.62*PROUD
+	var rings := [lerpf(y,shaft_top,0.5)]
+	var slipped := 0
 	while y < shaft_top-0.05:
-		var length := minf(b.rng.randf_range(0.55,0.8),shaft_top-y)
-		if shaft_top-(y+length) < 0.25: length = shaft_top-y
+		var length := minf(b.rng.randf_range(DRUM.x,DRUM.y),shaft_top-y)
+		if shaft_top-(y+length) < 0.4: length = shaft_top-y
 		var y1 := y+length
 		var roll := Basis(Vector3.UP,b.rng.randf_range(-0.03,0.03)+b.rng.randf_range(-0.12,0.12)*b.weathered)
 		var slip := Vector3(b.rng.randf_range(-1,1),0.0,b.rng.randf_range(-1,1))*(0.006+0.025*b.weathered)
+		# One or two drums slipped well out of line, cocked.
+		if slipped < 2 and y > 1.5 and y1 < shaft_top-0.8 and y1 <= to and y >= from and b.rng.randf() < 0.22:
+			slipped += 1
+			var a := b.rng.randf()*TAU
+			slip = Vector3(cos(a),0.0,sin(a))*b.rng.randf_range(0.07,0.11)
+			roll = roll*Basis(Vector3(sin(a),0.0,-cos(a)),b.rng.randf_range(0.03,0.06))
 		var depth := 0.3+0.35*b.weathered
 		if y1 <= from or y >= to:
 			pass
@@ -163,11 +214,15 @@ static func _shaft(b: Build, pose: Transform3D, total: float, from: float, to: f
 				b.solid(RuinKit._prism(16,0.53,0.53,0.0,0.09),pose*Transform3D(Basis.IDENTITY,Vector3(0.0,y,0.0)),RuinKit._stone(b,1.05),false)
 				y += 0.09
 	if to >= total:
-		RuinKit._capital(b,pose*RuinKit._jiggle(b,Transform3D(Basis.IDENTITY,Vector3(0.0,shaft_top,0.0)),0.6))
+		RuinKit._capital(b,pose*RuinKit._jiggle(b,Transform3D(Basis.IDENTITY,Vector3(0.0,shaft_top,0.0)),0.6)*Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*PROUD),Vector3.ZERO))
 
-## One drum (RuinKit `_drum_cluster`, drawn only: its hull is `_drum_hull`).
+## One drum (RuinKit `_drum_cluster`, drawn only: its hull is `_drum_hull`):
+## its shafts stop JOINT short of its head, so the joint to the next reads
+## as an open groove down to the core; broken (`extra`), each shaft snaps
+## at its own length, ragged.
 static func _drum(b: Build, pose: Transform3D, length: float, extra: Array[Plane]) -> void:
 	var tone := RuinKit._stone(b)
+	var broken := not extra.is_empty()
 	b.solid(RuinKit._prism(8,RuinKit.PIER_CORE,RuinKit.PIER_CORE,0.0,length,PI/8.0),pose,tone,false,true,extra)
 	for k in range(8):
 		var a := TAU*k/8.0
@@ -176,7 +231,8 @@ static func _drum(b: Build, pose: Transform3D, length: float, extra: Array[Plane
 		var at := Vector3(cos(a),0.0,sin(a))*s.y
 		var cut: Array[Plane] = []
 		for p in extra: cut.append(Plane(p.normal,p.d-p.normal.dot(at)))
-		b.solid(RuinKit._prism(8 if main else 6,s.x,s.x,0.0,length),pose*Transform3D(Basis.IDENTITY,at),tone*(1.0+b.rng.randf_range(-0.04,0.04)),false,true,cut,-1,0.8)
+		var l := length*b.rng.randf_range(0.45,1.0) if broken else length-JOINT
+		b.solid(RuinKit._prism(8 if main else 6,s.x,s.x,0.0,l),pose*Transform3D(Basis.IDENTITY,at),tone*(1.0+b.rng.randf_range(-0.04,0.04)),false,true,cut,-1,0.8)
 
 ## A drum's hull: twelve-sided, just inside the shafts' crowns (0.56).
 static func _drum_hull(b: Build, pose: Transform3D, length: float) -> void:

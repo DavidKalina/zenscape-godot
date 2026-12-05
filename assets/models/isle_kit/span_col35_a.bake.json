@@ -1,19 +1,19 @@
 {
  "id": "span_col35_a",
- "near_tris": 3000,
+ "near_tris": 2999,
  "far_tris": 900,
  "tex": 1024,
  "code_near": {
-  "ivy": 949,
-  "stone": 2790
+  "ivy": 4376,
+  "stone": 2444
  },
  "code_coarse": {
-  "ivy": 949,
-  "stone": 2790
+  "ivy": 4376,
+  "stone": 2444
  },
  "ivy_cards": {
   "far": 300,
-  "near": 1144
+  "near": 1998
  },
  "seed": 11,
  "weathered": 0.6,
