@@ -98,6 +98,13 @@ thick ivy. A bake that smooths the silhouette or thins the ivy fails.
    cool the green to match the code ivy at 07:00 and 16:30, and thin the
    leaves so more of the vine stems show. No further ivy-only steps; the
    loop no longer pauses, and runs task by task to the end.
+   Ivy lighting, to fix once for every piece in the next task that touches
+   ivy: free-hanging baked curtains in full sun read brighter and yellower
+   than the code ivy, with bigger leaf clumps (see the two-tier sheet at
+   16:30, under the lower arch); tone down the cards' brightest highlights
+   so sunlit curtains match the code ivy without pushing shaded leaves
+   darker. The stump's top tufts are the opposite, near black at 16:30;
+   bring them up to the code's green.
 2. **The aqueduct family**: two-tier, broken (both ends), stump, head and
    pillar, with variants. Pier bases that reach sloping ground: the code kit
    grows each pier down to the land (`ground` callable); give the baked kit
