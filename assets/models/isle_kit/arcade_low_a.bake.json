@@ -1,19 +1,19 @@
 {
  "id": "arcade_low_a",
- "near_tris": 3793,
+ "near_tris": 3800,
  "far_tris": 1100,
  "tex": 1024,
  "code_near": {
-  "ivy": 36184,
-  "stone": 3207
+  "ivy": 39945,
+  "stone": 3778
  },
  "code_coarse": {
-  "ivy": 36184,
-  "stone": 3207
+  "ivy": 39945,
+  "stone": 3778
  },
  "ivy_cards": {
   "far": 300,
-  "near": 1998
+  "near": 2000
  },
  "seed": 11,
  "weathered": 0.6,

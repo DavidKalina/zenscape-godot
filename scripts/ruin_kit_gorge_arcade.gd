@@ -52,8 +52,8 @@ const BAY := 18.0
 ## over its base, the arch's radius as a share of its clear span (a drop
 ## arch under 1, pointed over 0.5).
 const TIER := {"low":30.0,"mid":22.0,"top":16.5}
-const PIER := {"low":Vector2(3.4,6.0),"mid":Vector2(3.0,5.2),"top":Vector2(2.6,4.4)}
-const SPRING := {"low":18.0,"mid":9.4,"top":3.8}
+const PIER := {"low":Vector2(3.0,6.0),"mid":Vector2(2.8,5.2),"top":Vector2(2.6,4.4)}
+const SPRING := {"low":19.2,"mid":9.4,"top":4.1}
 const PITCH := {"low":0.62,"mid":0.62,"top":0.58}
 ## The clear opening each must leave (width, height over the tier's base),
 ## centred on x 0: the bay's flown rectangle.
@@ -94,7 +94,7 @@ static func build(piece: String, seed_value: int, weathered: float) -> Node3D:
 		push_error("ruin_kit_gorge_arcade: no piece %s" % piece)
 		return null
 	if "end" in parts: return end_pier(tier,seed_value,weathered)
-	return bay(tier,seed_value,weathered,"broken" in parts,1 if "r" in parts else 0)
+	return bay(tier,seed_value,weathered,"broken" in parts,0 if "r" in parts else 1)
 
 static func _k(m: float) -> float:
 	return m/G
