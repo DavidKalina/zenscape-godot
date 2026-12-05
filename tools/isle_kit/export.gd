@@ -1,0 +1,144 @@
+extends Node
+## The isle kit's export (docs/design/isle-kit/spec-isle-kit-bake.md): one
+## piece of the code ruin kit (scripts/ruin_kit_aqueduct.gd) built as Nahanni's
+## isle_ruin builds it, written out for the Blender bake and the baked kit
+## (scripts/isle_kit.gd). Run through tools/isle_kit.py, which then bakes it:
+##   python tools/godot.py tools/isle_kit/export.tscn -- --piece=span --variant=a --seed=11 --weathered=0.6
+## Writes:
+##   scratch/isle_kit/<id>/stone.bin   the stone's flat triangles, float32:
+##                                     positions, then normals (3 a vertex),
+##                                     then colours (4 a vertex: rgb the tone
+##                                     and occlusion, a the shelter)
+##   scratch/isle_kit/<id>/meta.json   counts, the code build's triangles
+##   assets/models/isle_kit/<id>_ivy.res, <id>_ivy_far.res
+##                                     the ivy as leaf cards (tools/isle_kit/ivy_cards.gd)
+##   assets/models/isle_kit/<id>.hulls.json
+##                                     the code kit's hulls (kit units)
+## <id> is aqueduct_<piece>_<variant>. The piece is built in kit units, its
+## ground flat at 0 (isle_ruin passes the land; the land under a run is
+## task 2's), not wet (isle_ruin's).
+
+const Aqueduct = preload("res://scripts/ruin_kit_aqueduct.gd")
+const RuinKit = preload("res://scripts/ruin_kit.gd")
+const IvyCards = preload("res://tools/isle_kit/ivy_cards.gd")
+const LaunchArgs = preload("res://scripts/launch_args.gd")
+
+const OUT_MODELS := "res://assets/models/isle_kit"
+const OUT_SOURCE := "res://scratch/isle_kit"
+## The ivy's triangles near and far (four a clump: two crossed cards).
+const IVY_NEAR := 2000
+const IVY_FAR := 300
+
+static func _arg(key: String, fallback: String) -> String:
+	for a: String in LaunchArgs.user_args():
+		if a.begins_with("--%s=" % key): return a.get_slice("=",1)
+	return fallback
+
+## The code kit's piece, as the isle builds it (and the yard's code twin).
+static func build(piece: String, seed_value: int, weathered: float, coarse := false) -> Node3D:
+	var flat := func(_x: float, _z: float) -> float: return 0.0
+	match piece:
+		"span": return Aqueduct.span(seed_value,weathered,3,false,flat,coarse)
+	push_error("isle kit export: no piece %s" % piece)
+	return null
+
+func _ready() -> void:
+	var piece := _arg("piece","span")
+	var variant := _arg("variant","a")
+	var seed_value := int(_arg("seed","11"))
+	var weathered := float(_arg("weathered","0.6"))
+	var id := "aqueduct_%s_%s" % [piece,variant]
+	var node := build(piece,seed_value,weathered)
+	if node == null:
+		get_tree().quit(1)
+		return
+	RuinKit.merge(node)
+	var mesh_node := node.get_node("Mesh") as MeshInstance3D
+	var mesh := mesh_node.mesh as ArrayMesh
+	var stone: Array = mesh.get_meta("arrays",[])
+	var growth: Array = mesh.get_meta("growth_arrays",[])
+	if stone.is_empty():
+		push_error("isle kit export: no stone arrays")
+		get_tree().quit(1)
+		return
+	var src := OUT_SOURCE.path_join(id)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(src))
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT_MODELS))
+	# The stone.
+	var v: PackedVector3Array = stone[Mesh.ARRAY_VERTEX]
+	var n: PackedVector3Array = stone[Mesh.ARRAY_NORMAL]
+	var c: PackedColorArray = stone[Mesh.ARRAY_COLOR]
+	var idx: Variant = stone[Mesh.ARRAY_INDEX]
+	if idx != null and (idx as PackedInt32Array).size() > 0:
+		var flat_v := PackedVector3Array()
+		var flat_n := PackedVector3Array()
+		var flat_c := PackedColorArray()
+		for i: int in idx:
+			flat_v.append(v[i])
+			flat_n.append(n[i])
+			flat_c.append(c[i])
+		v = flat_v
+		n = flat_n
+		c = flat_c
+	var buf := PackedFloat32Array()
+	buf.resize(v.size()*10)
+	for i in range(v.size()):
+		buf[i*3] = v[i].x
+		buf[i*3+1] = v[i].y
+		buf[i*3+2] = v[i].z
+	var o := v.size()*3
+	for i in range(n.size()):
+		buf[o+i*3] = n[i].x
+		buf[o+i*3+1] = n[i].y
+		buf[o+i*3+2] = n[i].z
+	o = v.size()*6
+	for i in range(c.size()):
+		buf[o+i*4] = c[i].r
+		buf[o+i*4+1] = c[i].g
+		buf[o+i*4+2] = c[i].b
+		buf[o+i*4+3] = c[i].a
+	var f := FileAccess.open(src.path_join("stone.bin"),FileAccess.WRITE)
+	f.store_buffer(buf.to_byte_array())
+	f.close()
+	# The ivy, as cards.
+	var near_ivy := IvyCards.make(growth,IVY_NEAR,seed_value)
+	var far_ivy := IvyCards.make(growth,IVY_FAR,seed_value+1)
+	ResourceSaver.save(near_ivy,OUT_MODELS.path_join(id+"_ivy.res"),ResourceSaver.FLAG_COMPRESS)
+	ResourceSaver.save(far_ivy,OUT_MODELS.path_join(id+"_ivy_far.res"),ResourceSaver.FLAG_COMPRESS)
+	# The hulls.
+	var hulls: Array = []
+	var body := node.get_node_or_null("Body")
+	if body != null:
+		for holder in body.get_children():
+			var shape := (holder as CollisionShape3D).shape as ConvexPolygonShape3D
+			if shape == null: continue
+			var pts: Array = []
+			for q: Vector3 in shape.points:
+				var w := (holder as CollisionShape3D).transform*q
+				pts.append([snappedf(w.x,0.001),snappedf(w.y,0.001),snappedf(w.z,0.001)])
+			hulls.append(pts)
+	var hf := FileAccess.open(OUT_MODELS.path_join(id+".hulls.json"),FileAccess.WRITE)
+	hf.store_string(JSON.stringify({"hulls":hulls}))
+	hf.close()
+	# The code build's own counts, near and coarse, for the report.
+	var coarse := build(piece,seed_value,weathered,true)
+	RuinKit.merge(coarse)
+	var cm := (coarse.get_node("Mesh") as MeshInstance3D).mesh as ArrayMesh
+	var meta := {"id":id,"piece":piece,"seed":seed_value,"weathered":weathered,
+		"stone_tris":v.size()/3,"code_near":{"stone":v.size()/3,"ivy":_tris(growth)},
+		"code_coarse":{"stone":_tris(cm.get_meta("arrays",[])),"ivy":_tris(cm.get_meta("growth_arrays",[]))},
+		"ivy_cards":{"near":_tris(near_ivy.surface_get_arrays(0)),"far":_tris(far_ivy.surface_get_arrays(0))},
+		"hulls":hulls.size()}
+	var mf := FileAccess.open(src.path_join("meta.json"),FileAccess.WRITE)
+	mf.store_string(JSON.stringify(meta,"  "))
+	mf.close()
+	print("ISLE_KIT_EXPORT ",JSON.stringify(meta))
+	coarse.free()
+	node.free()
+	get_tree().quit(0)
+
+static func _tris(arr: Array) -> int:
+	if arr.size() <= Mesh.ARRAY_INDEX: return 0
+	if arr[Mesh.ARRAY_INDEX] != null and (arr[Mesh.ARRAY_INDEX] as PackedInt32Array).size() > 0: return (arr[Mesh.ARRAY_INDEX] as PackedInt32Array).size()/3
+	if arr[Mesh.ARRAY_VERTEX] == null: return 0
+	return (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()/3

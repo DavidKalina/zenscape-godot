@@ -1,0 +1,58 @@
+"""Rebuild one piece of the baked isle kit (docs/design/isle-kit/spec-isle-kit-bake.md).
+
+    python tools/isle_kit.py span --variant a --seed 11 [--weathered 0.6] [--near 3000] [--far 900] [--tex 2048]
+
+1. Godot builds the code kit's piece as isle_ruin does and writes its stone
+   (scratch/isle_kit/<id>/), its ivy as leaf cards and its hulls
+   (assets/models/isle_kit/): tools/isle_kit/export.tscn.
+2. Blender cuts the stone down and bakes its colour and faces into maps:
+   art/blender/isle_kit/isle_kit_bake.py (through tools/blender.py).
+3. Godot imports the new files.
+
+<id> is aqueduct_<piece>_<variant>. The game loads it with scripts/isle_kit.gd;
+see it beside the code piece with tools/harness/isle_kit_compare.gd.
+"""
+
+import argparse
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def run(cmd):
+    print("$ " + " ".join(cmd), flush=True)
+    code = subprocess.call(cmd, cwd=ROOT)
+    if code != 0:
+        sys.exit(f"isle_kit: step failed ({code}): {' '.join(cmd)}")
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("piece", help="span")
+    p.add_argument("--variant", default="a")
+    p.add_argument("--seed", type=int, default=11)
+    p.add_argument("--weathered", type=float, default=0.6)
+    p.add_argument("--near", type=int, default=3000, help="the near stone's triangles")
+    p.add_argument("--far", type=int, default=900, help="the far stone's triangles")
+    p.add_argument("--tex", type=int, default=2048, help="the maps' size")
+    a = p.parse_args()
+    py = sys.executable
+    pid = f"aqueduct_{a.piece}_{a.variant}"
+    run([py, "tools/godot.py", "tools/isle_kit/export.tscn", "--",
+         f"--piece={a.piece}", f"--variant={a.variant}", f"--seed={a.seed}", f"--weathered={a.weathered}"])
+    run([py, "tools/blender.py", "run", "art/blender/isle_kit/isle_kit_bake.py", "--",
+         "--id", pid, "--near", str(a.near), "--far", str(a.far), "--tex", str(a.tex)])
+    run([py, "tools/godot.py", "--import"])
+    info = json.loads((ROOT / "assets" / "models" / "isle_kit" / f"{pid}.bake.json").read_text())
+    code, coarse, ivy = info["code_near"], info["code_coarse"], info["ivy_cards"]
+    print(f"ISLE_KIT {pid}: near stone {info['near_tris']} + ivy {ivy['near']} = {info['near_tris'] + ivy['near']} "
+          f"(code {code['stone']} + {code['ivy']} = {code['stone'] + code['ivy']}); "
+          f"far stone {info['far_tris']} + ivy {ivy['far']} = {info['far_tris'] + ivy['far']} "
+          f"(code coarse {coarse['stone']} + {coarse['ivy']} = {coarse['stone'] + coarse['ivy']})")
+
+
+if __name__ == "__main__":
+    main()
