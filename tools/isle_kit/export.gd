@@ -44,6 +44,12 @@ static func build(piece: String, seed_value: int, weathered: float, coarse := fa
 		# isle_ruin's ">" (and "<", the same piece turned): the left pier
 		# standing, the right fallen to a stump.
 		"broken": return Aqueduct.broken(seed_value,weathered,true,"stump",false,flat,coarse)
+		# A run's later pieces (isle_ruin: piers 2 after a standing span, and
+		# ">" with left=false after one): the right pier only, the left being
+		# the previous piece's.
+		"span_r": return Aqueduct.span(seed_value,weathered,2,false,flat,coarse)
+		"two_tier_r": return Aqueduct.two_tier(seed_value,weathered,2,false,flat,coarse)
+		"broken_r": return Aqueduct.broken(seed_value,weathered,false,"stump",false,flat,coarse)
 		# The kit's own pieces (RuinKit.PIECES aqueduct_stump, aqueduct_end),
 		# which have no coarse build: the far is the bake's cut of the near.
 		"stump": return Aqueduct.stump(seed_value,weathered,flat)
