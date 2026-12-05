@@ -23,6 +23,7 @@ extends Node3D
 const BoxSolid = preload("res://scripts/endless/box_solid.gd")
 const LandArches = preload("res://scripts/endless/land_arches.gd")
 const IsleKit = preload("res://scripts/isle_kit.gd")
+const RuinKit = preload("res://scripts/ruin_kit.gd")
 
 ## The span kit's grow (isle_ruin GROW): a piece is grown this x its scale.
 const GROW := 1.6
@@ -48,6 +49,8 @@ static func build(site: Dictionary) -> Node3D:
 	var keep := {}
 	for k in ["handle","params","xform"]: keep[k] = site.get(k)
 	node._site = keep
+	# The kit's shared materials made here, on the main thread (isle_ruin).
+	RuinKit.materials()
 	return node
 
 func _process(_delta: float) -> void:
@@ -57,6 +60,9 @@ func _process(_delta: float) -> void:
 		return
 	if _task < 0:
 		if _busy or has_meta("solid"): return
+		# Every baked piece's meshes and materials made on the main thread
+		# first, so the worker only reads IsleKit's caches (IsleKit.warm).
+		if not IsleKit.warm(): return
 		_busy = true
 		_job = {"site":_site,"quit":false,"made":{}}
 		_task = WorkerThreadPool.add_task(Callable(get_script(),"_make").bind(_job),false,"GorgeRuin")
