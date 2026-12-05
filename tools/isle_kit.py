@@ -34,6 +34,8 @@ ARCADE = [f"arcade_{t}{s}" for t in ("low", "mid", "top") for s in ("", "_r", "_
 GWALL = ["plain", "plain_t", "plain_r", "plain_rt", "plain_rf", "plain_f", "portal", "window", "window_t", "river",
          "edge", "edge_t", "edge_r", "edge_rt", "edge_rf", "edge_f"]
 # --- end lane gorge-wall ---
+# lane cathedral-pieces: the ridge's cathedral (scripts/ruin_kit_cathedral.gd PIECES), ids cath_<piece>_<variant>.
+CATH = ["bay", "bay_broken", "bay_fallen", "tower_base", "tower_stage", "tower_belfry", "tower_crown"]
 
 
 def run(cmd):
@@ -46,7 +48,7 @@ def run(cmd):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("piece", choices=["span", "two_tier", "broken", "span_r", "two_tier_r", "broken_r", "stump", "head", "pier_ext", "stump_pier",
-                                      "arch", "lancet_wall", "buttress", "pier", "fallen_pier"] + SETS + SPAN + GORGE + ARCADE + GWALL,
+                                      "arch", "lancet_wall", "buttress", "pier", "fallen_pier"] + SETS + SPAN + GORGE + ARCADE + GWALL + CATH,
                    help="*_r: the right pier only (a run's later pieces); pier_ext: a length of pier shaft stacked under a pier where the land falls away (scripts/isle_kit.gd extensions); stump_pier: a broken span's stump, seated on the land (the broken pieces are baked without it); arch, lancet_wall, buttress, pier, fallen_pier: the wedge's gothic pieces (RuinKit.piece), ids gothic_<piece>_<variant>")
     p.add_argument("--variant", default="a")
     p.add_argument("--seed", type=int, default=11)
