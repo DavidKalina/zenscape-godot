@@ -32,17 +32,45 @@ const SITES := [
 	# trilithons opening to the water inside the back half of a ring.
 	["nahanni/lake_arc","megalith","ring",2840.0,-2405.0,0.0,{"seed":19,"stones":26,"arc":0.5,"r":84.0,"trilithons":5,"inner":46.0,"th":30.0,"altar":false,"clear":145.0}],
 
+	# The ruins, kind `isle_ruin` (scripts/endless/kinds/isle_ruin.gd): the
+	# archived aqueduct isle's own kit (the code ruin kit's aqueduct and gothic
+	# pieces, its stone and ivy), grown 1.6x: lines to fly, each a different
+	# one. --ruins=0: none; --ruins=temple: the temple-kit ruins below instead
+	# (params.off / params.on). Each row's heading lays its frame along its
+	# line, +X down it (the flight's solid stays tight round it); the line
+	# itself is in world XZ.
+	#
+	# Two tiers striding over the main river where the upper valley opens out
+	# of the narrows: ragged broken ends, a fallen span (a stump either side)
+	# west of the river, the river under the lower arcade's fourth arch east of
+	# the gap; thread the lower arches (15 m clear) or the upper.
+	["nahanni/isle_viaduct","isle_ruin","aqueduct",12.0,2519.0,-36.87,{"seed":31,"off":["--ruins=0","--ruins=temple"],"reach":3600.0,
+		"line":[[-360.0,2240.0],[560.0,2930.0]],"runs":[[350.0,"<TTT>.<TTTTT>"]],
+		"clear_line":[40.0,[[-88.0,2444.0],[112.0,2594.0]]]}],
+	# A broken gothic arcade along the wedge's top: four pointed arches in a
+	# line to fly through one after the other, lancet walls, a buttress and a
+	# fallen pier beside them, then off the wedge's tip over the field. Grown a
+	# little more than the aqueducts (1.85): the kit's lone arch is narrower.
+	["nahanni/isle_wedge","isle_ruin","arcade",91.6,797.8,110.3,{"seed":17,"grow":1.85,"off":["--ruins=0","--ruins=temple"],
+		"line":[[135.0,915.0],[48.0,680.0]],
+		"items":[[30,0,"arch"],[62,-16,"lancet_wall",90],[85,0,"arch"],[115,14,"fallen_pier",20],[140,0,"arch"],[170,-15,"buttress",0],[195,0,"arch"],[225,12,"pier"]],
+		"clear_line":[40.0,[[150.0,955.0],[40.0,660.0]]]}],
+	# From the east valley's shore out into the east lake: low over the shore,
+	# two spans fallen at the water's edge, tall over the water (the arches
+	# some 30 m over it), a gap, then one pier alone in the lake with its
+	# broken spans either side.
+	["nahanni/isle_lake","isle_ruin","aqueduct",2508.3,-2848.0,34.38,{"seed":41,"off":["--ruins=0","--ruins=temple"],"reach":3200.0,
+		"line":[[2061.0,-2542.0],[2824.0,-3064.0]],"runs":[[400.0,"<SSSS>..<SSS>.<>",-27.0]],
+		"clear_line":[35.0,[[2382.9,-2762.2],[2634.6,-2934.4]]]}],
+	#
 	# The temple-kit ruins, kind `temple_ruin` (scripts/endless/kinds/
-	# temple_ruin.gd, layouts in temple_ruin_lay.gd): lines to fly, each a
-	# different one. --ruins=0: none (params.off). Each row's heading lays its
-	# own frame along its line (the flight's solid stays tight round it); the
-	# line itself is in world XZ.
+	# temple_ruin.gd, layouts in temple_ruin_lay.gd), behind --ruins=temple.
 	#
 	# The viaduct across the upper valley, where it opens out of the narrows:
 	# two tiers striding over the river (lower spans 45 m clear, 38 m tall at
 	# the floor; upper 28 m clear, 22 m tall), the side valley's river under a
 	# two-bay gap (a stump in its middle), the upper tier broken over the floor.
-	["nahanni/viaduct","temple_ruin","viaduct",-16.0,2498.0,-126.87,{"seed":31,"off":"--ruins=0","reach":3600.0,
+	["nahanni/viaduct","temple_ruin","viaduct",-16.0,2498.0,-126.87,{"seed":31,"on":"--ruins=temple","reach":3600.0,
 		"from":[-360.0,2240.0],"to":[560.0,2930.0],"y1":270.0,"first":1,"last":13,
 		"fallen":[2,3],"stumps":[3],"fallen_top":[14,15],
 		"clear_line":[60.0,[[-310.0,2278.0],[520.0,2900.0]]]}],
@@ -50,19 +78,19 @@ const SITES := [
 	# street of columns 16 m clear between the rows, an arch at its start and
 	# beams across, to fly down the inside of, then through the temple's ring
 	# (between two columns, under its lintels) and off the cliff over the field.
-	["nahanni/wedge_street","temple_ruin","street",91.5,797.5,20.3,{"seed":17,"off":"--ruins=0",
+	["nahanni/wedge_street","temple_ruin","street",91.5,797.5,20.3,{"seed":17,"on":"--ruins=temple",
 		"line":[[135.0,915.0],[48.0,680.0]],
 		"right":"ACCCCCTCCB-CACCCCCC","left":"ACCCBCCCCCCTACC-CCC","arches":[0,12],"beams":[2,8,16],
 		"lintels":[[-1,1,5],[1,5,10],[-1,13,17]],"fallen":[[1,4]],
 		"clear_line":[45.0,[[160.0,985.0],[48.0,680.0]]]}],
-	["nahanni/wedge_tholos","temple_ruin","tholos",31.0,634.0,0.0,{"seed":23,"off":"--ruins=0",
+	["nahanni/wedge_tholos","temple_ruin","tholos",31.0,634.0,0.0,{"seed":23,"on":"--ruins=temple",
 		"at":[31.0,634.0],"yaw":219.4,"standing":[0,1,2,4,5],"stumps":[3],
 		"bays":{5:"tholos_lintel_l",0:"tholos_lintel",1:"tholos_lintel_r"},"spill":69.4,"drums":4,"clear":45.0}],
 	# The aqueduct across the east valley's lower floor and out into the east
 	# lake: over the river, low over the shore's rise (a collapse there), then
 	# tall over the water, gaps where spans fell, its last piers alone in the
 	# lake past a gap.
-	["nahanni/lake_aqueduct","temple_ruin","aqueduct",2442.5,-2803.0,-55.62,{"seed":41,"off":"--ruins=0","reach":3200.0,
+	["nahanni/lake_aqueduct","temple_ruin","aqueduct",2442.5,-2803.0,-55.62,{"seed":41,"on":"--ruins=temple","reach":3200.0,
 		"line":[[2061.0,-2542.0],[2824.0,-3064.0]],"smooth":0,"deck":2.0,"fall":0.004,
 		"collapse":[19,22],"missing":{33:1,40:-1,41:1,45:1},
 		"clear_line":[45.0,[[2045.0,-2531.0],[2840.0,-3075.0]]]}],

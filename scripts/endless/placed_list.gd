@@ -34,9 +34,16 @@ static func in_play(profile: RefCounted) -> Array:
 		for row: Array in lists[region]:
 			var s := site_of(row,region)
 			if s.is_empty(): continue
-			# params.off: the launch flag that leaves this row out (its clears too).
-			var off := str((s.params as Dictionary).get("off",""))
-			if off != "" and off in LaunchArgs.user_args(): continue
+			# params.off: the launch flag (or flags) that leaves this row out (its
+			# clears too); params.on: the one it needs to be in.
+			var off: Variant = (s.params as Dictionary).get("off","")
+			var offs: Array = off if off is Array else [off]
+			var gone := false
+			for f: Variant in offs:
+				if str(f) != "" and str(f) in LaunchArgs.user_args(): gone = true
+			if gone: continue
+			var on := str((s.params as Dictionary).get("on",""))
+			if on != "" and not on in LaunchArgs.user_args(): continue
 			if str(profile.at(float(s.x),float(s.z)).id) != region: continue
 			out.append(s)
 	return out
