@@ -34,6 +34,9 @@ static func in_play(profile: RefCounted) -> Array:
 		for row: Array in lists[region]:
 			var s := site_of(row,region)
 			if s.is_empty(): continue
+			# params.off: the launch flag that leaves this row out (its clears too).
+			var off := str((s.params as Dictionary).get("off",""))
+			if off != "" and off in LaunchArgs.user_args(): continue
 			if str(profile.at(float(s.x),float(s.z)).id) != region: continue
 			out.append(s)
 	return out
@@ -94,11 +97,27 @@ static func clears(profile: RefCounted) -> Array:
 			# More circles in the site's own frame ([s right, f ahead, r]),
 			# moved and turned with it (a curtain's lake).
 			var more: Array = (s.params as Dictionary).get("clears",[])
-			if more.is_empty(): continue
-			var xf := LayoutOverrides.xform(str(s.handle),Transform3D(Basis(Vector3.UP,deg_to_rad(float(s.heading))),Vector3(float(s.x),0.0,float(s.z))))
+			var line: Array = (s.params as Dictionary).get("clear_line",[])
+			if more.is_empty() and line.is_empty(): continue
+			var coded := Transform3D(Basis(Vector3.UP,deg_to_rad(float(s.heading))),Vector3(float(s.x),0.0,float(s.z)))
+			var xf := LayoutOverrides.xform(str(s.handle),coded)
 			for q: Array in more:
 				var w := xf*Vector3(float(q[0]),0.0,-float(q[1]))
 				out.append(Vector3(w.x,w.z,float(q[2])))
+			# params.clear_line [r, [[x, z]...]]: circles of r every r/2 m along a
+			# line in world XZ at the coded spot, moved with the site.
+			if line.size() == 2:
+				var lr := float(line[0])
+				var moved := xf*coded.affine_inverse()
+				var pts: Array = line[1]
+				for i in range(pts.size()-1):
+					var a := Vector2(float(pts[i][0]),float(pts[i][1]))
+					var b := Vector2(float(pts[i+1][0]),float(pts[i+1][1]))
+					var n := maxi(1,ceili(a.distance_to(b)/(lr*0.5)))
+					for k in range(n+1 if i == pts.size()-2 else n):
+						var c := a.lerp(b,float(k)/n)
+						var w := moved*Vector3(c.x,0.0,c.y)
+						out.append(Vector3(w.x,w.z,lr))
 		_clears = out
 		_clears_of = [profile,LayoutOverrides.data]
 	var got := _clears
