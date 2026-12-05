@@ -74,26 +74,26 @@ const SITES := [
 			[684.16,".<SS>..","=0"],[808.48,"<TTTTT>.",-33.0],[950.56,"<SSSS>..<S>","=0"]],
 		"clear_line":[[35.0,[[2382.9,-2762.2],[2634.6,-2934.4]]],[30.0,[[2634.6,-2934.4],[3010.1,-3191.3]]]]}],
 	# The gorge ruins, kind `gorge_ruin` (scripts/endless/kinds/gorge_ruin.gd):
-	# a road came down the gorge on a gallery borne by stone struts wedged wall
-	# to wall, aqueducts and two-tier viaducts crossed it high, galleries clung
-	# to its walls; the gallery fell, the struts stand, some snapped or slipped
-	# to a diagonal. The span, aqueduct and gothic kits' baked pieces, items in
+	# one road ran down the gorge from a gate to a chapel, told in five beats
+	# with bare gorge between: the gate you enter by, a bridge whose middle
+	# fell into the river, an aqueduct wall to wall, a collapse of struts
+	# stepping down like a stair, and the chapel on the bench where the gorge
+	# turns west. The span, aqueduct and gothic kits' baked pieces, items in
 	# world coordinates [id, x, y, z, yaw, pitch, scale, ext?] (laid out by the
 	# isle-sets loop's solver, spec-isle-sets.md task 1). --gorge-ruins=0 or
 	# --ruins=0: none.
-	# The gate: one tall arch across the slot below the fall, a turret on each bench.
-	["nahanni/gorge_gate","gorge_ruin","",-495.97,-628.05,0.0,{"y":0.0,"off":["--gorge-ruins=0","--ruins=0"],"reach":1600.0,
+	# The gate: two arches stacked across the slot below the fall, a two-storey frame.
+	["nahanni/gorge_gate","gorge_ruin","",-519.92,-625.66,0.0,{"y":0.0,"off":["--gorge-ruins=0","--ruins=0"],"reach":1600.0,
 		"items":[["gothic_arch_b",-519.92,34.68,-625.66,89.59,0,1.9],
-			["gothic_turret_a",-484,34.18,-641.5,0,0,0.9],
-			["gothic_turret_a",-484,33.02,-617,180,0,0.8]]}],
-	# The broken bridge: the great bridge over the reach, its middle gone, its deck fallen in the river.
-	["nahanni/gorge_bridge","gorge_ruin","",-693.95,-770.23,0.0,{"y":0.0,"off":["--gorge-ruins=0","--ruins=0"],"reach":1600.0,
+			["gothic_arch_c",-519.92,74.68,-625.66,89.59,0,2.5]]}],
+	# The broken bridge: the great bridge over the reach, its middle gone, its deck fallen on the banks below.
+	["nahanni/gorge_bridge","gorge_ruin","",-696.2,-770.91,0.0,{"y":0.0,"off":["--gorge-ruins=0","--ruins=0"],"reach":1600.0,
 		"items":[["span_bridge_brokent_a",-698.23,67.52,-770.39,-25.05,0,2],
-			["span_lintel_a",-694.62,27.25,-759.86,54.81,0,1],
-			["span_lintel_a",-694.33,27.86,-781.77,80.44,0,0.9],
-			["span_lintel_a",-685.5,28.01,-772.23,35.44,0,0.7],
-			["gothic_fallen_pier_a",-699.67,28.14,-765.55,-65.19,0,1.2],
-			["gothic_fallen_pier_a",-691.32,27.86,-771.58,4.95,0,1.4]]}],
+			["span_lintel_a",-709.21,29.64,-771.11,44.95,0,1],
+			["span_lintel_a",-682.77,28.5,-770.99,85.44,0,0.9],
+			["span_lintel_a",-695.79,28.13,-771.47,-15.05,0,0.8],
+			["gothic_fallen_pier_a",-691.43,28.22,-757.25,-65.19,0,1.6],
+			["gothic_fallen_pier_a",-699.79,28.92,-784.26,5.44,0,1.6]]}],
 	# The aqueduct: a two-storey viaduct wall to wall, legs to the floor.
 	["nahanni/gorge_aqueduct","gorge_ruin","",-648.56,-908.92,0.0,{"y":0.0,"off":["--gorge-ruins=0","--ruins=0"],"reach":1600.0,
 		"items":[["aqueduct_two_tier_b",-702.8,54.8,-898.23,11.15,0,1.04,{"feet":[[-5.55,3.56,0],[5.55,-15.32,0]],"brk":false,"seed":31}],
@@ -103,31 +103,35 @@ const SITES := [
 			["aqueduct_two_tier_r_c",-630.48,54.8,-912.48,11.15,0,1.04,{"feet":[[5.55,-15.8,0]],"brk":false,"seed":35}],
 			["aqueduct_two_tier_r_a",-612.4,54.8,-916.05,11.15,0,1.04,{"feet":[[5.55,-10.44,0]],"brk":false,"seed":36}],
 			["aqueduct_two_tier_r_b",-594.32,54.8,-919.61,11.15,0,1.04,{"feet":[[5.55,11.76,0]],"brk":false,"seed":37}]]}],
-	# The collapse: struts fallen like the treads of a stair, high on one wall to low by the river, one snapped, one slot.
-	["nahanni/gorge_collapse","gorge_ruin","",-995.16,-1027.52,0.0,{"y":0.0,"off":["--gorge-ruins=0","--ruins=0"],"reach":1600.0,
-		"items":[["span_col50_tilt_a",-933.02,55.15,-984.38,84.2,-12,1.52],
-			["span_col50_snap_tilt_a",-969.82,49.48,-989.33,80.26,-13,1.31],
-			["span_seat_a",-959.23,61.46,-1051.02,-99.74,0,1.31],
-			["span_col50_tilt_a",-1010.82,54.66,-1001.35,64.84,-12,1.23],
-			["span_seat_a",-1010.19,53.96,-1002.68,64.84,0,1.23],
-			["span_seat_a",-986.06,67.06,-1054.05,-115.16,0,1.23],
-			["span_col50_tilt_a",-1009.16,35.56,-1004.88,64.84,-12,1.05],
-			["span_seat_a",-987.92,46.61,-1050.08,-115.16,0,1.05],
-			["span_col50_tilt_a",-1060.18,24.62,-1062.33,20.05,-10,0.8],
-			["span_seat_a",-1025.25,34.95,-1075.08,-159.95,0,0.8]]}],
+	# The collapse: struts fallen like the treads of a stair, 46 m up down to 9 m by the river, two snapped, one slot.
+	["nahanni/gorge_collapse","gorge_ruin","",-998.8,-1028.51,0.0,{"y":0.0,"off":["--gorge-ruins=0","--ruins=0"],"reach":1600.0,
+		"items":[["span_col50_tilt_a",-933.29,60.54,-981.71,84.2,-12,1.62],
+			["span_col50_snap_tilt_a",-969.99,53.27,-988.36,80.26,-13,1.35],
+			["span_seat_a",-959.06,65.53,-1051.99,-99.74,0,1.35],
+			["span_col50_tilt_a",-1010.61,50.78,-1001.79,64.84,-12,1.2],
+			["span_seat_a",-1009.99,50.15,-1003.12,64.84,0,1.2],
+			["span_seat_a",-986.37,62.98,-1053.39,-115.16,0,1.2],
+			["span_col50_tilt_a",-1008.64,32.84,-1005.98,64.84,-12,1.01],
+			["span_seat_a",-988.23,43.57,-1049.42,-115.16,0,1.01],
+			["span_col50_snap_tilt_a",-1033.1,36.5,-1014.31,51.56,-12,1.26],
+			["span_seat_a",-1001.15,47.21,-1054.57,-128.44,0,1.26],
+			["span_col50_tilt_a",-1059.5,23.82,-1062.58,20.05,-10,0.78],
+			["span_seat_a",-1025.7,33.9,-1074.92,-159.95,0,0.78]]}],
 	# The chapel: a rose front facing up the gorge on the bench where it turns west, the nave behind.
-	["nahanni/gorge_chapel","gorge_ruin","",-967.55,-1316.82,0.0,{"y":0.0,"off":["--gorge-ruins=0","--ruins=0"],"reach":1600.0,
-		"items":[["gothic_rose_gable_a",-964,21.04,-1309,0,0,0.75],
-			["gothic_vault_a",-968,20.98,-1316,0,0,1.2],
-			["gothic_vault_b",-959.5,21.05,-1316,0,0,1.2],
-			["gothic_vault_b",-968,20.83,-1324.5,0,0,1.2],
-			["gothic_vault_a",-959.5,21.08,-1324.5,0,0,1.2],
-			["gothic_lancet_wall_a",-964,23.35,-1334,0,0,1],
+	["nahanni/gorge_chapel","gorge_ruin","",-967.27,-1315.42,0.0,{"y":0.0,"off":["--gorge-ruins=0","--ruins=0"],"reach":1600.0,
+		"items":[["gothic_rose_gable_a",-964,21.19,-1309,0,0,0.9],
+			["gothic_vault_a",-969,21.02,-1316,0,0,1.4],
+			["gothic_vault_b",-959,21.37,-1316,0,0,1.4],
+			["gothic_vault_b",-969,20.87,-1325.5,0,0,1.4],
+			["gothic_vault_a",-959,21.42,-1325.5,0,0,1.4],
+			["gothic_buttress_a",-976.5,19.45,-1308,90,0,1.4],
+			["gothic_buttress_a",-954,22.61,-1308,90,0,1.4],
+			["gothic_lancet_wall_a",-964,20.78,-1331.5,0,0,1.1],
 			["gothic_wall_a",-974.5,20.72,-1318,90,0,1],
 			["gothic_wall_b",-974.5,20.63,-1327,90,0,1],
 			["gothic_floor_a",-968.5,20.94,-1302,0,0,1],
 			["gothic_floor_a",-959.5,21.19,-1302,0,0,1],
-			["gothic_stairs_a",-983,18.66,-1312,90,0,1]]}],
+			["gothic_stairs_a",-983,18.46,-1312,90,0,1]]}],
 	#
 	# The temple-kit ruins, kind `temple_ruin` (scripts/endless/kinds/
 	# temple_ruin.gd, layouts in temple_ruin_lay.gd), behind --ruins=temple.
