@@ -7,10 +7,11 @@ extends "res://tools/harness/drive.gd"
 ## below under the scene's light; each still also goes into a sheet.
 ##   python tools/drive.py tools/harness/isle_kit_compare.gd --rendered -- --id=aqueduct_span_a --tag=0700 --scene-args --world=nahanni --hour=7
 ## --id the baked piece (its code twin from its .bake.json: seed, weathered),
-## --views=close,skim,mid,air,far (default all), --out=DIR (captures/isle_kit),
+## --views=close,hang,skim,mid,air,far (default all), --out=DIR (captures/isle_kit),
 ## --tag a suffix for the files, --hold=N frames before each still (240).
 ## Views: close (the code piece's pier and arch from 7 m, then the baked
-## one's from the same place), skim (along the arcade from 3 m off its
+## one's from the same place), hang (the curtains down the pier's face
+## beside the arch, 4 m off), skim (along the arcade from 3 m off its
 ## face, low, as a plane skims it), mid (both from 70 m), air (both from
 ## 130 m out and up), far (both from 320 m: the far meshes, the code coarse).
 ## Prints each piece's triangles (stone, ivy) near and far.
@@ -75,7 +76,7 @@ func drive() -> void:
 	var out := str(arg("out","captures/isle_kit"))
 	var tag := str(arg("tag",""))
 	var shots: Array = []
-	for v: String in str(arg("views","close,skim,mid,air,far")).split(","):
+	for v: String in str(arg("views","close,hang,skim,mid,air,far")).split(","):
 		for eye: Array in _eyes(v):
 			_point(eye[0],eye[1])
 			await _hold_view(arg_int("hold",240))
@@ -99,6 +100,13 @@ func _eyes(v: String) -> Array:
 			for k: Array in [["_code",cl],["_baked",bl]]:
 				var p: Vector3 = k[1]
 				out.append([p+Vector3(-6.5,3.0,7.0),p+Vector3(-4.0,7.0,0.0),k[0]])
+			return out
+		"hang":
+			# The curtains down the pier's face beside the arch, 4 m off.
+			var out: Array = []
+			for k: Array in [["_code",cl],["_baked",bl]]:
+				var p: Vector3 = k[1]
+				out.append([p+Vector3(-4.5,4.5,4.0),p+Vector3(-1.0,6.5,0.0),k[0]])
 			return out
 		"skim":
 			var out: Array = []

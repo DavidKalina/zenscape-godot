@@ -14,6 +14,14 @@ extends RefCounted
 ## sway data (UV, UV2, CUSTOM0) of the growth vertex nearest it, so a
 ## curtain's card swings from its root as the strands did; its colour is the
 ## bin's mean.
+##
+## Task 1b: the cards draw mostly from the second atlas (ivy_strands.png,
+## cells 4..7: fine vines and a leaf mat, small leaves), not the big
+## clusters. A hanging bin with hanging growth below it takes the through
+## vines and runs to its cube's bottom edge; one with growth above starts at
+## its cube's top, so a curtain's cards join down its length; the curtain's
+## last card takes vines that end. Walls take the mat or vines, tops the mat,
+## a few of either a cluster.
 
 const RuinGrowth = preload("res://scripts/ruin_growth.gd")
 
@@ -25,15 +33,23 @@ const PAD := 0.12
 const LEAST := 0.18
 ## A card at least this share of its bin's cube each way.
 const FILL := 0.8
-## A card no thinner than this share of its length.
+## A card no thinner than this share of its length (a hanging card no
+## thinner than HANG_ASPECT, the vines' cells square).
 const ASPECT := 0.45
+const HANG_ASPECT := 0.7
+## The cells (ruin_growth.gdshader): 0..3 the clusters, then the strands.
+const THROUGH := 4
+const ENDS := 5
+const ENDS_SPARSE := 6
+const MAT := 7
 ## Off the stone (m) for a pressed card.
 const LIFT := 0.04
 
 ## The cards (one ArrayMesh surface, the growth shader's format and
 ## material) for `growth` (a growth surface's arrays), in at most `budget`
-## triangles (two a card: a hanging bin two crossed cards, the rest one).
-static func make(growth: Array, budget: int, seed_value: int) -> ArrayMesh:
+## triangles (two a card: a hanging bin two crossed cards if `crossed`, the
+## rest one).
+static func make(growth: Array, budget: int, seed_value: int, crossed := true) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	if growth.is_empty() or growth[Mesh.ARRAY_VERTEX] == null: return mesh
 	var v: PackedVector3Array = growth[Mesh.ARRAY_VERTEX]
@@ -73,7 +89,7 @@ static func make(growth: Array, budget: int, seed_value: int) -> ArrayMesh:
 	var hi := 6.0
 	for _i in range(22):
 		var s := (lo+hi)*0.5
-		if _cost(_bins(mids,kinds,s)) > budget: lo = s
+		if _cost(_bins(mids,kinds,s),crossed) > budget: lo = s
 		else: hi = s
 	var bins := _bins(mids,kinds,hi)
 	var per_kind := [0,0,0]
@@ -85,7 +101,7 @@ static func make(growth: Array, budget: int, seed_value: int) -> ArrayMesh:
 	var keys := bins.keys()
 	keys.sort()
 	for key: Vector4i in keys:
-		_card(out,bins[key],key.w,hi,order,v,c,uv,uv2,cu,mids,areas,rng)
+		_card(out,bins,key,hi,crossed,order,v,c,uv,uv2,cu,mids,areas,rng)
 	if out.is_empty(): return mesh
 	var arrays := out.arrays()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],{},RuinGrowth.FORMAT)
@@ -93,9 +109,9 @@ static func make(growth: Array, budget: int, seed_value: int) -> ArrayMesh:
 	return mesh
 
 ## The triangles bins come to.
-static func _cost(bins: Dictionary) -> int:
+static func _cost(bins: Dictionary, crossed: bool) -> int:
 	var n := 0
-	for key: Vector4i in bins: n += 4 if key.w == HANGING else 2
+	for key: Vector4i in bins: n += 4 if key.w == HANGING and crossed else 2
 	return n
 
 static func _bins(mids: PackedVector3Array, kinds: PackedInt32Array, s: float) -> Dictionary:
@@ -108,11 +124,15 @@ static func _bins(mids: PackedVector3Array, kinds: PackedInt32Array, s: float) -
 	return bins
 
 ## One bin's card into `out`.
-static func _card(out: RefCounted, tris: PackedInt32Array, kind: int, cube: float, order: PackedInt32Array, v: PackedVector3Array, c: PackedColorArray,
+static func _card(out: RefCounted, bins: Dictionary, key: Vector4i, cube: float, crossed: bool, order: PackedInt32Array, v: PackedVector3Array, c: PackedColorArray,
 		uv: PackedVector2Array, uv2: PackedVector2Array, cu: PackedFloat32Array, mids: PackedVector3Array, areas: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
+	var tris: PackedInt32Array = bins[key]
+	var kind := key.w
 	var total := 0.0
 	var centre := Vector3.ZERO
 	var colour := Color(0,0,0,0)
+	var leafy := Color(0,0,0,0)
+	var leafy_w := 0.0
 	var face := Vector2.ZERO
 	for t: int in tris:
 		var w := areas[t]
@@ -122,8 +142,13 @@ static func _card(out: RefCounted, tris: PackedInt32Array, kind: int, cube: floa
 			var i := order[t*3+k]
 			colour += c[i]*(w/3.0)
 			face += Vector2(cu[i*4],cu[i*4+1])*(w/3.0)
+			# The leaves' own green (the stems and moss averaged in turned
+			# the cards yellow beside the code ivy).
+			if c[i].g > c[i].r*1.15:
+				leafy += c[i]*(w/3.0)
+				leafy_w += w/3.0
 	centre /= total
-	colour /= total
+	colour = leafy/leafy_w if leafy_w > total*0.1 else colour/total
 	# Its plane: (across, down) and the way it faces.
 	var normal: Vector3
 	var across: Vector3
@@ -155,15 +180,33 @@ static func _card(out: RefCounted, tris: PackedInt32Array, kind: int, cube: floa
 	# At least FILL of the cube across: the clumps of a run of growth meet.
 	var wa := maxf(maxf(a1-a0,LEAST)*(1.0+PAD*2.0),cube*FILL)
 	var wb := maxf(maxf(b1-b0,LEAST)*(1.0+PAD*2.0),cube*FILL)
+	var cell := rng.randi_range(0,3)
+	var pick := rng.randf()
+	if kind == HANGING:
+		# A curtain's cards meet at the cube's edges: from the top edge if
+		# growth hangs above, to the bottom edge (through vines) if below.
+		var above := bins.has(key+Vector4i(0,1,0,0))
+		var below := bins.has(key-Vector4i(0,1,0,0))
+		var top := centre.y-(key.y+1)*cube if above else b0
+		var bottom := centre.y-key.y*cube if below else maxf(b1,top+cube*FILL)
+		b0 = top
+		b1 = bottom
+		wb = maxf(b1-b0,LEAST)
+		wa = maxf(wa,wb*HANG_ASPECT)
+		cell = THROUGH if below else (ENDS if pick < 0.6 else ENDS_SPARSE)
+	elif kind == PRESSED:
+		cell = MAT if pick < 0.5 else (ENDS if pick < 0.7 else (ENDS_SPARSE if pick < 0.85 else cell))
+	else:
+		cell = MAT if pick < 0.8 else cell
 	wa = maxf(wa,wb*ASPECT)
 	wb = maxf(wb,wa*ASPECT)
 	var mid := centre+across*(a0+a1)*0.5+axis*(b0+b1)*0.5
+	if kind == HANGING: mid = centre+across*(a0+a1)*0.5+axis*(b0+wb*0.5)
 	if kind == PRESSED: mid += normal*LIFT
-	var cell := rng.randi_range(0,3)
 	var flip := rng.randf() < 0.5
 	# A hanging bin's second card crossed (tilted out of the plane) so the
 	# clump keeps some depth from the side; pressed and lying ones one card.
-	for pass_i in range(2 if kind == HANGING else 1):
+	for pass_i in range(2 if kind == HANGING and crossed else 1):
 		var acr := across
 		var nrm := normal
 		var ax := axis
@@ -173,7 +216,8 @@ static func _card(out: RefCounted, tris: PackedInt32Array, kind: int, cube: floa
 			acr = tilt*across
 			nrm = tilt*normal
 			ka = 0.85
-			cell = (cell+1+rng.randi_range(0,2))%4
+			if cell < THROUGH: cell = (cell+1+rng.randi_range(0,2))%4
+			elif cell != THROUGH: cell = ENDS_SPARSE if cell == ENDS else ENDS
 			flip = not flip
 		var top := mid-ax*wb*0.5
 		var corners := PackedVector3Array([top-acr*wa*0.5*ka,top+acr*wa*0.5*ka,top+acr*wa*0.5*ka+ax*wb,top-acr*wa*0.5*ka+ax*wb])

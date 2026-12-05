@@ -30,10 +30,23 @@ const RuinKit = preload("res://scripts/ruin_kit.gd")
 ## Where a piece swaps to its far meshes (m from the camera): isle_ruin's
 ## NEAR, where its code chunks swap to the coarse build.
 const FAR_AT := 220.0
+## The cards' sky fill over a leaf's (the growth shader's card_fill, 1.9 for
+## the code kit's cluster cards): the strand atlas's cards are open, fine
+## leaves, not a clump passing the light round inside it, and at 1.9 they
+## glowed lime in shade beside the code ivy.
+const CARD_FILL := 1.0
+## Its card_floor (0.4 the code kit's): the strand cards' brightest leaves
+## stood out lime at 0.4; this narrows their light's spread.
+const CARD_FLOOR := 0.6
+## The far ivy's card_hold (0.3 near and the code kit's): its cards thin as
+## they shrink instead of holding solid; at 0.3 they read as green blobs at
+## 300 m, where the code kit's coarse ivy has all but faded.
+const FAR_CARD_HOLD := 0.0
 
 static var _meshes := {}
 static var _stone := {}
 static var _ivy: ShaderMaterial
+static var _ivy_far: ShaderMaterial
 static var _lock := Mutex.new()
 
 ## The piece's stone material: isle_ruin's stone (the kit's, with Nahanni's
@@ -53,15 +66,22 @@ static func stone_material(id: StringName) -> ShaderMaterial:
 	_lock.unlock()
 	return out
 
-## isle_ruin's ivy (the kit's growth, with Nahanni's fill).
-static func ivy_material() -> ShaderMaterial:
+## isle_ruin's ivy (the kit's growth, with Nahanni's fill), the strand
+## cards' fill and floor; `far` the far meshes' copy, its cards thinning with
+## distance.
+static func ivy_material(far := false) -> ShaderMaterial:
 	_lock.lock()
 	if _ivy == null:
 		var kit: Dictionary = RuinKit.Build.materials()
 		_ivy = (kit.growth as ShaderMaterial).duplicate()
 		_ivy.set_shader_parameter("fill",IsleRuin._arg("--ivy-fill=",IsleRuin.IVY_FILL))
+		_ivy.set_shader_parameter("card_fill",CARD_FILL)
+		_ivy.set_shader_parameter("card_floor",CARD_FLOOR)
+		_ivy_far = _ivy.duplicate()
+		_ivy_far.set_shader_parameter("card_hold",FAR_CARD_HOLD)
+	var out := _ivy_far if far else _ivy
 	_lock.unlock()
-	return _ivy
+	return out
 
 ## A piece's meshes: {near, far, ivy, ivy_far}, loaded once.
 static func meshes(id: StringName) -> Dictionary:
@@ -95,7 +115,8 @@ static func piece(id: StringName) -> Node3D:
 	var m := meshes(id)
 	var stone := stone_material(id)
 	var ivy := ivy_material()
-	for part: Array in [["Mesh","near",stone,false],["Ivy","ivy",ivy,false],["Far","far",stone,true],["IvyFar","ivy_far",ivy,true]]:
+	var ivy_far := ivy_material(true)
+	for part: Array in [["Mesh","near",stone,false],["Ivy","ivy",ivy,false],["Far","far",stone,true],["IvyFar","ivy_far",ivy_far,true]]:
 		var mesh: Mesh = m.get(part[1])
 		if mesh == null: continue
 		var mi := MeshInstance3D.new()
@@ -104,6 +125,9 @@ static func piece(id: StringName) -> Node3D:
 		mi.material_override = part[2]
 		if part[3]: mi.visibility_range_begin = FAR_AT
 		else: mi.visibility_range_end = FAR_AT
+		# The ivy casts no shadow, as the code ivy's colour instance doesn't
+		# (scripts/ruin_lod.gd; its shadow twins reach only 40 m).
+		if part[2] == ivy or part[2] == ivy_far: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(mi)
 	return node
 

@@ -1,6 +1,6 @@
 """Rebuild one piece of the baked isle kit (docs/design/isle-kit/spec-isle-kit-bake.md).
 
-    python tools/isle_kit.py span --variant a --seed 11 [--weathered 0.6] [--near 3000] [--far 900] [--tex 2048]
+    python tools/isle_kit.py span --variant a --seed 11 [--weathered 0.6] [--near 2500] [--far 900] [--tex 1024] [--ivy-near 2500] [--ivy-far 300]
 
 1. Godot builds the code kit's piece as isle_ruin does and writes its stone
    (scratch/isle_kit/<id>/), its ivy as leaf cards and its hulls
@@ -35,14 +35,17 @@ def main():
     p.add_argument("--variant", default="a")
     p.add_argument("--seed", type=int, default=11)
     p.add_argument("--weathered", type=float, default=0.6)
-    p.add_argument("--near", type=int, default=3000, help="the near stone's triangles")
+    p.add_argument("--near", type=int, default=2500, help="the near stone's triangles")
     p.add_argument("--far", type=int, default=900, help="the far stone's triangles")
-    p.add_argument("--tex", type=int, default=2048, help="the maps' size")
+    p.add_argument("--tex", type=int, default=1024, help="the maps' size")
+    p.add_argument("--ivy-near", type=int, default=2500, help="the near ivy's triangles")
+    p.add_argument("--ivy-far", type=int, default=300, help="the far ivy's triangles")
     a = p.parse_args()
     py = sys.executable
     pid = f"aqueduct_{a.piece}_{a.variant}"
     run([py, "tools/godot.py", "tools/isle_kit/export.tscn", "--",
-         f"--piece={a.piece}", f"--variant={a.variant}", f"--seed={a.seed}", f"--weathered={a.weathered}"])
+         f"--piece={a.piece}", f"--variant={a.variant}", f"--seed={a.seed}", f"--weathered={a.weathered}",
+         f"--ivy-near={a.ivy_near}", f"--ivy-far={a.ivy_far}"])
     run([py, "tools/blender.py", "run", "art/blender/isle_kit/isle_kit_bake.py", "--",
          "--id", pid, "--near", str(a.near), "--far", str(a.far), "--tex", str(a.tex)])
     run([py, "tools/godot.py", "--import"])

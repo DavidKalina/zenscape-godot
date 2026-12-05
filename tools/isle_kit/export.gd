@@ -25,8 +25,9 @@ const LaunchArgs = preload("res://scripts/launch_args.gd")
 
 const OUT_MODELS := "res://assets/models/isle_kit"
 const OUT_SOURCE := "res://scratch/isle_kit"
-## The ivy's triangles near and far (four a clump: two crossed cards).
-const IVY_NEAR := 2000
+## The ivy's triangles near and far (near: four a hanging clump, two crossed
+## cards; far: one card each), unless --ivy-near / --ivy-far.
+const IVY_NEAR := 2500
 const IVY_FAR := 300
 
 static func _arg(key: String, fallback: String) -> String:
@@ -101,8 +102,8 @@ func _ready() -> void:
 	f.store_buffer(buf.to_byte_array())
 	f.close()
 	# The ivy, as cards.
-	var near_ivy := IvyCards.make(growth,IVY_NEAR,seed_value)
-	var far_ivy := IvyCards.make(growth,IVY_FAR,seed_value+1)
+	var near_ivy := IvyCards.make(growth,int(_arg("ivy-near",str(IVY_NEAR))),seed_value)
+	var far_ivy := IvyCards.make(growth,int(_arg("ivy-far",str(IVY_FAR))),seed_value+1,false)
 	ResourceSaver.save(near_ivy,OUT_MODELS.path_join(id+"_ivy.res"),ResourceSaver.FLAG_COMPRESS)
 	ResourceSaver.save(far_ivy,OUT_MODELS.path_join(id+"_ivy_far.res"),ResourceSaver.FLAG_COMPRESS)
 	# The hulls.
