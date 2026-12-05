@@ -26,6 +26,7 @@ const DIR := "res://assets/models/isle_kit/"
 const SHADER := preload("res://shaders/ruin_stone_baked.gdshader")
 const IsleRuin = preload("res://scripts/endless/kinds/isle_ruin.gd")
 const RuinKit = preload("res://scripts/ruin_kit.gd")
+const Aqueduct = preload("res://scripts/ruin_kit_aqueduct.gd")
 const LaunchArgs = preload("res://scripts/launch_args.gd")
 
 ## Where a piece swaps to its far meshes (m from the camera): isle_ruin's
@@ -156,6 +157,45 @@ static func piece(id: StringName) -> Node3D:
 		if part[2] == ivy or part[2] == ivy_far: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(mi)
 	return node
+
+## Piers on sloping ground. The code kit grows each pier down to the land
+## (ruin_kit_aqueduct.gd `_pier_foot`: FOOTING under the lowest ground under
+## it); the baked pieces were built on flat ground, their footings from
+## -FOOTING. Where the land under a pier falls away, lengths of pier shaft
+## (aqueduct_pier_ext_<a|b|c>, EXT tall, their top at their y 0, cutwaters
+## the whole height: tools/isle_kit/export.gd `pier_ext`) are stacked under
+## it from the top of its footing (EXT_TOP, where the piece's own cutwaters
+## begin) down past its code foot; the last is buried. The piece's footing
+## course stays as a band round the pier there. Where the land stands over
+## the piece's footing, the pier is buried in it, as the code kit's is.
+const EXT := 4.0
+static var EXT_TOP: float = -Aqueduct.FOOTING+RuinKit.PLINTH_COURSE.x
+
+## The extensions under a pier whose code foot (the piece's "feet" meta, its
+## frame, kit units) is at `foot_y`: [{id, y (its top)}], top down; none
+## while the piece's own footing reaches it.
+static func extensions(foot_y: float, seed_value: int) -> Array:
+	var out: Array = []
+	if foot_y >= -Aqueduct.FOOTING-0.001: return out
+	var y := EXT_TOP
+	var i := 0
+	while y > foot_y:
+		out.append({"id":StringName("aqueduct_pier_ext_%s" % "abc"[absi(hash([seed_value,i]))%3]),"y":y})
+		y -= EXT
+		i += 1
+	return out
+
+## `node` (a baked piece, kit units) with its piers extended: each of `feet`
+## (the code piece's foot per pier, its frame) gets its extensions as
+## children.
+static func extend(node: Node3D, feet: Array, seed_value: int) -> void:
+	var k := 0
+	for f: Vector3 in feet:
+		for e: Dictionary in extensions(f.y,seed_value*31+k):
+			var ext := piece(e.id)
+			ext.position = Vector3(f.x,float(e.y),f.z)
+			node.add_child(ext)
+		k += 1
 
 ## The piece's hulls (kit units), for its collision.
 static func hulls(id: StringName) -> Array:

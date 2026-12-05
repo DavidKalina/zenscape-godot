@@ -54,8 +54,53 @@ static func build(piece: String, seed_value: int, weathered: float, coarse := fa
 		# which have no coarse build: the far is the bake's cut of the near.
 		"stump": return Aqueduct.stump(seed_value,weathered,flat)
 		"head": return Aqueduct.head(seed_value,weathered,true,false,flat)
+		"pier_ext": return pier_ext(seed_value,weathered)
 	push_error("isle kit export: no piece %s" % piece)
 	return null
+
+## The pier extension (scripts/isle_kit.gd `extensions`): a length of a
+## pier's shaft, EXT tall, its top at y 0 and its foot at -EXT, coursed as
+## the kit's piers are (ruin_kit_aqueduct.gd `_pier`), with its cutwaters the
+## whole height on both faces. The baked pieces stand on flat ground (their
+## piers' footings from -FOOTING); where the land under a pier falls away,
+## extensions are stacked under it from the top of its footing down, so the
+## cutwaters run on down from the piece's own to the land. No ivy (the code
+## kit's grows from tops; a pier's shaft has none).
+const EXT := 4.0
+static func pier_ext(seed_value: int, weathered: float) -> Node3D:
+	var b := RuinKit.Build.new(seed_value,weathered,"AqueductPierExt")
+	b.settle = Aqueduct.SETTLE
+	var size := Aqueduct.PIER
+	var hx := size.x*0.5
+	var hz := size.y*0.5
+	var y := -EXT
+	var k := 0
+	while y < -0.05:
+		var y1 := minf(0.0,y+b.rng.randf_range(0.46,0.62)*b.course)
+		if -y1 < 0.25: y1 = 0.0
+		var split := b.rng.randf_range(-0.25,0.25)
+		var cuts: Array[float] = [-hz,split,hz]
+		if k%2 == 0: cuts = [-hz,split-0.45*hz,split+0.45*hz,hz]
+		for c in range(cuts.size()-1):
+			var z0 := cuts[c]
+			var z1 := cuts[c+1]
+			var half := Vector3(hx-0.005,(y1-y)*0.5-0.005,(z1-z0)*0.5-0.005)
+			b.solid(RuinKit._box(b,half),RuinKit._settle(b,Vector3(0.0,(y+y1)*0.5,(z0+z1)*0.5),0.35),RuinKit._stone(b,1.0 if k%2 == 0 else 0.96),true,true)
+		y = y1
+		k += 1
+	var nose: float = Aqueduct.CUTWATER.x
+	for s: float in [-1.0,1.0]:
+		var cy := -EXT
+		while cy < -0.05:
+			var y1 := minf(0.0,cy+b.rng.randf_range(0.46,0.62)*b.course)
+			if -y1 < 0.25: y1 = 0.0
+			var planes: Array[Plane] = [Plane(Vector3(0.0,0.0,-s),-(hz-0.05)),Plane(Vector3.DOWN,-cy),Plane(Vector3.UP,y1)]
+			for e: float in [-1.0,1.0]:
+				var n := Vector3(e*nose,0.0,s*hx).normalized()
+				planes.append(Plane(n,n.dot(Vector3(0.0,0.0,s*(hz+nose)))))
+			b.solid(planes,RuinKit._settle(b,Vector3.ZERO,0.3),RuinKit._stone(b,0.98))
+			cy = y1
+	return b.finish()
 
 func _ready() -> void:
 	var piece := _arg("piece","span")
@@ -72,6 +117,9 @@ func _ready() -> void:
 	var mesh := mesh_node.mesh as ArrayMesh
 	var stone: Array = mesh.get_meta("arrays",[])
 	var growth: Array = mesh.get_meta("growth_arrays",[])
+	# The pier extension's top is a joint inside the pier above it: the moss
+	# the kit grows there stood out as flat cards round the pier.
+	if piece == "pier_ext": growth = []
 	if stone.is_empty():
 		push_error("isle kit export: no stone arrays")
 		get_tree().quit(1)
@@ -116,10 +164,11 @@ func _ready() -> void:
 	f.store_buffer(buf.to_byte_array())
 	f.close()
 	# The ivy, as cards.
+	# (A piece with no growth, the pier extension, has no ivy files.)
 	var near_ivy := IvyCards.make(growth,int(_arg("ivy-near",str(IVY_NEAR))),seed_value)
 	var far_ivy := IvyCards.make(growth,int(_arg("ivy-far",str(IVY_FAR))),seed_value+1,false)
-	ResourceSaver.save(near_ivy,OUT_MODELS.path_join(id+"_ivy.res"),ResourceSaver.FLAG_COMPRESS)
-	ResourceSaver.save(far_ivy,OUT_MODELS.path_join(id+"_ivy_far.res"),ResourceSaver.FLAG_COMPRESS)
+	if near_ivy.get_surface_count() > 0: ResourceSaver.save(near_ivy,OUT_MODELS.path_join(id+"_ivy.res"),ResourceSaver.FLAG_COMPRESS)
+	if far_ivy.get_surface_count() > 0: ResourceSaver.save(far_ivy,OUT_MODELS.path_join(id+"_ivy_far.res"),ResourceSaver.FLAG_COMPRESS)
 	# The hulls.
 	var hulls: Array = []
 	var body := node.get_node_or_null("Body")
@@ -142,7 +191,7 @@ func _ready() -> void:
 	var meta := {"id":id,"piece":piece,"seed":seed_value,"weathered":weathered,
 		"stone_tris":v.size()/3,"code_near":{"stone":v.size()/3,"ivy":_tris(growth)},
 		"code_coarse":{"stone":_tris(cm.get_meta("arrays",[])),"ivy":_tris(cm.get_meta("growth_arrays",[]))},
-		"ivy_cards":{"near":_tris(near_ivy.surface_get_arrays(0)),"far":_tris(far_ivy.surface_get_arrays(0))},
+		"ivy_cards":{"near":_card_tris(near_ivy),"far":_card_tris(far_ivy)},
 		"hulls":hulls.size()}
 	var mf := FileAccess.open(src.path_join("meta.json"),FileAccess.WRITE)
 	mf.store_string(JSON.stringify(meta,"  "))
@@ -151,6 +200,9 @@ func _ready() -> void:
 	coarse.free()
 	node.free()
 	get_tree().quit(0)
+
+static func _card_tris(mesh: ArrayMesh) -> int:
+	return _tris(mesh.surface_get_arrays(0)) if mesh.get_surface_count() > 0 else 0
 
 static func _tris(arr: Array) -> int:
 	if arr.size() <= Mesh.ARRAY_INDEX: return 0

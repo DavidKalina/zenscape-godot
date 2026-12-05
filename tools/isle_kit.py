@@ -31,8 +31,8 @@ def run(cmd):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("piece", choices=["span", "two_tier", "broken", "span_r", "two_tier_r", "broken_r", "stump", "head"],
-                   help="*_r: the right pier only (a run's later pieces)")
+    p.add_argument("piece", choices=["span", "two_tier", "broken", "span_r", "two_tier_r", "broken_r", "stump", "head", "pier_ext"],
+                   help="*_r: the right pier only (a run's later pieces); pier_ext: a length of pier shaft stacked under a pier where the land falls away (scripts/isle_kit.gd extensions)")
     p.add_argument("--variant", default="a")
     p.add_argument("--seed", type=int, default=11)
     p.add_argument("--weathered", type=float, default=0.6)
