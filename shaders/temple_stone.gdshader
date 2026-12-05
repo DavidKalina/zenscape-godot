@@ -46,6 +46,21 @@ uniform float dirt = 0.22;
 uniform vec3 dirt_colour : source_color = vec3(0.47, 0.42, 0.34);
 uniform float moss_top = 0.2;
 uniform vec3 moss_colour : source_color = vec3(0.36, 0.42, 0.20);
+// The archived aqueduct isle's stone (Nahanni's temple ruins only:
+// scripts/endless/kinds/temple_ruin_look.gd; 0, the default, is the kit's own
+// limestone everywhere else). The kit's pale limestone (temple_lib.py STONE)
+// is turned into the isle's weathered charcoal gritstone (scripts/ruin_kit.gd
+// STONE at the tag archive/before-the-cut): each vertex's light, as a share
+// of the kit's stone, is kept to the power `isle_spread` (under 1 draws the
+// pieces' tones together), and its hue against the kit's stone is kept, so
+// the joints, stains, fresh breaks and painted moss stay where they are.
+uniform float isle = 0.0;
+uniform vec3 isle_stone : source_color = vec3(0.36, 0.33, 0.29);
+uniform float isle_spread = 0.7;
+// How far the sky's fill on it is turned grey (its hue taken out), so a dark
+// stone lit mostly by the fill out of the sun reads as the isle's grey, not
+// the sky's blue.
+uniform float isle_fill_grey = 0.0;
 
 varying vec3 world;
 // `world` less the piece's origin snapped to 64 m: the grain's noise runs on
@@ -78,6 +93,15 @@ void vertex() {
 
 void fragment() {
 	vec3 base = COLOR.rgb * brightness;
+	if (isle > 0.0) {
+		// temple_lib.py STONE (0.76, 0.71, 0.61) in linear, and its light.
+		const vec3 KIT = vec3(0.538, 0.462, 0.330);
+		const vec3 LW = vec3(0.2126, 0.7152, 0.0722);
+		float kit_l = dot(KIT, LW);
+		float l = max(dot(COLOR.rgb, LW), 1e-4);
+		vec3 hue = (COLOR.rgb / l) / (KIT / kit_l);
+		base = mix(base, isle_stone * pow(l / kit_l, isle_spread) * hue * brightness, isle);
+	}
 	float dist = length(world - CAMERA_POSITION_WORLD);
 	float near = 1.0 - smoothstep(grain_far * 0.4, grain_far, dist);
 	vec3 p = grain_at * grain_scale;
@@ -122,6 +146,7 @@ void fragment() {
 	vec3 normal = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	// (Times COLOR.a: where little sky is seen, the fill is what the stone round it gives back.)
 	vec3 hemi = mix(zs_hemi_ground, zs_hemi_sky, (normal.y * 0.5 + 0.5) * COLOR.a) * zs_hemi_energy / PI;
+	hemi = mix(hemi, vec3(dot(hemi, vec3(0.2126, 0.7152, 0.0722))), isle_fill_grey * isle);
 	float sunward = clamp(dot(normal, zs_key_direction), 0.0, 1.0);
 	float below = clamp(0.5 - 0.5 * normal.y, 0.0, 1.0);
 	vec3 bounce = zs_cloud_sun * clamp(zs_key_direction.y, 0.0, 1.0) * ground_bounce * below / PI;

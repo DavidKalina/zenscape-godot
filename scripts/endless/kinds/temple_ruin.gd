@@ -23,6 +23,7 @@ const TempleKit = preload("res://scripts/temple_kit.gd")
 const BoxSolid = preload("res://scripts/endless/box_solid.gd")
 const LandArches = preload("res://scripts/endless/land_arches.gd")
 const LandField = preload("res://scripts/endless/land_field.gd")
+const Look = preload("res://scripts/endless/kinds/temple_ruin_look.gd")
 
 ## A leaning piece's boxes are cut this tall before they're turned.
 const LEAN_SLICE := 5.0
@@ -44,6 +45,9 @@ static func build(site: Dictionary) -> Node3D:
 	keep["coded"] = Transform3D(Basis(Vector3.UP,deg_to_rad(float(site.heading))),Vector3(float(site.x),float(site.y),float(site.z)))
 	node._site = keep
 	TempleKit.material()
+	# The aqueduct isle's look (temple_ruin_look.gd), its materials made here on
+	# the main thread; --ruin-look=plain the kit's own.
+	if Look.isle(): Look.stone()
 	return node
 
 func _process(_delta: float) -> void:
@@ -78,6 +82,9 @@ func _make() -> void:
 	var inv: Transform3D = (_site.coded as Transform3D).affine_inverse()
 	var cell := float(p.get("chunk",160.0))
 	var chunks := {}
+	# The ivy (temple_ruin_look.gd) per chunk: "id/variant" -> [id, variant, xfs].
+	var ivy := {}
+	var grow_ivy := Look.ivy()
 	var boxes: Array = []
 	for e: Array in pieces:
 		var id: StringName = e[0]
@@ -88,6 +95,14 @@ func _make() -> void:
 		var by_id: Dictionary = chunks[key]
 		if not by_id.has(id): by_id[id] = []
 		(by_id[id] as Array).append(xf)
+		if grow_ivy and Look.grows(id):
+			var v := Look.variant((e[1] as Transform3D).origin)
+			if not Look.arrays(id,v).is_empty():
+				if not ivy.has(key): ivy[key] = {}
+				var by_v: Dictionary = ivy[key]
+				var k := "%s/%d" % [id,v]
+				if not by_v.has(k): by_v[k] = [id,v,[]]
+				((by_v[k] as Array)[2] as Array).append(xf)
 		for box: AABB in TempleKit.boxes(id):
 			if flags & Lay.ROUND:
 				# A round piece's boxes laid unturned (a turned box's bounds grow).
@@ -128,7 +143,19 @@ func _make() -> void:
 			for level in 3:
 				if meshes[level] == null: continue
 				sets.append([meshes[level],xfs,set_box,String(id)+(["","_mid","_far"][level] as String),ranges[level]])
-		made_chunks.append({"origin":origin,"sets":sets})
+		# The ivy: its arrays made here (the mesh on the main thread, _commit),
+		# drawn near only (to IVY_REACH past the chunk's radius).
+		var ivy_sets: Array = []
+		for k: String in (ivy.get(key,{}) as Dictionary):
+			var e: Array = (ivy[key] as Dictionary)[k]
+			var xfs: Array = []
+			for xf: Transform3D in (e[2] as Array): xfs.append(to_local*xf)
+			var gb := Look.bounds(e[0],int(e[1]))
+			var set_box: AABB = (xfs[0] as Transform3D)*gb
+			for xf: Transform3D in xfs: set_box = set_box.merge(xf*gb)
+			var radius := set_box.size.length()*0.5
+			ivy_sets.append([e[0],int(e[1]),xfs,set_box,"Ivy_"+k.replace("/","_"),Vector2(0.0,Look.IVY_REACH+radius)])
+		made_chunks.append({"origin":origin,"sets":sets,"ivy":ivy_sets})
 	# Each chunk's colliders: the boxes whose middle falls in it.
 	for ch: Dictionary in made_chunks: ch["boxes"] = []
 	var index := {}
@@ -173,6 +200,19 @@ func _commit() -> void:
 		root.name = "Chunk"
 		root.position = ch.origin
 		TempleKit.fill(root,ch.sets)
+		if Look.isle():
+			var stone := Look.stone()
+			for mmi: Node in root.get_children(): (mmi as MultiMeshInstance3D).material_override = stone
+		# The ivy's meshes, made here on the main thread, as MultiMeshes beside the stone's.
+		var ivy: Array = []
+		for s: Array in (ch.get("ivy",[]) as Array):
+			var m := Look.mesh(s[0],int(s[1]))
+			if m != null: ivy.append([m,s[2],s[3],s[4],s[5]])
+		if not ivy.is_empty():
+			var at := root.get_child_count()
+			TempleKit.fill(root,ivy)
+			for i in range(at,root.get_child_count()):
+				(root.get_child(i) as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var body := StaticBody3D.new()
 		body.name = "Body"
 		body.collision_layer = LandArches.LAYER
