@@ -163,6 +163,7 @@ const EndlessBalloons = preload("res://scripts/endless/endless_balloons.gd")
 const EndlessTraffic = preload("res://scripts/endless/endless_traffic.gd")
 ## The rival race against one of them (Tab / R3 held on a bracketed plane).
 const RivalRace = preload("res://scripts/endless/rival_race.gd")
+const GhostLines = preload("res://scripts/endless/ghost_lines.gd")
 ## The shops beside their strips (scripts/endless/shop_sites.gd; --shops=0 none).
 const ShopSites = preload("res://scripts/endless/shop_sites.gd")
 const RegionDoors = preload("res://scripts/endless/region_doors.gd")
@@ -362,6 +363,8 @@ var balloons: Node3D
 var traffic: Node
 ## The rival race (scripts/endless/rival_race.gd), or null with no traffic.
 var race: Node
+## Ghost lines (--ghost-lines; scripts/endless/ghost_lines.gd), or null.
+var ghost_lines: Node
 ## The shops (scripts/endless/shop_sites.gd).
 var shops: Node
 ## The lighthouse and the pirate ships on the coast (scripts/endless/coast_sites.gd).
@@ -843,6 +846,10 @@ func _ready() -> void:
 			race = RivalRace.new()
 			add_child(race)
 			race.setup(seed)
+	if GhostLines.wanted():
+		ghost_lines = GhostLines.new()
+		add_child(ghost_lines)
+		ghost_lines.setup(self)
 	if look != null:
 		grass = EndlessGrass.new()
 		grass.setup(seed,look.ground)
@@ -1640,6 +1647,8 @@ func tick(delta: float) -> void:
 	FrameLog.mark(&"traffic")
 	if race != null: race.step(delta,self)
 	FrameLog.mark(&"race")
+	if ghost_lines != null: ghost_lines.step(delta,self)
+	FrameLog.mark(&"ghost_lines")
 	if shops != null: shops.step(delta,self)
 	FrameLog.mark(&"shops")
 	if finds != null: finds.step(delta,self)
