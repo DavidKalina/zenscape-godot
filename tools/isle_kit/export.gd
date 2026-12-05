@@ -24,6 +24,9 @@ const RuinKit = preload("res://scripts/ruin_kit.gd")
 const IvyCards = preload("res://tools/isle_kit/ivy_cards.gd")
 const LaunchArgs = preload("res://scripts/launch_args.gd")
 const Span = preload("res://scripts/ruin_kit_span.gd")
+# --- lane gorge-piers (loop isle-sets) ---
+const GorgePier = preload("res://scripts/ruin_kit_gorge_pier.gd")
+# --- end lane gorge-piers ---
 
 const OUT_MODELS := "res://assets/models/isle_kit"
 const OUT_SOURCE := "res://scratch/isle_kit"
@@ -42,6 +45,7 @@ const SETS := ["wall","rose_gable","stairs","grand_stair","turret","vault","floo
 ## A piece's baked id.
 static func id_of(piece: String, variant: String) -> String:
 	if piece in Span.PIECES: return "span_%s_%s" % [piece,variant]
+	if piece in GorgePier.PIECES: return "gorge_%s_%s" % [piece,variant] # lane gorge-piers
 	return "%s_%s_%s" % ["gothic" if piece in GOTHIC or piece in SETS else "aqueduct",piece,variant]
 
 static func _arg(key: String, fallback: String) -> String:
@@ -80,6 +84,8 @@ static func build(piece: String, seed_value: int, weathered: float, coarse := fa
 	# The gorge's spans (scripts/ruin_kit_span.gd, span_<piece>_<variant>):
 	# no coarse build, the far is the bake's cut of the near.
 	if piece in Span.PIECES: return Span.build(piece,seed_value,weathered)
+	# The gorge's piers and abutments (lane gorge-piers): gorge_<piece>_<variant>.
+	if piece in GorgePier.PIECES: return GorgePier.build(piece,seed_value,weathered)
 	push_error("isle kit export: no piece %s" % piece)
 	return null
 
