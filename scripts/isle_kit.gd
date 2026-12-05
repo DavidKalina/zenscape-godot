@@ -139,6 +139,7 @@ static func _load(id: StringName) -> Dictionary:
 static func piece(id: StringName) -> Node3D:
 	var node := Node3D.new()
 	node.name = String(id)
+	node.set_meta("isle_kit",id)
 	var m := meshes(id)
 	var stone := stone_material(id)
 	var ivy := ivy_material()
@@ -218,17 +219,45 @@ static func gothic(id: String, nth: int) -> StringName:
 	var v := "abc"[nth%3] if id == "arch" else "a"
 	return StringName("gothic_%s_%s" % [id,v])
 
-## The piece's hulls (kit units), for its collision.
+## Whether a baked piece `id` is in the kit.
+static func has(id: StringName) -> bool:
+	return ResourceLoader.exists(DIR+String(id)+".glb")
+
+static var _hulls := {}
+
+## The piece's hulls (kit units), for its collision; read once.
 static func hulls(id: StringName) -> Array:
-	var f := FileAccess.open(DIR+String(id)+".hulls.json",FileAccess.READ)
-	if f == null: return []
-	var data: Dictionary = JSON.parse_string(f.get_as_text())
+	_lock.lock()
+	var cached: Variant = _hulls.get(id)
+	_lock.unlock()
+	if cached != null: return cached
 	var out: Array = []
-	for pts: Array in data.get("hulls",[]):
-		var hull := PackedVector3Array()
-		for q: Array in pts: hull.append(Vector3(float(q[0]),float(q[1]),float(q[2])))
-		out.append(hull)
+	var f := FileAccess.open(DIR+String(id)+".hulls.json",FileAccess.READ)
+	if f != null:
+		var data: Dictionary = JSON.parse_string(f.get_as_text())
+		for pts: Array in data.get("hulls",[]):
+			var hull := PackedVector3Array()
+			for q: Array in pts: hull.append(Vector3(float(q[0]),float(q[1]),float(q[2])))
+			out.append(hull)
+	_lock.lock()
+	_hulls[id] = out
+	_lock.unlock()
 	return out
+
+## Every hull under `root` (baked pieces, each tagged by `piece` with meta
+## "isle_kit", their extensions and stumps their children), in `root`'s
+## frame, kit units.
+static func hulls_under(root: Node3D) -> Array:
+	var out: Array = []
+	_collect(root,Transform3D.IDENTITY,out,true)
+	return out
+
+static func _collect(node: Node3D, xf: Transform3D, out: Array, is_root: bool) -> void:
+	var here := xf if is_root else xf*node.transform
+	if node.has_meta("isle_kit"):
+		for hull: PackedVector3Array in hulls(node.get_meta("isle_kit")): out.append(here*hull)
+	for c in node.get_children():
+		if c is Node3D and not c is GeometryInstance3D: _collect(c,here,out,false)
 
 ## The piece's counts (<id>.bake.json).
 static func counts(id: StringName) -> Dictionary:

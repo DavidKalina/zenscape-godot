@@ -37,6 +37,14 @@ extends Node3D
 ##
 ## Params besides: seed, grow (GROW), weathered (WEATHERED), near (NEAR).
 ## --isle-grow=F tries another grow on every row.
+##
+## The baked kit (scripts/isle_kit.gd, docs/design/isle-kit/spec-isle-kit-
+## bake.md) by default: each piece the baked model of the same piece and a
+## variant by its seed (a/b/c), *_r where the span stands no left pier, its
+## piers extended down to the land and a broken span's stump seated on it
+## (IsleKit.extend, the feet the code piece would have), each drawn near
+## within IsleKit.FAR_AT and far past it; collision from the baked pieces'
+## hulls, as the code kit's. --isle-kit=code builds the code kit (the A/B).
 
 const Aqueduct = preload("res://scripts/ruin_kit_aqueduct.gd")
 const RuinKit = preload("res://scripts/ruin_kit.gd")
@@ -46,6 +54,7 @@ const BoxSolid = preload("res://scripts/endless/box_solid.gd")
 const LandArches = preload("res://scripts/endless/land_arches.gd")
 const LandField = preload("res://scripts/endless/land_field.gd")
 const LaunchArgs = preload("res://scripts/launch_args.gd")
+const IsleKit = preload("res://scripts/isle_kit.gd")
 
 ## The kit grown by this (uniformly, so its stones stay the isle's, only
 ## bigger): the span's clear opening Aqueduct.CLEAR (9.4 m at the defaults)
@@ -89,6 +98,10 @@ static func build(site: Dictionary) -> Node3D:
 	node._site = keep
 	return node
 
+## Whether the rows build the baked kit (not --isle-kit=code).
+static func baked() -> bool:
+	return not "--isle-kit=code" in LaunchArgs.user_args()
+
 static func grow_of(p: Dictionary) -> float:
 	for a: String in LaunchArgs.user_args():
 		if a.begins_with("--isle-grow="): return float(a.trim_prefix("--isle-grow="))
@@ -129,6 +142,7 @@ static func plan(skin: String, p: Dictionary, h: Callable, seed_value: int, g: f
 			r += 1
 	elif skin == "arcade":
 		var i := 0
+		var arches := 0
 		for item: Array in p.get("items",[]):
 			var at := a+dir*float(item[0])+Vector2(-dir.y,dir.x)*float(item[1])
 			var id := str(item[2])
@@ -142,11 +156,19 @@ static func plan(skin: String, p: Dictionary, h: Callable, seed_value: int, g: f
 				var wq := basis*(Vector3(q.x,0.0,q.y)*g)
 				low = minf(low,float(h.call(at.x+wq.x,at.y+wq.z)))
 			var frame := Transform3D(basis,Vector3(at.x,low-0.3*g,at.y))
+			var baked_id := IsleKit.gothic(id,arches)
+			if id == "arch": arches += 1
 			out.append({"frame":frame,"coarse":false,"columns":false,
 				"make":func(_coarse: bool) -> Node3D:
 					var root := Node3D.new()
 					var piece := RuinKit.piece(id,sd,w)
 					if piece != null: root.add_child(piece)
+					return root,
+				# The baked piece, or null (not baked: the code piece instead).
+				"bake":func() -> Node3D:
+					if not IsleKit.has(baked_id): return null
+					var root := Node3D.new()
+					root.add_child(IsleKit.piece(baked_id))
 					return root})
 			i += 1
 	return out
@@ -206,8 +228,47 @@ static func _run(out: Array, start: Vector2, dir: Vector2, yaw: float, pattern: 
 					var local := mid-from*span
 					piece.transform = Transform3D(Basis(Vector3.UP,PI) if turned else Basis.IDENTITY,Vector3(local,0.0,0.0))
 					root.add_child(piece)
+				return root,
+			# The same spans baked: each the baked piece of its kind and a
+			# variant by its seed, its piers extended to the code piece's feet.
+			"bake":func() -> Node3D:
+				var root := Node3D.new()
+				for i in range(from,to):
+					var c := pattern[i]
+					if c == ".": continue
+					var sd := seed_value+i
+					var mid := (i+0.5)*span
+					var prev := pattern[i-1] if i > 0 else "."
+					var turned := c == "<"
+					var left := turned or not prev in ["S","T","<"]
+					var kind: String = {"S":"span","T":"two_tier",">":"broken","<":"broken"}[c]
+					var id := StringName("aqueduct_%s%s_%s" % [kind,"" if left else "_r","abc"[absi(sd)%3]])
+					if not IsleKit.has(id):
+						root.free()
+						return null
+					var local := func(x: float, z: float) -> float: return float(ground.call(mid-x,-z)) if turned else float(ground.call(x+mid,z))
+					var node := IsleKit.piece(id)
+					node.transform = Transform3D(Basis(Vector3.UP,PI) if turned else Basis.IDENTITY,Vector3(mid-from*span,0.0,0.0))
+					IsleKit.extend(node,_feet(2|(1 if left else 0),local),sd,c in [">","<"])
+					root.add_child(node)
 				return root})
 		k0 = k1
+
+## The feet a code span would have (Aqueduct._finish "feet": each pier of
+## `piers` (1 left, 2 right), FOOTING under the lowest ground under it,
+## `ground` in the piece's frame), without building it.
+static func _feet(piers: int, ground: Callable) -> Array:
+	var out: Array = []
+	var half: float = Aqueduct.SPAN*0.5
+	for side: float in [-1.0,1.0]:
+		if not piers & (1 if side < 0.0 else 2): continue
+		var x := side*half
+		var low := INF
+		for dx: float in [-Aqueduct.PIER.x*0.5,Aqueduct.PIER.x*0.5]:
+			for dz: float in [-Aqueduct.PIER.y*0.5-Aqueduct.CUTWATER.x,Aqueduct.PIER.y*0.5+Aqueduct.CUTWATER.x]:
+				low = minf(low,float(ground.call(x+dx,dz)))
+		out.append(Vector3(x,low-Aqueduct.FOOTING,0.0))
+	return out
 
 # --- The build -------------------------------------------------------------------
 
@@ -225,10 +286,16 @@ func _make() -> void:
 	var made: Array = []
 	var all_boxes: Array = []
 	var tris := {"near_stone":0,"near_growth":0,"far_stone":0,"far_growth":0}
+	var use_baked := baked()
+	tris["kit"] = "baked" if use_baked else "code"
 	for ch: Dictionary in chunks:
 		if _quit: return
 		var make: Callable = ch.make
 		var site_xf: Transform3D = inv*(ch.frame as Transform3D)
+		var bk: Node3D = (ch.bake as Callable).call() if use_baked and ch.has("bake") else null
+		if bk != null:
+			_baked_chunk(bk,ch,site_xf,g,made,all_boxes,tris)
+			continue
 		# --isle-coarse: the coarse build near too (to weigh the full one's cost).
 		var all_coarse: bool = ch.coarse and "--isle-coarse" in LaunchArgs.user_args()
 		var full: Node3D = make.call(all_coarse)
@@ -301,6 +368,40 @@ func _make() -> void:
 	tris["grow"] = g
 	_made = {"chunks":made,"solid":{"g":solid,"reach":far+2.0},"stats":tris}
 
+## A chunk of baked pieces (`root`, the chunk's frame, kit units): its
+## hulls grown into boxes as the code chunk's, its triangles from the
+## pieces' counts, held as the code chunk is (Chunk > Grown > Near). Each
+## piece swaps to its far meshes itself (IsleKit.FAR_AT).
+static func _baked_chunk(root: Node3D, ch: Dictionary, site_xf: Transform3D, g: float, made: Array, all_boxes: Array, tris: Dictionary) -> void:
+	var hulls: Array = []
+	for hull: PackedVector3Array in IsleKit.hulls_under(root):
+		var lo := Vector3.INF
+		var hi := -Vector3.INF
+		for q in hull:
+			lo = lo.min(q*g)
+			hi = hi.max(q*g)
+		hulls.append(AABB(lo,hi-lo))
+	var boxes: Array = ArchBuild.collider_boxes(ArchBuild.columns(hulls,0.0)) if ch.columns else ArchBuild.merged(hulls)
+	for b: AABB in boxes: all_boxes.append(site_xf*b)
+	for n: Node in root.find_children("*","Node3D",true,false):
+		if not n.has_meta("isle_kit"): continue
+		var c := IsleKit.counts(n.get_meta("isle_kit"))
+		var cards: Dictionary = c.get("ivy_cards",{})
+		tris.near_stone += int(c.get("near_tris",0))
+		tris.near_growth += int(cards.get("near",0))
+		tris.far_stone += int(c.get("far_tris",0))
+		tris.far_growth += int(cards.get("far",0))
+	var holder := Node3D.new()
+	holder.name = "Chunk"
+	holder.transform = site_xf
+	var grown := Node3D.new()
+	grown.name = "Grown"
+	grown.scale = Vector3.ONE*g
+	holder.add_child(grown)
+	root.name = "Near"
+	grown.add_child(root)
+	made.append({"node":holder,"boxes":boxes,"baked":true})
+
 ## Triangles under `root` (the merged "Mesh": stone, growth), before its
 ## levels. From the arrays the kit keeps on its meshes (never read back from
 ## the renderer: on a worker that waits on the main thread).
@@ -364,7 +465,7 @@ func _commit() -> void:
 	if not left.is_empty():
 		var ch: Dictionary = left.pop_back()
 		var root: Node3D = ch.node
-		_dress(root)
+		if not ch.get("baked",false): _dress(root)
 		var body := StaticBody3D.new()
 		body.name = "Body"
 		body.collision_layer = LandArches.LAYER
