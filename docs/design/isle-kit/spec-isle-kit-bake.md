@@ -115,6 +115,23 @@ thick ivy. A bake that smooths the silhouette or thins the ivy fails.
    a flag for the A/B, collision from the baked kit's files, the three
    flight lines re-flown with offsets and wobble on medium weight with and
    without Boost, the frame-time A/B, the build time per site.
+4b. **Shadow cost, before any lengthening** (added by the loop's runner
+   while the user was away; task 4 measured the baked kit at +1.02 / +1.31
+   ms GPU under the viaduct against `--ruins=0`, over the 0.5 ms budget;
+   the code kit is +2.54). The visible pass adds only 14 draw calls and
+   0.13 M triangles; the shadow passes go from 155 to 296 draw calls and
+   0.39 M to 1.18 M triangles. First prove where the shadow triangles come
+   from (ivy cards, near stone, far models, every cascade), by turning
+   casters off one group at a time in a rendered run. Then cut it: ivy
+   casts nothing (the rule in 1b), and the stone casts from its far model
+   or a cheaper shadow-only mesh, in as few cascades as hold the look. The
+   stone must still throw its shadow on the land and on itself; show a
+   before and after pair at 07:00 and 16:30 under the viaduct and from the
+   air. Measure again, twice each, against `--ruins=0`. If 0.5 ms cannot
+   be met without the ruins losing their shadows, stop at the best state
+   that keeps them, and report the number; the user decides the trade.
+   Also say what the one frame over 20 ms near (-59, 261, 2704) is, if it
+   can be found cheaply (it comes about 60 frames after the site builds).
 5. **Spend the saving**: lengthen the viaduct and the lake aqueduct toward
    what the valley wants (the user found them short), inside the budgets.
 
