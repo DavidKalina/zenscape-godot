@@ -215,8 +215,11 @@ static func extend(node: Node3D, feet: Array, seed_value: int, broken := false) 
 ## how many arches the line placed before this one, so neighbours differ);
 ## the lancet wall, buttress, pier and fallen pier, placed once, only a.
 ## Seated whole as isle_ruin seats the code piece (no extensions).
+## The set pieces (loop isle-sets, lane pieces-bake) baked with more than one
+## variant, and how many; taken in turn by `nth` as the arch's are.
+const VARIANTS := {"arch":3,"wall":3,"stairs":2,"vault":2,"floor":2}
 static func gothic(id: String, nth: int) -> StringName:
-	var v := "abc"[nth%3] if id == "arch" else "a"
+	var v := "abc"[nth%int(VARIANTS.get(id,1))]
 	return StringName("gothic_%s_%s" % [id,v])
 
 ## Whether a baked piece `id` is in the kit.
