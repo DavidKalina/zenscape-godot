@@ -27,6 +27,9 @@ SPAN = [f"col{n}{s}{t}" for t in ("", "_tilt") for s in ("", "_snap", "_snapt") 
     "bridge", "bridge_broken", "bridge_brokent", "seat", "stub", "lintel"]
 # --- lane gorge-piers (loop isle-sets): scripts/ruin_kit_gorge_pier.gd PIECES, ids gorge_<piece>_<variant>.
 GORGE = ["pier_footing", "pier_shaft", "pier_cap", "pier_top", "abutment12", "abutment25"]
+# --- lane gorge-arcade: the gorge's arcade bays (scripts/ruin_kit_gorge_arcade.gd PIECES); the id is <piece>_<variant>.
+ARCADE = [f"arcade_{t}{s}" for t in ("low", "mid", "top") for s in ("", "_r", "_broken", "_broken_r", "_end")]
+# --- end lane gorge-arcade
 
 
 def run(cmd):
@@ -39,7 +42,7 @@ def run(cmd):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("piece", choices=["span", "two_tier", "broken", "span_r", "two_tier_r", "broken_r", "stump", "head", "pier_ext", "stump_pier",
-                                      "arch", "lancet_wall", "buttress", "pier", "fallen_pier"] + SETS + SPAN + GORGE,
+                                      "arch", "lancet_wall", "buttress", "pier", "fallen_pier"] + SETS + SPAN + GORGE + ARCADE,
                    help="*_r: the right pier only (a run's later pieces); pier_ext: a length of pier shaft stacked under a pier where the land falls away (scripts/isle_kit.gd extensions); stump_pier: a broken span's stump, seated on the land (the broken pieces are baked without it); arch, lancet_wall, buttress, pier, fallen_pier: the wedge's gothic pieces (RuinKit.piece), ids gothic_<piece>_<variant>")
     p.add_argument("--variant", default="a")
     p.add_argument("--seed", type=int, default=11)
@@ -53,6 +56,7 @@ def main():
     py = sys.executable
     gothic = a.piece in ("arch", "lancet_wall", "buttress", "pier", "fallen_pier") or a.piece in SETS
     pid = f"{'gorge' if a.piece in GORGE else 'span' if a.piece in SPAN else 'gothic' if gothic else 'aqueduct'}_{a.piece}_{a.variant}"
+    if a.piece in ARCADE: pid = f"{a.piece}_{a.variant}"  # lane gorge-arcade
     run([py, "tools/godot.py", "tools/isle_kit/export.tscn", "--",
          f"--piece={a.piece}", f"--variant={a.variant}", f"--seed={a.seed}", f"--weathered={a.weathered}",
          f"--ivy-near={a.ivy_near}", f"--ivy-far={a.ivy_far}"])
