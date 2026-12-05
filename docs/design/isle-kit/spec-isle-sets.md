@@ -203,6 +203,28 @@ lists (`tools/isle_kit.py` piece choices, `tools/isle_kit/export.gd`
    composed ruin using the wider kit, with the fly-through kept and made
    the point of the design. Old layout behind a flag. **Pause for the
    user's verdict.**
+   **The user, 2026-12-05:** "I also want to extend, or use the kit to
+   build like buildings or set pieces to fly through. A cathedral. A
+   sundered hall, a statue etc." The cathedral takes the ridge ("Yes, the
+   ridge"): a ruined cathedral whose nave is flown down its length,
+   between two rows of tall piers under the surviving vault ribs, in
+   through a broken west front and out through the east window; the roof
+   mostly gone, so the plane can also drop in from above; one tower
+   standing. It uses the round 4 lanes' wall panels and piers plus lane
+   **`cathedral-pieces`** (in parallel with them): a nave bay (a pair of
+   tall clustered piers at least 16 m apart clear, about 30 m tall, with
+   the transverse rib arch over the nave and a stub of clerestory wall;
+   whole, rib broken, and one pier fallen; bays repeat down the nave
+   every 12 to 16 m), and a tower in stackable stages (base, stage,
+   belfry with open lancets, broken crown), about 10 m square, 50 to 60 m
+   stacked. The nave line follows the gap rule in "Rules for every task"
+   (at least 14 m by 10 m). After the cathedral, in order and each its
+   own task with a pause: the sundered hall (a long hall split in two
+   over a break in the land; ask the user where), then the statue (a
+   colossal figure to fly round and under; it must be sculpted in Blender
+   as its own model with the kit's stone and ivy, not built from kit
+   blocks or code primitives, which the user rejected for the Amberlands
+   colossus; ask the user what figure and where before starting).
 3. **Flags.** Strings and poles of the Peak's flags
    (`scripts/endless/peak_flags.gd`, `peak_flag_sites.gd`,
    `shaders/peak_flags.gdshader`) on the two new sites where they mark a
