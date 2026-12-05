@@ -179,8 +179,9 @@ def vine(k, i, x0, length, through, size_at):
         t = s / steps
         x = x0 + amp * (math.sin(2 * math.pi * waves * t + ph) - (math.sin(ph) if not through else 0.0))
         pts.append((x, top - t * length, -0.02 * math.sin(t * 3.1)))
-    obs.append(tube(f"vine{k}_{i}", pts, 0.0045))
-    n = max(2, int(length / rng.uniform(0.15, 0.19)))
+    obs.append(tube(f"vine{k}_{i}", pts, 0.0065))
+    # Leaves spaced so the vine shows between them (the code ivy's stems show).
+    n = max(2, int(length / rng.uniform(0.21, 0.26)))
     for j in range(n):
         t = (j + rng.uniform(0.2, 0.8)) / n
         if through:
@@ -190,7 +191,7 @@ def vine(k, i, x0, length, through, size_at):
         size = size_at(t) * rng.uniform(0.8, 1.15)
         stalk = rng.uniform(0.015, 0.035)
         end = s0 + mathutils.Vector((side * stalk, -stalk * 0.3, rng.uniform(0.0, 0.02)))
-        obs.append(tube(f"vstalk{k}_{i}_{j}", [tuple(s0), tuple(end)], 0.0025))
+        obs.append(tube(f"vstalk{k}_{i}_{j}", [tuple(s0), tuple(end)], 0.0035))
         lf = leaf(f"leaf{k}_{i}_{j}", size, 5 if rng.random() < 0.5 else 3)
         lf.location = end
         lf.rotation_euler = (math.radians(rng.uniform(-50, 50)), math.radians(rng.uniform(-45, 45)),
@@ -210,10 +211,10 @@ def strand_cell(k):
         for i in range(rng.randint(4, 6)):
             a = mathutils.Vector((rng.uniform(-0.45, 0.45), rng.uniform(-0.45, 0.45), 0))
             d = mathutils.Vector((math.cos(rng.uniform(0, 6.28)), math.sin(rng.uniform(0, 6.28)), 0)) * rng.uniform(0.25, 0.45)
-            obs.append(tube(f"twig{k}_{i}", [tuple(a), tuple(a + d * 0.5 + mathutils.Vector((0, 0.03, 0))), tuple(a + d)], 0.004))
+            obs.append(tube(f"twig{k}_{i}", [tuple(a), tuple(a + d * 0.5 + mathutils.Vector((0, 0.03, 0))), tuple(a + d)], 0.006))
         placed = []
         tries = 0
-        while len(placed) < 11 and tries < 4000:
+        while len(placed) < 8 and tries < 4000:
             tries += 1
             p = mathutils.Vector((rng.uniform(-0.36, 0.36), rng.uniform(-0.28, 0.42), rng.uniform(-0.03, 0.03)))
             # A ragged outline: fewer leaves toward the corners.

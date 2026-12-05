@@ -42,6 +42,10 @@ const CARD_FLOOR := 0.6
 ## they shrink instead of holding solid; at 0.3 they read as green blobs at
 ## 300 m, where the code kit's coarse ivy has all but faded.
 const FAR_CARD_HOLD := 0.0
+## The strand leaves' tint (the growth shader's card_tint): the strand
+## atlas's open leaves came out brighter and yellower in sun than the code
+## ivy's deep green (user, after task 1b); darker, the red cut most.
+const CARD_TINT := Vector3(0.52, 0.66, 0.74)
 
 static var _meshes := {}
 static var _stone := {}
@@ -77,6 +81,7 @@ static func ivy_material(far := false) -> ShaderMaterial:
 		_ivy.set_shader_parameter("fill",IsleRuin._arg("--ivy-fill=",IsleRuin.IVY_FILL))
 		_ivy.set_shader_parameter("card_fill",CARD_FILL)
 		_ivy.set_shader_parameter("card_floor",CARD_FLOOR)
+		_ivy.set_shader_parameter("card_tint",CARD_TINT)
 		_ivy_far = _ivy.duplicate()
 		_ivy_far.set_shader_parameter("card_hold",FAR_CARD_HOLD)
 	var out := _ivy_far if far else _ivy

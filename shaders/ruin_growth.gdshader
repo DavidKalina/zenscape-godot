@@ -72,6 +72,9 @@ uniform float card_cut = 0.45;
 uniform float card_hold = 0.3;
 uniform vec3 card_stem = vec3(0.42, 0.36, 0.3);
 uniform float card_floor = 0.4;
+// The strand atlas's leaves (cells 4..7) multiplied by this (1 leaves them
+// as baked; the baked isle kit darkens and cools them to the code ivy's).
+uniform vec3 card_tint = vec3(1.0);
 // A card's sky fill over a leaf's: a clump passes the light round inside it,
 // so one in shade reads as leaves, not a dark lump.
 uniform float card_fill = 1.9;
@@ -199,6 +202,7 @@ void fragment() {
 		// The leaves' own light (the bake's), its spread narrowed so a card in
 		// shade keeps its leaves instead of a dark lump.
 		base *= mix(card_stem, vec3(card_floor + (2.0 - 2.0 * card_floor) * t.r), t.b);
+		if (cell > 3.5) base *= mix(vec3(1.0), card_tint, t.b);
 	}
 	ALBEDO = base;
 	ROUGHNESS = 0.9;
