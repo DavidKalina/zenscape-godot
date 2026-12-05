@@ -187,10 +187,21 @@ static func extensions(foot_y: float, seed_value: int) -> Array:
 
 ## `node` (a baked piece, kit units) with its piers extended: each of `feet`
 ## (the code piece's foot per pier, its frame) gets its extensions as
-## children.
-static func extend(node: Node3D, feet: Array, seed_value: int) -> void:
+## children. `broken` (a broken span, baked without its stump: tools/isle_kit/
+## export.gd): its right foot (x > 0, the code stump's) gets the stump
+## instead, aqueduct_stump_pier_<a|b|c>, seated with its footing on the land
+## there (the code foot is FOOTING under the lowest ground under the pier),
+## so it stands its own STUMP height out of the land or the water, as the
+## code kit's does, not a column down from the piece's flat ground.
+static func extend(node: Node3D, feet: Array, seed_value: int, broken := false) -> void:
 	var k := 0
 	for f: Vector3 in feet:
+		if broken and f.x > 0.0:
+			var stump := piece(StringName("aqueduct_stump_pier_%s" % "abc"[absi(hash([seed_value,"stump"]))%3]))
+			stump.position = f+Vector3(0.0,Aqueduct.FOOTING,0.0)
+			node.add_child(stump)
+			k += 1
+			continue
 		for e: Dictionary in extensions(f.y,seed_value*31+k):
 			var ext := piece(e.id)
 			ext.position = Vector3(f.x,float(e.y),f.z)

@@ -42,19 +42,23 @@ static func build(piece: String, seed_value: int, weathered: float, coarse := fa
 		"span": return Aqueduct.span(seed_value,weathered,3,false,flat,coarse)
 		"two_tier": return Aqueduct.two_tier(seed_value,weathered,3,false,flat,coarse)
 		# isle_ruin's ">" (and "<", the same piece turned): the left pier
-		# standing, the right fallen to a stump.
-		"broken": return Aqueduct.broken(seed_value,weathered,true,"stump",false,flat,coarse)
+		# standing, the right fallen. Baked "gone", without its stump: the
+		# stump is its own piece (stump_pier), seated on the land at the code
+		# stump's foot (scripts/isle_kit.gd extend), not stood on the piece's
+		# flat ground and extended down as a standing pier is.
+		"broken": return Aqueduct.broken(seed_value,weathered,true,"gone",false,flat,coarse)
 		# A run's later pieces (isle_ruin: piers 2 after a standing span, and
 		# ">" with left=false after one): the right pier only, the left being
 		# the previous piece's.
 		"span_r": return Aqueduct.span(seed_value,weathered,2,false,flat,coarse)
 		"two_tier_r": return Aqueduct.two_tier(seed_value,weathered,2,false,flat,coarse)
-		"broken_r": return Aqueduct.broken(seed_value,weathered,false,"stump",false,flat,coarse)
+		"broken_r": return Aqueduct.broken(seed_value,weathered,false,"gone",false,flat,coarse)
 		# The kit's own pieces (RuinKit.PIECES aqueduct_stump, aqueduct_end),
 		# which have no coarse build: the far is the bake's cut of the near.
 		"stump": return Aqueduct.stump(seed_value,weathered,flat)
 		"head": return Aqueduct.head(seed_value,weathered,true,false,flat)
 		"pier_ext": return pier_ext(seed_value,weathered)
+		"stump_pier": return stump_pier(seed_value,weathered)
 	push_error("isle kit export: no piece %s" % piece)
 	return null
 
@@ -66,6 +70,16 @@ static func build(piece: String, seed_value: int, weathered: float, coarse := fa
 ## extensions are stacked under it from the top of its footing down, so the
 ## cutwaters run on down from the piece's own to the land. No ivy (the code
 ## kit's grows from tops; a pier's shaft has none).
+## A broken span's stump (Aqueduct.broken right "stump"): its fallen pier,
+## snapped STUMP + 0.6 over its ground, on flat ground (foot at -FOOTING),
+## cutwaters on it. Nothing else: the broken piece carries the rubble.
+static func stump_pier(seed_value: int, weathered: float) -> Node3D:
+	var flat := func(_x: float, _z: float) -> float: return 0.0
+	var b: RuinKit.Build = Aqueduct._build(seed_value,weathered,"AqueductStumpPier",flat,false)
+	var top: float = b.rng.randf_range(Aqueduct.STUMP.x,Aqueduct.STUMP.y)+0.6
+	Aqueduct._pier(b,0.0,Aqueduct._pier_foot(b,0.0),Aqueduct.SPRING,0.0,Aqueduct.PIER,Aqueduct.CUTWATER.y+Aqueduct._sunk(b),top)
+	return b.finish()
+
 const EXT := 4.0
 static func pier_ext(seed_value: int, weathered: float) -> Node3D:
 	var b := RuinKit.Build.new(seed_value,weathered,"AqueductPierExt")

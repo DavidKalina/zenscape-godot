@@ -1,15 +1,15 @@
 {
  "id": "aqueduct_broken_b",
- "near_tris": 2499,
- "far_tris": 895,
+ "near_tris": 2497,
+ "far_tris": 897,
  "tex": 1024,
  "code_near": {
-  "ivy": 25266,
-  "stone": 3848
+  "ivy": 26985,
+  "stone": 3278
  },
  "code_coarse": {
-  "ivy": 8329,
-  "stone": 2137
+  "ivy": 9742,
+  "stone": 1946
  },
  "ivy_cards": {
   "far": 300,

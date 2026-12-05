@@ -4,12 +4,12 @@
  "far_tris": 699,
  "tex": 1024,
  "code_near": {
-  "ivy": 22610,
-  "stone": 2463
+  "ivy": 20842,
+  "stone": 2055
  },
  "code_coarse": {
-  "ivy": 7840,
-  "stone": 1422
+  "ivy": 7680,
+  "stone": 1395
  },
  "ivy_cards": {
   "far": 300,
