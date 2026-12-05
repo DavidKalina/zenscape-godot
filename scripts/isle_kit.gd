@@ -4,7 +4,7 @@ extends RefCounted
 ## (scripts/endless/kinds/isle_ruin.gd), loaded as model files from
 ## assets/models/isle_kit/ the way the temple kit's are (scripts/temple_kit.gd).
 ##
-## Each piece `<id>` (aqueduct_span_a ...) is, in kit units (isle_ruin grows
+## Each piece `<id>` (aqueduct_span_a ..., gothic_arch_a ...) is, in kit units (isle_ruin grows
 ## it by its GROW):
 ##   <id>.glb             the stone: meshes <id> (near) and <id>_far, UVs, no
 ##                        colour; drawn by shaders/ruin_stone_baked.gdshader
@@ -207,6 +207,16 @@ static func extend(node: Node3D, feet: Array, seed_value: int, broken := false) 
 			ext.position = Vector3(f.x,float(e.y),f.z)
 			node.add_child(ext)
 		k += 1
+
+## The wedge's gothic pieces (isle_ruin's arcade skin, RuinKit.piece ids):
+## baked as gothic_<id>_<variant> (tools/isle_kit/export.gd GOTHIC). The arch,
+## placed four times on the wedge, has variants a/b/c, taken in turn (`nth`:
+## how many arches the line placed before this one, so neighbours differ);
+## the lancet wall, buttress, pier and fallen pier, placed once, only a.
+## Seated whole as isle_ruin seats the code piece (no extensions).
+static func gothic(id: String, nth: int) -> StringName:
+	var v := "abc"[nth%3] if id == "arch" else "a"
+	return StringName("gothic_%s_%s" % [id,v])
 
 ## The piece's hulls (kit units), for its collision.
 static func hulls(id: StringName) -> Array:

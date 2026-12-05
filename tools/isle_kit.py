@@ -9,7 +9,7 @@
    art/blender/isle_kit/isle_kit_bake.py (through tools/blender.py).
 3. Godot imports the new files.
 
-<id> is aqueduct_<piece>_<variant>. The game loads it with scripts/isle_kit.gd;
+<id> is aqueduct_<piece>_<variant> (gothic_<piece>_<variant> for the wedge's gothic pieces). The game loads it with scripts/isle_kit.gd;
 see it beside the code piece with tools/harness/isle_kit_compare.gd.
 """
 
@@ -31,8 +31,9 @@ def run(cmd):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("piece", choices=["span", "two_tier", "broken", "span_r", "two_tier_r", "broken_r", "stump", "head", "pier_ext", "stump_pier"],
-                   help="*_r: the right pier only (a run's later pieces); pier_ext: a length of pier shaft stacked under a pier where the land falls away (scripts/isle_kit.gd extensions); stump_pier: a broken span's stump, seated on the land (the broken pieces are baked without it)")
+    p.add_argument("piece", choices=["span", "two_tier", "broken", "span_r", "two_tier_r", "broken_r", "stump", "head", "pier_ext", "stump_pier",
+                                      "arch", "lancet_wall", "buttress", "pier", "fallen_pier"],
+                   help="*_r: the right pier only (a run's later pieces); pier_ext: a length of pier shaft stacked under a pier where the land falls away (scripts/isle_kit.gd extensions); stump_pier: a broken span's stump, seated on the land (the broken pieces are baked without it); arch, lancet_wall, buttress, pier, fallen_pier: the wedge's gothic pieces (RuinKit.piece), ids gothic_<piece>_<variant>")
     p.add_argument("--variant", default="a")
     p.add_argument("--seed", type=int, default=11)
     p.add_argument("--weathered", type=float, default=0.6)
@@ -43,7 +44,8 @@ def main():
     p.add_argument("--ivy-far", type=int, default=300, help="the far ivy's triangles")
     a = p.parse_args()
     py = sys.executable
-    pid = f"aqueduct_{a.piece}_{a.variant}"
+    gothic = a.piece in ("arch", "lancet_wall", "buttress", "pier", "fallen_pier")
+    pid = f"{'gothic' if gothic else 'aqueduct'}_{a.piece}_{a.variant}"
     run([py, "tools/godot.py", "tools/isle_kit/export.tscn", "--",
          f"--piece={a.piece}", f"--variant={a.variant}", f"--seed={a.seed}", f"--weathered={a.weathered}",
          f"--ivy-near={a.ivy_near}", f"--ivy-far={a.ivy_far}"])

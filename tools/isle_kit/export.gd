@@ -14,7 +14,8 @@ extends Node
 ##                                     the ivy as leaf cards (tools/isle_kit/ivy_cards.gd)
 ##   assets/models/isle_kit/<id>.hulls.json
 ##                                     the code kit's hulls (kit units)
-## <id> is aqueduct_<piece>_<variant>. The piece is built in kit units, its
+## <id> is aqueduct_<piece>_<variant>, gothic_<piece>_<variant> for the
+## wedge's gothic pieces (GOTHIC). The piece is built in kit units, its
 ## ground flat at 0 (isle_ruin passes the land; the land under a run is
 ## task 2's), not wet (isle_ruin's).
 
@@ -29,6 +30,14 @@ const OUT_SOURCE := "res://scratch/isle_kit"
 ## cards; far: one card each), unless --ivy-near / --ivy-far.
 const IVY_NEAR := 2500
 const IVY_FAR := 300
+
+## The gothic pieces the wedge's arcade places (placed.gd nahanni/isle_wedge),
+## baked as gothic_<piece>_<variant>; the rest are aqueduct_<piece>_<variant>.
+const GOTHIC := ["arch","lancet_wall","buttress","pier","fallen_pier"]
+
+## A piece's baked id.
+static func id_of(piece: String, variant: String) -> String:
+	return "%s_%s_%s" % ["gothic" if piece in GOTHIC else "aqueduct",piece,variant]
 
 static func _arg(key: String, fallback: String) -> String:
 	for a: String in LaunchArgs.user_args():
@@ -59,6 +68,10 @@ static func build(piece: String, seed_value: int, weathered: float, coarse := fa
 		"head": return Aqueduct.head(seed_value,weathered,true,false,flat)
 		"pier_ext": return pier_ext(seed_value,weathered)
 		"stump_pier": return stump_pier(seed_value,weathered)
+	# The wedge's gothic pieces (isle_ruin's arcade skin: RuinKit.piece, seated
+	# on the land whole). The kit has no coarse build of them: the far is the
+	# bake's cut of the near.
+	if piece in GOTHIC: return RuinKit.piece(piece,seed_value,weathered)
 	push_error("isle kit export: no piece %s" % piece)
 	return null
 
@@ -121,7 +134,7 @@ func _ready() -> void:
 	var variant := _arg("variant","a")
 	var seed_value := int(_arg("seed","11"))
 	var weathered := float(_arg("weathered","0.6"))
-	var id := "aqueduct_%s_%s" % [piece,variant]
+	var id := id_of(piece,variant)
 	var node := build(piece,seed_value,weathered)
 	if node == null:
 		get_tree().quit(1)
