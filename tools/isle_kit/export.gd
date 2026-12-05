@@ -44,6 +44,10 @@ static func build(piece: String, seed_value: int, weathered: float, coarse := fa
 		# isle_ruin's ">" (and "<", the same piece turned): the left pier
 		# standing, the right fallen to a stump.
 		"broken": return Aqueduct.broken(seed_value,weathered,true,"stump",false,flat,coarse)
+		# The kit's own pieces (RuinKit.PIECES aqueduct_stump, aqueduct_end),
+		# which have no coarse build: the far is the bake's cut of the near.
+		"stump": return Aqueduct.stump(seed_value,weathered,flat)
+		"head": return Aqueduct.head(seed_value,weathered,true,false,flat)
 	push_error("isle kit export: no piece %s" % piece)
 	return null
 

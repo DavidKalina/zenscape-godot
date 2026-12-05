@@ -27,6 +27,9 @@ const APART := 30.0
 
 var base := Vector3.ZERO
 var pieces := {}
+## The code piece's near box (kit units), for the close views of a piece
+## that is not a span (stump, head): they aim at its middle, not a span's arch.
+var aim := AABB()
 
 func drive() -> void:
 	await open("studies/endless_flight.tscn")
@@ -44,6 +47,7 @@ func drive() -> void:
 	code.name = "CodePiece"
 	var full := Export.build(piece,int(info.seed),float(info.weathered))
 	RuinKit.merge(full)
+	if not piece in ["span","two_tier","broken"]: aim = (full.get_node("Mesh") as MeshInstance3D).mesh.get_aabb()
 	_drop_body(full)
 	RuinLod.add(full)
 	full.name = "Near"
@@ -67,6 +71,14 @@ func drive() -> void:
 	code.global_position = base+Vector3(-APART*0.5,0.0,0.0)
 	baked.global_position = base+Vector3(APART*0.5,0.0,0.0)
 	pieces = {"code":code,"baked":baked}
+	var fh: RefCounted = study.field
+	if aim.size != Vector3.ZERO:
+		# A small piece (stump, head) seated on the land at its own spot, as
+		# isle_ruin seats an arcade item: the yard's flat rolls a metre or two
+		# over 30 m, enough to bury a stump in the grass.
+		for node: Node3D in [code,baked]:
+			node.global_position.y = float(fh.height(node.global_position.x,node.global_position.z))-0.3
+	say("ground: code %.2f baked %.2f (yard %.2f)" % [float(fh.height(code.global_position.x,code.global_position.z)),float(fh.height(baked.global_position.x,baked.global_position.z)),base.y])
 	var code_near: Dictionary = info.code_near
 	var code_far: Dictionary = info.code_coarse
 	var ivy: Dictionary = info.ivy_cards
@@ -93,6 +105,19 @@ func _eyes(v: String) -> Array:
 	var cl: Vector3 = (pieces.code as Node3D).global_position
 	var bl: Vector3 = (pieces.baked as Node3D).global_position
 	var mid := base+Vector3(0.0,h,0.0)
+	if aim.size != Vector3.ZERO and v in ["close","hang","skim"]:
+		# Around the piece's own box: its middle c, its reach r (m).
+		var g := IsleRuin.GROW
+		var c := aim.get_center()*g
+		var r := maxf(aim.size.x,maxf(aim.size.y,aim.size.z))*g*0.5
+		var out: Array = []
+		for k: Array in [["_code",cl],["_baked",bl]]:
+			var p: Vector3 = k[1]+c
+			match v:
+				"close": out.append([p+Vector3(-0.9*r,0.1*r,1.6*r),p,k[0]])
+				"hang": out.append([p+Vector3(-0.4*r,0.5*r,1.1*r),p+Vector3(0.0,0.2*r,0.0),k[0]])
+				"skim": out.append([p+Vector3(-2.2*r,0.6*r,0.9*r),p+Vector3(0.6*r,0.0,0.0),k[0]])
+		return out
 	match v:
 		"close":
 			# From the front, 7 m off, at a pier's foot, up at the arch's spring.
