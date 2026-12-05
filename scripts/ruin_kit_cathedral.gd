@@ -191,10 +191,13 @@ static func _clerestory(b: Build, side: float) -> void:
 		RuinKit._courses(b,pose,x0,x1,spring,torn,d,hole,0.5*b.course)
 		# The arcade's springers: its ring on this pier's side, as far as
 		# the wall (and a stone or two more) still stands.
-		var ring_top := func(x: float) -> float:
-			var off := absf(x)
-			return 99.0 if off < absf(reach[0 if dir < 0.0 else 1])+0.5 else -99.0
-		RuinKit._ring_order(b,pose,cx,spring,h,radius,0.0,ring,d-RuinKit.RECESS,7,99,-dir,RuinKit._stone(b,1.03),0,ring_top,true,0.0,-dir)
+		# Its half runs on to the crown midway to the next bay's pier, where
+		# the next bay's half meets it (the arcade reads as arches along the
+		# nave, not piers with springers); a weathered half has lost its top
+		# few voussoirs.
+		var keep := 7
+		if b.rng.randf() < 0.4*b.weathered: keep = b.rng.randi_range(3,5)
+		RuinKit._ring_order(b,pose,cx,spring,h,radius,0.0,ring,d-RuinKit.RECESS,7,keep,-dir,RuinKit._stone(b,1.03),0,Callable(),true,0.0,-dir)
 	# A string course along its nave face under the clerestory (the
 	# triforium's sill): a moulded band, gapped.
 	var band := _k(ARCADE+8.5)

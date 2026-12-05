@@ -1,19 +1,19 @@
 {
  "id": "cath_bay_a",
- "near_tris": 3995,
+ "near_tris": 3998,
  "far_tris": 1100,
  "tex": 1024,
  "code_near": {
-  "ivy": 50271,
-  "stone": 7774
+  "ivy": 54712,
+  "stone": 7483
  },
  "code_coarse": {
-  "ivy": 50271,
-  "stone": 7774
+  "ivy": 54712,
+  "stone": 7483
  },
  "ivy_cards": {
   "far": 400,
-  "near": 1998
+  "near": 2000
  },
  "seed": 11,
  "weathered": 0.6,
