@@ -93,7 +93,19 @@ lists (`tools/isle_kit.py` piece choices, `tools/isle_kit/export.gd`
    reaches, stubs and stairs clinging to the walls, denser toward one
    climax and never a wall of stone. Measure the real wall positions in
    game before placing (the land warps; do not trust table arithmetic).
-   Keep the handoff's gorge lines flyable. **The loop pauses here for the
+   **The user's word on this, 2026-12-05: "Make the gorge tighter and
+   meaner."** So in the gorge the general gap rule does not hold: threaded
+   gaps go down to about 9 m wide and 7 m high (measure the plane's span
+   and say the margin left), obstacles come in quick succession through
+   the pinches (over one, under the next, bank through a diagonal), some
+   sit at river height and some force a choice late, and there need not be
+   an easy way round each one. What still holds: a line exists through the
+   whole gorge that a hand can fly at medium weight with and without
+   Boost, proved with offsets (±1.5 m) and wobble; climbing out over the
+   rim is always possible; nothing is a blind wall straight after a bend
+   with no time to react at full speed (say the sight time before each
+   obstacle, at least about 1.2 s with Boost).
+   The handoff's old gorge lines need not survive; replace them. **The loop pauses here for the
    user's verdict.**
 2. **The ridge.** Rebuild `nahanni/isle_wedge` (91.6, 797.8) as one
    composed ruin using the wider kit, with the fly-through kept and made
