@@ -247,3 +247,39 @@ storm taped and fair weather at the chase (`--storm`). Bumping a restored
 balloon: caught and thrown, jolt 1 m, stays on its tape. Stills:
 `captures/ghost_guests/record_t8.png` and `chase_t8.png`. Clouds are not
 guests and differ.
+## World reactions (2026-12-05)
+
+The world reacts to the flying ghost as to the player's plane, for the look
+only. A small hook, `scripts/endless/passers.gd` (`game.passers`): a passer
+`put`s its pose each frame it flies; `list()` holds the ones put this frame or
+last. The ghost puts itself while it rolls, chases or peels (one line in
+`ghost_lines.gd` after `_draw_pose`). The player's plane keeps its own path
+through each system; the list is the rest. With none flying, each system
+skips its passer work (same cost as before). `--ghost-react=0` (or
+`--passers=0`) turns it off.
+
+- Grass: `GrassReact.pass_wash` drops the passer's wash puffs on the player's
+  terms (its own clock and spot; the player's `_wash` now shares `_wash_from`).
+- Trees: through the same push map (trees take 40% of it), nothing new.
+- Kicked grass and petals: `EndlessMotes.extra_washes`, carried on the passer's way.
+- Water: the sea gets a third wake track (`ghost_points`, `ghost_count`,
+  `ghost_head`, `ghost_spread` in endless_sea.gdshader, skipped while
+  ghost_count < 2; EndlessSea `passer_at`, `_lay` shared with the plane's).
+  Every water (rivers, ponds, sea): `WaterContact._passers_step` throws a
+  rooster tail (its own emitters, made the first time) and lays foam and belly
+  rings; no cushion, wingtips, sound, screen or splash events.
+- Birds: a perched flock the passer comes at bursts off along its way and
+  peels aside (`EndlessBirds._passer_flush`); it doesn't ride with it.
+- Not followed: near misses, scoring, tree knocks, debris bursts (near-miss
+  driven), the meadow coveys (`grass_birds`, a timed ration for the player's
+  line), clock seeds, Peak snow furrows, cloud wakes, fish.
+
+Proof (throwaway, `scratch/ghost_react/react.gd`, medium): a line recorded
+through the real recorder low over the valley, then (`--skim`) its rows
+replaced by a 4 m meadow pass past the trees and a 3 m river skim, chased
+twice from 75-120 m back, passers on then off: grass puffs round the ghost
+5-7 vs 0, ghost wash k up to 0.69 vs 0, water marks up to 78 vs 0, ghost
+spray 361 frames vs 0, birds flushed 3-4 vs 1-2. Stills in
+`captures/ghost_react/` (`on_/off_t05_near`, `t06_near`, `t10_near`). The
+sea's third track was checked headless only (laid while flying, run out
+4 s after); not seen in a still over the sea.
