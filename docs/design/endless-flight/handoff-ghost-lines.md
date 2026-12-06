@@ -173,3 +173,52 @@ flag. Not run (prototype round).
 - How the ghost reads in motion at distance in a window (stills only).
 - An exported build reading `assets/ghost_lines/*.json` (the export filter
   already takes `assets/**/*.json`).
+
+## Guests (2026-12-05)
+
+The rule for what of the world a line keeps besides its plane
+(`scripts/endless/line_guests.gd`, header):
+
+- Things placed by the seed (land, trees, rocks, ruins) need nothing.
+- A thing that moves or comes and goes on its own clock joins as a guest:
+  a node in the group `line_guests` with `line_guest_name` and
+  `line_record_begin()`, `line_record_step(t, plane_pos)`,
+  `line_record_end(t0) -> data or null` (plain JSON),
+  `line_restore(data, t, path)` (each frame the line is out; `t` is the
+  line's clock, 0 while parked; `data` is null for older lines) and
+  `line_release()` (fade back to its own ways). Saved in the line's JSON
+  under `guests`, by name. Lines without it load and play as before.
+- A thing that should only stay out of the way keeps nothing and holds
+  itself back near `path` in `line_restore`.
+
+The guests are out from when the plane comes within 1.2 km of a parked
+line's start (again only after going 1.6 km off), from a Lines-page pick
+at once, and through the chase. They are put away after the result.
+
+- **Balloons** (`endless_balloons.gd`, "Line guests"): each balloon that
+  came within 600 m of the plane is kept: its cloth, size and kind, and its
+  track (1 Hz while it hangs still, 5 Hz while it rocks or is bumped, with
+  jolt, rock, swing, dent and shudder), so the recorder's bump plays at the
+  same moment. While a line is out, the spawner puts none within 600 m of
+  it and fades out the ones there. The line's own stand at the line's clock
+  and fade in as they came. The player can bump them (the live springs add
+  on top). Released, they fade out and the spawner carries on. The odd
+  find groups (wilderness) are taped but never put back or held back, so
+  finds are untouched. A 26 s line with 9 balloons: about 2.7 KB a balloon
+  (the line's own rows are 34 KB).
+- **Light** (`LineLight`): the sun's phase and the weather (kind, build)
+  every 2 s. Put back, the day's clock eases to the line's over 2 s and
+  follows its clock. The weather is held at the line's. Put away, both
+  ease back over 2 s to the player's own clock and weather, which kept
+  running. `--ghost-light=0` records it but never puts it back.
+
+Proof (throwaway `scratch/ghost/guests.gd`): recorded among 10 balloons
+and bumped one, kept 9. Flew away, put 6 strays by the line, chose it.
+Parked: 9 restored within 0.17 m of their place at t 0, no strays, hour
+back to the line's. Chase: every 0.5 s, all 9 within 0.33 m, none
+missing, no strays, light following. After: none played, clock and
+weather handed back. Same with a pass-by only (`--no-choose`) and with a
+storm taped and fair weather at the chase (`--storm`). Bumping a restored
+balloon: caught and thrown, jolt 1 m, stays on its tape. Stills:
+`captures/ghost_guests/record_t8.png` and `chase_t8.png`. Clouds are not
+guests and differ.

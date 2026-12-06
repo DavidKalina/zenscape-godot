@@ -34,11 +34,16 @@ extends Node3D
 ##   tag says who is out and both start again.
 ## The HUD (ghost_lines_hud.gd) shows the result in a small tilted tag by the
 ## plane, and while out of touch only a short draining bar.
+## - Guests (line_guests.gd): what moves in the world (the balloons) and the
+##   light (hour, weather; --ghost-light=0 not put back) are taped with the
+##   line under "guests" and put back while it is out: from when the plane
+##   comes within GUEST_NEAR of its start (or it is chosen) through the chase.
 
 const PlaneFigure = preload("res://scripts/plane_figure.gd")
 const PlaneGroundScale = preload("res://scripts/plane_ground_scale.gd")
 const LaunchArgs = preload("res://scripts/launch_args.gd")
 const Hud = preload("res://scripts/endless/ghost_lines_hud.gd")
+const LineGuests = preload("res://scripts/endless/line_guests.gd")
 
 const SAMPLES := "res://assets/ghost_lines/"
 const FORMAT := 1
@@ -151,6 +156,15 @@ var _rec_clock := 0.0
 var _next_row := 0.0
 var kept := 0
 
+# Guests (line_guests.gd): put back from GUEST_NEAR of a parked line's start
+# (again only once the plane has been GUEST_NEAR+GUEST_SLACK off, or the line
+# is chosen) and through its chase; put away after it.
+const GUEST_NEAR := 1200.0
+const GUEST_SLACK := 400.0
+var line_guests := LineGuests.new()
+var guests_out := false
+var _guest_armed := true
+
 static func wanted() -> bool:
 	var args := LaunchArgs.user_args()
 	return "--ghost-lines" in args or "--ghost-lines=1" in args
@@ -176,6 +190,7 @@ func setup(g: Node) -> void:
 	add_child(layer)
 	_hud = Hud.new()
 	layer.add_child(_hud)
+	line_guests.setup(self,g)
 	_load_letters()
 	load_lines()
 	park_next()
@@ -214,7 +229,8 @@ func _read(path: String) -> Dictionary:
 	for r: Array in d.get("rows",[]): rows.append(PackedFloat32Array(r))
 	if rows.size() < 4: return {}
 	return {"id":str(d.id),"owner":str(d.get("owner","?")),"sample":bool(d.get("sample",false)),"name":str(d.get("name","")),
-		"rows":rows,"lift":float(d.get("lift",0.0)),"end":float((rows[-1] as PackedFloat32Array)[0]),"path":path}
+		"rows":rows,"lift":float(d.get("lift",0.0)),"end":float((rows[-1] as PackedFloat32Array)[0]),"path":path,
+		"guests":d.get("guests",{}) if d.get("guests") is Dictionary else {},"points":LineGuests.path_of(rows,float(d.get("rate",RATE)))}
 
 ## Keeps the taped stretch since the last takeoff as a line. Returns its id ("" if there is none to keep).
 func keep(owner := "You", sample := false, line_name := "") -> String:
@@ -234,6 +250,8 @@ func keep(owner := "You", sample := false, line_name := "") -> String:
 	var id := ("sample-" if sample else "")+world_id()+"-"+(line_name if line_name != "" else stamp)
 	var d := {"format":FORMAT,"id":id,"world":world_id(),"map":int(MAPS.get(world_id(),1)),"owner":owner,"sample":sample,
 		"name":line_name,"made":Time.get_datetime_string_from_system(),"rate":RATE,"lift":snappedf(_rec_lift-t0,0.001),"cols":COLS,"rows":out_rows,"probe":probe}
+	var kept_guests := line_guests.end(t0)
+	if not kept_guests.is_empty(): d["guests"] = kept_guests
 	var path := dir+id+".json"
 	var f := FileAccess.open(path,FileAccess.WRITE)
 	if f == null:
@@ -277,6 +295,7 @@ func letters_of(id: String) -> Dictionary:
 ## lines, not the one just flown when there are others.
 func park_next() -> void:
 	var was := str(line.get("id",""))
+	_guests_away()
 	line = {}
 	state = "none"
 	_drop_figure()
@@ -341,6 +360,7 @@ func step(delta: float, g: Node) -> void:
 	var held: bool = game.stage != null and game.stage.holding()
 	if not held: _record(delta)
 	if not held and game.overlay == null and Input.is_action_just_pressed(&"fly_keep_line"): _keep_pressed()
+	_guests_frame(delta)
 	if line.is_empty():
 		_hud.step(delta,game,self)
 		return
@@ -544,6 +564,7 @@ func _record(delta: float) -> void:
 	if _rec_clock >= _next_row:
 		_next_row = _rec_clock+1.0/RATE
 		_rec.append(_row())
+	line_guests.step(_rec_clock,game.plane.position)
 	# Started on the ground: the line's air time counts from the lift.
 	if not on and _rec_lift < 0.0: _rec_lift = _rec_clock
 	if _rec_lift < 0.0: return
@@ -566,6 +587,8 @@ func _keep_pressed() -> void:
 		return
 	_rec = [_row()]
 	_rec_live = true
+	line_guests.begin()
+	line_guests.step(_rec_clock,game.plane.position)
 	_next_row = _rec_clock+1.0/RATE
 	_rec_lift = -1.0 if game.hand_landing.on_ground() else _rec_clock
 	print("ghost lines: started at %s, on ground %s" % [game.plane.position.round(),game.hand_landing.on_ground()])
@@ -577,6 +600,7 @@ func _finish() -> void:
 	_rec_live = false
 	var id := keep()
 	if id == "":
+		line_guests.cancel()
 		_rec.clear()
 		print("ghost lines: not kept (%.1f s in the air)" % length)
 		_hud.note("NO LINE","too short to keep")
@@ -585,6 +609,8 @@ func _finish() -> void:
 	_pinned = id
 	print("ghost lines: kept %s, %.1f s, starts %s" % [id,length,state])
 	park_next()
+	# Its guests are put back once the plane has gone off and come again.
+	_guest_armed = false
 	_hud.note("LINE KEPT","%d s · waiting at its start" % roundi(length))
 
 ## The pause menu's Lines page picked line `id`: it waits at its start, and
@@ -592,9 +618,11 @@ func _finish() -> void:
 func choose(id: String, bring := true) -> bool:
 	_rec_live = false
 	_rec.clear()
+	line_guests.cancel()
 	_pinned = id
 	park_next()
 	if line.is_empty() or str(line.id) != id: return false
+	_guest_armed = true
 	print("ghost lines: chose %s" % id)
 	if not bring: return true
 	var start := _row_pos(0)
@@ -616,6 +644,36 @@ static func title_of(l: Dictionary) -> String:
 	if stamp.length() < 12 or not stamp.is_valid_int(): return "%s · %s" % [str(l.owner),str(l.id)]
 	const MONTHS := ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
 	return "%s · %d %s %s:%s" % ["Your line" if str(l.owner) == "You" else str(l.owner),int(stamp.substr(6,2)),MONTHS[clampi(int(stamp.substr(4,2))-1,0,11)],stamp.substr(8,2),stamp.substr(10,2)]
+
+# --- Guests (line_guests.gd) -------------------------------------------------------
+
+## The line's guests put back at its clock while it is out (0 while parked),
+## put away when it is done or the plane has gone far from it.
+func _guests_frame(delta: float) -> void:
+	line_guests.tick(delta)
+	var at := -1.0
+	if not line.is_empty():
+		match state:
+			"parked":
+				var start := _row_pos(0)
+				var me: Vector3 = game.plane.position
+				var far := Vector2(me.x-start.x,me.z-start.z).length()
+				if far > GUEST_NEAR+GUEST_SLACK: _guest_armed = true
+				elif guests_out or (_guest_armed and far < GUEST_NEAR): at = 0.0
+			"roll","chase":
+				at = minf(t,float(line.end))
+	if at >= 0.0:
+		guests_out = true
+		line_guests.restore(line.guests,at,line.points)
+	elif guests_out:
+		_guests_away()
+		# Not again until the plane has gone off (or the line is chosen).
+		_guest_armed = false
+
+func _guests_away() -> void:
+	if not guests_out: return
+	guests_out = false
+	line_guests.release()
 
 ## How long the line being taped is (s), -1 with none.
 func recording() -> float:
