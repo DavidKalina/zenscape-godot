@@ -43,9 +43,9 @@ random, and after each chase the next is picked among the others.
   does nothing.
 - **Pause menu, Lines** (`scripts/endless/ui/lines_page.gd`): the world's
   lines, the player's newest first, then the samples, each with its length,
-  the distance to its start and the letters. Picking one parks its plane and
-  puts the player 400 m back from its start, flying at it
-  (`GhostLines.choose`).
+  the distance to its start and the letters. Picking one starts the player
+  parked on the ground beside its plane, wingtip to wingtip; throttle up and
+  you both take off (`GhostLines.choose`; see "Start beside it" below).
 - Kept lines are saved as `<world>-<date-time>.json` with the world id, a
   map version (`MAPS` in ghost_lines.gd, bump it when a world's land is
   reshaped) and the land's height every second along the line; a line whose
@@ -283,3 +283,84 @@ spray 361 frames vs 0, birds flushed 3-4 vs 1-2. Stills in
 `captures/ghost_react/` (`on_/off_t05_near`, `t06_near`, `t10_near`). The
 sea's third track was checked headless only (laid while flying, run out
 4 s after); not seen in a still over the sea.
+
+## Start beside it (2026-12-05)
+
+Picking a line on the Lines page now parks the player on the ground beside
+its ghost, wingtip to wingtip (13 m aside, same heading, on the flatter and
+clearer side), instead of 400 m back in the air. Throttle up and both roll
+and lift together. The pass-by and landing-beside starts stay for a line
+met in the world without picking it.
+
+Files: `scripts/endless/ghost_runin.gd` (the search and the run-in's
+maths), one grouped section "Start beside it" in `ghost_lines.gd` (plus
+small hooks in `_starts`, `_start`, `_fly`, `_guests_frame`, `park_next`),
+`land_trees.gd` `near_begin`/`near_end` (builds only the tree blocks round
+the strip, without waiting), the trail's cache key.
+
+- **Taped from the ground**: both parked where it stood (row 0).
+- **Taped in the air**: a run-in is made in front of it, in memory only
+  (the saved file is untouched): a strip of dry, even turf found behind row
+  0 (back along its way up to the 15 s limit, up to 120 m to either side,
+  the strip along the way, aimed at row 0 or between), the medium plane's
+  measured full-throttle roll (1.8 s, 10 m, lifting at 11 m/s), then a
+  Hermite climb into row 0 with row 0's position, way and speed. The last
+  1.6 s ease the pose onto row 0's. Turned down when the strip is wet,
+  rough (uphill over 8% or downhill over 20%, bumps over 0.8 m) or has
+  trees, rocks or ruins in it, or the climb turns over 1 rad/s, pitches
+  over 0.5 rad/s, climbs over 0.5 rad, comes within 0.4 m + 12% of the
+  distance (up to 8 m) of the land, passes through something standing, or
+  the run-in takes over 15 s.
+- **No strip**: an air start. The player is put flying 28 m behind and 12 m
+  aside at row 0's speed. The ghost flies a 3 s lead-in (straight along row
+  0's way, or coming in level or down onto it when that would cut the land)
+  while the HUD tag counts 3-2-1 "hold straight", then GO.
+- **Waiting for the player**: the ghost sits until the player rolls. On the
+  ground its clock follows the player: the later of where the player's
+  rolled distance and its speed fall on the ghost's roll, never back, at
+  most 3x real time, held on its wheels until the player's wheels leave.
+  Then it hurries to its lift (within about 0.8 s) and flies the run-in
+  and the line at their own pace.
+- **The line's own clock**: the flown line is the taped one with the
+  run-in's rows ahead and its times moved on by `begin()`. `line_clock()`
+  (`t - begin()`), `begun()` and the signal `line_begun(id)` mark when the
+  recorded line starts: anything scored should count from there. The
+  stay-close rule counts from the later of that and the lift + 3 s.
+  Guests show the line's start state until it begins. The trail comes out
+  of the ghost from the run-in's lift.
+- **Cost**: the search is spread over frames at most 3 ms each
+  (`SEEK_US`). Measured alone: 1.2 ms (ground line, 2 frames) to 85 ms
+  (meadow line, all 747 candidates turned down, 34 frames); slowest frame
+  4.1 ms. The player moves when it is done.
+
+Proof (throwaway, `scratch/runin/`): `record.gd` taped lines through the
+real Y key, `start.gd` picks one (`GhostLines.choose`) and flies it through
+the real input (pilots `hand`, `late` 2 s before throttle, `weak` 0.4
+throttle, `wobble` stick weave, with and without boost). All 48 runs matched.
+
+| line | start | run-in | strip back | min clear | join dv / angle | gap run-in / join / line |
+|---|---|---|---|---|---|---|
+| meadow2, 19 m over the meadow | run-in | 5.0 s | 86 m | 5.5 m | 0.24 m/s, 0.4 deg | 19 / 11 / 6 m |
+| river, 12 m over water | run-in | 5.8 s | 101 m | 3.7 m | 0.89 m/s, 1.4 deg | 13 / 9 / 11 m |
+| narrows, 22 m up | run-in | 7.1 s | 133 m | 5.3 m | 0.22 m/s, 0.3 deg | 14 / 10 / 9 m |
+| mid, 61 m up | run-in | 9.6 s | 181 m | 5.5 m | 0.66 m/s, 1.0 deg | 28 / 22 / 20 m |
+| meadow, 17 m up, bumpy wet ground behind | air | 3 s | - | 11.5 m | 0.16 m/s | 43 / 28 / 28 m |
+| high, by the ring, 67 m up | air | 3 s | - | 10.3 m | 0.2 m/s | 33 / 31 / 34 m |
+| valley high, 221 m up | air | 3 s | - | 218 m | 0 | 31 / 13 / 12 m |
+| from the ground | ground | - | - | - | - | 0 / 13 / 22 m |
+
+Position, heading and speed match exactly at the join (the run-in ends on
+row 0); "join dv" is the step in velocity between the last run-in row and
+the line's own first rows, under the line's own row-to-row steps there (0.6
+to 2.4 m/s). The run-in's largest step is the lift's rotation (about 1.3
+m/s). Ghost and player wheels left within 0.1 s in every run (weak throttle
+too).
+
+Stills (`captures/runin/`, git-ignored): `meadow2_parked.png`,
+`meadow2_parked_close.png`, `meadow2_takeoff.png`, `meadow2_join.png`,
+`air_air_count.png` (the 3), `air_join.png`.
+
+Not verified: a human flying it; the parked camera after a pick shows the
+game's LANDED card (the parked launch's own); the pad; tree blocks built
+for the strip on a slow machine (they are built on the workers before the
+strip is checked for trees, a frame or more later).

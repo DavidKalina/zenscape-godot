@@ -24,6 +24,8 @@ extends Node3D
 ##   landing beside it (within LAND_R; it lifts as your wheels leave,
 ##   skipping its roll) starts it. A pass plays its taped roll, hurried to
 ##   LIFT_SOON s when longer, then it flies the line at its taped pace.
+##   Chosen on the Lines page instead: the player is parked beside it and
+##   both take off together ("Start beside it" below, ghost_runin.gd).
 ## - Stay close. The plane is "with" the ghost while it is within NEAR m of
 ##   where the ghost is, was up to BEHIND s ago, or will be up to AHEAD s on
 ##   (so trailing it on its line, or a little ahead of it on its line, both
@@ -45,6 +47,7 @@ const LaunchArgs = preload("res://scripts/launch_args.gd")
 const Hud = preload("res://scripts/endless/ghost_lines_hud.gd")
 const Trail = preload("res://scripts/endless/ghost_trail.gd")
 const LineGuests = preload("res://scripts/endless/line_guests.gd")
+const Runin = preload("res://scripts/endless/ghost_runin.gd")
 
 const SAMPLES := "res://assets/ghost_lines/"
 const FORMAT := 1
@@ -81,8 +84,6 @@ const AWAY := 160.0
 const LAND_R := 90.0
 ## The ghost's wheels leave at most this long after the start (s).
 const LIFT_SOON := 3.0
-## A line chosen on the Lines page: the plane is put this far back from its start (m).
-const BRING := 400.0
 
 ## Stay close.
 const NEAR := 45.0
@@ -304,6 +305,9 @@ func park_next() -> void:
 	_guests_away()
 	line = {}
 	state = "none"
+	_beside = false
+	runin = {}
+	_seek = {}
 	_drop_figure()
 	if lines.is_empty(): return
 	var pick: Array = []
@@ -367,6 +371,7 @@ func step(delta: float, g: Node) -> void:
 	if not held: _record(delta)
 	if not held and game.overlay == null and Input.is_action_just_pressed(&"fly_keep_line"): _keep_pressed()
 	_guests_frame(delta)
+	_seek_step()
 	if line.is_empty():
 		if trail != null: trail.step(delta,self)
 		_hud.step(delta,game,self)
@@ -399,6 +404,9 @@ func step(delta: float, g: Node) -> void:
 
 ## A low pass over it, or landing beside it and rolling again, starts it.
 func _starts(me: Vector3, start: Vector3, across: float) -> void:
+	if _beside:
+		_beside_starts()
+		return
 	var flying: bool = game.hand_landing.flying()
 	var aloft := float((line.rows[0] as PackedFloat32Array)[11]) < 0.5
 	if flying and _away and me.y-start.y < PASS_UP and me.y-start.y > (-PASS_UP if aloft else -8.0):
@@ -429,6 +437,7 @@ func _start(how: String) -> void:
 	if how == "land":
 		t = lift
 		_pre_rate = 1.0
+	_start_beside(how)
 	gap = 0.0
 	out = 0.0
 	lost = false
@@ -437,12 +446,15 @@ func _start(how: String) -> void:
 
 func _fly(delta: float, me: Vector3) -> void:
 	var lift := float(line.lift)
-	if t < lift:
+	if _follow and t < lift:
+		t = _follow_clock(delta,lift)
+	elif t < lift:
 		t += delta*_pre_rate
 		if t > lift: t = lift+(t-lift)/_pre_rate
 	else:
 		t += delta
 		state = "chase"
+	_begin_step()
 	var end := float(line.end)
 	_pose_at(minf(t,end))
 	# Stay close: the nearest of where it is, was (BEHIND s) and will be (AHEAD s).
@@ -453,7 +465,8 @@ func _fly(delta: float, me: Vector3) -> void:
 	while s <= to+0.001:
 		gap = minf(gap,me.distance_to(_pos_at(s)))
 		s += 0.2
-	if t >= lift+SETTLE:
+	# Nothing counts through a run-in or an air start's lead-in.
+	if t >= maxf(lift+SETTLE,begin()):
 		if gap > NEAR: out += delta
 		else: out = 0.0
 		if out >= GRACE:
@@ -625,7 +638,7 @@ func _finish() -> void:
 	_hud.note("LINE KEPT","%d s · waiting at its start" % roundi(length))
 
 ## The pause menu's Lines page picked line `id`: it waits at its start, and
-## with `bring` the plane is put BRING m back from it, flying at it.
+## with `bring` the player is started beside it (`_bring`, ghost_runin.gd).
 func choose(id: String, bring := true) -> bool:
 	_rec_live = false
 	_rec.clear()
@@ -636,17 +649,169 @@ func choose(id: String, bring := true) -> bool:
 	_guest_armed = true
 	print("ghost lines: chose %s" % id)
 	if not bring: return true
-	var start := _row_pos(0)
-	var lift := float(line.lift)
-	var way := _pos_at(minf(lift+2.0,float(line.end)))-_pos_at(lift)
-	var dir := Vector2(way.x,way.z)
-	var h0 := float((line.rows[0] as PackedFloat32Array)[4])
-	dir = dir.normalized() if dir.length() > 2.0 else Vector2(-sin(h0),-cos(h0))
-	var back := Vector2(start.x,start.z)-dir*BRING
-	var y := maxf(start.y+(12.0 if pose.ground else 0.0),float(game.field.height(back.x,back.y))+20.0)
-	game._launch(Vector3(back.x,y,back.y),atan2(-dir.x,-dir.y),false)
-	_away = true
+	_bring()
 	return true
+
+# --- Start beside it (a line chosen on the Lines page) ------------------------------
+#
+# The player is parked on the ground beside the ghost, wingtip to wingtip.
+# A line taped from the ground stands where it stood; one taped in the air
+# gets a run-in in front of it (a roll on a strip found behind it and a climb
+# into row 0, ghost_runin.gd), kept in memory only: the line flown is the
+# taped one with the run-in's rows ahead of it and its clock moved on by
+# `begin()`, so the trail, the passers and the pose work on through it. With
+# no strip in reach: an air start, the player just behind and aside, a
+# LEAD s straight lead-in counted down 3-2-1.
+#
+# Waiting for the player: the ghost rolls when the player rolls. On the
+# ground its clock follows the player along the roll (the later of where the
+# player's rolled distance and where its speed are on the ghost's roll, never
+# back, at most 3x real time, held short of its lift); it lifts when the
+# player's wheels leave (hurried to its lift within about 0.8 s if behind),
+# then flies its run-in and the line at their pace.
+#
+# The recorded line has begun when `t >= begin()` (`line_clock() >= 0`,
+# `begun()`, signal `line_begun`): anything scored counts from there; the
+# stay-close rule counts from the later of that and the lift+SETTLE.
+
+signal line_begun(id: String)
+
+## The plan the chosen line was started on (ghost_runin.gd `plan`; {} with none).
+var runin := {}
+var _beside := false
+var _follow := false
+var _rolled := 0.0
+var _roll_s := PackedFloat32Array()
+var _wheels_last := 0.0
+var _begun := false
+var _count := -1
+
+## When the taped line's row 0 comes on the ghost's clock (s; 0 without a run-in).
+func begin() -> float:
+	return float(line.get("begin",0.0))
+
+## The ghost's time on the taped line's own clock (negative through a run-in).
+func line_clock() -> float:
+	return t-begin()
+
+func begun() -> bool:
+	return state in ["roll","chase"] and t >= begin()
+
+## The search for where to start (ghost_runin.gd), spread over frames at most
+## SEEK_US a frame; the player is moved when it is done (a few frames).
+const SEEK_US := 3000
+var _seek := {}
+
+func _bring() -> void:
+	_seek = Runin.search(game,line)
+	_beside = true
+
+func _seek_step() -> void:
+	if _seek.is_empty(): return
+	if not Runin.advance(_seek,SEEK_US): return
+	runin = _seek.result
+	_seek = {}
+	line = _flown(line,runin)
+	park()
+	_roll_table()
+	var p: Dictionary = runin.park
+	var kind := str(runin.kind)
+	print("ghost lines: start %s, run-in %.1f s, begin %.2f, side %+d, searched %d in %.1f ms (%d frames, slowest %.1f ms)" % [kind,float(runin.secs),begin(),int(runin.side),int(runin.tried),float(runin.ms),int(runin.slices),float(runin.slowest_ms)])
+	if kind == "air":
+		game._launch(p.at,float(p.heading),false)
+		game.plane.resume(float(p.speed),float(p.pitch))
+		_start("air")
+	else:
+		game._launch(p.at,float(p.heading),true)
+		_beside = true
+	_away = true
+
+## The line with the run-in's rows ahead of it, its clock moved on by the run-in.
+static func _flown(l: Dictionary, plan: Dictionary) -> Dictionary:
+	var f := l.duplicate()
+	var pre: Array = plan.get("rows",[])
+	var b := float(plan.get("begin",0.0))
+	f["begin"] = b
+	f["lift"] = float(plan.get("lift",l.lift))
+	f["runin"] = str(plan.get("kind",""))
+	if pre.is_empty(): return f
+	var rows: Array = pre.duplicate()
+	for r: PackedFloat32Array in l.rows:
+		var c := r.duplicate()
+		c[0] += b
+		rows.append(c)
+	f["rows"] = rows
+	f["end"] = float(l.end)+b
+	return f
+
+## The distance rolled at each row up to the lift (for following the player).
+func _roll_table() -> void:
+	_roll_s = PackedFloat32Array()
+	_wheels_last = 0.0
+	var acc := 0.0
+	for i in line.rows.size():
+		var r := line.rows[i] as PackedFloat32Array
+		if i > 0:
+			var q := line.rows[i-1] as PackedFloat32Array
+			acc += Vector2(r[1]-q[1],r[3]-q[3]).length()
+		_roll_s.append(acc)
+		if r[0] > float(line.lift): break
+		# The last moment its wheels are down (the pose reads the nearer row's).
+		if r[11] > 0.5:
+			var nxt := line.rows[mini(i+1,line.rows.size()-1)] as PackedFloat32Array
+			_wheels_last = r[0]+maxf(nxt[0]-r[0],0.0)*0.45
+
+## Parked beside it: the player's throttle (rolling) or a hop starts it.
+func _beside_starts() -> void:
+	if not _seek.is_empty(): return
+	if game.hand_landing.flying() or (game.hand_landing.on_ground() and float(game.plane.speed) > 0.5):
+		_start("beside")
+
+func _start_beside(how: String) -> void:
+	_follow = how == "beside"
+	_rolled = 0.0
+	_begun = false
+	_count = -1
+	if how == "beside" or how == "air":
+		_pre_rate = 1.0
+		_beside = false
+	else:
+		runin = {}
+
+## The ghost's clock on the ground, following the player (see above).
+func _follow_clock(delta: float, lift: float) -> float:
+	if game.hand_landing.on_ground():
+		var v := float(game.plane.speed)
+		_rolled += v*delta
+		var target := maxf(_t_rolled(_rolled),_t_at_speed(v))
+		return clampf(target,t,minf(t+delta*3.0,_wheels_last))
+	return minf(t+delta*clampf((lift-t)/0.8,1.0,6.0),lift)
+
+func _t_rolled(d: float) -> float:
+	for i in range(1,_roll_s.size()):
+		if _roll_s[i] >= d:
+			var a := line.rows[i-1] as PackedFloat32Array
+			var b := line.rows[i] as PackedFloat32Array
+			return lerpf(a[0],b[0],(d-_roll_s[i-1])/maxf(_roll_s[i]-_roll_s[i-1],0.0001))
+	return float(line.lift)
+
+func _t_at_speed(v: float) -> float:
+	for i in _roll_s.size():
+		var r := line.rows[i] as PackedFloat32Array
+		if r[8] >= v: return r[0] if i == 0 else lerpf((line.rows[i-1] as PackedFloat32Array)[0],r[0],0.5)
+	return float(line.lift)
+
+## The begin moment, and an air start's count.
+func _begin_step() -> void:
+	if str(line.get("runin","")) == "air" and t < begin():
+		var c := ceili(begin()-t)
+		if c != _count:
+			_count = c
+			_hud.note(str(c),"hold straight")
+	if not _begun and t >= begin():
+		_begun = true
+		if str(line.get("runin","")) == "air": _hud.note("GO","")
+		line_begun.emit(str(line.id))
 
 ## A line's name on the Lines page, and when it was made ("" for a sample).
 static func title_of(l: Dictionary) -> String:
@@ -672,7 +837,8 @@ func _guests_frame(delta: float) -> void:
 				if far > GUEST_NEAR+GUEST_SLACK: _guest_armed = true
 				elif guests_out or (_guest_armed and far < GUEST_NEAR): at = 0.0
 			"roll","chase":
-				at = minf(t,float(line.end))
+				# On the line's own clock: its start state through a run-in.
+				at = clampf(t-begin(),0.0,float(line.end)-begin())
 	if at >= 0.0:
 		guests_out = true
 		line_guests.restore(line.guests,at,line.points)

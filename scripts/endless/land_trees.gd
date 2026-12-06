@@ -527,6 +527,44 @@ func prime(at: Vector3) -> void:
 	stats.prime_ms = (Time.get_ticks_usec()-began)/1000.0
 	_planned_at = Vector3.INF
 
+## Only the blocks within `reach` of `at` (enough for `inside` there, not
+## the rings `prime` stands; a chosen ghost line's strip, scripts/endless/
+## ghost_runin.gd), built on the workers without waiting: `near_begin` asks
+## them (the task ids), `near_end` stands them once every task is done
+## (false until then; `wait` waits).
+var _near_done: Array = []
+
+func near_begin(at: Vector3, reach: float) -> Array:
+	var ids: Array = []
+	if not enabled: return ids
+	for key: Vector2i in _wanted_blocks(at,reach):
+		if _blocks.has(key): continue
+		ids.append(WorkerThreadPool.add_task(_near_task.bind(key)))
+	return ids
+
+func near_end(ids: Array, at: Vector3, wait := false) -> bool:
+	for id: int in ids:
+		if not wait and not WorkerThreadPool.is_task_completed(id): return false
+	for id: int in ids: WorkerThreadPool.wait_for_task_completion(id)
+	_lock.lock()
+	var done := _near_done.duplicate()
+	_near_done.clear()
+	_lock.unlock()
+	# Stood as if the eye were there (a block far from the eye is otherwise let go).
+	var eye := _eye
+	_eye = at
+	for next: Dictionary in done: _commit(next)
+	_eye = eye
+	return true
+
+func _near_task(key: Vector2i) -> void:
+	if _quit: return
+	var result: Dictionary = _build("b",key,Field.new(seed),_plan_for())
+	result["ended"] = Time.get_ticks_usec()
+	_lock.lock()
+	_near_done.append(result)
+	_lock.unlock()
+
 ## Whether block ("b") or far cell ("f") `key` meets a region border's band
 ## (built by _build_mixed), in a world of regions.
 func _in_band(field: RefCounted, kind: String, key: Vector2i) -> bool:
