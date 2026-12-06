@@ -39,6 +39,11 @@ extends Node3D
 ##   recorded line only and out of the whole line (so losing it early scores
 ##   low). The best per line is kept in the ghost dir's scores.json. (An old
 ##   letters.json is left alone and not read.)
+## - On the line (`on_line`, 0..1): while chasing, how near the plane is to
+##   the line by the score's own trace distance (ghost_score.gd `_credit`),
+##   times how nearly it flies the line's way (ON_ALIGN), eased over ON_EASE
+##   s. The trail lights up with it (ghost_trail.gd); `--ghost-glow` adds a
+##   soft glow round the player's plane that swells with it (ghost_glow.gd).
 ## The HUD (ghost_lines_hud.gd) shows the result in a small tilted tag by the
 ## plane, and while out of touch only a short draining bar.
 ## - Guests (line_guests.gd): what moves in the world (the balloons) and the
@@ -56,6 +61,7 @@ const Trail = preload("res://scripts/endless/ghost_trail.gd")
 const LineGuests = preload("res://scripts/endless/line_guests.gd")
 const Score = preload("res://scripts/endless/ghost_score.gd")
 const Runin = preload("res://scripts/endless/ghost_runin.gd")
+const Glow = preload("res://scripts/endless/ghost_glow.gd")
 
 const SAMPLES := "res://assets/ghost_lines/"
 const FORMAT := 1
@@ -103,6 +109,11 @@ const SETTLE := 3.0
 ## the next line is parked.
 const PEEL := 4.0
 const SIT := 5.0
+## On the line: the cosine between the plane's way and the line's from which
+## it starts counting and at which it counts in full (about 57 and 32 degrees);
+## the easing's time constant (s).
+const ON_ALIGN := Vector2(0.55,0.85)
+const ON_EASE := 0.18
 
 ## Pale silver-blue all over, a sky-blue trim: never the player's
 ## terracotta, cream and teal, and light enough to read against the valley.
@@ -162,6 +173,10 @@ var _ring: MeshInstance3D
 var _window: Control
 ## The trail out of the flying ghost's tail (ghost_trail.gd; null with --ghost-trail=0).
 var trail: MeshInstance3D
+## On the line, 0..1 (eased), and its target this frame; the glow (--ghost-glow, else null).
+var on_line := 0.0
+var on_target := 0.0
+var glow: MeshInstance3D
 
 # The recorder.
 var _rec: Array = []         # rows since the button
@@ -215,6 +230,9 @@ func setup(g: Node) -> void:
 	if Trail.wanted():
 		trail = Trail.new()
 		add_child(trail)
+	if Glow.wanted():
+		glow = Glow.new()
+		add_child(glow)
 	line_guests.setup(self,g)
 	# The line's moves and hits are kept as a guest, for the percent match.
 	line_guests.own(Score.MovesGuest.new(g))
@@ -445,6 +463,10 @@ func step(delta: float, g: Node) -> void:
 	else: _hold = -1.0
 	_guests_frame(delta)
 	_seek_step()
+	if not (state in ["roll","chase"]): on_target = 0.0
+	on_line = lerpf(on_line,on_target,1.0-exp(-delta/ON_EASE))
+	if on_line < 0.001 and on_target <= 0.0: on_line = 0.0
+	if glow != null: glow.step(on_line,game)
 	if line.is_empty():
 		if trail != null: trail.step(delta,self)
 		_hud.step(delta,game,self)
@@ -549,6 +571,7 @@ func _fly(delta: float, me: Vector3) -> void:
 	var end := float(line.end)
 	_pose_at(minf(t,end))
 	score.step(delta,t,me,game)
+	on_target = _on_target()
 	# Stay close: the nearest of where it is, was (BEHIND s) and will be (AHEAD s).
 	gap = INF
 	var from := maxf(t-BEHIND,0.0)
@@ -566,6 +589,18 @@ func _fly(delta: float, me: Vector3) -> void:
 			return
 	else: out = 0.0
 	if t >= end: _result(true)
+
+## On the line this frame, before easing: the score's trace credit at its
+## distance to the line, times how nearly the plane flies the line's way there.
+func _on_target() -> float:
+	if score == null or score.done or score.progress < 0.0 or t < score.begin_t or t > score.end_t: return 0.0
+	var near := Score._credit(float(score.off))
+	if near <= 0.0: return 0.0
+	var v: Vector3 = game.plane.velocity
+	var s := float(score.near_t)
+	var way: Vector3 = _pos_at(minf(s+0.25,float(line.end)))-_pos_at(maxf(s-0.25,0.0))
+	if v.length() < 3.0 or way.length() < 0.2: return 0.0
+	return near*smoothstep(ON_ALIGN.x,ON_ALIGN.y,v.normalized().dot(way.normalized()))
 
 func _result(matched: bool) -> void:
 	lost = not matched

@@ -603,3 +603,57 @@ are the sea plane, not read: the ring would sit at the lake bed and be
 hidden); the LANDED card's `held` with `--landing=old` (the old card has no
 `held`, so it isn't held there). `place_lines_hud.gd` reads `summary.shown`
 and may still leave room for the held card.
+
+## Line visibility and on-the-line feedback (2026-12-06)
+
+Asked after a chase: the line a bit more visible, and some sign you are
+following it.
+
+- **Brighter line** (ghost_trail.gd): a warmer, deeper amber
+  `COLOR` (1.0, 0.74, 0.36), `WING_ALPHA` 0.32 -> 0.42, `CORE_ALPHA`
+  0.6 -> 0.85, core `CORE` 0.09 -> 0.14 m and `CORE_PX` 0.0042 -> 0.006.
+  `NEAR_FADE` 10-45 m -> 6-28 m: in a close chase (the ghost ~0.6 s ahead)
+  the whole stretch between you and the ghost sat inside the old fade, which
+  is most of why it read faint.
+- **On the line** (ghost_lines.gd `on_line`, 0..1, default on): each chase
+  frame, the score's own trace credit at the score's distance to the line
+  (ghost_score.gd `_credit(off)`: full within 8 m, none by 35 m), times how
+  nearly the plane's velocity runs along the line's way at its nearest point
+  (`ON_ALIGN`: cosine 0.55 to 0.85, about 57 to 32 degrees), eased with a
+  0.18 s time constant (`ON_EASE`). Zero outside the scored stretch and when
+  not chasing. The trail then turns mint `LIT_COLOR` (0.5, 1.0, 0.8) and up
+  to `LIT_BOOST` 45% more opaque within `LIT_NEAR` 90 m of the plane, fading
+  to plain amber by `LIT_FAR` 260 m, written into the vertex colours the
+  ribbon already rebuilds each frame (no new per-frame work beyond one
+  distance per point).
+- **`--ghost-glow`** (opt-in, ghost_glow.gd): one additive camera-facing quad
+  (9 m, mint) 2.5 m behind the player's plane from the eye, its strength a
+  shader uniform that swells with `on_line`. Hidden when the signal is off.
+
+Proof (throwaway `scratch/score/score.gd`, the score lane's driver, with a
+`swing` mode and `--onlog`): a recorded Nahanni line chased faithful (3 m
+wobble): `on_line` 0.96-1.00 throughout once scored; swing (on the line, then
+38 m off and 8 m up, every 12 s): 1.00 on, down through 0.43 at 27 m to 0.00
+past 35 m, back up to 1.00, smooth both ways; loose (24-30 m off): 0.1-0.35,
+trace 21. Smoke passes with `--world=nahanni --ghost-lines` (and
+`--ghost-glow`).
+
+Stills (`captures/ghost_line_feedback/`, git-ignored; rendered from the
+chase camera at fixed points of the line): `before_*`/`after_*` (16:30, the
+line's own light), `before_noon_*`/`after_noon_*` (`--hour=12
+--ghost-light=0`), `glow_*` (`--ghost-glow`); `_onNN` in a name is
+`on_line` x10. Sheets: `sheet_before_after_1630.png`,
+`sheet_before_after_noon.png`, `sheet_on_vs_off.png`, `sheet_glow.png`.
+Off the line the amber reads clearly thicker than before against grass and
+river at 16:30, less so against bright noon grass; on it the mint stretch
+reads at a glance. The glow is a small mint halo; over water it tints the
+water under the plane.
+
+Not verified: a hand-flown chase in a window (motion, how quickly the mint
+reads while weaving); the moment the ghost sits straight ahead along the
+camera axis (the lit stretch is then edge-on behind your own plane; the
+noon on-line stills show no mint for that reason); night, sea, open sky;
+GPU cost of the glow (one additive quad, not measured). The score driver's
+first pick after a load sits at t 1.77 (pre-existing; the driver skips it).
+Flying the line backwards should leave it dark (the heading term) but was
+not driven.

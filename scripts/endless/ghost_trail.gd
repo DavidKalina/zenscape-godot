@@ -13,6 +13,10 @@ extends MeshInstance3D
 ## distance so they don't go sub-pixel far off. Peeling away (off the line),
 ## the ghost lays points as it flies; done, the trail ages out where it lies.
 ## Rebuilt each frame only while there is a trail; nothing else.
+##
+## On the line (ghost_lines.gd `on_line`): the trail near the chaser (full
+## within LIT_NEAR m of the plane, none past LIT_FAR) turns LIT_COLOR and
+## LIT_BOOST brighter by it, in the vertex colours the rebuild writes anyway.
 
 const LaunchArgs = preload("res://scripts/launch_args.gd")
 const PlaneGroundScale = preload("res://scripts/plane_ground_scale.gd")
@@ -28,14 +32,20 @@ const WIDTH := 0.55
 const WIDTH_GROW := 0.002
 ## The core's width (m) near, and at the least this share of the eye's distance
 ## (about two pixels at 1440p).
-const CORE := 0.09
-const CORE_PX := 0.0042
-const COLOR := Color(1.0,0.8,0.5)
+const CORE := 0.14
+const CORE_PX := 0.006
+const COLOR := Color(1.0,0.74,0.36)
+## On the line: the colour it turns, how much brighter (a share of its alpha),
+## and the stretch round the chaser it reaches (m: full within x, none past y).
+const LIT_COLOR := Color(0.5,1.0,0.8)
+const LIT_BOOST := 0.45
+const LIT_NEAR := 90.0
+const LIT_FAR := 260.0
 ## Fades out nearer the eye than this (m, from nothing to whole), so the
 ## stretch under the chaser's own plane doesn't paint the view.
-const NEAR_FADE := Vector2(10.0,45.0)
-const WING_ALPHA := 0.32
-const CORE_ALPHA := 0.6
+const NEAR_FADE := Vector2(6.0,28.0)
+const WING_ALPHA := 0.42
+const CORE_ALPHA := 0.85
 ## Over the first HEAD_IN s out of the tail it comes up from HEAD_ALPHA of itself.
 const HEAD_IN := 0.25
 const HEAD_ALPHA := 0.15
@@ -83,8 +93,9 @@ func _ready() -> void:
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.albedo_color = COLOR
+	m.albedo_color = Color.WHITE
 	material_override = m
 	visible = false
 
@@ -155,6 +166,8 @@ func _draw(gl: Node) -> void:
 	var cam := get_viewport().get_camera_3d()
 	var eye: Vector3 = cam.global_position if cam != null else Vector3.ZERO
 	if eye_at != null: eye = eye_at
+	var on := float(gl.get("on_line")) if gl.get("on_line") != null else 0.0
+	var me: Vector3 = gl.game.plane.position if on > 0.0 and gl.game != null else Vector3.ZERO
 	# Four corners a point (the wing strip's two, the core's two), two quads a stretch.
 	var verts := PackedVector3Array()
 	var cols := PackedColorArray()
@@ -177,8 +190,11 @@ func _draw(gl: Node) -> void:
 		verts[j+1] = at+w
 		verts[j+2] = at-c
 		verts[j+3] = at+c
-		var cw := Color(1.0,1.0,1.0,fade*WING_ALPHA)
-		var cc := Color(1.0,1.0,1.0,fade*CORE_ALPHA)
+		var lit := on*(1.0-smoothstep(LIT_NEAR,LIT_FAR,at.distance_to(me))) if on > 0.0 else 0.0
+		var tint := COLOR.lerp(LIT_COLOR,lit)
+		var up := 1.0+LIT_BOOST*lit
+		var cw := Color(tint.r,tint.g,tint.b,minf(fade*WING_ALPHA*up,1.0))
+		var cc := Color(tint.r,tint.g,tint.b,minf(fade*CORE_ALPHA*up,1.0))
 		cols[j] = cw
 		cols[j+1] = cw
 		cols[j+2] = cc
