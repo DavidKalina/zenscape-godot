@@ -64,6 +64,15 @@ into the spec so every iteration knows which pieces are built elsewhere.
    the loop ("set the budget to 150,000") is this per-agent number, not a
    cap on the loop's total: every iteration gets it, and the loop runs on
    past the sum until the spec, the cap or the user stops it.
+7. **The root's own context.** The same hook watches the root session (the
+   chat that runs the loop): past 200000 tokens it shows the user a one-line
+   notice and tells the root to compact. At the next stopping point (between
+   iterations or after a merge, never with one half done) say in a few lines
+   where things stand (agents running and their worktrees, what is merged,
+   what is next) and ask the user to type `/compact`; neither the hook nor the
+   root can run it. It repeats every 20000 tokens until the context is back
+   under the line. `ROOT_COMPACT_TOKENS` in the environment moves the line
+   (0: off). The loop's memory is its commit trail, so nothing is lost.
 
 ## Run
 
