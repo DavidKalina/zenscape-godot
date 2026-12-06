@@ -98,7 +98,7 @@ def smoothstep(a, b, x):
 # ---------------------------------------------------------------- shapes
 
 def smin(a, b, k):
-    if k <= 0:
+    if np.isscalar(k) and k <= 0:
         return np.minimum(a, b)
     h = np.clip(0.5 + 0.5 * (b - a) / k, 0.0, 1.0)
     return b * (1 - h) + a * h - k * h * (1 - h)
@@ -184,9 +184,11 @@ def legs(P):
             t = ell(P, (s * (17.6 + off), -8.45 + dy, 3.5 + r * 0.75), (r, r * 1.35, r * 0.9))
             toes = t if toes is None else np.minimum(toes, t)
         foot = smin(foot, toes, 0.3)
-        shin = cone(P, (s * 16.9, 0.6, 6.6), (s * 11.5, 0.2, 26.0), 3.1, 4.1)
-        shin = smin(shin, ell(P, (s * 14.6, 1.6, 14.5), (3.7, 3.4, 7.0)), 1.5)
-        shin = smin(shin, ell(P, (s * 11.5, -1.3, 26.0), (3.1, 2.5, 3.0)), 1.0)
+        # a slim ankle, the calf swelling high at the back, a knee cap
+        shin = cone(P, (s * 16.9, 0.6, 6.6), (s * 11.5, 0.2, 26.0), 2.5, 3.9)
+        shin = smin(shin, ell(P, (s * 13.7, 2.3, 17.8), (3.5, 3.3, 5.9)), 1.6)
+        shin = smin(shin, ell(P, (s * 11.6, -2.6, 25.2), (2.5, 1.7, 2.5)), 0.9)
+        shin = smax(shin, -ell(P, (s * 12.1, -4.0, 22.4), (2.6, 0.9, 0.5)), 0.5)
         leg = smin(foot, shin, 1.3)
         leg = smin(leg, cone(P, (s * 11.5, 0.2, 26.0), (s * 6.2, 0.6, 43.5), 4.4, 6.2), 1.6)
         leg = np.maximum(leg, 3.5 - Z)
@@ -194,85 +196,144 @@ def legs(P):
         d = leg if d is None else np.minimum(d, leg)
     # The kilt: flared from the waist to a hem just above the knees, pleated,
     # belted; its soffit between the legs is the fly-through's roof.
+    # rounded over the hips, falling near straight, the hem flaring out
     t = np.clip((Z - 31.0) / 20.0, 0.0, 1.0)
-    bell = 1.0 - (1.0 - t) ** 2
-    a = lerp(16.6, 9.9, bell); b = lerp(9.8, 7.2, bell)
+    u = 1.0 - t
+    swell = np.sin(np.clip(u * 1.3, 0.0, 1.0) * (np.pi / 2)) ** 0.8
     th = np.arctan2(Y, X)
+    hem = 31.6 - 1.6 * np.abs(np.sin(th)) + 0.4 * np.sin(th * 5.0 + 1.0)
+    flare = 1.0 - smoothstep(0.0, 3.5, Z - hem)
+    a = 10.0 + 5.6 * swell + 0.9 * flare; b = 7.3 + 2.3 * swell + 0.6 * flare
     e = np.sqrt((X / a) ** 2 + ((Y - 0.4) / b) ** 2)
-    k = (e - 1.0) * np.minimum(a, b) * 0.9
-    k = k + 0.75 * (1 - t) ** 0.8 * (np.abs(np.sin(th * 11.0 + 0.1 * Z + 0.6 * np.sin(th * 3.0))) - 0.5)
-    # front panel: an apron down the middle
-    front = np.exp(-(X / 2.6) ** 2) * (Y < 0)
-    k = k - 0.45 * front
-    hem = 31.6 - 1.6 * np.abs(np.sin(th)) + 0.7 * np.sin(th * 5.0 + 1.0)
+    kb = (e - 1.0) * np.minimum(a, b) * 0.9
+    # broad pleats, not on the apron
+    apron_w = 2.9 + 0.07 * (50.0 - Z)
+    off_apron = smoothstep(apron_w - 0.5, apron_w + 1.0, np.abs(X)) + (Y > 0)
+    off_apron = np.clip(off_apron, 0.0, 1.0)
+    k = kb + 0.6 * u ** 0.7 * off_apron * (np.abs(np.sin(th * 9.0 + 0.6 * np.sin(th * 3.0))) - 0.5)
     k = smax(k, hem - Z, 0.4)
-    k = k - 0.55 * (1 - smoothstep(0.6, 1.1, np.abs(Z - 49.8)))
+    # a heavy hem band
+    k = smin(k, smax(kb - 0.55, np.abs(Z - hem - 0.85) - 0.85, 0.25), 0.2)
+    # the apron: a flat panel down the front, hanging below the hem
+    ap = smax(kb - 0.6, np.abs(X) - apron_w, 0.25)
+    ap = smax(ap, Y + 2.0, 0.2)
+    ap = smax(ap, 29.2 - Z, 0.3)
+    ap = smax(ap, Z - 48.6, 0.3)
+    k = np.minimum(k, ap)
+    # the belt
+    k = k - 0.6 * (1 - smoothstep(0.6, 1.1, np.abs(Z - 49.8)))
     k = np.maximum(k, Z - 62.0)
     return smin(d, k, 0.9)
 
 
 def torso(P):
+    """A broad archaic chest: shoulders, collarbones and two flat pectoral
+    planes, a mantle over the shoulders and back with a collar edge across
+    the chest, the upper arms hanging clear of the sides."""
     X, Y, Z = P
-    d = ell(P, (0.0, 0.3, 54.5), (9.4, 6.9, 8.0))
-    d = smin(d, ell(P, (0.0, 0.6, 62.3), (9.8, 7.2, 8.6)), 2.5)
-    for s in (-1.0, 1.0):
-        d = smin(d, ell(P, (s * 10.6, 0.6, 66.0), (4.4, 4.4, 4.5)), 2.0)
-        d = smin(d, cone(P, (s * 8.6, 1.0, 68.0), (0.0, 1.0, 71.5), 3.0, 4.2), 2.5)
-    d = smin(d, cone(P, (0.0, 0.6, 66.0), (0.0, 0.3, 76.0), 4.4, 4.2), 1.5)
-    front = smoothstep(0.0, -3.0, Y)
-    # the tunic's folds and a sash from the left shoulder to the right hip
-    d = d + 0.2 * np.sin((X * 0.5 + Z) * 1.2) * front
-    sash = 1.0 - smoothstep(0.7, 1.3, np.abs(Z - 60.0 - 0.8 * X) / 1.28)
-    d = d - 0.55 * sash * front
-    # the mantle: over the shoulders and down the back, its front edges
-    # coming over the shoulders, hanging in folds
-    m = ell(P, (0.0, 2.6, 63.5), (12.6, 9.0, 9.8))
-    m = smax(m, (1.6 - 0.36 * np.abs(X)) - Y, 0.6)
-    m = smax(m, 54.0 + 1.2 * np.sin(X * 0.45) - Z, 0.5)
-    m = smin(m, cone(P, (0.0, 3.8, 70.5), (0.0, 4.6, 63.0), 4.8, 5.6), 1.5)
-    th = np.arctan2(Y - 1.0, X)
-    m = m + 0.45 * (np.abs(np.sin(th * 8.0 + 0.08 * Z)) - 0.5) * smoothstep(-1.0, 3.0, Y)
-    d = smin(d, m, 0.5)
+    AX = np.abs(X)
+    Pm = (AX, Y, Z)
+    body = rbox(P, (0.0, 0.6, 59.0), (8.2, 5.4, 11.0), 4.2)
+    # in at the waist
+    body = smax(body, (AX - (6.6 + 0.16 * np.clip(Z - 47.0, 0.0, None))) * 0.9, 1.5)
+    body = smin(body, ell(P, (0.0, -0.6, 53.0), (7.2, 5.6, 6.0)), 1.5)
+    # shoulders (deltoids) and the slope up to the neck
+    body = smin(body, ell(Pm, (10.6, 0.8, 66.4), (4.4, 4.4, 4.0)), 2.0)
+    body = smin(body, cone(Pm, (8.4, 1.0, 68.4), (0.0, 1.0, 71.2), 3.0, 4.0), 2.0)
+    # the neck, up to its break
+    body = smin(body, cone(P, (0.0, 0.8, 67.0), (0.0, 0.6, 76.0), 4.1, 3.9), 1.5)
+    # collarbones and the pectoral planes, a clean shelf under them
+    body = smin(body, cone(Pm, (1.6, -3.9, 68.3), (8.4, -2.9, 69.0), 0.75, 0.65), 0.9)
+    pec = rbox(Pm, (4.0, -5.0, 63.6), (3.6, 1.4, 2.7), 1.0)
+    body = smin(body, pec, 0.6)
+    body = smax(body, -ell(Pm, (4.0, -6.4, 60.55), (3.6, 1.0, 0.45)), 0.3)  # their lower edge
+    body = smax(body, -ell(P, (0.0, -6.6, 63.4), (0.55, 1.1, 3.0)), 0.4)  # sternum groove
+    # the mantle: a thick cloth over the back and shoulders, its front edge
+    # a collar across the top of the chest, dropping over the upper arms
+    zedge = 66.4 - 1.15 * np.clip(AX - 6.0, 0.0, None)
+    region = np.minimum(1.2 - Y, (zedge - Z) * 0.8)
+    m = smax(body - 0.85, region, 0.3)
+    # a rolled hem along the mantle's edge
+    m = np.minimum(m, smax(np.abs(region) - 0.55, body - 1.4, 0.2))
+    m = smax(m, 52.5 + 0.8 * np.sin(X * 0.5) - Z, 0.4)
+    m = m + 0.3 * (np.abs(np.sin(X * 0.75)) - 0.5) * smoothstep(1.0, 4.0, Y) * smoothstep(66.0, 58.0, Z)
+    d = smin(body, m, 0.25)
     # the arms: the left (+X) to a break above the elbow, the right a stump
-    for s, keep in ((1.0, 0.86), (-1.0, 0.42)):
-        sh = np.array((s * 11.0, 0.8, 66.3), np.float32)
-        el = np.array((s * 13.8, 1.2, 54.2), np.float32)
-        arm = cone(P, sh, el, 3.9, 3.1)
-        arm = smin(arm, ell(P, tuple(lerp(sh, el, 0.45) + np.array((0, -1.0, 0), np.float32)), (2.9, 2.8, 4.6)), 1.0)
+    for s, keep in ((1.0, 0.88), (-1.0, 0.4)):
+        sh = np.array((s * 11.6, 0.9, 66.0), np.float32)
+        el = np.array((s * 14.9, 1.6, 52.5), np.float32)
+        arm = cone(P, sh, el, 3.7, 2.8)
+        arm = smin(arm, ell(P, tuple(lerp(sh, el, 0.4) + np.array((0, -0.9, 0), np.float32)), (2.9, 2.9, 4.4)), 1.0)
+        # the mantle's edge hangs over the upper arm
+        arm = smin(arm, smax(arm - 0.7, Z - (zedge - 0.5), 0.3), 0.2)
         at = lerp(sh, el, keep)
-        arm = np.maximum(arm, plane_cut(P, at, -(el - sh), rough_break(P, 11 + s)))
-        d = smin(d, arm, 1.2)
+        arm = np.maximum(arm, plane_cut(P, at, -(el - sh), 0.6 * rough_break(P, 11 + s)))
+        d = smin(d, arm, lerp(0.5, 2.0, smoothstep(58.0, 64.0, Z)))
     return d
 
 
-def head(P):
+def arc_groove(P, xc, zc, half, curve, width, y0):
+    """A cut line on a face looking down -Y: z = zc + curve * u^2 over
+    |x - xc| < half, from the front back to y0. Its solid's distance."""
     X, Y, Z = P
-    f = ell(P, (0.0, 0.7, 79.6), (4.5, 5.3, 5.3))
-    f = smin(f, ell(P, (0.0, -1.5, 77.2), (3.9, 3.7, 4.4)), 1.2)
-    f = smin(f, ell(P, (0.0, -3.6, 74.8), (2.0, 1.6, 1.4)), 1.2)
-    for s in (-1.0, 1.0):
-        f = smin(f, ell(P, (s * 2.3, -3.1, 77.3), (1.8, 1.8, 1.9)), 1.0)
-    f = smin(f, cone(P, (-2.4, -4.0, 79.7), (2.4, -4.0, 79.7), 0.7, 0.7), 0.8)
-    for s in (-1.0, 1.0):
-        f = smax(f, -ell(P, (s * 1.55, -4.55, 78.85), (1.15, 0.7, 0.75)), 0.35)
-        lid = ell(P, (s * 1.55, -4.1, 78.8), (1.12, 0.7, 0.68))
-        f = smin(f, lid, 0.15)
-        f = smax(f, -ell(P, (s * 1.55, -4.62, 78.66), (0.95, 0.2, 0.06)), 0.04)
-    f = smin(f, cone(P, (0.0, -4.4, 79.2), (0.0, -5.55, 76.7), 0.45, 0.75), 0.4)
-    for s in (-1.0, 1.0):
-        f = smin(f, ell(P, (s * 0.7, -4.95, 76.55), (0.55, 0.5, 0.45)), 0.3)
-    f = smin(f, ell(P, (0.0, -4.75, 75.8), (1.4, 0.5, 0.33)), 0.25)
-    f = smin(f, ell(P, (0.0, -4.55, 75.25), (1.15, 0.5, 0.36)), 0.25)
-    f = smax(f, -ell(P, (0.0, -5.0, 75.52), (1.45, 0.6, 0.07)), 0.04)
-    f = smin(f, cone(P, (0.0, 0.3, 71.0), (0.0, 0.5, 76.0), 4.0, 4.0), 1.0)
-    # the hood, framing the face, hanging behind
-    h = ell(P, (0.0, 0.6, 80.0), (6.8, 7.6, 6.9))
-    h = smin(h, cone(P, (0.0, 2.2, 79.0), (0.0, 3.8, 68.5), 6.3, 6.2), 1.5)
-    th = np.arctan2(Y - 1.0, X)
-    h = h + 0.3 * (np.abs(np.sin(th * 7.0 + 0.12 * Z)) - 0.5) * smoothstep(-2.5, 0.5, Y)
-    opening = np.maximum((np.sqrt((X / 4.2) ** 2 + ((Z - 77.2) / 5.9) ** 2) - 1.0) * 4.2, Y + 2.0)
-    h = smax(h, -opening, 0.3)
-    return smin(f, h, 0.3)
+    u = (X - xc) / half
+    g = np.abs(Z - (zc + curve * u * u)) - width
+    g = np.maximum(g, np.abs(X - xc) - half)
+    return np.maximum(g, Y - y0)
+
+
+def head(P):
+    """An archaic face, symmetric, of big planes: a domed cap over a band,
+    a brow shelf, a long straight nose, closed lids, full closed lips,
+    a strong chin, long ears. Then two deliberate breaks."""
+    X, Y, Z = P
+    AX = np.abs(X)
+    Pm = (AX, Y, Z)  # mirrored: one side's features serve both
+    cran = ell(P, (0.0, 0.9, 80.4), (5.3, 5.9, 6.1))
+    face = rbox(P, (0.0, -1.6, 77.0), (4.1, 3.4, 5.2), 1.9)
+    # the jaw narrows under the cheekbones
+    jaw = AX - (4.3 - 0.42 * np.clip(76.8 - Z, 0.0, None))
+    face = smax(face, jaw * 0.85, 1.0)
+    f = smin(cran, face, 1.6)
+    # cheek planes
+    f = smin(f, ell(Pm, (2.75, -3.9, 77.0), (1.7, 1.25, 2.0)), 1.1)
+    # the brow: one clean shelf across
+    f = smin(f, rbox(P, (0.0, -4.95, 80.55), (3.7, 0.65, 0.5), 0.45), 0.7)
+    # sockets, and closed lids filling them
+    f = smax(f, -ell(Pm, (1.85, -5.45, 79.15), (1.55, 1.05, 0.95)), 0.35)
+    f = smin(f, ell(Pm, (1.85, -4.75, 79.05), (1.38, 0.8, 0.78)), 0.2)
+    lid = arc_groove(Pm, 1.85, 78.72, 1.2, 0.28, 0.09, -5.25)
+    f = smax(f, -lid, 0.05)
+    # the nose: long and straight, from the brow to a broad base
+    nose = cone(P, (0.0, -5.25, 80.1), (0.0, -6.75, 76.4), 0.55, 0.9)
+    nose = smin(nose, ell(Pm, (0.75, -5.95, 76.5), (0.75, 0.5, 0.5)), 0.6)
+    f = smin(f, nose, 0.7)
+    f = smax(f, -ell(P, (0.0, -7.2, 75.55), (1.4, 0.9, 0.35)), 0.25)
+    # full closed lips, the line lifting a little at its ends
+    f = smin(f, ell(P, (0.0, -5.55, 75.0), (1.85, 0.7, 0.52)), 0.35)
+    f = smin(f, ell(P, (0.0, -5.35, 74.3), (1.6, 0.7, 0.5)), 0.35)
+    f = smax(f, -arc_groove(P, 0.0, 74.66, 1.8, 0.2, 0.08, -5.35), 0.05)
+    f = smax(f, -ell(P, (0.0, -5.75, 73.72), (1.3, 0.4, 0.3)), 0.25)
+    # a strong chin
+    f = smin(f, ell(P, (0.0, -4.85, 72.85), (2.0, 1.25, 1.25)), 0.8)
+    # the band round the brow, a boss at its front
+    band = smax(cran - 0.6, np.abs(Z - 82.0) - 0.85, 0.25)
+    band = smin(band, rbox(P, (0.0, -5.6, 82.0), (1.1, 0.45, 1.05), 0.3), 0.2)
+    f = smin(f, band, 0.2)
+    # long ears, the lobes hanging
+    ear = ell(Pm, (5.2, 0.7, 77.3), (1.05, 1.75, 3.5))
+    ear = smax(ear, -ell(Pm, (6.05, 0.5, 77.9), (0.6, 1.05, 2.2)), 0.2)
+    f = smin(f, ear, 0.5)
+    # the neck
+    f = smin(f, cone(P, (0.0, 0.8, 69.5), (0.0, 0.6, 75.5), 3.8, 3.8), 1.2)
+    # breaks: the band and cap's back corner gone (right, +X) ...
+    s = (X * 0.55 + Z * 0.62 + Y * 0.4) / 0.9 - 59.5
+    f = smax(f, s + 0.5 * rough_break(P, 31), 0.15)
+    # ... and a crack across the left cheek, toward the ear
+    c = (4.0 * X - 2.4 * Z + 196.0) / 4.66 + 0.12 * vnoise(X * 1.7, Y * 1.7, Z * 1.7, 33.0)
+    crack = np.maximum(np.abs(c) - 0.1, np.abs(Z - 75.9) - 2.7)
+    crack = np.maximum(crack, Y - (-2.9))
+    return smax(f, -crack, 0.06)
 
 
 def hand(P):
@@ -321,22 +382,23 @@ def piece_def(name):
     if name == "torso":
         def shape(P):
             d = torso(P)
-            bottom = stepped(P, 49.0, 2, 4.0)
-            cut = np.maximum(0.4 * (bottom - P[2]) + rough_break(P, 5), (P[2] - 73.2) + rough_break(P, 6))
+            bottom = stepped(P, 46.0, 2, 4.0)
+            top = stepped(P, 70.6, 1, 6.0)
+            cut = np.maximum(0.4 * (bottom - P[2]) + rough_break(P, 5), 0.4 * (P[2] - top) + 0.6 * rough_break(P, 6))
             return d, cut
         R = rot("z", -28) @ rot("y", 18) @ rot("x", -84)
-        q0 = np.array((0.0, 0.0, 62.0), np.float32)
+        q0 = np.array((0.0, 0.0, 60.5), np.float32)
         T = -(R @ q0) + np.array((0.0, 0.0, 3.2), np.float32)
-        return dict(shape=shape, R=R, T=T, box=((-20, -11, 47), (22, 12, 74)), h=0.18,
+        return dict(shape=shape, R=R, T=T, box=((-20, -11, 44), (21, 11, 76)), h=0.18,
                     near=12000, far=2500, tex=2048)
     if name == "head":
         def shape(P):
             d = head(P)
-            return d, (71.8 - P[2]) + rough_break(P, 7)
+            return d, 0.5 * (stepped(P, 70.2, 1, 7.0) - P[2]) + 0.45 * rough_break(P, 7)
         R = rot("z", 35) @ rot("y", -32) @ rot("x", -62)
         q0 = np.array((0.0, -0.5, 78.5), np.float32)
-        T = -(R @ q0) + np.array((0.0, 0.0, 3.2), np.float32)
-        return dict(shape=shape, R=R, T=T, box=((-7.5, -8, 66), (7.5, 9, 87)), h=0.1,
+        T = -(R @ q0) + np.array((0.0, 0.0, 4.0), np.float32)
+        return dict(shape=shape, R=R, T=T, box=((-7.5, -8.5, 66), (7.5, 8.5, 87.5)), h=0.1,
                     near=6000, far=1500, tex=1024)
     if name == "hand":
         def shape(P):
@@ -348,16 +410,31 @@ def piece_def(name):
                     near=6000, far=1500, tex=1024)
 
 
-def masonry(q, n, seed):
+MASON = {
+    # wear, pit, chip, chunk amplitudes; bed joints at these heights (else
+    # every course); no vertical joints inside the face box
+    "legs": dict(wear=0.4, pit=0.3, chip=0.5, chunk=0.2, beds=None, face=None, joint=0.8),
+    "torso": dict(wear=0.4, pit=0.3, chip=0.5, chunk=0.2, beds=None, face=(7.8, -3.0), joint=0.6),
+    "head": dict(wear=0.3, pit=0.15, chip=0.35, chunk=0.0,
+                 beds=(70.4, 75.85, 81.05), face=(4.6, -2.6)),
+    "hand": dict(wear=0.6, pit=0.5, chip=0.7, chunk=0.3, beds=None, face=None),
+}
+
+
+def masonry(q, n, seed, m=None):
     """The stone's work on the figure's surface (statue frame `q`, unit
     normal `n`): pushed in (+) by wear, joints, chips. Returns the push and
     the joint and chip weights (for the colour)."""
+    m = m or dict(wear=1.0, pit=1.0, chip=1.0, chunk=1.0, beds=None, face=None)
     X, Y, Z = q
     nx, ny, nz = n
     wear = 0.11 * fbm(X, Y, Z, 0.55, 3, seed) + 0.05 * vnoise(X * 2.6, Y * 2.6, Z * 2.6, seed + 1)
     pit = 0.18 * smoothstep(0.35, 0.8, vnoise(X * 1.1, Y * 1.1, Z * 1.1, seed + 2))
     ci = np.floor(Z / CH)
-    dz = np.abs(Z - np.round(Z / CH) * CH)
+    if m["beds"]:
+        dz = np.min(np.stack([np.abs(Z - b) for b in m["beds"]]), axis=0)
+    else:
+        dz = np.abs(Z - np.round(Z / CH) * CH)
     side = 1.0 - nz * nz
     bed = (1.0 - smoothstep(0.07, 0.2, dz)) * side
     off = (ci % 2) * 0.5
@@ -368,12 +445,17 @@ def masonry(q, n, seed):
     # only some vertical joints cut (the others the tile's)
     keep = _hash(np.floor(xl), ci, 5.0, seed) > 0.45
     keepy = _hash(np.floor(yl), ci, 6.0, seed) > 0.45
+    if m["face"]:
+        fx, fy = m["face"]
+        onface = (np.abs(X) < fx) & (Y < fy)
+        keep = keep & ~onface; keepy = keepy & ~onface
     vert = np.maximum(vx * keep, vy * keepy)
     joint = np.maximum(bed, vert)
     near = 1.0 - smoothstep(0.2, 1.1, np.minimum(dz, np.minimum(np.where(keep, dx, 9.0), np.where(keepy, dy, 9.0))))
     chip = smoothstep(0.25, 0.6, vnoise(X * 0.75, Y * 0.75, Z * 0.75, seed + 3)) * near
     chunk = smoothstep(0.62, 0.85, vnoise(X * 0.22, Y * 0.22, Z * 0.22, seed + 4))
-    push = 0.8 * wear + 0.6 * pit + 0.24 * joint + 0.5 * chip + 0.6 * chunk
+    push = (0.8 * m["wear"] * wear + 0.6 * m["pit"] * pit + 0.24 * m.get("joint", 1.0) * joint
+            + 0.5 * m["chip"] * chip + 0.6 * m["chunk"] * chunk)
     return push, joint, chip + 0.5 * chunk
 
 
@@ -455,7 +537,7 @@ def build_field(pd, seed):
     gn /= np.maximum(np.linalg.norm(gn, axis=1, keepdims=True), 1e-6)
     ns = gn @ R  # piece normal -> statue: R^T n, as rows
     qb = (Q[0][band], Q[1][band], Q[2][band])
-    push, _, _ = masonry(qb, (ns[:, 0], ns[:, 1], ns[:, 2]), seed)
+    push, _, _ = masonry(qb, (ns[:, 0], ns[:, 1], ns[:, 2]), seed, pd.get("mason"))
     F = base.copy()
     F[band] += push
     F = np.maximum(F, cut.astype(np.float32))
@@ -470,7 +552,7 @@ def colours(pd, pos, nrm, seed):
     q = (pos - T) @ R  # R^T (p - T)
     n = nrm @ R
     Q = (q[:, 0], q[:, 1], q[:, 2])
-    _, joint, chip = masonry(Q, (n[:, 0], n[:, 1], n[:, 2]), seed)
+    _, joint, chip = masonry(Q, (n[:, 0], n[:, 1], n[:, 2]), seed, pd.get("mason"))
     _, cut = pd["shape"](Q)
     broken = smoothstep(-0.6, -0.1, cut)
     X, Y, Z = Q
@@ -624,6 +706,7 @@ def main():
         pd["h"] = a.h
     if a.upright:
         pd["R"] = np.eye(3, dtype=np.float32); pd["T"] = np.zeros(3, np.float32)
+    pd["mason"] = MASON[a.piece]
     pid = f"colossus_{a.piece}_a"
     seed = {"legs": 1.0, "torso": 2.0, "head": 3.0, "hand": 4.0}[a.piece]
     kit["clear"]()
