@@ -73,21 +73,86 @@ const SITES := [
 		"line":[[2061.0,-2542.0],[2824.0,-3064.0]],"runs":[[400.0,"<SSSS>..<SSS>.<>",-27.0],
 			[684.16,".<SS>..","=0"],[808.48,"<TTTTT>.",-33.0],[950.56,"<SSSS>..<S>","=0"]],
 		"clear_line":[[35.0,[[2382.9,-2762.2],[2634.6,-2934.4]]],[30.0,[[2634.6,-2934.4],[3010.1,-3191.3]]]]}],
-	# The gorge ruins, kind `gorge_ruin` (scripts/endless/kinds/gorge_ruin.gd):
-	# one road ran down the gorge from a gate to a chapel, told in five beats
-	# with bare gorge between: the gate you enter by, a bridge whose middle
-	# fell into the river, an aqueduct wall to wall, a collapse of struts
-	# stepping down like a stair, and the chapel on the bench where the gorge
-	# turns west. The span, aqueduct and gothic kits' baked pieces, items in
-	# world coordinates [id, x, y, z, yaw, pitch, scale, ext?] (laid out by the
-	# isle-sets loop's solver, spec-isle-sets.md task 1). --gorge-ruins=0 or
-	# --ruins=0: none.
+	# The gorge ruins, kind `gorge_ruin` (scripts/endless/kinds/gorge_ruin.gd),
+	# items in world coordinates [id, x, y, z, yaw, pitch, scale, ext?]. Round 4
+	# (spec-isle-sets.md task 1): three full-height landmarks with bare gorge
+	# between, each rooted in both cliffs: the gate at the head, the bridge in
+	# the open reach, the slalom of fins in the lower pinch. Laid out from the
+	# land's cross-sections by the isle-sets loop (scratch r4.py).
+	# --gorge-ruins=0 or --ruins=0: none; --gorge-ruins=old: round 3's five beats instead.
+	# The gate: a curtain wall across the head of the gorge, river to near the rim; the river arch, the portal over it, a broken window at the top.
+	["nahanni/gorge_gate4","gorge_ruin","",-640.08,-619.68,0.0,{"y":0.0,"off":["--gorge-ruins=0","--ruins=0","--gorge-ruins=old"],"reach":1600.0,
+		"items":[["gwall_plain_rf_a",-641.47,30.6,-589.71,87.33,0,1.1],
+			["gwall_river_a",-640.45,30.6,-611.69,87.33,0,1.1],
+			["gwall_plain_rf_a",-638.4,30.6,-655.64,-92.67,0,1.1],
+			["gwall_plain_r_b",-641.47,50.4,-589.71,87.33,0,1.1],
+			["gwall_portal_a",-640.45,50.4,-611.69,87.33,0,1.1],
+			["gwall_plain_r_c",-638.4,50.4,-655.64,-92.67,0,1.1],
+			["gwall_plain_r_c",-641.47,70.2,-589.71,87.33,0,1.1],
+			["gwall_plain_r_a",-638.4,70.2,-655.64,-92.67,0,1.1],
+			["gwall_plain_rt_a",-641.47,90,-589.71,87.33,0,1.1],
+			["gwall_window_a",-640.45,90,-611.69,87.33,0,1.1],
+			["gwall_plain_rt_a",-638.4,90,-655.64,-92.67,0,1.1]]}],
+	# The bridge: a three-tier arcade over the open reach, cliff to cliff; the low tier whole but one bay broken, the middle and top tiers partly gone.
+	["nahanni/gorge_bridge4","gorge_ruin","",-665.13,-849.02,0.0,{"y":0.0,"off":["--gorge-ruins=0","--ruins=0","--gorge-ruins=old"],"reach":1600.0,
+		"items":[["arcade_low_a",-704.57,27.55,-861.27,-17.25,0,1],
+			["arcade_low_r_a",-687.38,27.55,-855.93,-17.25,0,1],
+			["arcade_low_r_a",-670.19,27.55,-850.59,-17.25,0,1],
+			["arcade_low_r_a",-653,27.55,-845.25,-17.25,0,1],
+			["arcade_low_r_a",-635.81,27.55,-839.91,-17.25,0,1],
+			["arcade_low_r_a",-618.62,27.55,-834.57,-17.25,0,1],
+			["arcade_low_end_a",-713.16,27.55,-863.94,-17.25,0,1],
+			["arcade_low_end_a",-610.02,27.55,-831.9,162.75,0,1],
+			["arcade_mid_a",-704.57,57.55,-861.27,-17.25,0,1],
+			["arcade_mid_r_a",-687.38,57.55,-855.93,-17.25,0,1],
+			["arcade_mid_r_a",-670.19,57.55,-850.59,-17.25,0,1],
+			["arcade_mid_broken_r_a",-653,57.55,-845.25,-17.25,0,1],
+			["arcade_mid_end_a",-713.16,57.55,-863.94,-17.25,0,1],
+			["arcade_mid_a",-618.62,57.55,-834.57,-17.25,0,1],
+			["arcade_mid_end_a",-610.02,57.55,-831.9,162.75,0,1],
+			["arcade_top_a",-687.38,79.55,-855.93,-17.25,0,1],
+			["arcade_top_broken_r_a",-670.19,79.55,-850.59,-17.25,0,1]]}],
+	# The slalom: five fins from alternate cliffs in the lower pinch, each a curtain wall broken off mid-gorge; the third keeps its river arch.
+	["nahanni/gorge_slalom4","gorge_ruin","",-1010.60,-1073.68,0.0,{"y":0.0,"off":["--gorge-ruins=0","--ruins=0","--gorge-ruins=old"],"reach":1600.0,
+		"items":[["gwall_plain_rf_a",-935.79,22.67,-982.14,80.01,0,1],
+			["gwall_edge_f_a",-932.32,22.67,-1001.84,80.01,0,1],
+			["gwall_plain_r_c",-937,40.67,-975.25,80.01,0,1],
+			["gwall_edge_a",-933.53,40.67,-994.94,80.01,0,1],
+			["gwall_plain_r_a",-938.91,58.67,-964.41,80.01,0,1],
+			["gwall_edge_a",-935.44,58.67,-984.11,80.01,0,1],
+			["gwall_edge_rt_a",-937.18,76.67,-974.26,80.01,0,1],
+			["gwall_plain_rf_a",-988.4,22.02,-1053.26,-91.71,0,1],
+			["gwall_edge_f_a",-988.99,22.02,-1033.26,-91.71,0,1],
+			["gwall_plain_rt_a",-988.04,40.02,-1065.25,-91.71,0,1],
+			["gwall_edge_t_a",-988.64,40.02,-1045.26,-91.71,0,1],
+			["gwall_plain_rf_a",-1071.08,22.39,-1048.24,26.56,0,1],
+			["gwall_river_a",-1053.19,22.39,-1057.18,26.56,0,1],
+			["gwall_plain_rf_a",-1017.42,22.39,-1075.07,-153.44,0,1],
+			["gwall_plain_r_c",-1073.41,40.39,-1047.08,26.56,0,1],
+			["gwall_edge_a",-1055.52,40.39,-1056.02,26.56,0,1],
+			["gwall_plain_rt_a",-1092.19,58.39,-1037.69,26.56,0,1],
+			["gwall_edge_t_a",-1074.3,58.39,-1046.63,26.56,0,1],
+			["gwall_plain_rf_a",-1007,20.05,-1113.11,-178,0,1],
+			["gwall_edge_f_a",-1026.99,20.05,-1112.42,-178,0,1],
+			["gwall_plain_r_c",-1006,38.05,-1113.15,-178,0,1],
+			["gwall_edge_a",-1025.99,38.05,-1112.45,-178,0,1],
+			["gwall_plain_r_a",-998,56.05,-1113.43,-178,0,1],
+			["gwall_edge_a",-1017.99,56.05,-1112.73,-178,0,1],
+			["gwall_plain_rt_a",-982.01,74.05,-1113.98,-178,0,1],
+			["gwall_edge_t_a",-1002,74.05,-1113.29,-178,0,1],
+			["gwall_plain_rf_a",-1070.03,19.27,-1190.35,-26.17,0,1],
+			["gwall_edge_f_a",-1052.08,19.27,-1181.54,-26.17,0,1],
+			["gwall_plain_r_c",-1076.31,37.27,-1193.44,-26.17,0,1],
+			["gwall_edge_a",-1058.36,37.27,-1184.62,-26.17,0,1],
+			["gwall_edge_rt_a",-1064.64,55.27,-1187.71,-26.17,0,1]]}],
+	# Round 3, behind --gorge-ruins=old: one road down the gorge from a gate to a
+	# chapel in five beats (gate arches, broken bridge, aqueduct, collapse, chapel).
 	# The gate: two arches stacked across the slot below the fall, a two-storey frame.
-	["nahanni/gorge_gate","gorge_ruin","",-519.92,-625.66,0.0,{"y":0.0,"off":["--gorge-ruins=0","--ruins=0"],"reach":1600.0,
+	["nahanni/gorge_gate","gorge_ruin","",-519.92,-625.66,0.0,{"y":0.0,"on":"--gorge-ruins=old","off":["--ruins=0"],"reach":1600.0,
 		"items":[["gothic_arch_b",-519.92,34.68,-625.66,89.59,0,1.9],
 			["gothic_arch_c",-519.92,74.68,-625.66,89.59,0,2.5]]}],
 	# The broken bridge: the great bridge over the reach, its middle gone, its deck fallen on the banks below.
-	["nahanni/gorge_bridge","gorge_ruin","",-696.2,-770.91,0.0,{"y":0.0,"off":["--gorge-ruins=0","--ruins=0"],"reach":1600.0,
+	["nahanni/gorge_bridge","gorge_ruin","",-696.2,-770.91,0.0,{"y":0.0,"on":"--gorge-ruins=old","off":["--ruins=0"],"reach":1600.0,
 		"items":[["span_bridge_brokent_a",-698.23,67.52,-770.39,-25.05,0,2],
 			["span_lintel_a",-709.21,29.64,-771.11,44.95,0,1],
 			["span_lintel_a",-682.77,28.5,-770.99,85.44,0,0.9],
@@ -95,7 +160,7 @@ const SITES := [
 			["gothic_fallen_pier_a",-691.43,28.22,-757.25,-65.19,0,1.6],
 			["gothic_fallen_pier_a",-699.79,28.92,-784.26,5.44,0,1.6]]}],
 	# The aqueduct: a two-storey viaduct wall to wall, legs to the floor.
-	["nahanni/gorge_aqueduct","gorge_ruin","",-648.56,-908.92,0.0,{"y":0.0,"off":["--gorge-ruins=0","--ruins=0"],"reach":1600.0,
+	["nahanni/gorge_aqueduct","gorge_ruin","",-648.56,-908.92,0.0,{"y":0.0,"on":"--gorge-ruins=old","off":["--ruins=0"],"reach":1600.0,
 		"items":[["aqueduct_two_tier_b",-702.8,54.8,-898.23,11.15,0,1.04,{"feet":[[-5.55,3.56,0],[5.55,-15.32,0]],"brk":false,"seed":31}],
 			["aqueduct_two_tier_r_c",-684.72,54.8,-901.79,11.15,0,1.04,{"feet":[[5.55,-16.31,0]],"brk":false,"seed":32}],
 			["aqueduct_two_tier_r_a",-666.64,54.8,-905.36,11.15,0,1.04,{"feet":[[5.55,-18.08,0]],"brk":false,"seed":33}],
@@ -104,7 +169,7 @@ const SITES := [
 			["aqueduct_two_tier_r_a",-612.4,54.8,-916.05,11.15,0,1.04,{"feet":[[5.55,-10.44,0]],"brk":false,"seed":36}],
 			["aqueduct_two_tier_r_b",-594.32,54.8,-919.61,11.15,0,1.04,{"feet":[[5.55,11.76,0]],"brk":false,"seed":37}]]}],
 	# The collapse: struts fallen like the treads of a stair, 46 m up down to 9 m by the river, two snapped, one slot.
-	["nahanni/gorge_collapse","gorge_ruin","",-998.8,-1028.51,0.0,{"y":0.0,"off":["--gorge-ruins=0","--ruins=0"],"reach":1600.0,
+	["nahanni/gorge_collapse","gorge_ruin","",-998.8,-1028.51,0.0,{"y":0.0,"on":"--gorge-ruins=old","off":["--ruins=0"],"reach":1600.0,
 		"items":[["span_col50_tilt_a",-933.29,60.54,-981.71,84.2,-12,1.62],
 			["span_col50_snap_tilt_a",-969.99,53.27,-988.36,80.26,-13,1.35],
 			["span_seat_a",-959.06,65.53,-1051.99,-99.74,0,1.35],
@@ -118,7 +183,7 @@ const SITES := [
 			["span_col50_tilt_a",-1059.5,23.82,-1062.58,20.05,-10,0.78],
 			["span_seat_a",-1025.7,33.9,-1074.92,-159.95,0,0.78]]}],
 	# The chapel: a rose front facing up the gorge on the bench where it turns west, the nave behind.
-	["nahanni/gorge_chapel","gorge_ruin","",-967.27,-1315.42,0.0,{"y":0.0,"off":["--gorge-ruins=0","--ruins=0"],"reach":1600.0,
+	["nahanni/gorge_chapel","gorge_ruin","",-967.27,-1315.42,0.0,{"y":0.0,"on":"--gorge-ruins=old","off":["--ruins=0"],"reach":1600.0,
 		"items":[["gothic_rose_gable_a",-964,21.19,-1309,0,0,0.9],
 			["gothic_vault_a",-969,21.02,-1316,0,0,1.4],
 			["gothic_vault_b",-959,21.37,-1316,0,0,1.4],
