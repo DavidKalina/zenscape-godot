@@ -236,7 +236,9 @@ lists (`tools/isle_kit.py` piece choices, `tools/isle_kit/export.gd`
    architecture visible from the valley; flown along the hall, across the
    break and down into the gorge, or up out of it; clear of the gate,
    bridge and slalom and their lines; row `nahanni/gorge_hall`, flag
-   `--gorge-hall=0`), then the statue (a
+   `--gorge-hall=0`; **built, flown 2026-12-05, cut: "just ok. Let's
+   cut it tbh"; on branch `shelved/sundered-hall`, row removed in
+   bc4193d9; do not rebuild without asking what was off**), then the statue (a
    colossal figure to fly round and under; it must be sculpted in Blender
    as its own model with the kit's stone and ivy, not built from kit
    blocks or code primitives, which the user rejected for the Amberlands
