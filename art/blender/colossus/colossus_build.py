@@ -199,7 +199,7 @@ def legs(P):
     # rounded over the hips, falling near straight, the hem flaring out
     t = np.clip((Z - 31.0) / 20.0, 0.0, 1.0)
     u = 1.0 - t
-    swell = np.sin(np.clip(u * 1.3, 0.0, 1.0) * (np.pi / 2)) ** 0.8
+    swell = 0.4 * smoothstep(0.0, 0.35, u) + 0.6 * u ** 1.8
     th = np.arctan2(Y, X)
     hem = 31.6 - 1.6 * np.abs(np.sin(th)) + 0.4 * np.sin(th * 5.0 + 1.0)
     flare = 1.0 - smoothstep(0.0, 3.5, Z - hem)
@@ -210,12 +210,12 @@ def legs(P):
     apron_w = 2.9 + 0.07 * (50.0 - Z)
     off_apron = smoothstep(apron_w - 0.5, apron_w + 1.0, np.abs(X)) + (Y > 0)
     off_apron = np.clip(off_apron, 0.0, 1.0)
-    k = kb + 0.6 * u ** 0.7 * off_apron * (np.abs(np.sin(th * 9.0 + 0.6 * np.sin(th * 3.0))) - 0.5)
+    k = kb + 1.0 * u ** 0.6 * off_apron * (np.abs(np.sin(th * 7.0 + 0.5 * np.sin(th * 3.0))) - 0.5)
     k = smax(k, hem - Z, 0.4)
     # a heavy hem band
     k = smin(k, smax(kb - 0.55, np.abs(Z - hem - 0.85) - 0.85, 0.25), 0.2)
     # the apron: a flat panel down the front, hanging below the hem
-    ap = smax(kb - 0.6, np.abs(X) - apron_w, 0.25)
+    ap = smax(kb - 1.0, np.abs(X) - apron_w, 0.15)
     ap = smax(ap, Y + 2.0, 0.2)
     ap = smax(ap, 29.2 - Z, 0.3)
     ap = smax(ap, Z - 48.6, 0.3)
@@ -413,7 +413,8 @@ def piece_def(name):
 MASON = {
     # wear, pit, chip, chunk amplitudes; bed joints at these heights (else
     # every course); no vertical joints inside the face box
-    "legs": dict(wear=0.4, pit=0.3, chip=0.5, chunk=0.2, beds=None, face=None, joint=0.8),
+    "legs": dict(wear=0.4, pit=0.3, chip=0.5, chunk=0.2, beds=None, face=None, joint=0.8,
+                 novert=(30.0, 48.8)),
     "torso": dict(wear=0.4, pit=0.3, chip=0.5, chunk=0.2, beds=None, face=(7.8, -3.0), joint=0.6),
     "head": dict(wear=0.3, pit=0.15, chip=0.35, chunk=0.0,
                  beds=(70.4, 75.85, 81.05), face=(4.6, -2.6)),
@@ -449,6 +450,10 @@ def masonry(q, n, seed, m=None):
         fx, fy = m["face"]
         onface = (np.abs(X) < fx) & (Y < fy)
         keep = keep & ~onface; keepy = keepy & ~onface
+    if m.get("novert"):
+        z0, z1 = m["novert"]
+        kilt = (Z > z0) & (Z < z1)
+        keep = keep & ~kilt; keepy = keepy & ~kilt
     vert = np.maximum(vx * keep, vy * keepy)
     joint = np.maximum(bed, vert)
     near = 1.0 - smoothstep(0.2, 1.1, np.minimum(dz, np.minimum(np.where(keep, dx, 9.0), np.where(keepy, dy, 9.0))))
