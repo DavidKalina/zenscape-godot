@@ -173,3 +173,29 @@ flag. Not run (prototype round).
 - How the ghost reads in motion at distance in a window (stills only).
 - An exported build reading `assets/ghost_lines/*.json` (the export filter
   already takes `assets/**/*.json`).
+
+## Trail (2026-12-05)
+
+A thin warm ribbon out of the flying ghost's tail along where it has been,
+5 s long, fading to nothing at the old end, so you see the turn it is taking
+and can get back on its line (`scripts/endless/ghost_trail.gd`; three hooks
+in `ghost_lines.gd`: made in `setup`, stepped before each `_hud.step`).
+Built from the line's rows (Catmull-Rom through the 20 Hz positions, the
+ghost's own pose between rows), not per-frame samples; while peeling off the
+line it lays points as it flies, and when the run ends it ages out where it
+lies. Two strips in one ArrayMesh: a faint one across the wings (banks and
+rolls read as a twist) and a narrower brighter core facing the eye (never
+edge-on), both a little wider with distance. Unshaded, alpha, depth-tested
+(hills hide it). Fades out within 10-45 m of the eye so the stretch under
+your own plane doesn't paint the view. About 0.15 ms a frame headless while
+it shows (grid points cached per line); nothing when no ghost flies.
+
+Flags: `--ghost-trail=0` off, `--ghost-trail-secs=S` length (default 5).
+Worth tuning (top of the script): `SECONDS`, `COLOR`, `WING_ALPHA` 0.32,
+`CORE_ALPHA` 0.6, `WIDTH` 0.55 m, `CORE`/`CORE_PX` (near width, least share
+of the eye's distance), `NEAR_FADE`, `TAPER`, `HEAD_IN`.
+Proof: smoke passes; `scratch/ghost/trail.gd` records a line with turns and
+two barrel rolls (Y, Z keys), passes and chases it, stills at 17:00 from the
+chase camera, beside the ghost and from points on its line 1.5/4/7 s back.
+Not verified: how it feels in motion in a hand-flown chase, against open
+sky at 300-400 m off the line's axis, and over the sea.

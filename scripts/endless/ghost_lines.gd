@@ -39,6 +39,7 @@ const PlaneFigure = preload("res://scripts/plane_figure.gd")
 const PlaneGroundScale = preload("res://scripts/plane_ground_scale.gd")
 const LaunchArgs = preload("res://scripts/launch_args.gd")
 const Hud = preload("res://scripts/endless/ghost_lines_hud.gd")
+const Trail = preload("res://scripts/endless/ghost_trail.gd")
 
 const SAMPLES := "res://assets/ghost_lines/"
 const FORMAT := 1
@@ -142,6 +143,8 @@ var letters := {}
 var _clock := 0.0
 var _pinned := ""
 var _hud: Control
+## The trail out of the flying ghost's tail (ghost_trail.gd; null with --ghost-trail=0).
+var trail: MeshInstance3D
 
 # The recorder.
 var _rec: Array = []         # rows since the button
@@ -176,6 +179,9 @@ func setup(g: Node) -> void:
 	add_child(layer)
 	_hud = Hud.new()
 	layer.add_child(_hud)
+	if Trail.wanted():
+		trail = Trail.new()
+		add_child(trail)
 	_load_letters()
 	load_lines()
 	park_next()
@@ -342,6 +348,7 @@ func step(delta: float, g: Node) -> void:
 	if not held: _record(delta)
 	if not held and game.overlay == null and Input.is_action_just_pressed(&"fly_keep_line"): _keep_pressed()
 	if line.is_empty():
+		if trail != null: trail.step(delta,self)
 		_hud.step(delta,game,self)
 		return
 	var me: Vector3 = game.plane.position
@@ -364,6 +371,7 @@ func step(delta: float, g: Node) -> void:
 			_wait -= delta
 			if _wait <= 0.0: park_next()
 	if figure != null: _draw_pose(delta)
+	if trail != null: trail.step(delta,self)
 	_hud.step(delta,game,self)
 
 ## A low pass over it, or landing beside it and rolling again, starts it.
