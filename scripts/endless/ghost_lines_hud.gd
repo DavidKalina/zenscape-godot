@@ -11,6 +11,14 @@ extends Control
 ##   draining over the grace. Nothing else in the chase.
 
 const Kit = preload("res://scripts/endless/ui/ui_kit.gd")
+const Pad = preload("res://scripts/pad.gd")
+## The offer's prompt: [keys, pad, word] (ghost_lines.gd `accept` reads them).
+const OFFER_PROMPT := [["Enter","A","fly this line"]]
+## The offer's top left off the waiting ghost on screen (mock px), kept clear
+## of the landing slip on the right (RIGHT_ROOM) and the stop cue at the foot.
+const OFFER_AT := Vector2(-90.0,46.0)
+const RIGHT_ROOM := 380.0
+const OFFER_W := 250.0
 
 ## The tag's top left off the plane on screen (mock px), its tilt.
 const AT := Vector2(-300.0,-18.0)
@@ -34,11 +42,39 @@ var _drain_a := 0.0
 var _taping := -1.0
 ## The hold toward scrapping it (0..1).
 var _scrap := 0.0
+## The offer (landed by a waiting ghost): its words, where it hangs, how shown.
+var _offer := {}
+var _offer_a := 0.0
+var _offer_at := Vector2.ZERO
+var _offer_placed := false
+var _fade := 0.0
+var _game: Node
 
 func _init() -> void:
 	name = "GhostLinesHud"
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Its hiding under an overlay holds while the tree is paused (the pause menu).
+	process_mode = Node.PROCESS_MODE_ALWAYS
+
+func _ready() -> void:
+	Pad.hub.device_changed.connect(_device_changed)
+
+func _exit_tree() -> void:
+	if Pad.hub.device_changed.is_connected(_device_changed): Pad.hub.device_changed.disconnect(_device_changed)
+
+func _device_changed(_pad: bool) -> void:
+	queue_redraw()
+
+func _process(_delta: float) -> void:
+	# Under the pause menu (or any overlay) the offer goes at once.
+	if _offer_a > 0.0 and _game != null and (_game.overlay != null or get_tree().paused):
+		_offer_a = 0.0
+		queue_redraw()
+
+## Whether the offer is drawn now (for drivers).
+func offer_shown() -> bool:
+	return _offer_a > 0.01 and visible
 
 ## A chase's end: the percent match big, under it a cream strip with the
 ## word (MATCHED and the like, or LOST IT) and the three parts.
@@ -73,7 +109,29 @@ func step(delta: float, game: Node, lines: Node) -> void:
 	to = Vector2(clampf(to.x,40.0*k,size.x*0.5),clampf(to.y,40.0*k,size.y-140.0*k))
 	_anchor = to if not _anchored else _anchor.lerp(to,minf(1.0,delta*FOLLOW))
 	_anchored = true
+	_game = game
+	_fade = float(lines.fade_amount())
+	_step_offer(delta,game,lines,cam,k)
 	queue_redraw()
+
+## The offer: in quickly while it is wanted, out as quickly; hung by the
+## waiting ghost on screen (else at the screen's left middle), clear of the
+## landing slip and the stop cue.
+func _step_offer(delta: float, game: Node, lines: Node, cam: Camera3D, k: float) -> void:
+	var want: bool = lines.offer and game.overlay == null
+	if want: _offer = lines.offer_info()
+	_offer_a = move_toward(_offer_a,1.0 if want else 0.0,delta/(0.18 if want else 0.12))
+	if _offer_a <= 0.0:
+		_offer_placed = false
+		return
+	var at := Vector2(80.0*k,size.y*0.42)
+	var ghost: Vector3 = lines.pose.position
+	if cam != null and not cam.is_position_behind(ghost):
+		var on := cam.unproject_position(ghost)
+		if Rect2(Vector2.ZERO,size).grow(-20.0*k).has_point(on): at = on+OFFER_AT*k
+	at = Vector2(clampf(at.x,40.0*k,size.x-(RIGHT_ROOM+OFFER_W)*k),clampf(at.y,80.0*k,size.y-190.0*k))
+	_offer_at = at if not _offer_placed else _offer_at.lerp(at,minf(1.0,delta*FOLLOW))
+	_offer_placed = true
 
 func _alpha() -> float:
 	if _age < 0.15: return _age/0.15
@@ -86,7 +144,36 @@ func _draw() -> void:
 	if _drain_a > 0.01: _draw_drain(k)
 	if _age < _hold+FADE and not _tag.is_empty(): _draw_tag(k,_alpha())
 	elif _taping >= 0.0: _draw_taping(k)
+	if _offer_a > 0.003 and not _offer.is_empty():
+		draw_set_transform(_offer_at,ANGLE,Vector2.ONE)
+		_draw_offer(k,_offer_a)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
+	if _fade > 0.003: draw_rect(Rect2(Vector2.ZERO,size),Color(Kit.NIGHT,_fade))
+
+## The offer: the line's title on the dark plate with a gilt spine, under it
+## a cream strip with its length and the best flown on it, and the one prompt.
+func _draw_offer(k: float, a: float) -> void:
+	var title := str(_offer.title)
+	var tw := Kit.text_w(Kit.MED,title,13.0,k,0.06)/k
+	var plate_w := maxf(tw+34.0,150.0)
+	var plate_h := 30.0
+	_poly([Vector2(0,0),Vector2(plate_w,0),Vector2(plate_w-Kit.PLATE_CUT,plate_h),Vector2(0,plate_h)],k,Color(Kit.PLATE,Kit.PLATE.a*a))
+	_poly([Vector2(0,0),Vector2(3,0),Vector2(3,plate_h),Vector2(0,plate_h)],k,Color(Kit.GOLD,a))
+	Kit.text(self,Kit.MED,title,Vector2(14.0,plate_h*0.5)*k,13.0,k,0.06,Kit.CREAM,0.0,a)
+	var y := plate_h+4.0
+	var secs := roundi(float(_offer.secs))
+	var facts := ("%d:%02d" % [secs/60,secs%60]) if secs >= 60 else ("%d s" % secs)
+	var best := int(_offer.best)
+	var bw := 0.0
+	var fw := Kit.text_w(Kit.MED,facts,12.0,k,0.06)/k
+	if best >= 0: bw = Kit.text_w(Kit.MED,"best %d%%" % best,12.0,k,0.06)/k+14.0
+	var strip_w := 12.0+fw+bw+18.0
+	_poly([Vector2(0,y),Vector2(strip_w,y),Vector2(strip_w-Kit.PLATE_CUT*0.6,y+20.0),Vector2(0,y+20.0)],k,Color(CLOTH,a))
+	Kit.text(self,Kit.MED,facts,Vector2(10.0,y+10.0)*k,12.0,k,0.06,Kit.INK,0.0,a)
+	if best >= 0: Kit.text(self,Kit.MED,"best %d%%" % best,Vector2(10.0+fw+14.0,y+10.0)*k,12.0,k,0.06,Kit.LAND,0.0,a)
+	y += 26.0
+	var pairs := Kit.pick(OFFER_PROMPT)
+	if not pairs.is_empty(): Kit.prompts(self,pairs,Vector2(0.0,y*k),k,false,true,a)
 
 ## The plate: the percent (or a note's word) in the numeral face; under a
 ## result a cream strip with its word and the three parts; under a note its

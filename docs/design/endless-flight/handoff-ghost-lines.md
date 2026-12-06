@@ -32,24 +32,26 @@ or a kept line's id) pins which one parks; without it one is picked at
 random, and after each chase the next is picked among the others.
 `--ghost-dir=PATH` moves the save folder (default `user://ghost_lines/`).
 
-## Controls (changed 2026-12-05)
+## Controls (changed 2026-12-06)
 
 - **Y** (pad: d-pad down) starts a line where the plane is, in the air or on
   the ground. A small plate by the plane shows a coral dot and the time
-  taped. Land and stop to end it: it is kept, parks at its start at once
-  (hung in the air if it started there) and stays the one parked for the
-  session, so it parks again after each chase. Y again while taping ends
-  and keeps it there too (in the air is fine). Five minutes in the air ends
-  and keeps it. A line under 3 s in the air is not kept. Y during a chase
-  does nothing.
+  taped. Land and stop to end it: it is kept, parks at its start (on the
+  ground at a run-in strip wherever one is found, else hung in the air) and
+  stays the one parked for the session, so it parks again after each chase.
+  Y again while taping ends and keeps it there too (in the air is fine);
+  held, it scraps it. Five minutes in the air ends and keeps it. A line
+  under 3 s in the air is not kept. Y during a chase does nothing.
+- **Land beside a waiting ghost**: stop within 40 m of it and a small offer
+  shows (its title, length, your best); **Enter** (pad: **A**) puts you
+  beside it, wingtip to wingtip; throttle up and you both take off (see
+  "Land beside it" below).
 - **Pause menu, Lines** (`scripts/endless/ui/lines_page.gd`): the world's
   lines, the player's newest first, then the samples, each with its length,
-  the distance to its start and the best percent flown on it. Picking one parks its plane and
-  puts the player 400 m back from its start, flying at it
-  (`GhostLines.choose`).
-  the distance to its start and the letters. Picking one starts the player
-  parked on the ground beside its plane, wingtip to wingtip; throttle up and
-  you both take off (`GhostLines.choose`; see "Start beside it" below).
+  the distance to its start and the best percent flown on it. Picking one
+  starts the player parked on the ground beside its plane, wingtip to
+  wingtip; throttle up and you both take off (`GhostLines.choose`; see
+  "Start beside it" below). Delete or X deletes the player's own line.
 - Kept lines are saved as `<world>-<date-time>.json` with the world id, a
   map version (`MAPS` in ghost_lines.gd, bump it when a world's land is
   reshaped) and the land's height every second along the line; a line whose
@@ -80,6 +82,10 @@ between its trees flown low; Nahanni has no arches or slots in the main
 valley outside the west branch, which was off limits.
 
 ## Starts
+
+(Since 2026-12-06 a ghost waiting on the ground starts only from the offer,
+"Land beside it" below; the landing-beside start and the low pass over a
+grounded ghost are gone. The low pass stays for a ghost hung in the air.)
 
 - **Low pass**: under 45 m above it, once you have been 160 m away since it
   was parked. Coming in straight at it (aimed within about 14 degrees) it
@@ -454,3 +460,87 @@ Not verified: a human flying it; the parked camera after a pick shows the
 game's LANDED card (the parked launch's own); the pad; tree blocks built
 for the strip on a slow machine (they are built on the workers before the
 strip is checked for trees, a frame or more later).
+
+## Land beside it (2026-12-06)
+
+The user's ask: land next to the waiting plane, a popup asks to fly the
+line, accept. Branch `worktree-agent-aefc2e091f006ccc5`.
+
+- **It waits on the ground wherever it can.** The run-in search
+  (ghost_runin.gd) now runs whenever a line parks (`park_next` ->
+  `_plan_park`), not only on a Lines-page pick, spread over frames as before
+  (`SEEK_US` 3 ms). A run-in found: the line is flown with it at once
+  (`_apply_plan`), so the ghost stands at the start of its strip, heading
+  down it. No strip: it hangs in the air at row 0 as before. Plans are kept
+  per line id for the session (`_plans`), so a re-park after a chase is
+  instant. The ghost isn't shown (nor startable) until the search is done
+  (a few frames). A pick on the Lines page waits on the same search.
+- **The offer** (`offer`, `offer_info`, `accept` in ghost_lines.gd;
+  `_draw_offer` in ghost_lines_hud.gd). Shown while the ghost waits on the
+  ground, the player is stopped (ManualLanding STOPPED, `can_exit()`)
+  within `OFFER_R` 40 m of it, no overlay is up (pause, shop, logbook,
+  photo, map, a find's reveal: all set `game.overlay`), the tree isn't
+  paused, the menu isn't holding the flight, no line is being taped and none
+  is chased. Rolling hides it; stopping near again shows it. A small tilted
+  tag in the HUD's kit, hung below-left of the ghost on screen (or at the
+  screen's left middle when the ghost is off screen), kept clear of the
+  landing slip and the stop cue: the title on a dark plate with a gilt
+  spine, a cream strip with its length and `best N%`, and one prompt chip,
+  `Enter  fly this line` (pad: `A`). Hidden at once under the pause menu.
+- **Accept: Enter, pad A.** Both are free while stopped: Space/RT roll,
+  Shift/LT back up, Y/d-pad down tape a line, F/pad Y are flaps in the air
+  only, and the shop opens by stopping on its strip (no key). The pad's A
+  is the roll button in flight; the offer takes the press (handled) so no
+  roll is asked. Accepting: a 0.22 s fade to dark, the player is set down
+  beside it exactly as a Lines-page pick (`_bring` -> `_bring_now`, shared),
+  a 0.35 s fade back; throttle up and both take off. Guests come out as for
+  a pick.
+- **Starts removed**: landing beside it and rolling again (it fired under
+  the offer), and the low pass over a ghost on the ground (it took off
+  unasked as you came in to land). The low pass stays for a ghost hung in
+  the air (no strip), where the offer can't show.
+- **No landing card for the move**: `PilotTallies.moved_parked()` marks the
+  plane already stopped before the parked launch, so a pick from flight no
+  longer raises LANDED +0. (Accepting the offer never did: you were already
+  stopped; the slip still on screen is your real landing's.)
+- **The ghost's plane is made once** at setup and kept hidden between parks
+  (`_spare`): making a PlaneFigure was a 39 ms frame at the end of every
+  park in flight.
+
+Cost (headless, a line taped in flight over the meadow, the search
+finishing as the plane flies on): 20-25 frames, 12-31 ms of work, slowest
+slice 3.1-4.9 ms; worst whole frame during the search 9.8-14 ms against
+10-15 ms flying just before it (rendered run: 12.8 vs 13.7). Not new but
+worth knowing: the frame the line is kept (`keep`: file write and
+`load_lines` re-reading and probing every line) is 18-29 ms.
+
+Proof (throwaway `scratch/land/offer.gd`, medium weight, real keys):
+- `full`: taped 10 s over the meadow with Y, run-in found (strip 86-101 m
+  back), ghost stood on the strip; flew off 700 m; came back and landed by
+  hand (glide path down, brake from 260 m, nose eased on, rolled out
+  braking; 3 s roll out); the ghost stayed parked all the way in; stopped
+  37 m off: offer up with the right title; Enter (a real key event): side
+  by side 13.0 m aside, 0.0 along; no landing card; throttle up: both
+  wheels off at 1.73-1.78 s, the same frame; chase to SPOT ON 100%. One
+  rendered run stopped 77 m short and taxied in, as a hand would.
+- `range`: parked 81 m back, no offer; taxied in, stopped 30 m off: offer;
+  taxied past, stopped 75 m on: gone (and never shown while rolling).
+- `pass`: 5 m across and 33 m over the grounded ghost: stays parked.
+- `air`: a line by the ring 70 m up has no strip: hung in the air; a pass
+  started it (`how: pass`).
+- `hide`: Y while parked near it starts a line and hides the offer; Y again
+  ends it (too short) and the offer is back; Esc opens the pause menu and
+  hides it; back after; Enter takes it.
+- `scratch/land/start.gd` (the Lines-page pick, run-in and air start) and
+  `choose_card.gd` (no LANDED card after a pick from flight) still pass.
+- Smoke: `--world=nahanni --ghost-lines` and plain: PASS, 0 errors.
+
+Stills (`captures/land_beside/`, git-ignored): `offer.png` (the offer by
+the ghost, camera turned toward it by the driver), `beside_now.png` and
+`beside.png` (just after accept, and 100 frames on).
+
+Not verified: a human landing and the pad's A; whether the stopped camera
+shows the ghost without turning it (the side-on stopped view often leaves
+it off screen; the driver turned the camera for the still); the ghost sits
+in tall grass on meadow strips and reads small; the offer's look over other
+ground and at other hours.

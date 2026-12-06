@@ -16,16 +16,18 @@ extends Node3D
 ## - The ghost. One line at a time is parked at its start (picked at random
 ##   among the world's lines, the samples in SAMPLES too; `--ghost-line=ID`
 ##   pins one), a pale plane with its owner's name over it, built within REACH
-##   of the eye like a placed site. No collision. A line started in the air
-##   waits hung in the air at its start.
-## - The start. A pass by it (under PASS_UP over it, or within PASS_UP above
-##   or below one hung in the air: within APPROACH
-##   m and flying straight at it, or within PASS_R across whatever the way) or
-##   landing beside it (within LAND_R; it lifts as your wheels leave,
-##   skipping its roll) starts it. A pass plays its taped roll, hurried to
-##   LIFT_SOON s when longer, then it flies the line at its taped pace.
-##   Chosen on the Lines page instead: the player is parked beside it and
-##   both take off together ("Start beside it" below, ghost_runin.gd).
+##   of the eye like a placed site. No collision. It waits on the ground
+##   wherever it can: a line taped in the air gets a run-in searched when it
+##   parks (ghost_runin.gd, spread over frames) and stands at the start of
+##   its strip; with no strip it waits hung in the air at its start.
+## - The start. On the ground: land and stop within OFFER_R of it and a small
+##   offer shows (the HUD): Enter (the pad's A) moves you beside it, wingtip
+##   to wingtip, and both take off when you throttle up ("Land beside it"
+##   below). Hung in the air: a pass by it (within PASS_UP above or below it:
+##   within APPROACH m and flying straight at it, or within PASS_R across
+##   whatever the way) starts it, and it flies the line at its taped pace.
+##   Chosen on the Lines page: the player is parked beside it and both take
+##   off together ("Start beside it" below, ghost_runin.gd).
 ## - Stay close. The plane is "with" the ghost while it is within NEAR m of
 ##   where the ghost is, was up to BEHIND s ago, or will be up to AHEAD s on
 ##   (so trailing it on its line, or a little ahead of it on its line, both
@@ -83,8 +85,6 @@ const APPROACH := 150.0
 const APPROACH_AIM := 0.97
 ## After a park the player must have been this far away before a pass counts.
 const AWAY := 160.0
-## Landing beside it: on the ground within LAND_R.
-const LAND_R := 90.0
 ## The ghost's wheels leave at most this long after the start (s).
 const LIFT_SOON := 3.0
 ## Holding the button this long while a line is taped scraps it (s).
@@ -133,8 +133,6 @@ var pose := Pose.new()
 var figure: Node3D
 var label: Label3D
 var _away := false
-var _armed_land := false
-var _slowest := INF
 var _wait := 0.0
 var _peel_turn := 1.0
 ## How it is going: the gap now (m, to the nearest of the line's window), the
@@ -211,6 +209,7 @@ func setup(g: Node) -> void:
 	line_guests.own(Score.MovesGuest.new(g))
 	_load_bests()
 	load_lines()
+	_make_spare()
 	park_next()
 
 func world_id() -> String:
@@ -319,6 +318,8 @@ func park_next() -> void:
 	line = {}
 	state = "none"
 	_beside = false
+	_bring_found = false
+	offer = false
 	runin = {}
 	_seek = {}
 	_drop_figure()
@@ -331,46 +332,93 @@ func park_next() -> void:
 	if pick.is_empty(): pick = lines.duplicate()
 	line = pick[randi()%pick.size()]
 	park()
+	_plan_park()
 
 ## The line's plane stood at its start.
 func park() -> void:
 	t = 0.0
 	state = "parked"
 	_away = false
-	_armed_land = false
-	_slowest = INF
 	_pose_at(0.0)
+
+## Where it waits: on the ground wherever it can (a run-in's strip for a line
+## taped in the air), found by the search spread over frames, or at once from
+## the plans already found this session.
+func _plan_park() -> void:
+	var id := str(line.id)
+	if _plans.has(id):
+		_apply_plan(_plans[id])
+		return
+	_seek = Runin.search(game,line)
+
+## The plan found for the parked line: on the ground (its own start or a
+## run-in's strip) it stands there; an air start leaves it hung at row 0
+## until it is chosen (`bring`).
+func _apply_plan(plan: Dictionary, bring := false) -> void:
+	runin = plan
+	if line.has("begin"): return
+	if str(plan.kind) == "air" and not bring: return
+	line = _flown(line,plan)
+	park()
+	_roll_table()
+
+## Waiting on the ground (where the offer and the start beside it work).
+func grounded() -> bool:
+	return not line.is_empty() and float((line.rows[0] as PackedFloat32Array)[11]) > 0.5
 
 func owner_label() -> String:
 	if line.is_empty(): return ""
 	if bool(line.sample): return "Sample · %s" % str(line.name).capitalize()
 	return str(line.owner)
 
+## The ghost's plane, made once at setup and kept (hidden) between parks:
+## making a PlaneFigure is a 30-40 ms frame, which a park in flight must not cost.
+var _spare: Node3D
+var _spare_label: Label3D
+
 func _build_figure() -> void:
-	figure = PlaneFigure.new(LIVERY)
-	figure.name = "Ghost"
-	add_child(figure)
-	label = Label3D.new()
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.fixed_size = true
-	label.pixel_size = 0.0011
-	label.font_size = 26
-	label.outline_size = 8
-	label.modulate = Color("f6f3ea")
-	label.outline_modulate = Color(0.06,0.07,0.09,0.85)
-	label.no_depth_test = true
-	label.shaded = false
-	label.double_sided = true
-	label.render_priority = 10
-	label.top_level = true
-	var f := preload("res://scripts/endless/ui/ui_kit.gd").base(0)
-	if f != null: label.font = f
-	add_child(label)
+	if _spare == null: _make_spare()
+	figure = _spare
+	label = _spare_label
+	_spare = null
+	_spare_label = null
+	figure.visible = true
+	label.visible = true
 	_draw_pose(0.0)
 
+func _make_spare() -> void:
+	var f := PlaneFigure.new(LIVERY)
+	f.name = "Ghost"
+	f.visible = false
+	add_child(f)
+	_spare = f
+	var l := Label3D.new()
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.fixed_size = true
+	l.pixel_size = 0.0011
+	l.font_size = 26
+	l.outline_size = 8
+	l.modulate = Color("f6f3ea")
+	l.outline_modulate = Color(0.06,0.07,0.09,0.85)
+	l.no_depth_test = true
+	l.shaded = false
+	l.double_sided = true
+	l.render_priority = 10
+	l.top_level = true
+	l.visible = false
+	var font := preload("res://scripts/endless/ui/ui_kit.gd").base(0)
+	if font != null: l.font = font
+	add_child(l)
+	_spare_label = l
+
+## Put away (hidden and kept for the next park).
 func _drop_figure() -> void:
-	if figure != null: figure.queue_free()
-	if label != null: label.queue_free()
+	if figure != null:
+		figure.visible = false
+		_spare = figure
+	if label != null:
+		label.visible = false
+		_spare_label = label
 	figure = null
 	label = null
 
@@ -393,14 +441,18 @@ func step(delta: float, g: Node) -> void:
 	var me: Vector3 = game.plane.position
 	var start: Vector3 = _row_pos(0)
 	var eye: Vector3 = game.camera.global_position
+	offer = false
 	match state:
 		"parked":
+			# Not shown until the search has said where it waits.
 			var far := Vector2(eye.x-start.x,eye.z-start.z).length()
-			if figure == null and far < REACH: _build_figure()
+			if figure == null and far < REACH and _seek.is_empty(): _build_figure()
 			elif figure != null and far > REACH+SLACK: _drop_figure()
 			var across := Vector2(me.x-start.x,me.z-start.z).length()
 			if across > AWAY: _away = true
-			if not held: _starts(me,start,across)
+			if not held and _seek.is_empty():
+				_starts(me,start,across)
+				offer = _offer_wanted(across)
 		"roll","chase":
 			if figure == null: _build_figure()
 			_fly(delta,me)
@@ -409,6 +461,7 @@ func step(delta: float, g: Node) -> void:
 		"sit":
 			_wait -= delta
 			if _wait <= 0.0: park_next()
+	_fade_step(delta)
 	if figure != null: _draw_pose(delta)
 	if trail != null: trail.step(delta,self)
 	# Flying, the world reacts to it as to the player's plane (scripts/endless/passers.gd).
@@ -416,14 +469,15 @@ func step(delta: float, g: Node) -> void:
 		game.passers.put(&"ghost",pose.position,Basis.from_euler(Vector3(pose.pitch,pose.heading,0.0))*Vector3.FORWARD,pose.speed,pose.engine,pose.size,pose.ground)
 	_hud.step(delta,game,self)
 
-## A low pass over it, or landing beside it and rolling again, starts it.
+## A pass by it starts one hung in the air; one on the ground waits for the
+## offer (`accept`), so coming in to land beside it never sets it off.
 func _starts(me: Vector3, start: Vector3, across: float) -> void:
 	if _beside:
 		_beside_starts()
 		return
+	if grounded(): return
 	var flying: bool = game.hand_landing.flying()
-	var aloft := float((line.rows[0] as PackedFloat32Array)[11]) < 0.5
-	if flying and _away and me.y-start.y < PASS_UP and me.y-start.y > (-PASS_UP if aloft else -8.0):
+	if flying and _away and absf(me.y-start.y) < PASS_UP:
 		# Coming in low and straight at it, it goes before you are over it,
 		# so you pass over it as it lifts and come out behind it; over it, it
 		# goes anyway.
@@ -432,25 +486,14 @@ func _starts(me: Vector3, start: Vector3, across: float) -> void:
 		var at_it := Vector2(v.x,v.z).normalized().dot(to.normalized()) if to.length() > 1.0 else 1.0
 		if across < PASS_R or (across < APPROACH and at_it > APPROACH_AIM):
 			_start("pass")
-			return
-	# Landed beside it: it goes as your wheels leave, from its own lift.
-	if game.hand_landing.on_ground() and across < LAND_R:
-		_armed_land = true
-	elif _armed_land and flying and across < LAND_R*3.0:
-		_start("land")
-	elif across > LAND_R*3.0:
-		_armed_land = false
 
 func _start(how: String) -> void:
 	state = "roll"
 	t = 0.0
+	offer = false
 	var lift := float(line.lift)
-	# A pass: the taped roll hurried into LIFT_SOON s. Landing beside: you
-	# are lifting now, so it lifts with you.
+	# A pass: the taped roll hurried into LIFT_SOON s.
 	_pre_rate = maxf(1.0,lift/LIFT_SOON)
-	if how == "land":
-		t = lift
-		_pre_rate = 1.0
 	_start_beside(how)
 	gap = 0.0
 	out = 0.0
@@ -785,21 +828,41 @@ func begun() -> bool:
 const SEEK_US := 3000
 var _seek := {}
 
+## The plans found this session, by line id (the land under a line doesn't change).
+var _plans := {}
+## Chosen while its search still runs: the player is brought when it is done.
+var _bring_found := false
+## The last search's plan with its cost, for drivers ({} before one).
+var last_search := {}
+
+## The player is brought beside it now if its plan is known, else when the
+## search parking it started is done.
 func _bring() -> void:
-	_seek = Runin.search(game,line)
 	_beside = true
+	if _seek.is_empty() and not runin.is_empty(): _bring_now()
+	else: _bring_found = true
 
 func _seek_step() -> void:
 	if _seek.is_empty(): return
 	if not Runin.advance(_seek,SEEK_US): return
-	runin = _seek.result
+	var plan: Dictionary = _seek.result
 	_seek = {}
-	line = _flown(line,runin)
-	park()
-	_roll_table()
+	last_search = plan
+	_plans[str(line.id)] = plan
+	_apply_plan(plan)
+	print("ghost lines: parked %s, %s, run-in %.1f s, begin %.2f, side %+d, searched %d in %.1f ms (%d frames, slowest %.1f ms)" % [str(line.id),str(plan.kind),float(plan.secs),begin(),int(plan.side),int(plan.tried),float(plan.ms),int(plan.slices),float(plan.slowest_ms)])
+	if _bring_found:
+		_bring_found = false
+		_bring_now()
+
+## The player moved to where the plan starts them: parked on the ground beside
+## it, or (an air start) flying just behind it.
+func _bring_now() -> void:
+	_apply_plan(runin,true)
 	var p: Dictionary = runin.park
 	var kind := str(runin.kind)
-	print("ghost lines: start %s, run-in %.1f s, begin %.2f, side %+d, searched %d in %.1f ms (%d frames, slowest %.1f ms)" % [kind,float(runin.secs),begin(),int(runin.side),int(runin.tried),float(runin.ms),int(runin.slices),float(runin.slowest_ms)])
+	# Moved, not landed: no landing card for it (PilotTallies).
+	if game.get("tallies") != null and game.tallies.has_method("moved_parked"): game.tallies.moved_parked()
 	if kind == "air":
 		game._launch(p.at,float(p.heading),false)
 		game.plane.resume(float(p.speed),float(p.pitch))
@@ -903,6 +966,74 @@ static func title_of(l: Dictionary) -> String:
 	if stamp.length() < 12 or not stamp.is_valid_int(): return "%s · %s" % [str(l.owner),str(l.id)]
 	const MONTHS := ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
 	return "%s · %d %s %s:%s" % ["Your line" if str(l.owner) == "You" else str(l.owner),int(stamp.substr(6,2)),MONTHS[clampi(int(stamp.substr(4,2))-1,0,11)],stamp.substr(8,2),stamp.substr(10,2)]
+
+# --- Land beside it ----------------------------------------------------------------
+#
+# A ghost waiting on the ground: land and stop within OFFER_R of it and the
+# HUD offers its line (title, length, best) with one prompt. Enter (the pad's
+# A, both free while stopped: Space and RT roll, Shift and LT back up, Y and
+# the d-pad down tape a line) accepts: a short fade, the player is set down
+# beside it as a Lines-page pick does (`_bring`), and both take off when the
+# throttle opens. Rolling away hides it; stopping near again shows it. Never
+# while an overlay (pause, shop, logbook, photo, map, a find) is up, the
+# menu holds the flight, a line is taped, or one is being chased.
+
+## Stopped within this of the waiting ghost (m, across), the offer shows.
+const OFFER_R := 40.0
+## The fade round the move (s, each way).
+const FADE_OUT := 0.22
+const FADE_IN := 0.35
+
+## The offer is up (the HUD draws it; `accept` takes it).
+var offer := false
+## The fade: -1 none, else its time (s); the move is made at FADE_OUT.
+var _fade := -1.0
+var accepted := 0
+
+func _offer_wanted(across: float) -> bool:
+	if not grounded() or _beside or _rec_live or _fade >= 0.0: return false
+	if game.overlay != null or get_tree().paused: return false
+	if not game.hand_landing.can_exit(): return false
+	return across < OFFER_R
+
+## What the offer says: {title, secs, best}.
+func offer_info() -> Dictionary:
+	if line.is_empty(): return {}
+	var secs := float(line.end)-float(line.lift)
+	for l: Dictionary in lines:
+		if str(l.id) == str(line.id): secs = float(l.end)-float(l.lift)
+	return {"title":title_of(line),"secs":secs,"best":best_of(str(line.id))}
+
+## The offer taken: fade, move beside it, fade back.
+func accept() -> bool:
+	if not offer: return false
+	offer = false
+	_fade = 0.0
+	_guest_armed = true
+	accepted += 1
+	print("ghost lines: offer taken on %s" % str(line.id))
+	return true
+
+## How dark the fade is now (0..1), for the HUD.
+func fade_amount() -> float:
+	if _fade < 0.0: return 0.0
+	if _fade < FADE_OUT: return smoothstep(0.0,FADE_OUT,_fade)
+	return 1.0-smoothstep(FADE_OUT,FADE_OUT+FADE_IN,_fade)
+
+func _fade_step(delta: float) -> void:
+	if _fade < 0.0: return
+	var was := _fade
+	_fade += delta
+	if was < FADE_OUT and _fade >= FADE_OUT and state == "parked" and grounded(): _bring()
+	if _fade >= FADE_OUT+FADE_IN: _fade = -1.0
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not offer: return
+	var key := event as InputEventKey
+	var pad := event as InputEventJoypadButton
+	var yes := (key != null and key.pressed and not key.echo and key.keycode in [KEY_ENTER,KEY_KP_ENTER]) \
+		or (pad != null and pad.pressed and pad.button_index == JOY_BUTTON_A)
+	if yes and accept(): get_viewport().set_input_as_handled()
 
 # --- Guests (line_guests.gd) -------------------------------------------------------
 
