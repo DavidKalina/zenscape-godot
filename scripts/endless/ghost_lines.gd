@@ -364,6 +364,9 @@ func step(delta: float, g: Node) -> void:
 			_wait -= delta
 			if _wait <= 0.0: park_next()
 	if figure != null: _draw_pose(delta)
+	# Flying, the world reacts to it as to the player's plane (scripts/endless/passers.gd).
+	if figure != null and state in ["roll","chase","peel"] and game.get("passers") != null:
+		game.passers.put(&"ghost",pose.position,Basis.from_euler(Vector3(pose.pitch,pose.heading,0.0))*Vector3.FORWARD,pose.speed,pose.engine,pose.size,pose.ground)
 	_hud.step(delta,game,self)
 
 ## A low pass over it, or landing beside it and rolling again, starts it.

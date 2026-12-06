@@ -762,6 +762,7 @@ func step(delta: float, eye: Vector3, plane: Vector3, facing := Vector3.FORWARD,
 	_depth(eye)
 	_shore_poll()
 	_wake(plane)
+	_passer_wake()
 	if fft != null: fft.step(time if time >= 0.0 else _now,view)
 	if foam != null:
 		var knobs := {}
@@ -894,6 +895,22 @@ static func _plume(data: PackedFloat32Array, n: int, texel: float, reach: float)
 			data[c*4+1] = maxf(data[c*4+1],s*s*PLUME.y)
 
 func _wake(plane: Vector3) -> void:
+	var st := {"trail": _trail, "last": _last, "last_time": _last_time, "speed": _speed}
+	var w := _lay(st,plane)
+	_last = st.last
+	_last_time = st.last_time
+	_speed = st.speed
+	_wake_low = w.low
+	material.set_shader_parameter("wake_points",w.points)
+	material.set_shader_parameter("wake_count",w.count)
+	material.set_shader_parameter("wake_now",_now)
+	material.set_shader_parameter("wake_spread",w.spread)
+	material.set_shader_parameter("wake_head",w.head)
+
+## One track's frame on `st` (trail, last, last_time, speed) with its plane at
+## `plane`: {low, points, count, spread, head} for the shader.
+func _lay(st: Dictionary, plane: Vector3) -> Dictionary:
+	var trail: Array[Vector4] = st.trail
 	var low := 1.0-smoothstep(WAKE_LOW,WAKE_HIGH,plane.y-Field.SEA_Y-height_at(plane.x,plane.z))
 	# Laid at the sheet's rest point, where the shader reads it: the surge
 	# shoves the water from under the plane by metres.
@@ -901,39 +918,68 @@ func _wake(plane: Vector3) -> void:
 	var at := Vector2(rest.x,rest.y)
 	# The newest point rides with the plane, so the wake starts under it; it
 	# is left behind for good once WAKE_STEP m past the one before.
-	if _last.is_finite():
-		_speed = lerpf(_speed,at.distance_to(_last)/maxf(_now-_last_time,1e-3),0.2)
-	_last = at
-	_last_time = _now
+	var last: Vector2 = st.last
+	if last.is_finite():
+		st.speed = lerpf(float(st.speed),at.distance_to(last)/maxf(_now-float(st.last_time),1e-3),0.2)
+	st.last = at
+	st.last_time = _now
+	var speed: float = st.speed
 	# A plane that is not travelling (parked, landed, hanging in a stall)
 	# stirs nothing: its newest trail point never leaves it, so the V's arm
 	# round that point is a ring, widening, fading, and laid again from a
 	# fresh point as the old one expires, forever.
-	if _wake_needs_speed: low *= smoothstep(WAKE_SPEED.x,WAKE_SPEED.y,_speed)
-	_wake_low = low
+	if _wake_needs_speed: low *= smoothstep(WAKE_SPEED.x,WAKE_SPEED.y,speed)
 	var point := Vector4(at.x,at.y,_now,low)
-	var since := _trail[1] if _trail.size() >= 2 else Vector4.ZERO
-	if _trail.size() < 2 or (_now-since.z > WAKE_EVERY and at.distance_to(Vector2(since.x,since.y)) > WAKE_STEP):
-		_trail.push_front(point)
-		if _trail.size() > WAKE_POINTS: _trail.pop_back()
+	var since := trail[1] if trail.size() >= 2 else Vector4.ZERO
+	if trail.size() < 2 or (_now-since.z > WAKE_EVERY and at.distance_to(Vector2(since.x,since.y)) > WAKE_STEP):
+		trail.push_front(point)
+		if trail.size() > WAKE_POINTS: trail.pop_back()
 	else:
-		_trail[0] = point
-	while not _trail.is_empty() and _now-_trail[-1].z > WAKE_LIFE: _trail.pop_back()
+		trail[0] = point
+	while not trail.is_empty() and _now-trail[-1].z > WAKE_LIFE: trail.pop_back()
 	var any := false
-	for p in _trail:
+	for p in trail:
 		if p.w > 0.0: any = true
-	var count := _trail.size() if any else 0
+	var count := trail.size() if any else 0
 	var points := PackedVector4Array()
 	points.resize(WAKE_POINTS)
-	for i in count: points[i] = _trail[i]
-	material.set_shader_parameter("wake_points",points)
-	material.set_shader_parameter("wake_count",count)
-	material.set_shader_parameter("wake_now",_now)
-	var spread := clampf(_speed*WAKE_SPREAD,1.5,12.0)
-	material.set_shader_parameter("wake_spread",spread)
+	for i in count: points[i] = trail[i]
+	var spread := clampf(speed*WAKE_SPREAD,1.5,12.0)
 	var reach := 0.0
-	for i in count: reach = maxf(reach,at.distance_to(Vector2(_trail[i].x,_trail[i].y))+6.0+spread*1.3*(_now-_trail[i].z))
-	material.set_shader_parameter("wake_head",Vector4(at.x,at.y,low,reach))
+	for i in count: reach = maxf(reach,at.distance_to(Vector2(trail[i].x,trail[i].y))+6.0+spread*1.3*(_now-trail[i].z))
+	return {"low": low, "points": points, "count": count, "spread": spread, "head": Vector4(at.x,at.y,low,reach)}
+
+## Another passer over the water this frame (scripts/endless/passers.gd: the
+## ghost line's ghost), on the plane's terms; INF with none. Set before `step`.
+var passer_at := Vector3.INF
+var _passer := {"trail": [] as Array[Vector4], "last": Vector2.INF, "last_time": 0.0, "speed": 0.0}
+var _passer_on := false
+
+## The passer's track: laid while it flies, and run on until its wake has
+## aged out once it has gone (a ghost peeled off leaves its V behind).
+func _passer_wake() -> void:
+	var trail: Array[Vector4] = _passer.trail
+	if not passer_at.is_finite():
+		if not _passer_on: return
+		while not trail.is_empty() and _now-trail[-1].z > WAKE_LIFE: trail.pop_back()
+		_passer.last = Vector2.INF
+		if trail.size() < 2:
+			trail.clear()
+			_passer_on = false
+			material.set_shader_parameter("ghost_count",0)
+			return
+		var pts := PackedVector4Array()
+		pts.resize(WAKE_POINTS)
+		for i in trail.size(): pts[i] = trail[i]
+		material.set_shader_parameter("ghost_points",pts)
+		material.set_shader_parameter("ghost_count",trail.size())
+		return
+	var w := _lay(_passer,passer_at)
+	_passer_on = int(w.count) > 0 or not trail.is_empty()
+	material.set_shader_parameter("ghost_points",w.points)
+	material.set_shader_parameter("ghost_count",w.count)
+	material.set_shader_parameter("ghost_spread",w.spread)
+	material.set_shader_parameter("ghost_head",w.head)
 
 ## A second track on the sea, the burrower's (scripts/burrower/wake_sheet.gd):
 ## its points as `(x, z, age s, strength)`, newest first, at most WAKE_POINTS,
