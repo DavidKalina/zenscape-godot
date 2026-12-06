@@ -30,20 +30,22 @@ extends RefCounted
 ## only while it is within [begin, end] (`start`). Leaving early scores the
 ## part flown out of the whole line.
 
-const TRACE_FULL := 15.0
-const TRACE_ZERO := 45.0
+const TRACE_FULL := 8.0
+const TRACE_ZERO := 35.0
 const TRACE_BEHIND := 6.0
 const TRACE_AHEAD := 3.0
 const MOVE_TIME := 2.5
 const MOVE_OFF := 25.0
 const MOVE_OTHER := 0.6
 ## The share of the line's move credit that counts as all of it (not every move is caught again).
-const MOVES_FULL := 0.8
+const MOVES_FULL := 0.9
 const HIT_TIME := 2.0
 const HIT_COST := 0.5
 const W_TRACE := 0.5
 const W_MOVES := 0.4
 const W_CLEAN := 0.1
+## The moves a line must keep for them to carry their whole weight.
+const MOVES_MANY := 4.0
 ## Hits closer together than this (s) count once.
 const HIT_GAP := 0.75
 const SKIM_HOLD := 1.0
@@ -301,8 +303,10 @@ func clean() -> float:
 
 ## 0..1.
 func score() -> float:
-	if has_moves: return W_TRACE*trace()+W_MOVES*moves_part()+W_CLEAN*clean()
-	return (W_TRACE*trace()+W_CLEAN*clean())/(W_TRACE+W_CLEAN)
+	# A line with few moves leans less on them (one move is not 40% of a line):
+	# the moves' weight grows to W_MOVES at MOVES_MANY kept, the rest shared out.
+	var wm := W_MOVES*minf(1.0,float(moves.size())/MOVES_MANY) if has_moves else 0.0
+	return (W_TRACE*trace()+wm*moves_part()+W_CLEAN*clean())/(W_TRACE+wm+W_CLEAN)
 
 func percent() -> int:
 	return clampi(roundi(score()*100.0),0,100)
