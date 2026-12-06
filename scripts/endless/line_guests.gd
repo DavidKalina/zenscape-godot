@@ -45,6 +45,10 @@ func setup(host: Node, game: Node) -> void:
 	light.restoring = not ("--ghost-light=0" in LaunchArgs.user_args())
 	_own = [light]
 
+## A guest kept here (not a node in the group), e.g. the line's moves (ghost_score.gd).
+func own(guest: Object) -> void:
+	_own.append(guest)
+
 ## Every guest now: the group's nodes and the ones kept here.
 func all() -> Array:
 	var out: Array = _own.duplicate()

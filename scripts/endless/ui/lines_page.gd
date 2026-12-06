@@ -1,8 +1,8 @@
 extends "res://scripts/endless/ui/menu_base.gd"
 ## The lines page (ghost lines, scripts/endless/ghost_lines.gd, --ghost-lines):
 ## the world's kept lines and samples on one slip, newest of the player's
-## first, each with its length, how far its start is and the H-O-R-S-E
-## standing. Picking one parks its plane at its start and puts the player
+## first, each with its length, how far its start is and the best percent
+## match flown on it (ghost_score.gd). Picking one parks its plane at its start and puts the player
 ## behind it, flying at it (GhostLines.choose), and resumes the flight. A page
 ## (menu_base.gd `open_page`): `setup(host)`, then `closed`.
 
@@ -34,9 +34,9 @@ func setup(game: Node) -> void:
 	for l: Dictionary in _lines:
 		var r := l.rows[0] as PackedFloat32Array
 		var far := Vector2(r[1]-at.x,r[3]-at.z).length()
-		var st: Dictionary = g.letters_of(str(l.id))
+		var best: int = g.best_of(str(l.id))
 		var note := "%d s  ·  %s" % [roundi(float(l.end)-float(l.lift)),("%.1f km" % (far/1000.0)) if far >= 950.0 else ("%d m" % (roundi(far/10.0)*10))]
-		if int(st.you)+int(st.them) > 0: note += "  ·  you %s  it %s" % [_word(int(st.you)),_word(int(st.them))]
+		if best >= 0: note += "  ·  best %d%%" % best
 		rows.append({"id":str(l.id),"label":GhostLines.title_of(l)})
 		_notes.append(note)
 	rows.append({"id":"back","label":"Back","key":"Esc","pad":"B","gap":10.0})
@@ -45,9 +45,6 @@ func setup(game: Node) -> void:
 	for i in _lines.size():
 		if str(_lines[i].id) == str(g.line.get("id","")): now = i
 	arrive(now)
-
-static func _word(n: int) -> String:
-	return "HORSE".substr(0,n) if n > 0 else "-"
 
 func pick(i: int) -> void:
 	if i >= _lines.size():

@@ -2,9 +2,10 @@ extends Control
 ## Ghost lines' HUD (scripts/endless/ghost_lines.gd): a small tilted tag
 ## by the plane, in the flight UI's kit (ui/ui_kit.gd), under where the near
 ## misses' plate hangs (near_miss_hud_plate.gd BLOCK_AT, ANGLE_P):
-## - after a chase: MATCHED (gilt) or LOST IT (coral) on the dark plate, and
-##   under it on a cream strip the letters so far, the owner's and yours,
-##   H-O-R-S-E with the ones taken inked red;
+## - after a chase: the percent match (ghost_score.gd) big on the dark plate,
+##   gilt when the line was flown to its end, coral when lost; under it on a
+##   cream strip a short word (MATCHED, LOST IT...) and the three parts
+##   ("trace 91 · moves 4/5 · clean");
 ## - a kept line: LINE KEPT and its length;
 ## - mid-chase only, while out of touch: a short bar under the plane's left
 ##   draining over the grace. Nothing else in the chase.
@@ -20,7 +21,6 @@ const NOTE_HOLD := 2.6
 const FADE := 0.4
 const LOST_C := Color("ff8a6b")
 const CLOTH := Color("f4eedc")
-const WORD := "HORSE"
 
 var _anchor := Vector2.ZERO
 var _anchored := false
@@ -38,18 +38,15 @@ func _init() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-func result(matched: bool, owner: String, you: int, them: int, out_of: String) -> void:
-	var who := "YOUR LINE" if owner == "You" else owner.to_upper()
-	var small := ""
-	if out_of == "you": small = "H-O-R-S-E: you're out"
-	elif out_of == "them": small = "H-O-R-S-E: %s is out" % owner
-	_tag = {"big":"MATCHED" if matched else "LOST IT","col":Kit.GOLD if matched else LOST_C,
-		"rows":[["YOU",you],[who,them]],"small":small}
+## A chase's end: the percent match big, under it a cream strip with the
+## word (MATCHED and the like, or LOST IT) and the three parts.
+func result(matched: bool, percent: int, word: String, parts: String) -> void:
+	_tag = {"big":"%d%%" % percent,"col":Kit.GOLD if matched else LOST_C,"word":word,"parts":parts,"small":""}
 	_age = 0.0
 	_hold = HOLD
 
 func note(big: String, small: String) -> void:
-	_tag = {"big":big,"col":Kit.CREAM,"rows":[],"small":small}
+	_tag = {"big":big,"col":Kit.CREAM,"small":small}
 	_age = 0.0
 	_hold = NOTE_HOLD
 
@@ -88,40 +85,37 @@ func _draw() -> void:
 	elif _taping >= 0.0: _draw_taping(k)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
-## The plate: the word in the numeral face; under it the strip of letters.
+## The plate: the percent (or a note's word) in the numeral face; under a
+## result a cream strip with its word and the three parts; under a note its
+## small line.
 func _draw_tag(k: float, a: float) -> void:
 	var big := str(_tag.big)
-	var px := 22.0
+	var scored := _tag.has("parts")
+	var px := 30.0 if scored else 22.0
 	var w := Kit.text_w(Kit.NUM,big,px,k,0.04)/k
 	var small := str(_tag.small)
-	var rows: Array = _tag.rows
 	var sw := Kit.text_w(Kit.MED,small,12.0,k,0.06)/k if small != "" else 0.0
-	var plate_w := maxf(w+30.0,sw+30.0) if rows.is_empty() else w+30.0
-	var plate_h := 32.0 if rows.is_empty() and small == "" else 32.0
+	var plate_w := w+30.0 if scored else maxf(w+30.0,sw+30.0)
+	var plate_h := 40.0 if scored else 32.0
 	# The plate, its right foot cut in.
 	_poly([Vector2(0,0),Vector2(plate_w,0),Vector2(plate_w-Kit.PLATE_CUT,plate_h),Vector2(0,plate_h)],k,Color(Kit.PLATE,Kit.PLATE.a*a))
 	# A spine down its left edge in the word's colour.
 	_poly([Vector2(0,0),Vector2(3,0),Vector2(3,plate_h),Vector2(0,plate_h)],k,Color(_tag.col,a))
 	Kit.text(self,Kit.NUM,big,Vector2(14.0,plate_h*0.5)*k,px,k,0.04,_tag.col,0.0,a)
 	var y := plate_h+4.0
-	if not rows.is_empty():
-		var name_w := 0.0
-		for r: Array in rows: name_w = maxf(name_w,Kit.text_w(Kit.MED,str(r[0]),12.0,k,0.08)/k)
-		var strip_w := 14.0+name_w+12.0+5.0*16.0+10.0
-		var strip_h := 20.0*rows.size()+6.0
-		_poly([Vector2(0,y),Vector2(strip_w,y),Vector2(strip_w-Kit.PLATE_CUT,y+strip_h),Vector2(0,y+strip_h)],k,Color(CLOTH,a))
-		for i in rows.size():
-			var r: Array = rows[i]
-			var ry := y+3.0+10.0+20.0*i
-			Kit.text(self,Kit.MED,str(r[0]),Vector2(12.0,ry)*k,12.0,k,0.08,Kit.LAND,0.0,a)
-			for c in WORD.length():
-				var on := c < int(r[1])
-				Kit.text(self,Kit.NUM,WORD[c],Vector2(14.0+name_w+12.0+c*16.0,ry)*k,15.0,k,0.0,Kit.HEAD if on else Kit.INK,0.0,a*(1.0 if on else 0.3))
-		y += strip_h+4.0
-	if small != "":
+	if scored:
+		var word := str(_tag.word)
+		var parts := str(_tag.parts)
+		var ww := Kit.text_w(Kit.MED,word,12.0,k,0.1)/k
+		var pw := Kit.text_w(Kit.MED,parts,11.0,k,0.04)/k
+		var strip_w := 12.0+ww+12.0+pw+16.0
+		_poly([Vector2(0,y),Vector2(strip_w,y),Vector2(strip_w-Kit.PLATE_CUT*0.6,y+20.0),Vector2(0,y+20.0)],k,Color(CLOTH,a))
+		Kit.text(self,Kit.MED,word,Vector2(10.0,y+10.0)*k,12.0,k,0.1,Kit.HEAD if _tag.col == LOST_C else Kit.INK,0.0,a)
+		Kit.text(self,Kit.MED,parts,Vector2(10.0+ww+12.0,y+10.0)*k,11.0,k,0.04,Kit.LAND,0.0,a)
+	elif small != "":
 		var cw := sw+20.0
 		_poly([Vector2(0,y),Vector2(cw,y),Vector2(cw-Kit.PLATE_CUT*0.6,y+20.0),Vector2(0,y+20.0)],k,Color(Kit.PLATE,Kit.PLATE.a*a))
-		Kit.text(self,Kit.MED,small,Vector2(10.0,y+10.0)*k,12.0,k,0.06,Kit.TOAST if rows.is_empty() else Kit.CREAM,0.0,a)
+		Kit.text(self,Kit.MED,small,Vector2(10.0,y+10.0)*k,12.0,k,0.06,Kit.TOAST,0.0,a)
 
 ## A line is being taped: a coral dot and its length on a small plate.
 func _draw_taping(k: float) -> void:

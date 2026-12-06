@@ -1,6 +1,6 @@
 extends Node3D
-## Ghost lines (--ghost-lines, off by default): a game of HORSE against a
-## recorded line, offline. A test of whether chasing a line is fun.
+## Ghost lines (--ghost-lines, off by default): chase a recorded line and
+## score a percent match, offline. A test of whether chasing a line is fun.
 ##
 ## - Setting a line. `fly_keep_line` (Y, the pad's d-pad down) starts a line
 ##   where the plane is, in the air or on the ground; from then the flight is
@@ -27,11 +27,13 @@ extends Node3D
 ## - Stay close. The plane is "with" the ghost while it is within NEAR m of
 ##   where the ghost is, was up to BEHIND s ago, or will be up to AHEAD s on
 ##   (so trailing it on its line, or a little ahead of it on its line, both
-##   count). Out of that for GRACE s running and the ghost peels away: you
-##   take a letter. With it to the line's end: the line's owner takes one.
-##   Nothing counts until SETTLE s after the ghost's wheels leave.
-## - Letters, H-O-R-S-E, per line in the ghost dir's letters.json. At five the
-##   tag says who is out and both start again.
+##   count). Out of that for GRACE s running and the ghost peels away: LOST
+##   IT. Nothing counts until SETTLE s after the ghost's wheels leave.
+## - The percent match (ghost_score.gd): tracing the line, its moves made
+##   again (kept with the line as the "moves" guest), clean; scored over the
+##   recorded line only and out of the whole line (so losing it early scores
+##   low). The best per line is kept in the ghost dir's scores.json. (An old
+##   letters.json is left alone and not read.)
 ## The HUD (ghost_lines_hud.gd) shows the result in a small tilted tag by the
 ## plane, and while out of touch only a short draining bar.
 ## - Guests (line_guests.gd): what moves in the world (the balloons) and the
@@ -45,6 +47,7 @@ const LaunchArgs = preload("res://scripts/launch_args.gd")
 const Hud = preload("res://scripts/endless/ghost_lines_hud.gd")
 const Trail = preload("res://scripts/endless/ghost_trail.gd")
 const LineGuests = preload("res://scripts/endless/line_guests.gd")
+const Score = preload("res://scripts/endless/ghost_score.gd")
 
 const SAMPLES := "res://assets/ghost_lines/"
 const FORMAT := 1
@@ -95,8 +98,6 @@ const SETTLE := 3.0
 const PEEL := 4.0
 const SIT := 5.0
 
-const WORD := "HORSE"
-
 ## Pale silver-blue all over, a sky-blue trim: never the player's
 ## terracotta, cream and teal, and light enough to read against the valley.
 const LIVERY := {"body":Color("dfe8ee"),"dark":Color("9fb6c4"),"trim":Color("4fb0d9"),"wing":Color("f4f8fa"),"wear":0.0}
@@ -139,12 +140,16 @@ var gap := 0.0
 var out := 0.0
 var lost := false
 ## For drivers: how the last start went {how, wait (s from the start to the
-## lift), at (s on the flight clock)} and the last result {line, matched, you, them}.
+## lift), at (s on the flight clock)} and the last result {line, matched,
+## percent, word, parts, best, new_best, at, and the score's summary}.
 var last_start := {}
 var last_result := {}
 var started := 0
 var finished := 0
-var letters := {}
+## The chase's percent match (ghost_score.gd; null before the first start).
+var score: RefCounted
+## The best percent per line id, {id: {best, tries}}, in the ghost dir's scores.json.
+var bests := {}
 var _clock := 0.0
 var _pinned := ""
 var _hud: Control
@@ -197,7 +202,9 @@ func setup(g: Node) -> void:
 		trail = Trail.new()
 		add_child(trail)
 	line_guests.setup(self,g)
-	_load_letters()
+	# The line's moves and hits are kept as a guest, for the percent match.
+	line_guests.own(Score.MovesGuest.new(g))
+	_load_bests()
 	load_lines()
 	park_next()
 
@@ -213,7 +220,7 @@ func load_lines() -> void:
 		var d := DirAccess.open(folder)
 		if d == null: continue
 		for f in d.get_files():
-			if not f.ends_with(".json") or f == "letters.json": continue
+			if not f.ends_with(".json") or f in ["letters.json","scores.json"]: continue
 			var l := _read(folder+f)
 			if not l.is_empty(): lines.append(l)
 	lines.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return str(a.id) < str(b.id))
@@ -279,21 +286,23 @@ func _trimmed(rows: Array) -> Array:
 		else: break
 	return rows.slice(first)
 
-# --- Letters ------------------------------------------------------------------------
+# --- Bests (the percent match, ghost_score.gd) --------------------------------------
 
-func _load_letters() -> void:
-	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(dir+"letters.json")) if FileAccess.file_exists(dir+"letters.json") else null
-	letters = data if data is Dictionary else {}
+func _load_bests() -> void:
+	var path := dir+"scores.json"
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+	bests = data if data is Dictionary else {}
 
-func _save_letters() -> void:
-	var f := FileAccess.open(dir+"letters.json",FileAccess.WRITE)
+func _save_bests() -> void:
+	var f := FileAccess.open(dir+"scores.json",FileAccess.WRITE)
 	if f == null: return
-	f.store_string(JSON.stringify(letters))
+	f.store_string(JSON.stringify(bests))
 	f.close()
 
-func letters_of(id: String) -> Dictionary:
-	var l: Dictionary = letters.get(id,{"you":0,"them":0})
-	return {"you":int(l.get("you",0)),"them":int(l.get("them",0))}
+## The best percent flown on line `id`, -1 if none yet.
+func best_of(id: String) -> int:
+	var b: Variant = bests.get(id)
+	return int((b as Dictionary).get("best",-1)) if b is Dictionary else -1
 
 # --- Parking ------------------------------------------------------------------------
 
@@ -434,6 +443,11 @@ func _start(how: String) -> void:
 	lost = false
 	started += 1
 	last_start = {"how":how,"lift_in":maxf(lift-t,0.0)/_pre_rate,"at":_clock,"line":str(line.id)}
+	# The percent match: scored on the line's clock from its start (the lift
+	# now) to its end. A run-in before the line hooks in here: pass the
+	# moment the recorded line begins instead of the lift.
+	score = Score.new()
+	score.start(line.rows,(line.guests as Dictionary).get("moves"),lift,float(line.end))
 
 func _fly(delta: float, me: Vector3) -> void:
 	var lift := float(line.lift)
@@ -445,6 +459,7 @@ func _fly(delta: float, me: Vector3) -> void:
 		state = "chase"
 	var end := float(line.end)
 	_pose_at(minf(t,end))
+	score.step(delta,t,me,game)
 	# Stay close: the nearest of where it is, was (BEHIND s) and will be (AHEAD s).
 	gap = INF
 	var from := maxf(t-BEHIND,0.0)
@@ -466,17 +481,19 @@ func _result(matched: bool) -> void:
 	lost = not matched
 	finished += 1
 	var id := str(line.id)
-	var l := letters_of(id)
-	if matched: l.them += 1
-	else: l.you += 1
-	var out_of := ""
-	if int(l.you) >= WORD.length(): out_of = "you"
-	elif int(l.them) >= WORD.length(): out_of = "them"
-	last_result = {"line":id,"matched":matched,"you":int(l.you),"them":int(l.them),"out":out_of,"at":_clock}
-	_hud.result(matched,owner_label(),int(l.you),int(l.them),out_of)
-	if out_of != "": l = {"you":0,"them":0}
-	letters[id] = l
-	_save_letters()
+	# The percent match, out of the whole line; the best kept per line.
+	score.finish(matched)
+	var pct: int = score.percent()
+	var word: String = Score.word_for(pct) if matched else "LOST IT"
+	var parts: String = score.parts_text()
+	var was := best_of(id)
+	var b: Dictionary = bests.get(id) if bests.get(id) is Dictionary else {}
+	bests[id] = {"best":maxi(pct,was),"tries":int(b.get("tries",0))+1}
+	_save_bests()
+	last_result = {"line":id,"matched":matched,"percent":pct,"word":word,"parts":parts,"best":maxi(pct,was),"new_best":pct > was,"at":_clock}
+	last_result.merge(score.summary())
+	print("ghost lines: %s %d%% (%s) on %s" % [word,pct,parts,id])
+	_hud.result(matched,pct,word,parts)
 	var last := line.rows[-1] as PackedFloat32Array
 	if matched and float(last[11]) > 0.5 and float(last[8]) < 6.0:
 		state = "sit"
