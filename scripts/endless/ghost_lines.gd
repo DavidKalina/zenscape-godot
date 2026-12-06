@@ -2,20 +2,24 @@ extends Node3D
 ## Ghost lines (--ghost-lines, off by default): a game of HORSE against a
 ## recorded line, offline. A test of whether chasing a line is fun.
 ##
-## - Setting a line. From each takeoff the flight is taped (RATE rows a
-##   second: position, heading, pitch, bank, spin, speed, engine and the
-##   figure's drawn size), from the moment the plane last stood still on the
-##   ground, at most MOST s after the wheels leave. `fly_keep_line` (Y, the
-##   pad's d-pad down) keeps the stretch taped since that takeoff as a line,
+## - Setting a line. `fly_keep_line` (Y, the pad's d-pad down) starts a line
+##   where the plane is, in the air or on the ground; from then the flight is
+##   taped (RATE rows a second: position, heading, pitch, bank, spin, speed,
+##   engine and the figure's drawn size). Parking (stood still on the ground
+##   after flying) ends it and keeps it; so do the button again and MOST s in
+##   the air. A kept line is
 ##   saved under the ghost dir (user://ghost_lines/, `--ghost-dir=`) with the
 ##   world's id, its map version (MAPS) and the land's height under the line
 ##   every PROBE_EVERY rows: a line is only flown again on the world and map it
-##   was flown on, and only while the land under it is still that land.
+##   was flown on, and only while the land under it is still that land. It
+##   waits at its start at once and stays the one parked for the session.
 ## - The ghost. One line at a time is parked at its start (picked at random
 ##   among the world's lines, the samples in SAMPLES too; `--ghost-line=ID`
 ##   pins one), a pale plane with its owner's name over it, built within REACH
-##   of the eye like a placed site. No collision.
-## - The start. A low pass over it (under PASS_UP over it: within APPROACH
+##   of the eye like a placed site. No collision. A line started in the air
+##   waits hung in the air at its start.
+## - The start. A pass by it (under PASS_UP over it, or within PASS_UP above
+##   or below one hung in the air: within APPROACH
 ##   m and flying straight at it, or within PASS_R across whatever the way) or
 ##   landing beside it (within LAND_R; it lifts as your wheels leave,
 ##   skipping its roll) starts it. A pass plays its taped roll, hurried to
@@ -42,7 +46,7 @@ const FORMAT := 1
 ## its old lines should go. (The land probe catches the rest.)
 const MAPS := {"nahanni":1}
 const RATE := 20.0
-const MOST := 90.0
+const MOST := 300.0
 ## The longest ground roll kept before the lift, from the last stop (s).
 const ROLL_MOST := 20.0
 ## A plane slower than this on the ground stands still (m/s).
@@ -71,6 +75,8 @@ const AWAY := 160.0
 const LAND_R := 90.0
 ## The ghost's wheels leave at most this long after the start (s).
 const LIFT_SOON := 3.0
+## A line chosen on the Lines page: the plane is put this far back from its start (m).
+const BRING := 400.0
 
 ## Stay close.
 const NEAR := 45.0
@@ -138,13 +144,11 @@ var _pinned := ""
 var _hud: Control
 
 # The recorder.
-var _pre: Array = []         # rows on the ground since the last stop
-var _rec: Array = []         # rows since the takeoff (the pre-roll first)
+var _rec: Array = []         # rows since the button
 var _rec_live := false
 var _rec_lift := 0.0
 var _rec_clock := 0.0
 var _next_row := 0.0
-var _was_on := false
 var kept := 0
 
 static func wanted() -> bool:
@@ -365,7 +369,8 @@ func step(delta: float, g: Node) -> void:
 ## A low pass over it, or landing beside it and rolling again, starts it.
 func _starts(me: Vector3, start: Vector3, across: float) -> void:
 	var flying: bool = game.hand_landing.flying()
-	if flying and _away and me.y-start.y < PASS_UP and me.y-start.y > -8.0:
+	var aloft := float((line.rows[0] as PackedFloat32Array)[11]) < 0.5
+	if flying and _away and me.y-start.y < PASS_UP and me.y-start.y > (-PASS_UP if aloft else -8.0):
 		# Coming in low and straight at it, it goes before you are over it,
 		# so you pass over it as it lifts and come out behind it; over it, it
 		# goes anyway.
@@ -507,7 +512,7 @@ func _pose_at(at: float) -> void:
 	pose.bank = lerp_angle(a[6],b[6],f)
 	pose.spin = lerp_angle(a[7],b[7],f)
 	pose.speed = lerpf(a[8],b[8],f)
-	pose.engine = lerpf(a[9],b[9],f) if state != "parked" else 0.0
+	pose.engine = lerpf(a[9],b[9],f) if state != "parked" or a[11] < 0.5 else 0.0
 	pose.size = lerpf(a[10],b[10],f)
 	pose.ground = (a[11] if f < 0.5 else b[11]) > 0.5
 
@@ -534,45 +539,87 @@ func _row() -> Array:
 
 func _record(delta: float) -> void:
 	_rec_clock += delta
-	var events: Dictionary = game._events
+	if not _rec_live: return
 	var on: bool = game.hand_landing.on_ground()
-	var take := _rec_clock >= _next_row
-	if take: _next_row = _rec_clock+1.0/RATE
-	if on and float(game.plane.speed) < STOP:
-		# Stood still: a line taped ends here (kept or not), and the next starts.
-		if _rec_live:
-			if take: _rec.append(_row())
-			_rec_live = false
-		_pre = [_row()]
-		_was_on = true
-		return
-	# Down again without stopping (a touch-and-go after a kept line): the
-	# ground rows start from the touch.
-	if on and not _was_on and not _rec_live: _pre.clear()
-	# Off the ground: lifted, or rolled off an edge.
-	var left: bool = events.has("lifted") or (_was_on and not on)
-	_was_on = on
-	if left and not _rec_live and not _pre.is_empty():
-		_rec = _pre.duplicate()
-		_rec_lift = _rec_clock
-		_rec_live = true
-	if _rec_live:
-		if _rec_clock-_rec_lift > MOST:
-			_rec_live = false
-			return
-		if take: _rec.append(_row())
-	elif on and take:
-		_pre.append(_row())
-		while _pre.size() > 1 and _rec_clock-float(_pre[0][0]) > ROLL_MOST: _pre.pop_front()
+	if _rec_clock >= _next_row:
+		_next_row = _rec_clock+1.0/RATE
+		_rec.append(_row())
+	# Started on the ground: the line's air time counts from the lift.
+	if not on and _rec_lift < 0.0: _rec_lift = _rec_clock
+	if _rec_lift < 0.0: return
+	# Parked (stood still on the ground after flying), or the longest line: it ends and is kept.
+	var parked: bool = on and float(game.plane.speed) < STOP
+	if parked or _rec_clock-_rec_lift > MOST:
+		if parked and float(_rec[-1][0]) < _rec_clock: _rec.append(_row())
+		_finish()
 
+## The button: starts a line here (in the air or on the ground); pressed
+## again, ends it here and keeps it (as parking does).
 func _keep_pressed() -> void:
-	var length := _rec_clock-_rec_lift if _rec_live else (float(_rec[-1][0])-_rec_lift if not _rec.is_empty() else 0.0)
+	if _rec_live:
+		if float(_rec[-1][0]) < _rec_clock: _rec.append(_row())
+		print("ghost lines: ended by the button")
+		_finish()
+		return
+	if state == "roll" or state == "chase":
+		_hud.note("NO LINE","finish the chase first")
+		return
+	_rec = [_row()]
+	_rec_live = true
+	_next_row = _rec_clock+1.0/RATE
+	_rec_lift = -1.0 if game.hand_landing.on_ground() else _rec_clock
+	print("ghost lines: started at %s, on ground %s" % [game.plane.position.round(),game.hand_landing.on_ground()])
+	_hud.note("LINE STARTED","press again or park to save it")
+
+## The line taped ends here: kept, and parked at its start to be chased.
+func _finish() -> void:
+	var length := _rec_clock-_rec_lift
+	_rec_live = false
 	var id := keep()
 	if id == "":
-		_hud.note("NO LINE","take off to set one")
+		_rec.clear()
+		print("ghost lines: not kept (%.1f s in the air)" % length)
+		_hud.note("NO LINE","too short to keep")
 		return
-	_hud.note("LINE KEPT","%d s · %s" % [roundi(minf(length,MOST)),world_id().capitalize()])
 	load_lines()
+	_pinned = id
+	print("ghost lines: kept %s, %.1f s, starts %s" % [id,length,state])
+	park_next()
+	_hud.note("LINE KEPT","%d s · waiting at its start" % roundi(length))
+
+## The pause menu's Lines page picked line `id`: it waits at its start, and
+## with `bring` the plane is put BRING m back from it, flying at it.
+func choose(id: String, bring := true) -> bool:
+	_rec_live = false
+	_rec.clear()
+	_pinned = id
+	park_next()
+	if line.is_empty() or str(line.id) != id: return false
+	print("ghost lines: chose %s" % id)
+	if not bring: return true
+	var start := _row_pos(0)
+	var lift := float(line.lift)
+	var way := _pos_at(minf(lift+2.0,float(line.end)))-_pos_at(lift)
+	var dir := Vector2(way.x,way.z)
+	var h0 := float((line.rows[0] as PackedFloat32Array)[4])
+	dir = dir.normalized() if dir.length() > 2.0 else Vector2(-sin(h0),-cos(h0))
+	var back := Vector2(start.x,start.z)-dir*BRING
+	var y := maxf(start.y+(12.0 if pose.ground else 0.0),float(game.field.height(back.x,back.y))+20.0)
+	game._launch(Vector3(back.x,y,back.y),atan2(-dir.x,-dir.y),false)
+	_away = true
+	return true
+
+## A line's name on the Lines page, and when it was made ("" for a sample).
+static func title_of(l: Dictionary) -> String:
+	if bool(l.sample): return "Sample · %s" % str(l.name).capitalize()
+	var stamp := str(l.id).get_slice("-",1)+str(l.id).get_slice("-",2)
+	if stamp.length() < 12 or not stamp.is_valid_int(): return "%s · %s" % [str(l.owner),str(l.id)]
+	const MONTHS := ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
+	return "%s · %d %s %s:%s" % ["Your line" if str(l.owner) == "You" else str(l.owner),int(stamp.substr(6,2)),MONTHS[clampi(int(stamp.substr(4,2))-1,0,11)],stamp.substr(8,2),stamp.substr(10,2)]
+
+## How long the line being taped is (s), -1 with none.
+func recording() -> float:
+	return _rec_clock-float(_rec[0][0]) if _rec_live and not _rec.is_empty() else -1.0
 
 ## Whether a line can be kept now, and how long it is (s in the air).
 func taped() -> float:

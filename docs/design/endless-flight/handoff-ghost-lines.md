@@ -31,14 +31,21 @@ or a kept line's id) pins which one parks; without it one is picked at
 random, and after each chase the next is picked among the others.
 `--ghost-dir=PATH` moves the save folder (default `user://ghost_lines/`).
 
-## Controls
+## Controls (changed 2026-12-05)
 
-- **Y** (pad: d-pad down) keeps a line: the stretch flown since your last
-  takeoff, from where the plane last stood still, at most 90 s after the
-  wheels left (a press after 90 s keeps the first 90 s). A tag says LINE
-  KEPT and its length, or NO LINE (no takeoff taped yet: the game starts in
-  the air, so land and take off first; the title menu's takeoff counts).
-  Recording ends when you stop on the ground; a touch-and-go keeps going.
+- **Y** (pad: d-pad down) starts a line where the plane is, in the air or on
+  the ground. A small plate by the plane shows a coral dot and the time
+  taped. Land and stop to end it: it is kept, parks at its start at once
+  (hung in the air if it started there) and stays the one parked for the
+  session, so it parks again after each chase. Y again while taping ends
+  and keeps it there too (in the air is fine). Five minutes in the air ends
+  and keeps it. A line under 3 s in the air is not kept. Y during a chase
+  does nothing.
+- **Pause menu, Lines** (`scripts/endless/ui/lines_page.gd`): the world's
+  lines, the player's newest first, then the samples, each with its length,
+  the distance to its start and the letters. Picking one parks its plane and
+  puts the player 400 m back from its start, flying at it
+  (`GhostLines.choose`).
 - Kept lines are saved as `<world>-<date-time>.json` with the world id, a
   map version (`MAPS` in ghost_lines.gd, bump it when a world's land is
   reshaped) and the land's height every second along the line; a line whose

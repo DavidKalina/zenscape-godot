@@ -30,6 +30,8 @@ var _hold := HOLD
 ## The draining bar: 0 hidden, else how much grace is left (0..1).
 var _drain := 0.0
 var _drain_a := 0.0
+## The line being taped: its length (s), -1 with none.
+var _taping := -1.0
 
 func _init() -> void:
 	name = "GhostLinesHud"
@@ -56,6 +58,7 @@ func showing() -> String:
 
 func step(delta: float, game: Node, lines: Node) -> void:
 	_age += delta
+	_taping = float(lines.recording())
 	var chasing: bool = lines.state == "chase"
 	var want := 0.0
 	if chasing and float(lines.out) > 0.0: want = 1.0
@@ -82,6 +85,7 @@ func _draw() -> void:
 	draw_set_transform(_anchor,ANGLE,Vector2.ONE)
 	if _drain_a > 0.01: _draw_drain(k)
 	if _age < _hold+FADE and not _tag.is_empty(): _draw_tag(k,_alpha())
+	elif _taping >= 0.0: _draw_taping(k)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 ## The plate: the word in the numeral face; under it the strip of letters.
@@ -118,6 +122,14 @@ func _draw_tag(k: float, a: float) -> void:
 		var cw := sw+20.0
 		_poly([Vector2(0,y),Vector2(cw,y),Vector2(cw-Kit.PLATE_CUT*0.6,y+20.0),Vector2(0,y+20.0)],k,Color(Kit.PLATE,Kit.PLATE.a*a))
 		Kit.text(self,Kit.MED,small,Vector2(10.0,y+10.0)*k,12.0,k,0.06,Kit.TOAST if rows.is_empty() else Kit.CREAM,0.0,a)
+
+## A line is being taped: a coral dot and its length on a small plate.
+func _draw_taping(k: float) -> void:
+	var text := "%d:%02d" % [int(_taping)/60,int(_taping)%60]
+	var w := Kit.text_w(Kit.NUM,text,15.0,k,0.04)/k+34.0
+	_poly([Vector2(0,0),Vector2(w,0),Vector2(w-Kit.PLATE_CUT*0.6,22.0),Vector2(0,22.0)],k,Kit.PLATE)
+	draw_circle(Vector2(12.0,11.0)*k,4.0*k,Color(LOST_C,0.55+0.45*absf(sin(_taping*3.0))))
+	Kit.text(self,Kit.NUM,text,Vector2(24.0,11.0)*k,15.0,k,0.04,Kit.CREAM,0.0,1.0)
 
 ## Out of touch: a short slanted bar draining as the grace runs out.
 func _draw_drain(k: float) -> void:
