@@ -211,7 +211,8 @@ func _grow_index(n: int) -> void:
 
 ## The grid points' cache (tail, wing at k*DT) for the line flying now.
 func _cache_for(gl: Node) -> void:
-	var id := str(gl.line.get("id",""))
+	# A chosen line flies with a run-in ahead of it (ghost_runin.gd): its own grid.
+	var id := "%s@%s" % [str(gl.line.get("id","")),str(gl.line.get("begin",0.0))]
 	if id == _cache_id: return
 	_cache_id = id
 	var most := ceili(float(gl.line.end)/DT)+2
