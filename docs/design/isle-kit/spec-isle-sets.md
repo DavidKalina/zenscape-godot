@@ -239,7 +239,12 @@ lists (`tools/isle_kit.py` piece choices, `tools/isle_kit/export.gd`
    colossal figure to fly round and under; it must be sculpted in Blender
    as its own model with the kit's stone and ivy, not built from kit
    blocks or code primitives, which the user rejected for the Amberlands
-   colossus; ask the user what figure and where before starting).
+   colossus; the user, 2026-12-05, chose the "Broken colossus": legs
+   still standing, torso and head fallen beside them, flown between the
+   legs and through the gaps where it broke. Step 1, lane
+   `colossus-model`: the model only, as separate pieces (legs to the
+   break, fallen torso, fallen head, an arm or hand), judged on a sheet;
+   then ask the user where it stands before placing it).
 3. **Flags.** Strings and poles of the Peak's flags
    (`scripts/endless/peak_flags.gd`, `peak_flag_sites.gd`,
    `shaders/peak_flags.gdshader`) on the two new sites where they mark a
