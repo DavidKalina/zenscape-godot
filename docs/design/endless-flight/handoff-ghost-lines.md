@@ -283,3 +283,12 @@ spray 361 frames vs 0, birds flushed 3-4 vs 1-2. Stills in
 `captures/ghost_react/` (`on_/off_t05_near`, `t06_near`, `t10_near`). The
 sea's third track was checked headless only (laid while flying, run out
 4 s after); not seen in a still over the sea.
+
+## Scrap (2026-12-05)
+
+While a line is taped, the button held for SCRAP_HOLD (0.9 s) scraps it
+(`scrap`; a coral bar fills under the recording plate, then LINE SCRAPPED); a
+tap keeps it, on release. On the Lines page, Delete or X (the pad's X) arms
+the selected line ("press again to delete") and the second press deletes its
+file (`remove`); samples stay. Driven through the real keys
+(scratch/ghost/scrap.gd); not hand-flown, the pad not pressed.

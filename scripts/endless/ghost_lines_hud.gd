@@ -32,6 +32,8 @@ var _drain := 0.0
 var _drain_a := 0.0
 ## The line being taped: its length (s), -1 with none.
 var _taping := -1.0
+## The hold toward scrapping it (0..1).
+var _scrap := 0.0
 
 func _init() -> void:
 	name = "GhostLinesHud"
@@ -59,6 +61,7 @@ func showing() -> String:
 func step(delta: float, game: Node, lines: Node) -> void:
 	_age += delta
 	_taping = float(lines.recording())
+	_scrap = float(lines.scrapping())
 	var chasing: bool = lines.state == "chase"
 	var want := 0.0
 	if chasing and float(lines.out) > 0.0: want = 1.0
@@ -130,6 +133,10 @@ func _draw_taping(k: float) -> void:
 	_poly([Vector2(0,0),Vector2(w,0),Vector2(w-Kit.PLATE_CUT*0.6,22.0),Vector2(0,22.0)],k,Kit.PLATE)
 	draw_circle(Vector2(12.0,11.0)*k,4.0*k,Color(LOST_C,0.55+0.45*absf(sin(_taping*3.0))))
 	Kit.text(self,Kit.NUM,text,Vector2(24.0,11.0)*k,15.0,k,0.04,Kit.CREAM,0.0,1.0)
+	# Held: a coral bar fills under it, and at full the line is scrapped.
+	if _scrap > 0.0:
+		_poly([Vector2(0,24.0),Vector2(w*_scrap,24.0),Vector2(w*_scrap,28.0),Vector2(0,28.0)],k,LOST_C)
+		Kit.text(self,Kit.MED,"SCRAP",Vector2(w+8.0,11.0)*k,12.0,k,0.08,LOST_C,0.0,1.0)
 
 ## Out of touch: a short slanted bar draining as the grace runs out.
 func _draw_drain(k: float) -> void:

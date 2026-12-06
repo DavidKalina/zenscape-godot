@@ -14,6 +14,8 @@ const MOST := 12
 
 var _lines: Array = []
 var _notes: Array = []
+## The line a first delete press armed; the next press on it deletes it.
+var _armed := ""
 
 func _init() -> void:
 	super()
@@ -21,6 +23,10 @@ func _init() -> void:
 
 func setup(game: Node) -> void:
 	host = game
+	_fill(-1)
+
+## The rows from the lines kept; `keep_sel` the row to stand on (-1: the parked line's).
+func _fill(keep_sel: int) -> void:
 	var g: Node = host.get("ghost_lines")
 	_lines = (g.lines as Array).duplicate() if g != null else []
 	# The player's first, newest first; then the samples.
@@ -44,7 +50,11 @@ func setup(game: Node) -> void:
 	var now := 0
 	for i in _lines.size():
 		if str(_lines[i].id) == str(g.line.get("id","")): now = i
-	arrive(now)
+	if keep_sel < 0: arrive(now)
+	else:
+		_sel_t.clear()
+		select(mini(keep_sel,rows.size()-1),true)
+		queue_redraw()
 
 static func _word(n: int) -> String:
 	return "HORSE".substr(0,n) if n > 0 else "-"
@@ -63,6 +73,31 @@ func pick(i: int) -> void:
 func back() -> void:
 	closed.emit()
 
+func select(i: int, snap := false) -> void:
+	if i != sel: _armed = ""
+	super(i,snap)
+
+## Delete or X (the pad's X): the first press arms the row, the second deletes the line.
+func other_input(event: InputEvent) -> bool:
+	var key := event as InputEventKey
+	var pad := event as InputEventJoypadButton
+	var del := (key != null and key.pressed and not key.echo and key.keycode in [KEY_DELETE,KEY_X]) or (pad != null and pad.pressed and pad.button_index == JOY_BUTTON_X)
+	if not del: return false
+	if sel >= _lines.size(): return true
+	var l: Dictionary = _lines[sel]
+	if bool(l.sample):
+		_armed = ""
+		queue_redraw()
+		return true
+	var id := str(l.id)
+	if _armed != id:
+		_armed = id
+		queue_redraw()
+		return true
+	_armed = ""
+	if host.get("ghost_lines").remove(id): _fill(sel)
+	return true
+
 func _draw() -> void:
 	var s := k()
 	var arrival := Kit.slip_in(age)
@@ -79,5 +114,6 @@ func _draw() -> void:
 	for i in _lines.size():
 		if i >= _rects.size(): break
 		var r := _rects[i]
-		Kit.text(self,Kit.MED,str(_notes[i]),Vector2(slip.end.x-24.0*s,r.get_center().y),12.0,s,0.06,Kit.CREAM if i == sel else Kit.LAND,1.0,a*0.85)
-	draw_footer([P_SELECT,["Enter","A","chase"],P_BACK],s)
+		var armed := str(_lines[i].id) == _armed
+		Kit.text(self,Kit.MED,"press again to delete" if armed else str(_notes[i]),Vector2(slip.end.x-24.0*s,r.get_center().y),12.0,s,0.06,Kit.CREAM if i == sel else Kit.LAND,1.0,a*0.85)
+	draw_footer([P_SELECT,["Enter","A","chase"],["Del","X","delete"],P_BACK],s)

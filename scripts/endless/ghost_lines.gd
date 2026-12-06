@@ -83,6 +83,8 @@ const LAND_R := 90.0
 const LIFT_SOON := 3.0
 ## A line chosen on the Lines page: the plane is put this far back from its start (m).
 const BRING := 400.0
+## Holding the button this long while a line is taped scraps it (s).
+const SCRAP_HOLD := 0.9
 
 ## Stay close.
 const NEAR := 45.0
@@ -154,6 +156,8 @@ var trail: MeshInstance3D
 # The recorder.
 var _rec: Array = []         # rows since the button
 var _rec_live := false
+## The button's hold while a line is taped (s), -1 when not held.
+var _hold := -1.0
 var _rec_lift := 0.0
 var _rec_clock := 0.0
 var _next_row := 0.0
@@ -365,7 +369,8 @@ func step(delta: float, g: Node) -> void:
 	if game.replay != null: return
 	var held: bool = game.stage != null and game.stage.holding()
 	if not held: _record(delta)
-	if not held and game.overlay == null and Input.is_action_just_pressed(&"fly_keep_line"): _keep_pressed()
+	if not held and game.overlay == null: _button(delta)
+	else: _hold = -1.0
 	_guests_frame(delta)
 	if line.is_empty():
 		if trail != null: trail.step(delta,self)
@@ -587,6 +592,53 @@ func _record(delta: float) -> void:
 
 ## The button: starts a line here (in the air or on the ground); pressed
 ## again, ends it here and keeps it (as parking does).
+## The button: a press starts a line; while one is taped, a tap (let go
+## before SCRAP_HOLD) keeps it and holding it scraps it.
+func _button(delta: float) -> void:
+	if not _rec_live:
+		_hold = -1.0
+		if Input.is_action_just_pressed(&"fly_keep_line"): _keep_pressed()
+		return
+	if Input.is_action_just_pressed(&"fly_keep_line"): _hold = 0.0
+	if _hold < 0.0: return
+	if not Input.is_action_pressed(&"fly_keep_line"):
+		_hold = -1.0
+		_keep_pressed()
+		return
+	_hold += delta
+	if _hold >= SCRAP_HOLD:
+		_hold = -1.0
+		scrap()
+
+## The line being taped is thrown away.
+func scrap() -> void:
+	if not _rec_live: return
+	_rec_live = false
+	_rec.clear()
+	line_guests.cancel()
+	print("ghost lines: scrapped by holding the button")
+	_hud.note("LINE SCRAPPED","nothing kept")
+
+## How far the button's hold toward a scrap has got (0..1), 0 when not held.
+func scrapping() -> float:
+	return clampf(_hold/SCRAP_HOLD,0.0,1.0) if _rec_live and _hold > 0.15 else 0.0
+
+## Deletes the player's kept line `id` from disk (never a sample). True if it went.
+func remove(id: String) -> bool:
+	for l: Dictionary in lines:
+		if str(l.id) != id: continue
+		if bool(l.sample) or not str(l.path).begins_with(dir): return false
+		if DirAccess.remove_absolute(str(l.path)) != OK: return false
+		letters.erase(id)
+		_save_letters()
+		if _pinned == id: _pinned = ""
+		var was := str(line.get("id","")) == id
+		load_lines()
+		if was and state in ["parked","sit","none"]: park_next()
+		print("ghost lines: deleted %s" % id)
+		return true
+	return false
+
 func _keep_pressed() -> void:
 	if _rec_live:
 		if float(_rec[-1][0]) < _rec_clock: _rec.append(_row())
@@ -603,7 +655,7 @@ func _keep_pressed() -> void:
 	_next_row = _rec_clock+1.0/RATE
 	_rec_lift = -1.0 if game.hand_landing.on_ground() else _rec_clock
 	print("ghost lines: started at %s, on ground %s" % [game.plane.position.round(),game.hand_landing.on_ground()])
-	_hud.note("LINE STARTED","press again or park to save it")
+	_hud.note("LINE STARTED","press again or park to save · hold to scrap")
 
 ## The line taped ends here: kept, and parked at its start to be chased.
 func _finish() -> void:
