@@ -1,4 +1,4 @@
-# Handoff: ghost lines, a HORSE chase test (2026-12-04)
+# Handoff: ghost lines, a chase test (2026-12-04; percent match 2026-12-05)
 
 Branch `worktree-agent-a36557c5ae9c413ca`, on top of 8831b8d9. Prototype
 round: smoke checks and throwaway drivers only, nothing committed as tests.
@@ -9,11 +9,12 @@ An offline test of whether chasing a recorded line is fun, behind
 `--ghost-lines` (off by default). One recorded line at a time sits parked
 at its start as a pale plane with its owner's name over it. Fly low over it
 (or land beside it and take off again) and it takes off and flies its line;
-stay with it to the end and the line's owner takes a letter, lose it and you
-take one. H-O-R-S-E, kept per line.
+chase it and the end scores a percent match (see "Percent match" below; it
+replaced the first round's H-O-R-S-E letters), the best kept per line.
 
 Files: `scripts/endless/ghost_lines.gd` (recorder, lines on disk, the parked
-plane, starts, the stay-close rule, letters), `scripts/endless/ghost_lines_hud.gd`
+plane, starts, the stay-close rule, bests), `scripts/endless/ghost_score.gd`
+(the percent match), `scripts/endless/ghost_lines_hud.gd`
 (the result tag and the drain bar), `assets/ghost_lines/` (the two sample
 lines), five lines in `studies/endless_flight.gd` (create when wanted, step
 after the race).
@@ -43,7 +44,7 @@ random, and after each chase the next is picked among the others.
   does nothing.
 - **Pause menu, Lines** (`scripts/endless/ui/lines_page.gd`): the world's
   lines, the player's newest first, then the samples, each with its length,
-  the distance to its start and the letters. Picking one parks its plane and
+  the distance to its start and the best percent flown on it. Picking one parks its plane and
   puts the player 400 m back from its start, flying at it
   (`GhostLines.choose`).
 - Kept lines are saved as `<world>-<date-time>.json` with the world id, a
@@ -97,10 +98,9 @@ valley outside the west branch, which was off limits.
 will be up to **2 s** on (so trailing on its line or leading a little both
 count). Nothing counts for the first **3 s** after its wheels leave. Out of
 that for **3 s** running: it peels away (banks off your side, climbs, gone
-in 4 s), you take a letter. With it to the end of the line: the owner takes
-one; the ghost then peels away (or sits 5 s if the line ended stopped), and
-the next line parks. At five letters the tag says who is out and that line's
-letters start again. Letters live in `<ghost dir>/letters.json` per line id.
+in 4 s): LOST IT. With it to the end of the line: the ghost then peels away
+(or sits 5 s if the line ended stopped), and the next line parks. Either way
+the tag shows the percent match.
 
 Mid-chase the screen stays clean except a short slanted bar under the plane
 draining while you are out of touch (gone when you are back with it). The
@@ -110,9 +110,11 @@ driver's pursuit held 1-16 m, so the bar was never tested by a hand.
 ## The tag
 
 After a chase, a small tilted tag by the plane's left, under where the
-near-miss plate hangs: MATCHED in gilt or LOST IT in coral on the dark plate,
-and under it a cream strip with YOU and the owner, each with H O R S E and
-the ones taken inked red. LINE KEPT / NO LINE use the same plate.
+near-miss plate hangs: the percent big in the numeral face on the dark
+plate (gilt when flown to the end, coral when lost), and under it a cream
+strip with a short word and the three parts (see "Percent match").
+LINE KEPT / NO LINE use the same plate. (Until 2026-12-05 the tag carried
+MATCHED / LOST IT and H-O-R-S-E letters.)
 
 ## Proof (throwaway, `scratch/ghost/`)
 
@@ -292,3 +294,80 @@ tap keeps it, on release. On the Lines page, Delete or X (the pad's X) arms
 the selected line ("press again to delete") and the second press deletes its
 file (`remove`); samples stay. Driven through the real keys
 (scratch/ghost/scrap.gd); not hand-flown, the pad not pressed.
+## Percent match (2026-12-05)
+
+The H-O-R-S-E letters are gone: a chase ends with one number, 0-100%, on the
+tag (big, in the numeral face), and under it a cream strip with a short word
+and the three parts, e.g. `SPOT ON  trace 100 · moves 4/5 · clean`. Words:
+95+ SPOT ON, 85+ MATCHED, 70+ CLOSE, else LOOSE; lost, LOST IT with the
+percent earned so far out of the whole line. The Lines page shows each
+line's best (`best 91%`). Nothing new on screen during the chase.
+
+Code: `scripts/endless/ghost_score.gd` (the scorer, and the recorder's guest);
+in `ghost_lines.gd` the scorer is made in `_start`, stepped in `_fly`
+(`score.step(delta, t, me, game)`) and read in `_result`; bests in
+`<ghost dir>/scores.json` as `{id: {best, tries}}` (`best_of(id)`). An old
+`letters.json` is left on disk and never read; neither file is taken for a line.
+
+- **Tracing, 50%.** Each frame, the nearest point of the line's own path
+  from 6 s before the line's clock to 3 s after it (`TRACE_BEHIND`,
+  `TRACE_AHEAD`): its distance (full credit within `TRACE_FULL` 15 m,
+  smoothstep to none at `TRACE_ZERO` 45 m) and its line time (the plane's
+  place along the line). Each stretch of line the plane moves on along is
+  credited at that distance. So trailing the ghost costs nothing (after a
+  pass start the plane trails it by 2.5-3 s for a whole flat-out line), and
+  coming in behind the start neither scores nor costs. Out of the whole line.
+- **Moves, 40%.** While a line is taped, a guest named `moves` (the
+  line-guests contract, `line_guests.own(...)`: it needs a per-frame tick
+  and a save under `guests`, which the contract already gives, and no
+  ghost_lines code) keeps `[t, kind, x, y, z]` for every move the near
+  misses' chain scores (`game._events.near.kind`: graze, pull-out, thread,
+  canyon run, barrel roll, ...), plus a `skim` after 1 s low and fast, then
+  every 4 s on (skimming is a state, not a move), and the knocks, scrapes and
+  crashes as `hits`. On a chase, a move made within `MOVE_TIME` 2.5 s of a
+  kept move along the line (by the plane's place on the line) and within
+  `MOVE_OFF` 25 m of the line credits it: same kind in full, another kind
+  `MOVE_OTHER` 0.6. Extra moves cost nothing. `MOVES_FULL` 0.8 of the credit
+  counts as all of it, so the parts strip can read moves 4/5 under 100%.
+- **Clean, 10%.** Each knock or scrape the recording didn't have within
+  `HIT_TIME` 2 s along the line costs `HIT_COST` 0.5 (a crash all of it);
+  hits within 0.75 s count once. Times the share of the line flown.
+- Lines with no moves kept (all lines before this, the samples) score on
+  tracing and clean only, weighed up to 100 (5/6 and 1/6).
+- Only the recorded line counts: `step` takes the line's clock and adds only
+  while it is within `[begin, end]` from `start(rows, moves, begin, end)`;
+  now `begin` is the line's lift. The run-in lane's hookup is the `begin`
+  argument in `_start`. `finish(matched)`: reaching the end with the ghost,
+  the stretch the plane still has to fly (it trails) is scored as it flies
+  then and the line's moves on it are left out; lost, nothing more.
+
+Proof (throwaway `scratch/score/score.gd`, medium weight, real stick and Y
+key): a 22.5 s line recorded at about 2.4 m over the valley meadow and river
+from (330, 1430) south to (110, 300), kept 5 moves (graze 3.4 s, skim 7.3,
+pull-out 9.8, skim 16.6, skim 20.6) and no hits. Chases (the driver lines up
+220 m back at the start's height; the pass starts it 150 m out; pure pursuit
+on the line, "faithful:N" = about N m of side wobble and N/4 up and down):
+
+| chase | % | parts |
+|---|---|---|
+| faithful 0 | 91 | trace 100 · moves 4/5 · 1 hit (a tree the line passed) |
+| faithful 2 | 100 | trace 100 · moves 4/5 · clean |
+| faithful 4 | 88 | trace 100 · moves 3/4 · 1 hit |
+| faithful 6 | 88 | trace 100 · moves 3/4 · 2 hits |
+| faithful 9 | 83 | trace 100 · moves 3/4 · 2 hits |
+| faithful 12 | 100 | trace 100 · moves 4/4 · clean |
+| 40 m over the line | 13 | trace 7 · moves 0/4 · clean |
+| 15-21 m off and 22 m up (26-31 m off) | 43 | trace 65 · moves 0/4 · clean |
+| left at half way (LOST IT) | 45 | trace 41 · moves 2/5 · clean |
+| clipped a tree 11 m off the line | 91 | trace 100 · moves 4/5 · 1 hit (vs 100 clean) |
+| Sample · Hard (old, no moves), wobble 2 / 5 | 82 / 82 | trace 99 · 3 hits / 2 hits |
+
+Stills (rendered, `captures/ghost_score/`, git-ignored): `result_faithful_2.png`
+(the tag under the near-miss plate), `lines_page.png` (bests on the page).
+
+Not verified: a hand-flown chase (the autopilot hugs the line within 2-5 m
+once on it, so tracing reads 100 even at 12 m wobble; a human's numbers are
+the real tuning); whether TRACE_FULL 15 m is too kind (12 m wobble still
+scored 100); near-miss kinds come out differently from run to run at the
+same spot (a graze one run, a pull-out the next), which MOVE_OTHER absorbs.
+Tests: none known to break (no committed test reads the letters).
