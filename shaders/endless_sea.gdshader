@@ -297,6 +297,12 @@ uniform vec4 other_points[40];
 uniform int other_count = 0;
 uniform vec4 other_head = vec4(0.0);
 uniform float other_wide = 1.8;
+// A third, on the plane's terms: another passer's (scripts/endless/passers.gd,
+// the ghost line's ghost), with its own arms' speed. Off while ghost_count < 2.
+uniform vec4 ghost_points[40];
+uniform int ghost_count = 0;
+uniform vec4 ghost_head = vec4(0.0);
+uniform float ghost_spread = 6.0;
 // The water round a leaping fish (scripts/endless/wake_fish.gd): its marks (xz,
 // the moment it breaks, size), how many, and that clock.
 uniform vec4 leap_marks[6];
@@ -1162,23 +1168,25 @@ vec2 zs_swim_hit(vec3 r, float top, vec4 at, vec4 body) {
 	return vec2(hit, hit * (1.0 - smoothstep(0.15, 0.85, u * u + v * v * 2.5)));
 }
 
-// A wake at `p` (track 0 the plane's, 1 the burrower's): its foam (returned), the stirred water round it
+// A wake at `p` (track 0 the plane's, 1 the burrower's, 2 another passer's): its foam (returned), the stirred water round it
 // (`stirred`, 0..1) and the slope its ripples add. Only the nearest point of
 // the track counts, so the arms are one V and not a ring per point.
+// `track` is a constant at each call, so the picks below fold away.
 float zs_wake_track(vec2 p, int track, out vec2 slope, out float stirred) {
 	slope = vec2(0.0);
 	stirred = 0.0;
 	if (wake <= 0.0) return 0.0;
-	int count = track == 0 ? wake_count : other_count;
-	vec4 at = track == 0 ? wake_head : other_head;
+	int count = track == 0 ? wake_count : (track == 1 ? other_count : ghost_count);
+	vec4 at = track == 0 ? wake_head : (track == 1 ? other_head : ghost_head);
 	if (count < 2 || distance(p, at.xy) > at.w) return 0.0;
+	float spread = track == 2 ? ghost_spread : wake_spread;
 	float best = 1e9;
 	vec2 best_across = vec2(0.0);
 	float best_age = 0.0, best_strength = 0.0;
 	for (int i = 0; i < WAKE_POINTS - 1; i++) {
 		if (i + 1 >= count) break;
-		vec4 a = track == 0 ? wake_points[i] : other_points[i];
-		vec4 b = track == 0 ? wake_points[i + 1] : other_points[i + 1];
+		vec4 a = track == 0 ? wake_points[i] : (track == 1 ? other_points[i] : ghost_points[i]);
+		vec4 b = track == 0 ? wake_points[i + 1] : (track == 1 ? other_points[i + 1] : ghost_points[i + 1]);
 		if (a.w <= 0.0 && b.w <= 0.0) continue;
 		vec2 ab = b.xy - a.xy;
 		float len2 = max(dot(ab, ab), 1e-4);
@@ -1199,7 +1207,7 @@ float zs_wake_track(vec2 p, int track, out vec2 slope, out float stirred) {
 	}
 	if (best >= 1e8) return 0.0;
 	float d = best, age = best_age;
-	float r = 0.6 + age * wake_spread;
+	float r = 0.6 + age * spread;
 	float gone = 1.0 - smoothstep(3.0, 4.6, age);
 	// The prop wash: a narrow churned streak, widening and fading.
 	float w0 = 0.6 + age * 0.5;
@@ -1228,7 +1236,15 @@ float zs_wake(vec2 p, out vec2 slope, out float stirred, out float burrow) {
 	burrow = other;
 	slope += other_slope;
 	stirred = max(stirred, other_stirred * 0.4);
-	return max(own, other);
+	float foamed = max(own, other);
+	if (ghost_count >= 2) {
+		vec2 ghost_slope;
+		float ghost_stirred;
+		foamed = max(foamed, zs_wake_track(p, 2, ghost_slope, ghost_stirred));
+		slope += ghost_slope;
+		stirred = max(stirred, ghost_stirred);
+	}
+	return foamed;
 }
 
 // Broken foam: `cover` 0..1 turned into a soft, cellular pattern.

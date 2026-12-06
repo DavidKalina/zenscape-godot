@@ -365,6 +365,9 @@ var traffic: Node
 var race: Node
 ## Ghost lines (--ghost-lines; scripts/endless/ghost_lines.gd), or null.
 var ghost_lines: Node
+## Others flying past that the grass, trees, water and birds react to for the
+## look only (scripts/endless/passers.gd; the ghost line's ghost puts itself).
+var passers := preload("res://scripts/endless/passers.gd").new()
 ## The shops (scripts/endless/shop_sites.gd).
 var shops: Node
 ## The lighthouse and the pirate ships on the coast (scripts/endless/coast_sites.gd).
@@ -1636,6 +1639,7 @@ func tick(delta: float) -> void:
 	FrameLog.mark(&"trees")
 	knock.step(delta,self)
 	FrameLog.mark(&"knock")
+	birds.passers = passers.list()
 	birds.step(delta,camera.global_position,plane)
 	FrameLog.mark(&"birds")
 	if fish != null: fish.step(delta,camera.global_position,plane.position,plane.velocity,false)
@@ -1666,6 +1670,10 @@ func tick(delta: float) -> void:
 		grass.step(eye.global_position,-eye.global_basis.z)
 		FrameLog.mark(&"grass")
 	if look != null: look.plane_at = plane.position
+	# Another passer's wake on the sea (scripts/endless/passers.gd): the first one flying.
+	if look != null and look.water != null and "passer_at" in look.water:
+		var others := passers.list()
+		look.water.passer_at = (others[0].position as Vector3) if not others.is_empty() else Vector3.INF
 	# The day's clock waits while the menu holds the flight: a flight starts
 	# at its opening hour.
 	if look != null: look.cycle.held = stage != null and stage.holding()
@@ -1907,6 +1915,18 @@ func _react(delta: float) -> void:
 		{"position": p, "forward": plane.forward(), "over": over, "thrust": thrust, "size": ground_scale.size()},
 		{"way": look.wind_direction, "travel": look._gust, "facing": Vector2(facing.x,facing.z)},
 		Callable(self,"_grass_at"))
+	# Others flying past (scripts/endless/passers.gd): their washes on the same
+	# terms, and what they kick up.
+	var kicks := []
+	for o: Dictionary in passers.list():
+		var q: Vector3 = o.position
+		var qh: float = field.height(q.x,q.z)
+		var q_over := q.y-qh if qh > Field.SEA_Y+0.2 and not _on_river() else NAN
+		var spot: Dictionary = react.pass_wash(o.id,{"position": q, "forward": o.forward, "over": q_over,
+			"thrust": float(o.engine)*0.85, "size": o.size})
+		if not spot.is_empty(): kicks.append(spot.merged({"vel": o.velocity}))
+	react.pass_done()
+	if motes != null: motes.extra_washes = kicks
 	FrameLog.mark(&"r_grass")
 	# Parked in the menu, the grass lies parted round the wheels.
 	# And round the eye circling it, so the blades at its feet lean out of

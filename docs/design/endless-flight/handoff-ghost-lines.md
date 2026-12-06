@@ -1,4 +1,4 @@
-# Handoff: ghost lines, a HORSE chase test (2026-12-04)
+# Handoff: ghost lines, a chase test (2026-12-04; percent match 2026-12-05)
 
 Branch `worktree-agent-a36557c5ae9c413ca`, on top of 8831b8d9. Prototype
 round: smoke checks and throwaway drivers only, nothing committed as tests.
@@ -9,11 +9,12 @@ An offline test of whether chasing a recorded line is fun, behind
 `--ghost-lines` (off by default). One recorded line at a time sits parked
 at its start as a pale plane with its owner's name over it. Fly low over it
 (or land beside it and take off again) and it takes off and flies its line;
-stay with it to the end and the line's owner takes a letter, lose it and you
-take one. H-O-R-S-E, kept per line.
+chase it and the end scores a percent match (see "Percent match" below; it
+replaced the first round's H-O-R-S-E letters), the best kept per line.
 
 Files: `scripts/endless/ghost_lines.gd` (recorder, lines on disk, the parked
-plane, starts, the stay-close rule, letters), `scripts/endless/ghost_lines_hud.gd`
+plane, starts, the stay-close rule, bests), `scripts/endless/ghost_score.gd`
+(the percent match), `scripts/endless/ghost_lines_hud.gd`
 (the result tag and the drain bar), `assets/ghost_lines/` (the two sample
 lines), five lines in `studies/endless_flight.gd` (create when wanted, step
 after the race).
@@ -31,14 +32,24 @@ or a kept line's id) pins which one parks; without it one is picked at
 random, and after each chase the next is picked among the others.
 `--ghost-dir=PATH` moves the save folder (default `user://ghost_lines/`).
 
-## Controls
+## Controls (changed 2026-12-05)
 
-- **Y** (pad: d-pad down) keeps a line: the stretch flown since your last
-  takeoff, from where the plane last stood still, at most 90 s after the
-  wheels left (a press after 90 s keeps the first 90 s). A tag says LINE
-  KEPT and its length, or NO LINE (no takeoff taped yet: the game starts in
-  the air, so land and take off first; the title menu's takeoff counts).
-  Recording ends when you stop on the ground; a touch-and-go keeps going.
+- **Y** (pad: d-pad down) starts a line where the plane is, in the air or on
+  the ground. A small plate by the plane shows a coral dot and the time
+  taped. Land and stop to end it: it is kept, parks at its start at once
+  (hung in the air if it started there) and stays the one parked for the
+  session, so it parks again after each chase. Y again while taping ends
+  and keeps it there too (in the air is fine). Five minutes in the air ends
+  and keeps it. A line under 3 s in the air is not kept. Y during a chase
+  does nothing.
+- **Pause menu, Lines** (`scripts/endless/ui/lines_page.gd`): the world's
+  lines, the player's newest first, then the samples, each with its length,
+  the distance to its start and the best percent flown on it. Picking one parks its plane and
+  puts the player 400 m back from its start, flying at it
+  (`GhostLines.choose`).
+  the distance to its start and the letters. Picking one starts the player
+  parked on the ground beside its plane, wingtip to wingtip; throttle up and
+  you both take off (`GhostLines.choose`; see "Start beside it" below).
 - Kept lines are saved as `<world>-<date-time>.json` with the world id, a
   map version (`MAPS` in ghost_lines.gd, bump it when a world's land is
   reshaped) and the land's height every second along the line; a line whose
@@ -90,10 +101,9 @@ valley outside the west branch, which was off limits.
 will be up to **2 s** on (so trailing on its line or leading a little both
 count). Nothing counts for the first **3 s** after its wheels leave. Out of
 that for **3 s** running: it peels away (banks off your side, climbs, gone
-in 4 s), you take a letter. With it to the end of the line: the owner takes
-one; the ghost then peels away (or sits 5 s if the line ended stopped), and
-the next line parks. At five letters the tag says who is out and that line's
-letters start again. Letters live in `<ghost dir>/letters.json` per line id.
+in 4 s): LOST IT. With it to the end of the line: the ghost then peels away
+(or sits 5 s if the line ended stopped), and the next line parks. Either way
+the tag shows the percent match.
 
 Mid-chase the screen stays clean except a short slanted bar under the plane
 draining while you are out of touch (gone when you are back with it). The
@@ -103,9 +113,11 @@ driver's pursuit held 1-16 m, so the bar was never tested by a hand.
 ## The tag
 
 After a chase, a small tilted tag by the plane's left, under where the
-near-miss plate hangs: MATCHED in gilt or LOST IT in coral on the dark plate,
-and under it a cream strip with YOU and the owner, each with H O R S E and
-the ones taken inked red. LINE KEPT / NO LINE use the same plate.
+near-miss plate hangs: the percent big in the numeral face on the dark
+plate (gilt when flown to the end, coral when lost), and under it a cream
+strip with a short word and the three parts (see "Percent match").
+LINE KEPT / NO LINE use the same plate. (Until 2026-12-05 the tag carried
+MATCHED / LOST IT and H-O-R-S-E letters.)
 
 ## Proof (throwaway, `scratch/ghost/`)
 
@@ -166,3 +178,279 @@ flag. Not run (prototype round).
 - How the ghost reads in motion at distance in a window (stills only).
 - An exported build reading `assets/ghost_lines/*.json` (the export filter
   already takes `assets/**/*.json`).
+
+## Trail (2026-12-05)
+
+A thin warm ribbon out of the flying ghost's tail along where it has been,
+5 s long, fading to nothing at the old end, so you see the turn it is taking
+and can get back on its line (`scripts/endless/ghost_trail.gd`; three hooks
+in `ghost_lines.gd`: made in `setup`, stepped before each `_hud.step`).
+Built from the line's rows (Catmull-Rom through the 20 Hz positions, the
+ghost's own pose between rows), not per-frame samples; while peeling off the
+line it lays points as it flies, and when the run ends it ages out where it
+lies. Two strips in one ArrayMesh: a faint one across the wings (banks and
+rolls read as a twist) and a narrower brighter core facing the eye (never
+edge-on), both a little wider with distance. Unshaded, alpha, depth-tested
+(hills hide it). Fades out within 10-45 m of the eye so the stretch under
+your own plane doesn't paint the view. About 0.15 ms a frame headless while
+it shows (grid points cached per line); nothing when no ghost flies.
+
+Flags: `--ghost-trail=0` off, `--ghost-trail-secs=S` length (default 5).
+Worth tuning (top of the script): `SECONDS`, `COLOR`, `WING_ALPHA` 0.32,
+`CORE_ALPHA` 0.6, `WIDTH` 0.55 m, `CORE`/`CORE_PX` (near width, least share
+of the eye's distance), `NEAR_FADE`, `TAPER`, `HEAD_IN`.
+Proof: smoke passes; `scratch/ghost/trail.gd` records a line with turns and
+two barrel rolls (Y, Z keys), passes and chases it, stills at 17:00 from the
+chase camera, beside the ghost and from points on its line 1.5/4/7 s back.
+Not verified: how it feels in motion in a hand-flown chase, against open
+sky at 300-400 m off the line's axis, and over the sea.
+## Guests (2026-12-05)
+
+The rule for what of the world a line keeps besides its plane
+(`scripts/endless/line_guests.gd`, header):
+
+- Things placed by the seed (land, trees, rocks, ruins) need nothing.
+- A thing that moves or comes and goes on its own clock joins as a guest:
+  a node in the group `line_guests` with `line_guest_name` and
+  `line_record_begin()`, `line_record_step(t, plane_pos)`,
+  `line_record_end(t0) -> data or null` (plain JSON),
+  `line_restore(data, t, path)` (each frame the line is out; `t` is the
+  line's clock, 0 while parked; `data` is null for older lines) and
+  `line_release()` (fade back to its own ways). Saved in the line's JSON
+  under `guests`, by name. Lines without it load and play as before.
+- A thing that should only stay out of the way keeps nothing and holds
+  itself back near `path` in `line_restore`.
+
+The guests are out from when the plane comes within 1.2 km of a parked
+line's start (again only after going 1.6 km off), from a Lines-page pick
+at once, and through the chase. They are put away after the result.
+
+- **Balloons** (`endless_balloons.gd`, "Line guests"): each balloon that
+  came within 600 m of the plane is kept: its cloth, size and kind, and its
+  track (1 Hz while it hangs still, 5 Hz while it rocks or is bumped, with
+  jolt, rock, swing, dent and shudder), so the recorder's bump plays at the
+  same moment. While a line is out, the spawner puts none within 600 m of
+  it and fades out the ones there. The line's own stand at the line's clock
+  and fade in as they came. The player can bump them (the live springs add
+  on top). Released, they fade out and the spawner carries on. The odd
+  find groups (wilderness) are taped but never put back or held back, so
+  finds are untouched. A 26 s line with 9 balloons: about 2.7 KB a balloon
+  (the line's own rows are 34 KB).
+- **Light** (`LineLight`): the sun's phase and the weather (kind, build)
+  every 2 s. Put back, the day's clock eases to the line's over 2 s and
+  follows its clock. The weather is held at the line's. Put away, both
+  ease back over 2 s to the player's own clock and weather, which kept
+  running. `--ghost-light=0` records it but never puts it back.
+
+Proof (throwaway `scratch/ghost/guests.gd`): recorded among 10 balloons
+and bumped one, kept 9. Flew away, put 6 strays by the line, chose it.
+Parked: 9 restored within 0.17 m of their place at t 0, no strays, hour
+back to the line's. Chase: every 0.5 s, all 9 within 0.33 m, none
+missing, no strays, light following. After: none played, clock and
+weather handed back. Same with a pass-by only (`--no-choose`) and with a
+storm taped and fair weather at the chase (`--storm`). Bumping a restored
+balloon: caught and thrown, jolt 1 m, stays on its tape. Stills:
+`captures/ghost_guests/record_t8.png` and `chase_t8.png`. Clouds are not
+guests and differ.
+## World reactions (2026-12-05)
+
+The world reacts to the flying ghost as to the player's plane, for the look
+only. A small hook, `scripts/endless/passers.gd` (`game.passers`): a passer
+`put`s its pose each frame it flies; `list()` holds the ones put this frame or
+last. The ghost puts itself while it rolls, chases or peels (one line in
+`ghost_lines.gd` after `_draw_pose`). The player's plane keeps its own path
+through each system; the list is the rest. With none flying, each system
+skips its passer work (same cost as before). `--ghost-react=0` (or
+`--passers=0`) turns it off.
+
+- Grass: `GrassReact.pass_wash` drops the passer's wash puffs on the player's
+  terms (its own clock and spot; the player's `_wash` now shares `_wash_from`).
+- Trees: through the same push map (trees take 40% of it), nothing new.
+- Kicked grass and petals: `EndlessMotes.extra_washes`, carried on the passer's way.
+- Water: the sea gets a third wake track (`ghost_points`, `ghost_count`,
+  `ghost_head`, `ghost_spread` in endless_sea.gdshader, skipped while
+  ghost_count < 2; EndlessSea `passer_at`, `_lay` shared with the plane's).
+  Every water (rivers, ponds, sea): `WaterContact._passers_step` throws a
+  rooster tail (its own emitters, made the first time) and lays foam and belly
+  rings; no cushion, wingtips, sound, screen or splash events.
+- Birds: a perched flock the passer comes at bursts off along its way and
+  peels aside (`EndlessBirds._passer_flush`); it doesn't ride with it.
+- Not followed: near misses, scoring, tree knocks, debris bursts (near-miss
+  driven), the meadow coveys (`grass_birds`, a timed ration for the player's
+  line), clock seeds, Peak snow furrows, cloud wakes, fish.
+
+Proof (throwaway, `scratch/ghost_react/react.gd`, medium): a line recorded
+through the real recorder low over the valley, then (`--skim`) its rows
+replaced by a 4 m meadow pass past the trees and a 3 m river skim, chased
+twice from 75-120 m back, passers on then off: grass puffs round the ghost
+5-7 vs 0, ghost wash k up to 0.69 vs 0, water marks up to 78 vs 0, ghost
+spray 361 frames vs 0, birds flushed 3-4 vs 1-2. Stills in
+`captures/ghost_react/` (`on_/off_t05_near`, `t06_near`, `t10_near`). The
+sea's third track was checked headless only (laid while flying, run out
+4 s after); not seen in a still over the sea.
+
+## Scrap (2026-12-05)
+
+While a line is taped, the button held for SCRAP_HOLD (0.9 s) scraps it
+(`scrap`; a coral bar fills under the recording plate, then LINE SCRAPPED); a
+tap keeps it, on release. On the Lines page, Delete or X (the pad's X) arms
+the selected line ("press again to delete") and the second press deletes its
+file (`remove`); samples stay. Driven through the real keys
+(scratch/ghost/scrap.gd); not hand-flown, the pad not pressed.
+## Percent match (2026-12-05)
+
+The H-O-R-S-E letters are gone: a chase ends with one number, 0-100%, on the
+tag (big, in the numeral face), and under it a cream strip with a short word
+and the three parts, e.g. `SPOT ON  trace 100 · moves 4/5 · clean`. Words:
+95+ SPOT ON, 85+ MATCHED, 70+ CLOSE, else LOOSE; lost, LOST IT with the
+percent earned so far out of the whole line. The Lines page shows each
+line's best (`best 91%`). Nothing new on screen during the chase.
+
+Code: `scripts/endless/ghost_score.gd` (the scorer, and the recorder's guest);
+in `ghost_lines.gd` the scorer is made in `_start`, stepped in `_fly`
+(`score.step(delta, t, me, game)`) and read in `_result`; bests in
+`<ghost dir>/scores.json` as `{id: {best, tries}}` (`best_of(id)`). An old
+`letters.json` is left on disk and never read; neither file is taken for a line.
+
+- **Tracing, 50%.** Each frame, the nearest point of the line's own path
+  from 6 s before the line's clock to 3 s after it (`TRACE_BEHIND`,
+  `TRACE_AHEAD`): its distance (full credit within `TRACE_FULL` 15 m,
+  smoothstep to none at `TRACE_ZERO` 45 m) and its line time (the plane's
+  place along the line). Each stretch of line the plane moves on along is
+  credited at that distance. So trailing the ghost costs nothing (after a
+  pass start the plane trails it by 2.5-3 s for a whole flat-out line), and
+  coming in behind the start neither scores nor costs. Out of the whole line.
+- **Moves, 40%.** While a line is taped, a guest named `moves` (the
+  line-guests contract, `line_guests.own(...)`: it needs a per-frame tick
+  and a save under `guests`, which the contract already gives, and no
+  ghost_lines code) keeps `[t, kind, x, y, z]` for every move the near
+  misses' chain scores (`game._events.near.kind`: graze, pull-out, thread,
+  canyon run, barrel roll, ...), plus a `skim` after 1 s low and fast, then
+  every 4 s on (skimming is a state, not a move), and the knocks, scrapes and
+  crashes as `hits`. On a chase, a move made within `MOVE_TIME` 2.5 s of a
+  kept move along the line (by the plane's place on the line) and within
+  `MOVE_OFF` 25 m of the line credits it: same kind in full, another kind
+  `MOVE_OTHER` 0.6. Extra moves cost nothing. `MOVES_FULL` 0.8 of the credit
+  counts as all of it, so the parts strip can read moves 4/5 under 100%.
+- **Clean, 10%.** Each knock or scrape the recording didn't have within
+  `HIT_TIME` 2 s along the line costs `HIT_COST` 0.5 (a crash all of it);
+  hits within 0.75 s count once. Times the share of the line flown.
+- Lines with no moves kept (all lines before this, the samples) score on
+  tracing and clean only, weighed up to 100 (5/6 and 1/6).
+- Only the recorded line counts: `step` takes the line's clock and adds only
+  while it is within `[begin, end]` from `start(rows, moves, begin, end)`;
+  now `begin` is the line's lift. The run-in lane's hookup is the `begin`
+  argument in `_start`. `finish(matched)`: reaching the end with the ghost,
+  the stretch the plane still has to fly (it trails) is scored as it flies
+  then and the line's moves on it are left out; lost, nothing more.
+
+Proof (throwaway `scratch/score/score.gd`, medium weight, real stick and Y
+key): a 22.5 s line recorded at about 2.4 m over the valley meadow and river
+from (330, 1430) south to (110, 300), kept 5 moves (graze 3.4 s, skim 7.3,
+pull-out 9.8, skim 16.6, skim 20.6) and no hits. Chases (the driver lines up
+220 m back at the start's height; the pass starts it 150 m out; pure pursuit
+on the line, "faithful:N" = about N m of side wobble and N/4 up and down):
+
+| chase | % | parts |
+|---|---|---|
+| faithful 0 | 91 | trace 100 · moves 4/5 · 1 hit (a tree the line passed) |
+| faithful 2 | 100 | trace 100 · moves 4/5 · clean |
+| faithful 4 | 88 | trace 100 · moves 3/4 · 1 hit |
+| faithful 6 | 88 | trace 100 · moves 3/4 · 2 hits |
+| faithful 9 | 83 | trace 100 · moves 3/4 · 2 hits |
+| faithful 12 | 100 | trace 100 · moves 4/4 · clean |
+| 40 m over the line | 13 | trace 7 · moves 0/4 · clean |
+| 15-21 m off and 22 m up (26-31 m off) | 43 | trace 65 · moves 0/4 · clean |
+| left at half way (LOST IT) | 45 | trace 41 · moves 2/5 · clean |
+| clipped a tree 11 m off the line | 91 | trace 100 · moves 4/5 · 1 hit (vs 100 clean) |
+| Sample · Hard (old, no moves), wobble 2 / 5 | 82 / 82 | trace 99 · 3 hits / 2 hits |
+
+Stills (rendered, `captures/ghost_score/`, git-ignored): `result_faithful_2.png`
+(the tag under the near-miss plate), `lines_page.png` (bests on the page).
+
+Not verified: a hand-flown chase (the autopilot hugs the line within 2-5 m
+once on it, so tracing reads 100 even at 12 m wobble; a human's numbers are
+the real tuning); whether TRACE_FULL 15 m is too kind (12 m wobble still
+scored 100); near-miss kinds come out differently from run to run at the
+same spot (a graze one run, a pull-out the next), which MOVE_OTHER absorbs.
+Tests: none known to break (no committed test reads the letters).
+## Start beside it (2026-12-05)
+
+Picking a line on the Lines page now parks the player on the ground beside
+its ghost, wingtip to wingtip (13 m aside, same heading, on the flatter and
+clearer side), instead of 400 m back in the air. Throttle up and both roll
+and lift together. The pass-by and landing-beside starts stay for a line
+met in the world without picking it.
+
+Files: `scripts/endless/ghost_runin.gd` (the search and the run-in's
+maths), one grouped section "Start beside it" in `ghost_lines.gd` (plus
+small hooks in `_starts`, `_start`, `_fly`, `_guests_frame`, `park_next`),
+`land_trees.gd` `near_begin`/`near_end` (builds only the tree blocks round
+the strip, without waiting), the trail's cache key.
+
+- **Taped from the ground**: both parked where it stood (row 0).
+- **Taped in the air**: a run-in is made in front of it, in memory only
+  (the saved file is untouched): a strip of dry, even turf found behind row
+  0 (back along its way up to the 15 s limit, up to 120 m to either side,
+  the strip along the way, aimed at row 0 or between), the medium plane's
+  measured full-throttle roll (1.8 s, 10 m, lifting at 11 m/s), then a
+  Hermite climb into row 0 with row 0's position, way and speed. The last
+  1.6 s ease the pose onto row 0's. Turned down when the strip is wet,
+  rough (uphill over 8% or downhill over 20%, bumps over 0.8 m) or has
+  trees, rocks or ruins in it, or the climb turns over 1 rad/s, pitches
+  over 0.5 rad/s, climbs over 0.5 rad, comes within 0.4 m + 12% of the
+  distance (up to 8 m) of the land, passes through something standing, or
+  the run-in takes over 15 s.
+- **No strip**: an air start. The player is put flying 28 m behind and 12 m
+  aside at row 0's speed. The ghost flies a 3 s lead-in (straight along row
+  0's way, or coming in level or down onto it when that would cut the land)
+  while the HUD tag counts 3-2-1 "hold straight", then GO.
+- **Waiting for the player**: the ghost sits until the player rolls. On the
+  ground its clock follows the player: the later of where the player's
+  rolled distance and its speed fall on the ghost's roll, never back, at
+  most 3x real time, held on its wheels until the player's wheels leave.
+  Then it hurries to its lift (within about 0.8 s) and flies the run-in
+  and the line at their own pace.
+- **The line's own clock**: the flown line is the taped one with the
+  run-in's rows ahead and its times moved on by `begin()`. `line_clock()`
+  (`t - begin()`), `begun()` and the signal `line_begun(id)` mark when the
+  recorded line starts: anything scored should count from there. The
+  stay-close rule counts from the later of that and the lift + 3 s.
+  Guests show the line's start state until it begins. The trail comes out
+  of the ghost from the run-in's lift.
+- **Cost**: the search is spread over frames at most 3 ms each
+  (`SEEK_US`). Measured alone: 1.2 ms (ground line, 2 frames) to 85 ms
+  (meadow line, all 747 candidates turned down, 34 frames); slowest frame
+  4.1 ms. The player moves when it is done.
+
+Proof (throwaway, `scratch/runin/`): `record.gd` taped lines through the
+real Y key, `start.gd` picks one (`GhostLines.choose`) and flies it through
+the real input (pilots `hand`, `late` 2 s before throttle, `weak` 0.4
+throttle, `wobble` stick weave, with and without boost). All 48 runs matched.
+
+| line | start | run-in | strip back | min clear | join dv / angle | gap run-in / join / line |
+|---|---|---|---|---|---|---|
+| meadow2, 19 m over the meadow | run-in | 5.0 s | 86 m | 5.5 m | 0.24 m/s, 0.4 deg | 19 / 11 / 6 m |
+| river, 12 m over water | run-in | 5.8 s | 101 m | 3.7 m | 0.89 m/s, 1.4 deg | 13 / 9 / 11 m |
+| narrows, 22 m up | run-in | 7.1 s | 133 m | 5.3 m | 0.22 m/s, 0.3 deg | 14 / 10 / 9 m |
+| mid, 61 m up | run-in | 9.6 s | 181 m | 5.5 m | 0.66 m/s, 1.0 deg | 28 / 22 / 20 m |
+| meadow, 17 m up, bumpy wet ground behind | air | 3 s | - | 11.5 m | 0.16 m/s | 43 / 28 / 28 m |
+| high, by the ring, 67 m up | air | 3 s | - | 10.3 m | 0.2 m/s | 33 / 31 / 34 m |
+| valley high, 221 m up | air | 3 s | - | 218 m | 0 | 31 / 13 / 12 m |
+| from the ground | ground | - | - | - | - | 0 / 13 / 22 m |
+
+Position, heading and speed match exactly at the join (the run-in ends on
+row 0); "join dv" is the step in velocity between the last run-in row and
+the line's own first rows, under the line's own row-to-row steps there (0.6
+to 2.4 m/s). The run-in's largest step is the lift's rotation (about 1.3
+m/s). Ghost and player wheels left within 0.1 s in every run (weak throttle
+too).
+
+Stills (`captures/runin/`, git-ignored): `meadow2_parked.png`,
+`meadow2_parked_close.png`, `meadow2_takeoff.png`, `meadow2_join.png`,
+`air_air_count.png` (the 3), `air_join.png`.
+
+Not verified: a human flying it; the parked camera after a pick shows the
+game's LANDED card (the parked launch's own); the pad; tree blocks built
+for the strip on a slow machine (they are built on the workers before the
+strip is checked for trees, a frame or more later).
