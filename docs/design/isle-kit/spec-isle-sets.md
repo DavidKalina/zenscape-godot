@@ -229,7 +229,13 @@ lists (`tools/isle_kit.py` piece choices, `tools/isle_kit/export.gd`
    stacked. The nave line follows the gap rule in "Rules for every task"
    (at least 14 m by 10 m). After the cathedral, in order and each its
    own task with a pause: the sundered hall (a long hall split in two
-   over a break in the land; ask the user where), then the statue (a
+   over a break in the land; the user, 2026-12-05: "Yes, gorge rim": on
+   the rim of the west gorge, one half still standing on the plateau, the
+   other slumped down into the canyon, so it also gives the gorge
+   architecture visible from the valley; flown along the hall, across the
+   break and down into the gorge, or up out of it; clear of the gate,
+   bridge and slalom and their lines; row `nahanni/gorge_hall`, flag
+   `--gorge-hall=0`), then the statue (a
    colossal figure to fly round and under; it must be sculpted in Blender
    as its own model with the kit's stone and ivy, not built from kit
    blocks or code primitives, which the user rejected for the Amberlands
