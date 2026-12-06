@@ -20,8 +20,9 @@ extends Node3D
 ##   wherever it can: a line taped in the air gets a run-in searched when it
 ##   parks (ghost_runin.gd, spread over frames) and stands at the start of
 ##   its strip; with no strip it waits hung in the air at its start.
-## - The start. On the ground: land and stop within OFFER_R of it and a small
-##   offer shows (the HUD): Enter (the pad's A) moves you beside it, wingtip
+## - The start. On the ground: a soft ring of OFFER_R round it (ghost_ring.gd);
+##   land and stop inside and its window slides in on the right
+##   (ghost_offer_window.gd, the landing slip held back): Enter (the pad's A) moves you beside it, wingtip
 ##   to wingtip, and both take off when you throttle up ("Land beside it"
 ##   below). Hung in the air: a pass by it (within PASS_UP above or below it:
 ##   within APPROACH m and flying straight at it, or within PASS_R across
@@ -49,6 +50,8 @@ const PlaneFigure = preload("res://scripts/plane_figure.gd")
 const PlaneGroundScale = preload("res://scripts/plane_ground_scale.gd")
 const LaunchArgs = preload("res://scripts/launch_args.gd")
 const Hud = preload("res://scripts/endless/ghost_lines_hud.gd")
+const Ring = preload("res://scripts/endless/ghost_ring.gd")
+const OfferWindow = preload("res://scripts/endless/ghost_offer_window.gd")
 const Trail = preload("res://scripts/endless/ghost_trail.gd")
 const LineGuests = preload("res://scripts/endless/line_guests.gd")
 const Score = preload("res://scripts/endless/ghost_score.gd")
@@ -154,6 +157,9 @@ var bests := {}
 var _clock := 0.0
 var _pinned := ""
 var _hud: Control
+## The ring round a ghost waiting on the ground, and the window landing in it brings.
+var _ring: MeshInstance3D
+var _window: Control
 ## The trail out of the flying ghost's tail (ghost_trail.gd; null with --ghost-trail=0).
 var trail: MeshInstance3D
 
@@ -201,6 +207,11 @@ func setup(g: Node) -> void:
 	add_child(layer)
 	_hud = Hud.new()
 	layer.add_child(_hud)
+	_window = OfferWindow.new()
+	layer.add_child(_window)
+	_ring = Ring.new()
+	_ring.radius = OFFER_R
+	add_child(_ring)
 	if Trail.wanted():
 		trail = Trail.new()
 		add_child(trail)
@@ -437,6 +448,8 @@ func step(delta: float, g: Node) -> void:
 	if line.is_empty():
 		if trail != null: trail.step(delta,self)
 		_hud.step(delta,game,self)
+		_window.step(delta,game,self)
+		_ring.visible = false
 		return
 	var me: Vector3 = game.plane.position
 	var start: Vector3 = _row_pos(0)
@@ -468,6 +481,8 @@ func step(delta: float, g: Node) -> void:
 	if figure != null and state in ["roll","chase","peel"] and game.get("passers") != null:
 		game.passers.put(&"ghost",pose.position,Basis.from_euler(Vector3(pose.pitch,pose.heading,0.0))*Vector3.FORWARD,pose.speed,pose.engine,pose.size,pose.ground)
 	_hud.step(delta,game,self)
+	_window.step(delta,game,self)
+	_ring.step(ring_wanted(),start,game.get("field"),offer)
 
 ## A pass by it starts one hung in the air; one on the ground waits for the
 ## offer (`accept`), so coming in to land beside it never sets it off.
@@ -978,8 +993,9 @@ static func title_of(l: Dictionary) -> String:
 # while an overlay (pause, shop, logbook, photo, map, a find) is up, the
 # menu holds the flight, a line is taped, or one is being chased.
 
-## Stopped within this of the waiting ghost (m, across), the offer shows.
-const OFFER_R := 40.0
+## Stopped within this of the waiting ghost (m, across), the offer shows: the
+## ring's radius too (ghost_ring.gd), so inside the ring is the test.
+const OFFER_R := 55.0
 ## The fade round the move (s, each way).
 const FADE_OUT := 0.22
 const FADE_IN := 0.35
@@ -996,6 +1012,11 @@ func _offer_wanted(across: float) -> bool:
 	if not game.hand_landing.can_exit(): return false
 	return across < OFFER_R
 
+## The ring shows round a ghost waiting on the ground (and shown), not once
+## it is taken or while a line is taped; a chase isn't "parked".
+func ring_wanted() -> bool:
+	return state == "parked" and figure != null and grounded() and _seek.is_empty() and not _beside and not _rec_live and _fade < 0.0
+
 ## What the offer says: {title, secs, best}.
 func offer_info() -> Dictionary:
 	if line.is_empty(): return {}
@@ -1011,6 +1032,8 @@ func accept() -> bool:
 	_fade = 0.0
 	_guest_armed = true
 	accepted += 1
+	# The landing slip held back under the window goes for good.
+	if game.get("summary") != null: game.summary.shown = false
 	print("ghost lines: offer taken on %s" % str(line.id))
 	return true
 

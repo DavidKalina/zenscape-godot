@@ -544,3 +544,62 @@ shows the ghost without turning it (the side-on stopped view often leaves
 it off screen; the driver turned the camera for the still); the ghost sits
 in tall grass on meadow strips and reads small; the offer's look over other
 ground and at other hours.
+
+## Ring and window (2026-12-06)
+
+The user's ask: a soft ring round the waiting plane; landing in it brings up
+a separate window on the right, other than the post-flight card.
+
+- **The ring** (`scripts/endless/ghost_ring.gd`, `shaders/ghost_ring.gdshader`).
+  One mesh, built once per place the ghost waits (the land's height, or a
+  river's water, read at each vertex: 128 segments, a 5-row band 6.4 m wide
+  lifted 0.6 m, and a 4 m wall standing at the radius): a soft gold band on
+  the land and a low glow standing over the grass, both fading where they
+  meet the land or a blade (the depth) and breathing over 3.4 s, additive,
+  unshaded. Brighter (`lit`) while the player is stopped inside. Shown only
+  for a ghost waiting on the ground and shown (`ring_wanted`): not while a
+  line is taped, during the accept fade, once taken (beside it), nor in a
+  chase. Nothing per frame but `visible` and one parameter on a change.
+- **One radius**: `OFFER_R` 55 m (was 40), and the ring is built at it, so
+  inside the ring is the test.
+- **The window** (`scripts/endless/ghost_offer_window.gd`) replaces the tilted
+  tag by the ghost (removed from ghost_lines_hud.gd; `offer_shown()` there
+  now asks the window). A cream slip from the kit, where the landing slip
+  hangs (right 28, middle 0.45, slides in with `Kit.slip_in`): GHOST LINE and
+  whose line it is, the title, LENGTH, BEST (or NOT FLOWN YET), and under it
+  the prompt chip `Enter fly this line` (pad: `A`). Shown on `offer`, so the
+  hide rules are the old popup's (overlays, pause, taping, chasing, rolling).
+- **The LANDED card** (ui/landing_slip.gd) has a new `held`: while the window
+  is up it isn't drawn (and its slide-in waits). Decision: rolling out of the
+  ring takes the window away and the LANDED card slides back in; accepting
+  drops the card for good (`summary.shown = false` in `accept`).
+
+Proof (throwaway `scratch/ring/offer.gd`, the land lane's driver plus ring
+and window checks; medium weight; real keys):
+- `full`: taped in flight, flew off 700 m, landed by hand (stopped 58 m off,
+  just outside: no offer), taxied in, stopped 17.8 m off: ring shown and lit,
+  window up with the title, LANDED card held (shown, not drawn); Enter: card
+  dropped, ring hidden, side by side 13 m aside, both lift at 1.78 s, chase
+  to 100%.
+- `out`: landed short (LANDED card, no window), taxied into the ring:
+  window, card held; rolled on and stopped 112 m off: window gone, ring
+  still shown, LANDED card back.
+- `far`: landed and stopped 137 m off: no window, LANDED card as normal.
+- `range`, `hide`: as before (no window while rolling, hidden while taping
+  and under the pause menu, back after; Enter takes it).
+- Smoke: `--world=nahanni --ghost-lines` and plain: PASS, 0 errors.
+
+Stills (`captures/ghost_ring/`, git-ignored; `scratch/ring/look.gd`, meadow
+line, ring ground spread 19 m across it): `c_*` at 16:30 and `d_*` at 07:00;
+`approach` (flying in, 70 m up, 230 m out), `high` (a fixed eye off it),
+`in` (stopped inside, the window). From the air it reads as a clear soft gold
+loop; from the ground the band is hidden in the meadow's tall grass and the
+standing glow shows as a warm band over the grass tops behind the ghost
+(stronger at 07:00 than at 16:30, where it reads close to sunlight).
+
+Not verified: a hand landing and the pad's A; night and other worlds; a
+steeper slope than the meadow's 19 m spread; the ring over a lake (lakes
+are the sea plane, not read: the ring would sit at the lake bed and be
+hidden); the LANDED card's `held` with `--landing=old` (the old card has no
+`held`, so it isn't held there). `place_lines_hud.gd` reads `summary.shown`
+and may still leave room for the held card.
