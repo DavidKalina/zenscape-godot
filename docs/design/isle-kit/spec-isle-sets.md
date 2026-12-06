@@ -227,7 +227,8 @@ lists (`tools/isle_kit.py` piece choices, `tools/isle_kit/export.gd`
    every 12 to 16 m), and a tower in stackable stages (base, stage,
    belfry with open lancets, broken crown), about 10 m square, 50 to 60 m
    stacked. The nave line follows the gap rule in "Rules for every task"
-   (at least 14 m by 10 m). After the cathedral, in order and each its
+   (at least 14 m by 10 m). **The user's verdict on the cathedral
+   (36a893c3, flown 2026-12-05): "Love it".** After the cathedral, in order and each its
    own task with a pause: the sundered hall (a long hall split in two
    over a break in the land; the user, 2026-12-05: "Yes, gorge rim": on
    the rim of the west gorge, one half still standing on the plateau, the
