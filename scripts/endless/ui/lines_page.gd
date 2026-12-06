@@ -3,7 +3,7 @@ extends "res://scripts/endless/ui/menu_base.gd"
 ## the world's kept lines and samples on one slip, newest of the player's
 ## first, each with its length, how far its start is and the best percent
 ## match flown on it (ghost_score.gd). Picking one parks its plane at its start and puts the player
-## behind it, flying at it (GhostLines.choose), and resumes the flight. A page
+## beside it (GhostLines.choose), and resumes the flight. A page
 ## (menu_base.gd `open_page`): `setup(host)`, then `closed`.
 
 signal closed
@@ -104,7 +104,7 @@ func _draw() -> void:
 	var y := slip.position.y+8.0*s
 	Kit.head(self,slip,y,s,"Lines",30.0,0.0,38.0,a)
 	y += 30.0*s
-	var hint := "Pick a line to chase: you are put behind its plane." if not _lines.is_empty() else "No lines here yet. In flight, Y or D-pad down starts one."
+	var hint := "Pick a line to chase: you start beside its plane." if not _lines.is_empty() else "No lines here yet. In flight, Y or D-pad down starts one."
 	Kit.text(self,Kit.MED,hint,Vector2(slip.position.x+22.0*s,y+9.0*s),12.0,s,0.06,Kit.LAND,0.0,a*0.8)
 	y += 24.0*s
 	draw_rows(slip,y,s,30.0,15.0,42.0,a)
