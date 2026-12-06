@@ -1,5 +1,136 @@
 # Nahanni ruins
 
+## 2026-12-05: the viaduct and the lake aqueduct lengthened (isle-bake task 5)
+
+**The flag.** `--isle-long=0` builds each aqueduct row's first run only, the lengths before this step. It is for the A/B. Without it you get the long ones:
+
+```
+python tools/play.py -- --world=nahanni --weight=medium                                  # long (default)
+python tools/play.py -- --world=nahanni --weight=medium --isle-long=0                    # old lengths
+python tools/play.py -- --world=nahanni --weight=medium --at=2815,-2700 --alt=20 --heading=34  # the lake
+```
+
+**What was added.** Each row now has more runs (`params.runs` in `scripts/endless/world/nahanni/placed.gd`). A run's base can be `"=N"`, meaning run N's ground level. `clear_line` can be a list of lines, each with its own radius. Only baked pieces that already existed are used: `_r` pieces, variants, broken ends, stump piers and pier extensions.
+
+- **Viaduct**: 13 to 29 span positions (231 m to 515 m along the line).
+  - West, past a one-span gap: single-tier spans with their deck level with the two-tier's top deck (base 238.7), over the dip beyond the knoll, one fallen span among them (`<SS>.<SSS>.`).
+  - East, past a fallen span: a short single tier stepped up 4 m onto the rising slope, broken off (`.<SS>`, base 243).
+  - It goes no further either way. The real Nahanni land (surveyed with the study's own field, `scratch/isle_ruin/survey3.gd`) climbs from 233 m to 338 m in the 400 m east of the old end, and to 316 m within 550 m to the west. Going on would bury spans in the slope or need a step at every span.
+  - The piers sink up to about 2 to 4 m where the land rises under a run's ends. Nothing is buried deeper than that.
+  - The new spans stand beside the side channel west of the river. They don't cross the river.
+- **Lake**: 16 to 42 span positions (284 m to 746 m), out across the lake toward its far shallows.
+  - Two spans past a gap (`.<SS>..`).
+  - A two-tier stretch over the deep water at base -33, so its upper deck is level with the single tier's (`<TTTTT>.`). Its lower arches stand about 7 m of pier above the water.
+  - A gap, four single-tier spans, a fallen pair, then a last broken span in the shallows (`<SSSS>..<S>`).
+
+**Triangles and build time** (the in-game stats, real Nahanni land):
+
+| Site | Near, old | Near, long | Far, old | Far, long | Build on the worker, old | Build on the worker, long | Commit |
+|---|---|---|---|---|---|---|---|
+| Viaduct | 66,955 | 140,813 | 15,858 | 33,166 | 355 ms | 566 ms | 0.82 ms/frame |
+| Lake | 79,848 | 214,141 | 19,108 | 52,142 | 403 ms | 656 ms | 0.52 ms/frame |
+
+**Frame time, settled.** Every run waited 4000 frames before flying (`--settle=4000`). Rendered at 1440x900, vsync off, 16:30, medium weight, no Boost, twice each. The viaduct was flown on lower_s9 and the lake on water_s11 (`scratch/isle_ruin/timing5.py`, log `scratch/bg/timing5.log`). Times are GPU median in ms.
+
+| Site | Long | Old (`--isle-long=0`) | `--ruins=0` | Long minus none | Old minus none |
+|---|---|---|---|---|---|
+| Viaduct | 5.57, 5.09 | 5.01, 5.25 | 4.73, 4.56 | **+0.69** (+0.36 to +1.01) | +0.49 |
+| Lake | 5.44, 5.78 | 5.26, 5.51 | 5.22, 5.26 | **+0.37** (+0.18 to +0.56) | +0.15 |
+
+- **The long viaduct is over the spec's 0.5 ms.** Its mean is +0.69 ms, under the 0.8 ms aim, but one pairing reaches +1.0 ms. The runs are noisy: two long runs 0.5 ms apart.
+- The lake is inside 0.5 ms on its mean.
+- Shadow tris: the viaduct goes from 0.48 M to 0.54 M. One long lake run read 1.69 M against 0.52 M in the other. That looks like land streaming, not the ruins, but it isn't proved.
+- The viaduct's one frame over 20 ms (22-23 ms near (-70, 261, 2715), the far-to-near swap) is still there, as it is at the old length.
+
+**Flown** (`scratch/isle_ruin/fly.gd`, headless, medium weight, lateral ±3 m, vertical ±2 m, wobble 2 m, with and without Boost; logs `fly_viaduct_long.log` and `fly_lake_long.log`):
+- Viaduct: 8 lines, 96 runs. Every gate passed, with 0 crashes and 0 scrapes. The new lines are west_s1 (least clearance 3.39 m), west_s6 (2.96 m) and east_s2 (3.05 m). Least overall: 2.47 m, on lower_s2.
+- Lake: 10 lines, 120 runs. Every gate passed, with 0 crashes and 0 scrapes. The new lines are more_s2 (3.07 m), tier_low_s2 (3.08 m, under the lower tier), tier_up_s4 (3.02 m), far_s2 (2.79 m) and far_lone (2.65 m).
+- No line along the run (a long skim) was added.
+
+**Stills** (`captures/isle_kit/`, git-ignored). The sheets are `long_vlong_long1630.png`, `long_vlong_long0700.png` and `long_vlong_old1630.png` (the viaduct), and `long_llong_*.png` (the lake). Each sheet has the same five cameras: from the air, along the line from each end, a mid view and a skim. The old-length sheet uses the same cameras, so the two can be compared frame by frame.
+
+## 2026-12-05: the shadow cost was a measuring error (isle-bake task 4b)
+
+**What went wrong in task 4's numbers.** The timing driver waits until the ruins are built before it flies. With `--ruins=0` there is nothing to build, so it waited out its 4000-frame timeout, about a minute, and then flew a world whose land had finished streaming. The baked run flew after 146 frames and the code kit's after 809, while the land was still streaming. A headless count of the shadow casters within 900 m at the gate showed 25 or more land chunks casting in the early baked run. The `--ruins=0` run showed none after its long wait. So the extra shadow triangles were land, not ruin.
+
+**Proof, rendered, by switching shadow casters off one group at a time** (`scratch/isle_ruin/fly_t.gd --caster=MODE`, through `scratch/isle_ruin/cast_ab.py`). In the unequal-wait runs, turning off every isle caster removed only 0.08 M of the 1.16 M shadow tris, and GPU time didn't drop (6.61 ms against 6.44 ms with all casters on). The baked ivy already casts nothing (`IsleKit.piece`). The far meshes don't cast inside the 220 m range either, because the visibility range holds in the shadow pass: turning off only the near stone removed the same 0.08 M as turning off everything.
+
+**Fair timing.** Every config now waits 4000 frames after launch before it flies (`--settle=4000`). Same line, same settings as task 4: lower_s9 river, medium, no Boost, 16:30, 1440x900, vsync off.
+
+| Run | GPU median | GPU p95 | Shadow draw calls / tris | Visible draw calls / tris | Frames over 20 ms |
+|---|---|---|---|---|---|
+| baked 1 | 5.22 | 6.30 | 237 / 0.82 M | 387 / 1.96 M | 0 |
+| baked 2 | 5.24 | 7.55 | 246 / 0.87 M | 379 / 1.93 M | 1: 22.8 ms at (-65, 261, 2711) |
+| baked, no isle shadows | 5.20 | 7.48 | 189 / 0.77 M | 375 / 1.90 M | 1: 22.9 ms at (-60, 261, 2705) |
+| code kit | 5.18 | 7.60 | 156 / 0.73 M | 399 / 2.09 M | 0 |
+| `--ruins=0` 1 | 4.78 | 5.63 | 168 / 0.71 M | 291 / 1.48 M | 1: 23.7 ms at (20, 244, 2598) |
+| `--ruins=0` 2 | 4.77 | 5.60 | 166 / 0.71 M | 271 / 1.25 M | 1: 23.4 ms at (24, 243, 2593) |
+
+- **The baked kit costs +0.44 to +0.47 ms GPU median against `--ruins=0`, inside the 0.5 ms budget.** All of the isle's shadows together cost about 0.03 ms (5.20 against 5.22 and 5.24 ms), which is below the noise.
+- The code kit costs the same once the land is settled (5.18 ms). Task 4's figures of +2.5 ms for the code kit and +1.0 to +1.3 ms for the baked kit both came from the land streaming.
+- The p95 is higher with the ruins: 7.5 ms, against 5.6 ms without.
+- **No code changed.** The ivy already casts nothing, and the stone's shadow costs nothing measurable, so there is nothing to cut that would be worth any risk to the look. The look is unchanged, so there are no before and after stills.
+- **The one frame over 20 ms near (-60, 261, 2705)** shows up in 3 of 4 settled baked runs, at the same place, and also with all isle shadows off. It doesn't show up in the code kit's settled run. So it isn't the shadows, and it isn't the build: with the 4000-frame wait the site was built long before. It sits about 200 m before the gate, about where the pieces swap from far to near at 220 m. My guess is the first draw of the near pieces (each piece has its own stone material). Not proved. `--ruins=0` has its own 23 ms frame further on, at (22, 243, 2595).
+- In earlier runs another agent's window held the shared window lock (`.git/harness-window.lock`) for about 15 minutes, which made `drive.py --rendered` look hung. The runs above each ran with no other window open.
+
+## 2026-12-05: the baked isle kit, flown and timed (isle-bake task 4)
+
+*Superseded by the section above: the frame-time and draw-call figures here compare a young world (baked, code) with a settled one (`--ruins=0`).*
+
+The isle ruins now build from the baked kit by default (`--isle-kit=code` brings back the code kit).
+
+**Flights.** Baked kit, medium weight, with and without Boost, offsets lateral ±3 m, vertical ±2 m, wobble 2 m. Collision comes from the baked hulls.
+
+| Site | Lines | Runs | Crashes | Scrapes | Gates | Closest pass |
+|---|---|---|---|---|---|---|
+| Viaduct | lower_s2, s9 river, upper_s8, gap_s5, lower_s11 | 60 | 0 | 0 | all | 2.17 m (lower_s2; code kit 2.4) |
+| Wedge (street) | 1 | 12 | 0 | 0 | all | 3.38 m |
+| Lake | water_s9, water_s11, gap_s13, shore_s2, gap_s6 | 60 | 0 | 0 | 60/60 | 2.94 m (water_s11) |
+
+The lake ran after the fix for the freeze when a site leaves mid-build: 0 failed checks, Godot exit 0, 0 errors.
+
+**Build time per site** (from `--ruin-log`, code kit to baked):
+
+| Site | Code kit | Baked |
+|---|---|---|
+| Viaduct | 6318 ms | 362-688 ms |
+| Lake | 5337 ms | 162 ms |
+| Wedge | 1175 ms | 235 ms |
+
+Under the viaduct, the code kit's site took 809 frames to come in and the baked one took 146.
+
+**Frame time under the viaduct.** The test flies the lower_s9 river line on medium without Boost at 16:30. It runs rendered on the Windows PC at 1440x900 with vsync off, twice each. GPU times are in ms, wall times are the time between frames. The first 20 frames are dropped.
+
+| Run | GPU median | GPU p95 | GPU max | Wall median | Wall p99 | Frames over 20 ms |
+|---|---|---|---|---|---|---|
+| baked 1 | 6.38 | 7.75 | 8.40 | 6.82 | 12.58 | 1: 23.5 ms, frame 210, at (-59, 261, 2704) |
+| baked 2 | 6.66 | 7.76 | 8.40 | 6.99 | 11.92 | 1: 23.2 ms, frame 212, at (-59, 261, 2703) |
+| code 1 | 7.90 | 8.55 | 8.98 | 7.74 | 12.33 | 1: 22.1 ms, frame 93, at (-102, 262, 2761) |
+| code 2 | 7.90 | 8.64 | 9.45 | 7.89 | 12.60 | 1: 23.5 ms, frame 96, at (-101, 262, 2760) |
+| `--ruins=0` 1 | 5.36 | 7.35 | 8.13 | 6.03 | 12.38 | 0 |
+| `--ruins=0` 2 | 5.35 | 7.52 | 8.46 | 6.00 | 11.88 | 0 |
+
+- **The baked kit misses the 0.5 ms budget.** Against `--ruins=0` it costs +1.02 ms and +1.31 ms GPU at the median. The code kit costs +2.54 ms and +2.55 ms. The bake saves about 1.4 ms but doesn't reach the budget.
+- **The spikes.** Each kit has one spike of 22-25 ms on the same frame in every run, at the same place, and `--ruins=0` has none.
+  - The baked kit's spike comes about 60 frames after its site has finished building. The code kit's comes while its site is still building.
+  - The cause is not measured. It may be the first time the near meshes are drawn, or the commit of a piece of the build.
+
+**What the extra GPU time is.** I ran one more rendered pass of each and counted draw calls and triangles per frame (medians):
+
+| | Visible draw calls | Visible tris | Shadow draw calls | Shadow tris |
+|---|---|---|---|---|
+| `--ruins=0` | 380 | 1.99 M | 155 | 0.39 M |
+| Baked | 394 | 2.12 M | 296 | 1.18 M |
+| Code | 532 | 3.10 M | 425 | 2.91 M |
+
+Most of the baked kit's cost is in the **shadow passes**. The visible pass gains only 14 draw calls and 0.13 M tris. The shadow passes nearly double their draw calls (+141) and gain 0.79 M tris, about 12 times the viaduct's 67k near tris. That suggests every piece and its ivy cast shadows into several cascades, and the far meshes may cast too.
+
+Likely ways to fix it, none tried yet:
+- Turn off shadow casting for the ivy and the far meshes.
+- Cast shadows only from the stone, or from a cheap shadow proxy.
+
+Ivy overdraw was not measured on its own.
+
 ## Round 2: the aqueduct isle's own kit (the default now)
 
 The user compared the archived aqueduct isle (tag `archive/before-the-cut`, `studies/aqueduct_isle.tscn`) with round 1's temple-kit viaduct and said it "looks totally different". They asked for the archived aqueducts as they were, "scaled up a bit". The ruins on `--world=nahanni` are now built from the isle's own kit, the code ruin kit. Round 1's temple-kit ruins stay behind `--ruins=temple` (described below, unchanged).

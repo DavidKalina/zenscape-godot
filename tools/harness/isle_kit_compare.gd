@@ -30,6 +30,8 @@ var pieces := {}
 ## The code piece's near box (kit units), for the close views of a piece
 ## that is not a span (stump, head): they aim at its middle, not a span's arch.
 var aim := AABB()
+## 1, the span views aim at the left pier; -1 the right (a *_r piece).
+var side := 1.0
 
 func drive() -> void:
 	await open("studies/endless_flight.tscn")
@@ -47,7 +49,9 @@ func drive() -> void:
 	code.name = "CodePiece"
 	var full := Export.build(piece,int(info.seed),float(info.weathered))
 	RuinKit.merge(full)
-	if not piece in ["span","two_tier","broken"]: aim = (full.get_node("Mesh") as MeshInstance3D).mesh.get_aabb()
+	# A right-pier-only piece (*_r): the close views look at its right pier.
+	if piece.ends_with("_r"): side = -1.0
+	if not piece.trim_suffix("_r") in ["span","two_tier","broken"]: aim = (full.get_node("Mesh") as MeshInstance3D).mesh.get_aabb()
 	_drop_body(full)
 	RuinLod.add(full)
 	full.name = "Near"
@@ -124,14 +128,14 @@ func _eyes(v: String) -> Array:
 			var out: Array = []
 			for k: Array in [["_code",cl],["_baked",bl]]:
 				var p: Vector3 = k[1]
-				out.append([p+Vector3(-6.5,3.0,7.0),p+Vector3(-4.0,7.0,0.0),k[0]])
+				out.append([p+Vector3(-6.5*side,3.0,7.0),p+Vector3(-4.0*side,7.0,0.0),k[0]])
 			return out
 		"hang":
 			# The curtains down the pier's face beside the arch, 4 m off.
 			var out: Array = []
 			for k: Array in [["_code",cl],["_baked",bl]]:
 				var p: Vector3 = k[1]
-				out.append([p+Vector3(-4.5,4.5,4.0),p+Vector3(-1.0,6.5,0.0),k[0]])
+				out.append([p+Vector3(-4.5*side,4.5,4.0),p+Vector3(-1.0*side,6.5,0.0),k[0]])
 			return out
 		"skim":
 			var out: Array = []

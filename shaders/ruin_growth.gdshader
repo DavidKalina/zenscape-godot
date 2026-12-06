@@ -72,9 +72,15 @@ uniform float card_cut = 0.45;
 uniform float card_hold = 0.3;
 uniform vec3 card_stem = vec3(0.42, 0.36, 0.3);
 uniform float card_floor = 0.4;
-// The strand atlas's leaves (cells 4..7) multiplied by this (1 leaves them
-// as baked; the baked isle kit darkens and cools them to the code ivy's).
+// A card's leaves multiplied by this in the sun's light (ALBEDO: direct
+// light and the glow through), and by card_shade_tint in the sky's fill (1
+// leaves them as baked, the code kit's; the baked isle kit darkens and cools
+// them to the code ivy's in sun without darkening its shaded leaves).
 uniform vec3 card_tint = vec3(1.0);
+uniform vec3 card_shade_tint = vec3(1.0);
+// A card's leaves' own light above its mean, scaled (1 as baked): the
+// brightest leaves of a sunlit curtain toned down, the shaded ones kept.
+uniform float card_peak = 1.0;
 // A card's sky fill over a leaf's: a clump passes the light round inside it,
 // so one in shade reads as leaves, not a dark lump.
 uniform float card_fill = 1.9;
@@ -187,6 +193,8 @@ void fragment() {
 	base *= 1.0 + 0.22 * sheen;
 	ALPHA = 1.0;
 	ALPHA_SCISSOR_THRESHOLD = card_cut;
+	// What the sky's fill lights (base, but a strand leaf's own shade tint).
+	vec3 fill_base = base;
 	if (card.x >= 1.5) {
 		float k = card.x - 2.0;
 		float cell = floor(clamp(k, 0.0, 15.99) * 0.5);
@@ -201,17 +209,20 @@ void fragment() {
 		ALPHA = clamp(t.a * (1.0 + card_hold * lod), 0.0, 1.0);
 		// The leaves' own light (the bake's), its spread narrowed so a card in
 		// shade keeps its leaves instead of a dark lump.
-		base *= mix(card_stem, vec3(card_floor + (2.0 - 2.0 * card_floor) * t.r), t.b);
-		if (cell > 3.5) base *= mix(vec3(1.0), card_tint, t.b);
+		float leaf_light = card_floor + (2.0 - 2.0 * card_floor) * t.r;
+		leaf_light = 1.0 + min(leaf_light - 1.0, 0.0) + max(leaf_light - 1.0, 0.0) * card_peak;
+		base *= mix(card_stem, vec3(leaf_light), t.b);
+		fill_base = base * mix(vec3(1.0), card_shade_tint, t.b);
+		base *= mix(vec3(1.0), card_tint, t.b);
 	}
 	ALBEDO = base;
 	ROUGHNESS = 0.9;
 	NORMAL = normalize((VIEW_MATRIX * vec4(mass_normal, 0.0)).xyz);
 	vec3 hemi = mix(zs_hemi_ground, zs_hemi_sky, mass_normal.y * 0.5 + 0.5) * zs_hemi_energy / PI;
 	float edge = pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 3.0);
-	EMISSION = base * hemi * fill_here + base * zs_hemi_sky * zs_hemi_energy * edge * rim;
+	EMISSION = fill_base * hemi * fill_here + base * zs_hemi_sky * zs_hemi_energy * edge * rim;
 	float shelter = 1.0 - COLOR.a;
-	EMISSION += base * mix(zs_hemi_sky, shelter_tint, 0.65) * zs_hemi_energy / PI * shelter_fill * shelter;
+	EMISSION += fill_base * mix(zs_hemi_sky, shelter_tint, 0.65) * zs_hemi_energy / PI * shelter_fill * shelter;
 }
 
 void light() {

@@ -23,6 +23,7 @@ const KINDS := {
 	"megalith": preload("res://scripts/endless/kinds/megalith.gd"),
 	"temple_ruin": preload("res://scripts/endless/kinds/temple_ruin.gd"),
 	"isle_ruin": preload("res://scripts/endless/kinds/isle_ruin.gd"),
+	"gorge_ruin": preload("res://scripts/endless/kinds/gorge_ruin.gd"),
 }
 
 ## Whether `kind` is in the table.
