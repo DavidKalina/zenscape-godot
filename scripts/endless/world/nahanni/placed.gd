@@ -53,11 +53,52 @@ const SITES := [
 		"line":[[-360.0,2240.0],[560.0,2930.0]],"runs":[[350.0,"<TTT>.<TTTTT>"],
 			[154.64,"<SS>.<SSS>.",238.7],[580.88,".<SS>",243.0]],
 		"clear_line":[[40.0,[[-88.0,2444.0],[112.0,2594.0]]],[30.0,[[-240.0,2330.0],[-88.0,2444.0]]],[30.0,[[112.0,2594.0],[184.0,2648.0]]]]}],
+	# The ridge (spec-isle-sets.md task 2): a ruined cathedral along the wedge's top,
+	# kind gorge_ruin, items in world coordinates. Flown south to north: in
+	# through the west front's portal (tower at its left corner), down a nave of
+	# seven bays (two rib-broken, one with a fallen pier) between aisle walls torn
+	# open in places, out through the east end's portal under the great window.
+	# Laid out on measured land by the isle-sets loop (scratch cath/gen.py).
+	# --ridge=old: the old arcade instead; --ridge=0 or --ruins=0: none.
+	["nahanni/ridge_cathedral","gorge_ruin","",91.78,817.8,0.0,{"y":0.0,"off":["--ridge=old","--ridge=0","--ruins=0","--ruins=temple"],"reach":1600.0,
+		"items":[["gwall_plain_b",85.64,193.73,877.3,24.21,0,1.0],
+		["gwall_plain_t_a",85.64,211.73,877.3,24.21,0,1.0],
+		["gwall_portal_a",103.88,193.63,869.1,24.21,0,1.0],
+		["gwall_plain_c",122.12,192.97,860.9,24.21,0,1.0],
+		["gwall_edge_t_a",122.12,210.97,860.9,24.21,0,1.0],
+		["gwall_plain_c",61.44,197.27,774.7,204.21,0,1.0],
+		["gwall_edge_t_a",61.44,215.27,774.7,204.21,0,1.0],
+		["gwall_portal_a",61.44,196.27,774.7,24.21,0,1.0],
+		["gwall_window_t_a",61.44,232.27,774.7,24.21,0,1.0],
+		["gwall_plain_t_a",79.68,196.28,766.5,24.21,0,1.0],
+		["cath_bay_a",108.9,195.17,855.88,-155.79,0,1.0],
+		["cath_bay_broken_a",103.16,195.89,843.11,-155.79,0,1.0],
+		["cath_bay_b",97.42,196.61,830.34,24.21,0,1.0],
+		["cath_bay_fallen_a",91.68,197.33,817.57,-155.79,0,1.0],
+		["cath_bay_a",85.94,198.05,804.8,24.21,0,1.0],
+		["cath_bay_broken_b",80.2,198.77,792.03,-155.79,0,1.0],
+		["cath_bay_b",74.46,199.49,779.27,-155.79,0,1.0],
+		["gwall_plain_t_a",88.36,194.1,873.61,114.21,0,0.825],
+		["gwall_plain_b",81.6,193.2,858.56,114.21,0,0.825],
+		["gwall_edge_t_a",74.83,196.06,843.51,114.21,0,0.825],
+		["gwall_edge_t_a",54.54,197.18,798.36,294.21,0,0.825],
+		["gwall_plain_t_a",54.54,198.32,798.36,114.21,0,0.825],
+		["gwall_plain_c",135.79,193.06,852.29,114.21,0,0.825],
+		["gwall_edge_t_a",129.03,193.1,837.24,114.21,0,0.825],
+		["gwall_edge_t_a",101.96,196.42,777.04,294.21,0,0.825],
+		["gwall_plain_b",101.96,195.43,777.04,114.21,0,0.825],
+		["cath_tower_base_a",77.93,195.7,879.67,24.21,0,1.0],
+		["cath_tower_stage_a",77.93,207.7,879.67,24.21,0,1.0],
+		["cath_tower_stage_a",77.93,219.7,879.67,24.21,0,1.0],
+		["cath_tower_belfry_a",77.93,231.7,879.67,24.21,0,1.0],
+		["cath_tower_crown_a",77.93,245.7,879.67,24.21,0,1.0]],
+		"clear_line":[45.0,[[137.6,919.7],[46.0,715.9]]]}],
 	# A broken gothic arcade along the wedge's top: four pointed arches in a
 	# line to fly through one after the other, lancet walls, a buttress and a
 	# fallen pier beside them, then off the wedge's tip over the field. Grown a
 	# little more than the aqueducts (1.85): the kit's lone arch is narrower.
-	["nahanni/isle_wedge","isle_ruin","arcade",91.6,797.8,110.3,{"seed":17,"grow":1.85,"off":["--ruins=0","--ruins=temple"],
+	# Behind --ridge=old since the cathedral took the ridge.
+	["nahanni/isle_wedge","isle_ruin","arcade",91.6,797.8,110.3,{"seed":17,"grow":1.85,"on":"--ridge=old","off":["--ruins=0","--ruins=temple"],
 		"line":[[135.0,915.0],[48.0,680.0]],
 		"items":[[30,0,"arch"],[62,-16,"lancet_wall",90],[85,0,"arch"],[115,14,"fallen_pier",20],[140,0,"arch"],[170,-15,"buttress",0],[195,0,"arch"],[225,12,"pier"]],
 		"clear_line":[40.0,[[150.0,955.0],[40.0,660.0]]]}],
