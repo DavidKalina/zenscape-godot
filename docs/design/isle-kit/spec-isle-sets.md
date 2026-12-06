@@ -199,6 +199,15 @@ lists (`tools/isle_kit.py` piece choices, `tools/isle_kit/export.gd`
      feet that can stand in the river), a middle bay and a top bay with a
      deck, each with a whole and a broken variant, so three tiers reach
      about 70 to 90 m and a run spans 40 to 60 m.
+   **The user's verdict on round 4 (gate, bridge, slalom; flown
+   2026-12-05): "Better overall. Solid. I say we leave it as is for now.
+   Only thing is I'd like some of the architecture to be visible above the
+   canyon. Or like a bridge. But we can get to that later."** The gorge is
+   done for now. Later, when the user asks: structure that rises above the
+   rim so the gorge announces itself from the valley (the gate's top, a
+   tower, a bridge across at rim height). Still owed on round 4 whenever
+   the gorge is next touched: flights through each way, 07:00 stills,
+   frame time, the stone's colour match between wall and arcade pieces.
 2. **The ridge.** Rebuild `nahanni/isle_wedge` (91.6, 797.8) as one
    composed ruin using the wider kit, with the fly-through kept and made
    the point of the design. Old layout behind a flag. **Pause for the
