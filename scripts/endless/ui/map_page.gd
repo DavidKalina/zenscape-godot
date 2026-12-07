@@ -20,6 +20,15 @@ extends Control
 const Kit = preload("res://scripts/endless/ui/ui_kit.gd")
 const Pad = preload("res://scripts/pad.gd")
 const Land = preload("res://scripts/endless/ui/map_land.gd")
+## Nahanni's survey (tools/map_survey.py): land, water, the woods' density,
+## open ground as a layer, its places. On it the page has a cursor (the
+## frame's middle: its x, z and ground), numbered pins kept in PINS_FILE, and
+## the open-ground toggle.
+const Survey = preload("res://scripts/endless/ui/map_land_nahanni.gd")
+const PINS_FILE := "user://map_pins.json"
+const SURVEY_ZOOM_MOST := 16.0
+const SURVEY_FOOT := [["Arrows","LS","pan"],["Q E","LT RT","zoom"],["P","A","pin"],["X","X","unpin"],["O","RB","open ground"],["C","Y","plane"],["M","B","close"]]
+const OPEN_INK := Color("b8461c")
 const CitadelSite = preload("res://scripts/endless/citadel_site.gd")
 const TombsSite = preload("res://scripts/endless/tombs_site.gd")
 const AgoraSite = preload("res://scripts/endless/agora_site.gd")
@@ -86,6 +95,15 @@ var _was_paused := false
 var _drag := false
 ## The marks as they were (squares, triangles, circles): --map-marks=old.
 var old_marks := false
+## Nahanni's survey: shown, its open-ground layer on, the pins (every
+## world's, {n, world, x, z, y}), the cursor's ground.
+var survey := false
+var show_open := false
+var pins: Array = []
+var _open_tex: Texture2D
+var _survey_tex: Texture2D
+var _cursor_y := NAN
+var _cursor_at := Vector2.INF
 
 func _init(host: Node = null) -> void:
 	game = host
@@ -159,12 +177,100 @@ func _build() -> void:
 	_land = land_seed == Land.SEED and world_id == Land.WORLD
 	if _land and _tex == null: _tex = load(Land.PICTURE)
 	_places = places(game) if _land else []
+	survey = not _land and _is_survey()
+	if survey:
+		_land_survey()
+		for row: Array in Survey.PLACES:
+			_places.append({"name":str(row[0]),"kind":"falls" if str(row[1]) == "falls" else "ruin","glyph":str(row[2]),"at":Vector2(float(row[3]),float(row[4]))})
+		if pins.is_empty(): pins = load_pins()
+		_cursor_at = Vector2.INF
 	_finds = []
 	var finds: Variant = game.get("finds")
 	if finds != null:
 		for e: Dictionary in finds.rows:
 			if str(e.get("world","")) == str(finds.world) and e.at != Vector3.INF and finds.is_found(e):
 				_finds.append({"at":Vector2(e.at.x,e.at.z),"glyph":Book.find_glyph(e)})
+
+## Whether the world at Nahanni's start is the one its survey was baked for.
+func _is_survey() -> bool:
+	if game == null or game.get("field") == null: return false
+	var world: RefCounted = game.get("world")
+	return world != null and int(game.field.seed) == Survey.SEED and str(world.at(Survey.START.x,Survey.START.y).id) == Survey.WORLD
+
+## The survey's pictures, asked on a loader thread a moment after the world
+## stands (`_warm`) so the first open has them without a long frame.
+func _warm() -> void:
+	if not is_inside_tree() or not _is_survey(): return
+	for p: String in [Survey.PICTURE,Survey.OPEN]:
+		if ResourceLoader.load_threaded_get_status(p) == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+			ResourceLoader.load_threaded_request(p)
+
+func _land_survey() -> void:
+	if _survey_tex == null: _survey_tex = _take(Survey.PICTURE)
+	if _open_tex == null: _open_tex = _take(Survey.OPEN)
+
+static func _take(path: String) -> Texture2D:
+	if ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+		return ResourceLoader.load_threaded_get(path) as Texture2D
+	return load(path) as Texture2D
+
+# --- Pins ---------------------------------------------------------------------------------
+
+## Every world's pins from PINS_FILE ({n, world, x, z, y} each).
+static func load_pins() -> Array:
+	if not FileAccess.file_exists(PINS_FILE): return []
+	var got: Variant = JSON.parse_string(FileAccess.get_file_as_string(PINS_FILE))
+	if got is Dictionary and (got as Dictionary).get("pins") is Array: return (got as Dictionary).pins
+	return []
+
+func save_pins() -> void:
+	var f := FileAccess.open(PINS_FILE,FileAccess.WRITE)
+	if f == null: return
+	f.store_string(JSON.stringify({"note":"Map pins (map_page.gd): world x, z (m, north is -z), ground height y (m).","pins":pins},"\t"))
+	f.close()
+
+## This world's pins.
+func world_pins() -> Array:
+	return pins.filter(func(p: Dictionary) -> bool: return str(p.get("world","")) == Survey.WORLD)
+
+## A pin at the cursor, numbered one past this world's highest.
+func drop_pin() -> Dictionary:
+	var n := 0
+	for p: Dictionary in world_pins(): n = maxi(n,int(p.n))
+	var y := cursor_height()
+	var pin := {"n":n+1,"world":Survey.WORLD,"x":snappedf(centre.x,0.1),"z":snappedf(centre.y,0.1),"y":snappedf(y,0.1)}
+	pins.append(pin)
+	save_pins()
+	print("map: pin %d at %.1f, %.1f (ground %.1f m)" % [pin.n,pin.x,pin.z,y])
+	_view.queue_redraw()
+	return pin
+
+## Takes away this world's pin nearest the cursor; {} when there is none.
+func remove_pin() -> Dictionary:
+	var best: Dictionary = {}
+	var d := INF
+	for p: Dictionary in world_pins():
+		var e := Vector2(float(p.x),float(p.z)).distance_to(centre)
+		if e < d:
+			d = e
+			best = p
+	if best.is_empty(): return best
+	pins.erase(best)
+	save_pins()
+	print("map: pin %d removed" % int(best.n))
+	_view.queue_redraw()
+	return best
+
+## The ground's height under the cursor (the frame's middle).
+func cursor_height() -> float:
+	if _cursor_at != centre:
+		_cursor_at = centre
+		_cursor_y = float(game.field.height(centre.x,centre.y)) if game != null and game.get("field") != null else NAN
+	return _cursor_y
+
+func toggle_open() -> void:
+	show_open = not show_open
+	_view.queue_redraw()
 
 ## The built places: {name, kind (ruin, temple, falls, peak, road), at, line}.
 ## Their spots are their own scripts' constants; the Peak's is the land's.
