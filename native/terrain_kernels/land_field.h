@@ -863,6 +863,15 @@ private:
 	static constexpr double FIN_BITE_EDGE = 30.0, FIN_POOL_DEEP = 4.0;
 	static constexpr double FIN_FACE = 0.06, FIN_CROWN = 0.0133, FIN_TALUS = 0.28, FIN_WOBBLE = 0.033, FIN_BACK = 2.6;
 	static constexpr double FIN_APRON_X = 10.0, FIN_APRON_Y = 0.25, FIN_BOULDER = 0.05;
+	// land_field.gd FIN_NOTCH_*: the notch made ground (wander, ledges, roll, lip, treads, rubble).
+	static constexpr double FIN_NOTCH_SHIFT = 0.6, FIN_NOTCH_WIDE = 0.35, FIN_NOTCH_STEPS = 3.0, FIN_NOTCH_TREAD = 0.45, FIN_NOTCH_STAIR = 0.7;
+	static constexpr double FIN_NOTCH_ROLL = 0.45, FIN_NOTCH_WANDER = 12.0, FIN_NOTCH_LIP = 0.3, FIN_NOTCH_TREADS = 2.0, FIN_NOTCH_RUBBLE = 3.0, FIN_NOTCH_JITTER = 0.08;
+	// land_field.gd `_stair`: u (0..1) as `steps` stairs, each flat over `tread` of its run, then rising.
+	static double fin_stair(double u, double steps, double tread) {
+		const double k = u * steps;
+		const double f = std::floor(k);
+		return (f + smoothstep(tread, 1.0, k - f)) / steps;
+	}
 	void fin_boxes() {
 		fin_box.clear();
 		fin_cs.clear();
@@ -911,10 +920,25 @@ private:
 		const double tall = double(r[6]), width = double(r[4]);
 		double top = tall * (0.5 + 0.5 * COS(PI_ * t)) * (1.0 + 0.1 * SIN(lz * 0.021 + double(i) * 1.7) + 0.05 * SIN(lz * 0.057 + double(i) * 2.3));
 		const double na = double(r[9]);
+		// How far in the notch the point is (1 on its floor, 0 clear of it).
+		double inn = 0.0;
 		if (na < 1.5) {
 			const double nw = double(r[10]);
-			const double cut = 1.0 - smoothstep(nw, nw + maxf(top * 0.4, 8.0), absf(lz - na * half_l));
-			top *= 1.0 - (1.0 - clampf(double(r[11]), 0.0, 1.0)) * cut;
+			const double ramp = maxf(top * 0.4, 8.0);
+			const double mid = na * half_l;
+			if (absf(lz - mid) < nw * (1.0 + FIN_NOTCH_WIDE + FIN_NOTCH_SHIFT) + ramp) {
+				// Its middle and half-width wander at the world point, its ramps break into ledges, its floor rolls.
+				const double shift = FIN_NOTCH_SHIFT * nw * nz(n_hills, x * 5.0 + 1301.0, z * 5.0 - 977.0);
+				const double half = nw * (1.0 + FIN_NOTCH_WIDE * nz(n_hills, x * 5.0 - 2311.0, z * 5.0 + 1663.0));
+				double u = clampf((absf(lz - mid - shift) - half) / ramp, 0.0, 1.0);
+				const double uj = clampf(u + FIN_NOTCH_JITTER * 4.0 * u * (1.0 - u) * nz(n_hills, x * 9.0 - 1201.0, z * 9.0 + 541.0), 0.0, 1.0);
+				u = lerpf(u, fin_stair(uj, FIN_NOTCH_STEPS, FIN_NOTCH_TREAD), FIN_NOTCH_STAIR);
+				inn = 1.0 - u * u * (3.0 - 2.0 * u);
+				if (inn > 0.0) {
+					const double fl = clampf(double(r[11]) * (1.0 + FIN_NOTCH_ROLL * nz(n_hills, x * 7.0 + 733.0, z * 7.0 + 2903.0)), 0.0, 1.0);
+					top *= 1.0 - (1.0 - fl) * inn;
+				}
+			}
 		}
 		if (top <= 0.05) return 0.0;
 		const double full = clampf(top / tall, 0.0, 1.0);
@@ -925,6 +949,8 @@ private:
 		const double side = off >= 0.0 ? 1.0 : -1.0;
 		double d = absf(off) / std::sqrt(1.0 + slope * slope);
 		d += FIN_WOBBLE * width * (SIN(lz * 0.047 + side * 1.3) + 0.6 * SIN(lz * 0.121 + side * 2.9) + 0.3 * SIN(lz * 0.29)) * std::sqrt(full);
+		// In the notch the lip wanders in plan.
+		if (inn > 0.0) d += inn * FIN_NOTCH_WANDER * nz(n_hills, x * 4.0 - 1777.0, z * 4.0 + 389.0);
 		const double half_top = double(r[5]) * 0.5 * (0.55 + 0.45 * std::sqrt(full));
 		const double half_base = maxf(width * 0.5 * (0.3 + 0.7 * std::sqrt(full)), half_top + 2.0);
 		if (d <= half_top) return top + FIN_CROWN * tall * full * (1.0 - (d / half_top) * (d / half_top));
@@ -934,7 +960,7 @@ private:
 			const double ub = clampf(s / maxf((half_base - half_top) * FIN_BACK, 1.0), 0.0, 1.0);
 			return top * (1.0 - ub * ub * (3.0 - 2.0 * ub));
 		}
-		const double lip = maxf(FIN_FACE * top, 1.5);
+		const double lip = lerpf(maxf(FIN_FACE * top, 1.5), maxf(FIN_NOTCH_LIP * top, 1.5), inn);
 		// A waterfall on this side: the face sheer to the floor by it, a pool dug at its foot.
 		double talus = FIN_TALUS, bite = 0.0;
 		const double fa = double(r[12]);
@@ -948,14 +974,28 @@ private:
 			if (q < 1.0) fin_dig = minf(fin_dig, -FIN_POOL_DEEP * (1.0 - q) * (1.0 - q));
 		}
 		if (s <= lip) {
-			const double k = s / lip;
-			fin_rock = maxf(fin_rock, smoothstep(0.2, 0.6, k));
+			double k = s / lip;
+			double rock = smoothstep(0.2, 0.6, k);
+			if (inn > 0.0) {
+				// In the notch the wall breaks into treads, grass on them.
+				const double kk = k * FIN_NOTCH_TREADS;
+				const double tread = 1.0 - smoothstep(FIN_NOTCH_TREAD * 0.6, FIN_NOTCH_TREAD, kk - std::floor(kk));
+				const double kj = clampf(k + FIN_NOTCH_JITTER * 1.5 * 4.0 * k * (1.0 - k) * nz(n_hills, x * 9.0 + 877.0, z * 9.0 - 1433.0), 0.0, 1.0);
+				k = lerpf(k, fin_stair(kj, FIN_NOTCH_TREADS, FIN_NOTCH_TREAD), inn);
+				rock *= 1.0 - inn * tread * smoothstep(0.05, 0.2, s / lip);
+			}
+			fin_rock = maxf(fin_rock, rock);
 			return top * lerpf(1.0, talus, k * k * (3.0 - 2.0 * k) * 0.25 + k * 0.75);
 		}
 		const double run = maxf(half_base - half_top - lip, 0.5);
 		const double u = (s - lip) / run;
 		double h = top * talus * POW(1.0 - minf(u, 1.0), 1.6);
 		fin_rock = maxf(fin_rock, 1.0 - smoothstep(0.6, 1.0, u));
+		if (inn > 0.0) {
+			// Rubble at the wall's foot in the notch.
+			const double rb = smoothstep(0.15, 0.6, nz(n_hills, x * 16.0 + 419.0, z * 16.0 - 1559.0));
+			h += inn * FIN_NOTCH_RUBBLE * rb * (1.0 - smoothstep(0.1, 0.8, u));
+		}
 		const double apron = FIN_APRON_X + FIN_APRON_Y * top;
 		const double w = (1.0 - smoothstep(0.3, 1.0 + apron / run, u)) * (1.0 - bite);
 		if (w > 0.0) {

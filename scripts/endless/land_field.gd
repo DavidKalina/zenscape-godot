@@ -370,7 +370,7 @@ static func recipe_defaults() -> Dictionary:
 ## 8: fins with a waterfall, knolls in cells, scarps, the rim's relief.
 ## 9: blocks and scars (vale_blocks). 10: gorges (a vale row's wall over 1)
 ## and falls down a line (vale_falls).
-const NATIVE_VERSION := 10
+const NATIVE_VERSION := 11
 const V3_KEYS := ["ridge_crisp","notch","notch_scale","notch_width","terrace","terrace_step","terrace_flat","terrace_scale","terrace_band",
 	"mesa","mesa_tall","mesa_scale","mesa_level","mesa_edge","mesa_steps","mesa_gap","mesa_keep","mesa_mask_scale","mesa_band"]
 ## The recipe's sharp forms (gable crests, notches, terraces, mesas): their
@@ -708,6 +708,10 @@ static func _stock(k: Dictionary) -> bool:
 ## (vale_scarps) and the rim's relief (rim_relief), 9 blocks and scars
 ## (vale_blocks), 10 gorges (a vale row's wall over 1) and falls (vale_falls).
 static func _need(k: Dictionary) -> int:
+	# A fin's notch made ground (version 11).
+	var fins: PackedFloat32Array = k.get("vale_fins",PackedFloat32Array())
+	for i in fins.size()/GDField.VALE_FIN_ROW:
+		if fins[i*GDField.VALE_FIN_ROW+9] < 1.5: return 11
 	if not (k.get("vale_falls",PackedFloat32Array()) as PackedFloat32Array).is_empty(): return 10
 	var vale: PackedFloat32Array = k.get("vale",PackedFloat32Array())
 	for i in vale.size()/9:
@@ -1703,6 +1707,25 @@ class GDField extends RefCounted:
 	## Boulders below a sheer face: how far out (m, plus a share of its height) and tall (share).
 	const FIN_APRON := Vector2(10.0,0.25)
 	const FIN_BOULDER := 0.05
+	## A fin's notch made ground, not cut (all on the hills noise at the world
+	## point, so its ends curve in plan): its middle's wander (share of its
+	## half-width) and its half-width's (share); its ramps in NOTCH_STEPS ledges
+	## (each flat over NOTCH_TREAD of its run, mixed in at NOTCH_STAIR); its
+	## floor share's roll (share of itself); in it, the lip's wander in plan (m),
+	## the lip's run (share of the height left) in NOTCH_TREADS grassy treads
+	## (flat over NOTCH_TREAD of each), and rubble at the wall's foot (m).
+	const FIN_NOTCH_SHIFT := 0.6
+	const FIN_NOTCH_WIDE := 0.35
+	const FIN_NOTCH_STEPS := 3.0
+	const FIN_NOTCH_TREAD := 0.45
+	const FIN_NOTCH_STAIR := 0.7
+	const FIN_NOTCH_ROLL := 0.45
+	const FIN_NOTCH_WANDER := 12.0
+	const FIN_NOTCH_LIP := 0.3
+	const FIN_NOTCH_TREADS := 2.0
+	const FIN_NOTCH_RUBBLE := 3.0
+	## How far the ledges' and treads' edges wander (share of their run, on the ramp; 1.5x on the wall).
+	const FIN_NOTCH_JITTER := 0.08
 	var _vale_dir := Vector2.ZERO
 	## The valleys' rock less ruled (all m, 0 off): `vale_relief` buttresses and
 	## gullies in a wall's line and a wedge's sides; `vale_foot` the rim's foot
@@ -2447,10 +2470,24 @@ class GDField extends RefCounted:
 		# The crest: a long hump, a little uneven along its length.
 		var top := tall*(0.5+0.5*cos(PI*t))*(1.0+0.1*sin(lz*0.021+float(i)*1.7)+0.05*sin(lz*0.057+float(i)*2.3))
 		var na := float(r_vale_fins[o+9])
+		# How far in the notch the point is (1 on its floor, 0 clear of it).
+		var inn := 0.0
 		if na < 1.5:
 			var nw := float(r_vale_fins[o+10])
-			var cut := 1.0-smoothstep(nw,nw+maxf(top*0.4,8.0),absf(lz-na*half_l))
-			top *= 1.0-(1.0-clampf(float(r_vale_fins[o+11]),0.0,1.0))*cut
+			var ramp := maxf(top*0.4,8.0)
+			var mid := na*half_l
+			if absf(lz-mid) < nw*(1.0+FIN_NOTCH_WIDE+FIN_NOTCH_SHIFT)+ramp:
+				# Its middle and half-width wander at the world point (its ends
+				# curve in plan), its ramps break into ledges, its floor rolls.
+				var shift := FIN_NOTCH_SHIFT*nw*_hills.get_noise_2d(x*5.0+1301.0,z*5.0-977.0)
+				var half := nw*(1.0+FIN_NOTCH_WIDE*_hills.get_noise_2d(x*5.0-2311.0,z*5.0+1663.0))
+				var u := clampf((absf(lz-mid-shift)-half)/ramp,0.0,1.0)
+				var uj := clampf(u+FIN_NOTCH_JITTER*4.0*u*(1.0-u)*_hills.get_noise_2d(x*9.0-1201.0,z*9.0+541.0),0.0,1.0)
+				u = lerpf(u,_stair(uj,FIN_NOTCH_STEPS,FIN_NOTCH_TREAD),FIN_NOTCH_STAIR)
+				inn = 1.0-u*u*(3.0-2.0*u)
+				if inn > 0.0:
+					var fl := clampf(float(r_vale_fins[o+11])*(1.0+FIN_NOTCH_ROLL*_hills.get_noise_2d(x*7.0+733.0,z*7.0+2903.0)),0.0,1.0)
+					top *= 1.0-(1.0-fl)*inn
 		if top <= 0.05: return 0.0
 		var full := clampf(top/tall,0.0,1.0)
 		var bend := float(r_vale_fins[o+7])
@@ -2460,6 +2497,8 @@ class GDField extends RefCounted:
 		var side := 1.0 if off >= 0.0 else -1.0
 		var d := absf(off)/sqrt(1.0+slope*slope)
 		d += FIN_WOBBLE*width*(sin(lz*0.047+side*1.3)+0.6*sin(lz*0.121+side*2.9)+0.3*sin(lz*0.29))*sqrt(full)
+		# In the notch the lip wanders in plan.
+		if inn > 0.0: d += inn*FIN_NOTCH_WANDER*_hills.get_noise_2d(x*4.0-1777.0,z*4.0+389.0)
 		var half_top := float(r_vale_fins[o+5])*0.5*(0.55+0.45*sqrt(full))
 		var half_base := maxf(width*0.5*(0.3+0.7*sqrt(full)),half_top+2.0)
 		if d <= half_top: return top+FIN_CROWN*tall*full*(1.0-pow(d/half_top,2.0))
@@ -2469,7 +2508,7 @@ class GDField extends RefCounted:
 			# The back: a grass ramp, its shoulder rounded.
 			var ub := clampf(s/maxf((half_base-half_top)*FIN_BACK,1.0),0.0,1.0)
 			return top*(1.0-ub*ub*(3.0-2.0*ub))
-		var lip := maxf(FIN_FACE*top,1.5)
+		var lip := lerpf(maxf(FIN_FACE*top,1.5),maxf(FIN_NOTCH_LIP*top,1.5),inn)
 		# A waterfall on this side: the face sheer to the floor (no scree) by it,
 		# a plunge pool dug at its foot.
 		var talus := FIN_TALUS
@@ -2487,12 +2526,24 @@ class GDField extends RefCounted:
 		if s <= lip:
 			# The lip a little rounded, then sheer.
 			var k := s/lip
-			_fin_rock = maxf(_fin_rock,smoothstep(0.2,0.6,k))
+			var rock := smoothstep(0.2,0.6,k)
+			if inn > 0.0:
+				# In the notch the wall breaks into treads, grass on them.
+				var kk := k*FIN_NOTCH_TREADS
+				var tread := 1.0-smoothstep(FIN_NOTCH_TREAD*0.6,FIN_NOTCH_TREAD,kk-floorf(kk))
+				var kj := clampf(k+FIN_NOTCH_JITTER*1.5*4.0*k*(1.0-k)*_hills.get_noise_2d(x*9.0+877.0,z*9.0-1433.0),0.0,1.0)
+				k = lerpf(k,_stair(kj,FIN_NOTCH_TREADS,FIN_NOTCH_TREAD),inn)
+				rock *= 1.0-inn*tread*smoothstep(0.05,0.2,s/lip)
+			_fin_rock = maxf(_fin_rock,rock)
 			return top*lerpf(1.0,talus,k*k*(3.0-2.0*k)*0.25+k*0.75)
 		var run := maxf(half_base-half_top-lip,0.5)
 		var u := (s-lip)/run
 		var h := top*talus*pow(1.0-minf(u,1.0),1.6)
 		_fin_rock = maxf(_fin_rock,1.0-smoothstep(0.6,1.0,u))
+		if inn > 0.0:
+			# Rubble at the wall's foot in the notch.
+			var rb := smoothstep(0.15,0.6,_hills.get_noise_2d(x*16.0+419.0,z*16.0-1559.0))
+			h += inn*FIN_NOTCH_RUBBLE*rb*(1.0-smoothstep(0.1,0.8,u))
 		# Boulders fallen off the face, out past the scree.
 		var apron := FIN_APRON.x+FIN_APRON.y*top
 		var w := (1.0-smoothstep(0.3,1.0+apron/run,u))*(1.0-bite)
@@ -2500,6 +2551,12 @@ class GDField extends RefCounted:
 			var bump := smoothstep(0.1,0.55,_hills.get_noise_2d(x*9.0-611.0,z*9.0+2087.0))
 			h += FIN_BOULDER*top*bump*w
 		return h
+
+	## `u` (0..1) as `steps` stairs, each flat over `tread` of its run, then rising.
+	static func _stair(u: float, steps: float, tread: float) -> float:
+		var k := u*steps
+		var f := floorf(k)
+		return (f+smoothstep(tread,1.0,k-f))/steps
 
 	## The blocks' rows bucketed by the BLOCK_CELL cells their reach covers.
 	func _block_cells() -> void:

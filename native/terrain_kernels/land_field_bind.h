@@ -121,7 +121,7 @@ public:
 	// waterfall's bite and pool), knolls in cells, scarps (vale_scarps) and the
 	// rim's relief (rim_relief); 9: blocks and scars (vale_blocks); 10: gorges
 	// (a vale row's wall over 1) and falls down a line (vale_falls).
-	int64_t version() const { return 10; }
+	int64_t version() const { return 11; }
 
 	// The flags LandField parsed (see land_field.gd), then the noises built.
 	void configure(int64_t seed, double floor_half, const Dictionary &knobs) {
