@@ -48,7 +48,41 @@ Ruled out:
 - Feeding the fins into the carve: its facets extrapolate a 32 m cell's
   plane, which would wreck a narrow sheer fin, with slope about 12.
 
-## Planned fix (not started), in `_fin` and `fin_at` together
+## Round 2: the fix, built (`_fin` / `fin_at`, native version 11)
+
+Built as planned below, the same in GDScript and C++ (grid over the notch,
+3721 points at 3 m: native vs GDScript max 0.0001 m). Values
+(`FIN_NOTCH_*` in land_field.gd and land_field.h): SHIFT 0.6, WIDE 0.35,
+STEPS 3, TREAD 0.45, STAIR 0.7, ROLL 0.45, WANDER 12 m, LIP 0.3, TREADS 2,
+RUBBLE 3 m, JITTER 0.08 (ledge and tread edges wander, 1.5x on the wall,
+pinned to 0 at each end of a run so nothing past the notch moves). All noise
+is `_hills` at the world point (x*4..x*16). Only points within the notch's
+reach pay for it. `_need` asks for version 11 when a fin has a notch, so a
+v10 DLL grows Nahanni in GDScript (right shape, slow), not the old shape.
+
+- Clearance (scratch/notch_clear.gd, lines across the fin at the notch's
+  middle and +-8 m): highest ground under the lines 115.9 m before, 119.5 m
+  after (round-1 tuning, before JITTER); narrowest gap at +8/+14/+20 m:
+  63/69/73 m before, 62/66/71 m after. Still a wide gap.
+- Stills (hour 10): `captures/gorge_notch/{photo,top,through,east}_a1.png`
+  (round-1 tuning, without JITTER) against `*_before.png`. The ramp reads
+  as ledges carrying grass, the lip wanders in plan and height, rubble and
+  treads under the wall.
+
+Open:
+- After stills with JITTER, at 16:30, and the fly-through spots (`fly`,
+  `flyback` in scratch/notch_shots.gd) were not made in this round
+  (the round ran out of budget). The before stills for them exist:
+  `{fly,flyback}_before.png`, `{photo,fly}_1630_before.png` (made by
+  swapping in the old land_field.gd and main's v10 DLLs, then restoring).
+  With the native DLL a rendered run takes about 85 s; the GDScript field
+  is far slower (40 min runs timed out).
+- The smoke check was not run on the final code.
+- No before/after sheet yet (`shot.py --sheet-of`).
+- Landing on the shelf not tried in play; it rolls about +-6 m now.
+- Mac kernels need their own rebuild for version 11.
+
+## Planned fix (round 1's plan), in `_fin` and `fin_at` together
 
 Use `_hills` / `nz(n_hills…)` noise, which is the same in both languages:
 - Wander the notch's middle by about 0.6·nw·noise(x*5,z*5) and its
