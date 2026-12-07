@@ -26,9 +26,13 @@ const Land = preload("res://scripts/endless/ui/map_land.gd")
 ## the open-ground toggle.
 const Survey = preload("res://scripts/endless/ui/map_land_nahanni.gd")
 const PINS_FILE := "user://map_pins.json"
-const SURVEY_ZOOM_MOST := 16.0
+## Zoomed all the way in, one of the survey picture's SURVEY_PX pixels (3.3 m)
+## is this many screen px: closer only blurs it.
+const SURVEY_TEXEL_PX := 2.5
+const SURVEY_PX := 3072.0
 const SURVEY_FOOT := [["Arrows","LS","pan"],["Q E","LT RT","zoom"],["P","A","pin"],["X","X","unpin"],["O","RB","open ground"],["C","Y","plane"],["M","B","close"]]
 const OPEN_INK := Color("b8461c")
+const PIN_INK := Color("a3241c")
 const CitadelSite = preload("res://scripts/endless/citadel_site.gd")
 const TombsSite = preload("res://scripts/endless/tombs_site.gd")
 const AgoraSite = preload("res://scripts/endless/agora_site.gd")
@@ -129,6 +133,8 @@ func _ready() -> void:
 	set_process(false)
 	set_process_input(false)
 	resized.connect(_layout)
+	# The survey's pictures load on a thread once the world stands.
+	get_tree().create_timer(2.0).timeout.connect(_warm)
 
 func is_open() -> bool:
 	return game != null and game.overlay == self
@@ -199,8 +205,13 @@ func _is_survey() -> bool:
 
 ## The survey's pictures, asked on a loader thread a moment after the world
 ## stands (`_warm`) so the first open has them without a long frame.
-func _warm() -> void:
-	if not is_inside_tree() or not _is_survey(): return
+func _warm(tries := 10) -> void:
+	if not is_inside_tree(): return
+	if game == null or game.get("field") == null or game.get("world") == null:
+		# The world isn't up yet: ask again in a moment.
+		if tries > 0: get_tree().create_timer(2.0).timeout.connect(_warm.bind(tries-1))
+		return
+	if not _is_survey(): return
 	for p: String in [Survey.PICTURE,Survey.OPEN]:
 		if ResourceLoader.load_threaded_get_status(p) == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
 			ResourceLoader.load_threaded_request(p)
@@ -315,16 +326,20 @@ func _heading() -> float:
 ## The mapped box: the picture's, else a box of the same size round the start.
 func box() -> Rect2:
 	if _land: return Land.BOX
+	if survey: return Survey.BOX
 	return Rect2(_start()-Land.BOX.size*0.5,Land.BOX.size)
 
 func _start() -> Vector2:
 	if _land: return Land.START
+	if survey: return Survey.START
 	var s: Variant = game.get("_start")
 	return s if s is Vector2 else Vector2.ZERO
 
 ## The page as text lines (for drivers and checks).
 func lines() -> Array:
-	var out := ["land | %s" % ("seed %d picture" % Land.SEED if _land else "none"),
+	var out := ["land | %s" % ("seed %d picture" % Land.SEED if _land else ("%s survey" % Survey.WORLD if survey else "none")),
+		"open | %s" % ("on" if show_open else "off"),"cursor | %.1f %.1f ground %.1f" % [centre.x,centre.y,cursor_height()],
+		"pins | %s" % ", ".join(world_pins().map(func(p: Dictionary) -> String: return "%d@%.0f,%.0f" % [int(p.n),float(p.x),float(p.z)])),
 		"centre | %.0f %.0f" % [centre.x,centre.y],"zoom | %.3f px/m (%.2f of fit)" % [zoom,zoom/_fit()],
 		"plane | %.0f %.0f %s" % [plane_at().x,plane_at().y,"pinned" if pinned() else "in view"],
 		"finds | %d found" % _finds.size()]
@@ -388,7 +403,10 @@ func look_at(p: Vector2) -> void:
 ## The view zoomed by `by`, about the frame's point `about` (its own px).
 func zoom_by(by: float, about := Vector2.INF) -> void:
 	var fit := _fit()
-	var to := clampf(_zoom_to*by,fit*ZOOM_LEAST,fit*ZOOM_MOST)
+	var most := fit*ZOOM_MOST
+	# The survey's closest: a picture's pixel SURVEY_TEXEL_PX screen px across.
+	if survey: most = maxf(most,SURVEY_TEXEL_PX*(float(_survey_tex.get_width()) if _survey_tex != null else SURVEY_PX)/Survey.BOX.size.x)
+	var to := clampf(_zoom_to*by,fit*ZOOM_LEAST,most)
 	if about.is_finite():
 		# The world point under `about` stays there.
 		var w := centre+(about-_view.size*0.5)/zoom
@@ -450,6 +468,10 @@ func _input(event: InputEvent) -> void:
 	elif code in [KEY_E,KEY_EQUAL,KEY_PLUS,KEY_KP_ADD]: zoom_by(ZOOM_STEP)
 	elif code in [KEY_Q,KEY_MINUS,KEY_KP_SUBTRACT]: zoom_by(1.0/ZOOM_STEP)
 	elif (code == KEY_C and fresh) or pad == JOY_BUTTON_Y: look_at(plane_at())
+	# The survey's cursor: a pin at it, the nearest pin away, the open ground.
+	elif survey and ((code == KEY_P and fresh) or pad == JOY_BUTTON_A): drop_pin()
+	elif survey and ((code == KEY_X and fresh) or pad == JOY_BUTTON_X): remove_pin()
+	elif survey and ((code == KEY_O and fresh) or pad == JOY_BUTTON_RIGHT_SHOULDER): toggle_open()
 	elif key == null and joy == null: return
 	# Every key and button stops here while the map is up.
 	view.set_input_as_handled()
@@ -465,14 +487,14 @@ func _draw() -> void:
 	var r := _sheet()
 	Kit.slip(self,r,k,a)
 	Kit.head(self,r,r.position.y+8.0*k,k,"Map",30.0,0.0,Kit.VALUE_PAD+150.0,a)
-	var where := "Wilderness" if _land else "Uncharted"
+	var where := "Wilderness" if _land else ("Nahanni" if survey else "Uncharted")
 	Kit.text(self,Kit.MED,where.to_upper(),Vector2(r.end.x-Kit.VALUE_PAD*k-10.0*k,r.position.y+23.0*k),10.5,k,0.2,Kit.DIM,1.0,a)
 	# The frame: a fine double rule round the map, as a printed sheet's.
 	var f := _frame()
 	draw_rect(f.grow(4.0*k),Color(Kit.INK,0.55*a),false,maxf(roundf(1.0*k),1.0))
 	draw_rect(f.grow(1.0*k),Color(Kit.INK,0.25*a),false,1.0)
 	_view.modulate.a = a
-	Kit.prompts(self,Kit.pick(FOOT),size-Vector2(28.0,50.0)*k,k,true,false,a)
+	Kit.prompts(self,Kit.pick(SURVEY_FOOT if survey else FOOT),size-Vector2(28.0,50.0)*k,k,true,false,a)
 
 func _draw_sheet() -> void:
 	var v := _view
@@ -483,6 +505,9 @@ func _draw_sheet() -> void:
 	v.draw_rect(Rect2(Vector2.ZERO,v.size),Color("ece5d0") if not _land else Color("2c7096"))
 	if _land and _tex != null:
 		v.draw_texture_rect(_tex,Rect2(tl,br-tl),false)
+	if survey:
+		if _survey_tex != null: v.draw_texture_rect(_survey_tex,Rect2(tl,br-tl),false)
+		if show_open and _open_tex != null: v.draw_texture_rect(_open_tex,Rect2(tl,br-tl),false)
 	_draw_grid(v,k)
 	if _land:
 		for p: Dictionary in _places:
@@ -494,13 +519,67 @@ func _draw_sheet() -> void:
 		else: _mark(v,str(f.glyph),to_screen(f.at),FIND_D,k,Kit.GOLD)
 	_draw_start(v,to_screen(_start()),k)
 	_draw_places(v,k)
+	if survey: _draw_pins(v,k)
 	_draw_plane(v,k)
 	_draw_furniture(v,k)
+	if survey: _draw_cursor(v,k)
+
+## This world's pins: a numbered disc on a short stem, its foot on the spot.
+func _draw_pins(v: Control, k: float) -> void:
+	var r := 10.5*k
+	for p: Dictionary in world_pins():
+		var at := to_screen(Vector2(float(p.x),float(p.z)))
+		var head := at-Vector2(0.0,19.0*k)
+		v.draw_circle(at+Vector2(0.0,1.0*k),2.6*k,Color(Kit.NIGHT,0.35),true,-1.0,true)
+		v.draw_line(at,head,MARK_RIM,maxf(3.6*k,2.0),true)
+		v.draw_line(at,head,Kit.INK,maxf(1.6*k,1.0),true)
+		v.draw_circle(at,2.0*k,Kit.INK,true,-1.0,true)
+		v.draw_circle(head+Vector2(0.0,1.4*k),r+RIM*k+0.6*k,Color(Kit.NIGHT,0.3),true,-1.0,true)
+		v.draw_circle(head,r+RIM*k,MARK_RIM,true,-1.0,true)
+		v.draw_circle(head,r,PIN_INK,true,-1.0,true)
+		var s := str(int(p.n))
+		var px := 13.0 if s.length() < 2 else 11.0
+		var ipx := maxi(roundi(px*k),4)
+		var f := Kit.face(Kit.NUM,ipx,0.0)
+		var w := f.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,ipx).x
+		v.draw_string(f,Vector2(roundf(head.x-w*0.5),roundf(head.y+(f.get_ascent(ipx)-f.get_descent(ipx))*0.5)),s,HORIZONTAL_ALIGNMENT_LEFT,-1,ipx,MARK_RIM)
+
+## The cursor: a crosshair on the frame's middle and, top left, its world
+## x, z and the ground's height there.
+func _draw_cursor(v: Control, k: float) -> void:
+	var c := (v.size*0.5).round()
+	var gap := 5.0*k
+	var arm := 14.0*k
+	for d: Vector2 in [Vector2.RIGHT,Vector2.LEFT,Vector2.UP,Vector2.DOWN]:
+		v.draw_line(c+d*gap,c+d*(gap+arm),Color(MARK_RIM,0.9),maxf(3.4*k,2.0))
+	for d: Vector2 in [Vector2.RIGHT,Vector2.LEFT,Vector2.UP,Vector2.DOWN]:
+		v.draw_line(c+d*gap,c+d*(gap+arm),Kit.INK,maxf(1.4*k,1.0))
+	v.draw_circle(c,1.6*k,Kit.INK,true,-1.0,true)
+	var y := cursor_height()
+	var s := "x %d   z %d   ground %s" % [roundi(centre.x),roundi(centre.y),("%d m" % roundi(y)) if is_finite(y) else "-"]
+	var px := 12.0
+	var ipx := maxi(roundi(px*k),4)
+	var f := Kit.face(Kit.NUM,ipx,0.04)
+	var w := f.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,ipx).x
+	var chip := Rect2(Vector2(14.0,14.0)*k,Vector2(w+20.0*k,24.0*k))
+	v.draw_rect(Rect2(chip.position+Vector2(0.0,1.4*k),chip.size),Color(Kit.NIGHT,0.25))
+	v.draw_rect(chip,Color(MARK_RIM,0.94))
+	v.draw_rect(chip,Color(Kit.INK,0.6),false,1.0)
+	v.draw_string(f,Vector2(roundf(chip.position.x+10.0*k),roundf(chip.get_center().y+(f.get_ascent(ipx)-f.get_descent(ipx))*0.5)),s,HORIZONTAL_ALIGNMENT_LEFT,-1,ipx,Kit.INK)
+	if show_open:
+		var o := "OPEN GROUND"
+		var fo := Kit.face(Kit.MED,maxi(roundi(10.0*k),4),0.16)
+		var wo := fo.get_string_size(o,HORIZONTAL_ALIGNMENT_LEFT,-1,maxi(roundi(10.0*k),4)).x
+		var tag := Rect2(Vector2(chip.end.x+8.0*k,chip.position.y),Vector2(wo+30.0*k,chip.size.y))
+		v.draw_rect(tag,Color(MARK_RIM,0.94))
+		v.draw_rect(tag,Color(Kit.INK,0.6),false,1.0)
+		v.draw_rect(Rect2(tag.position+Vector2(8.0,8.0)*k,Vector2(8.0,8.0)*k),OPEN_INK)
+		v.draw_string(fo,Vector2(roundf(tag.position.x+22.0*k),roundf(tag.get_center().y+(fo.get_ascent(maxi(roundi(10.0*k),4))-fo.get_descent(maxi(roundi(10.0*k),4)))*0.5)),o,HORIZONTAL_ALIGNMENT_LEFT,-1,maxi(roundi(10.0*k),4),Kit.INK)
 
 ## Faint kilometre lines (the only land there is off the picture).
 func _draw_grid(v: Control, k: float) -> void:
 	var grid := 1000.0
-	var col := Color(Kit.INK,0.07 if _land else 0.12)
+	var col := Color(Kit.INK,0.07 if (_land or survey) else 0.12)
 	var w0 := centre-v.size*0.5/zoom
 	var w1 := centre+v.size*0.5/zoom
 	var x := ceilf(w0.x/grid)*grid
