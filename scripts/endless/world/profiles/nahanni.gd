@@ -173,6 +173,13 @@ func _init() -> void:
 	spawn = {"at":Vector2(-80.0,4000.0),"alt":70.0,"heading":0.0}
 	# (The fin ridge and the scarp stood here as greybox pieces,
 	# scripts/endless/land_pieces.gd; they are rows of FINS and SCARPS now.)
+	# The pieces stamped on the ground (scripts/endless/land_pieces.gd).
+	# The hogback: along the rim where the central meadow climbs to the eastern
+	# plain, steep faces west over the meadow, the ground gap (at about
+	# (1341, 1578), floor 466 m) the pass up onto the plain.
+	pieces = [
+		{"piece":preload("res://scripts/pieces/hogback.gd"),"at":Vector2(1250,1800),"heading":114,"scale":1.0,"tall":1.0,"across":1.0,"along":1.0},
+	]
 
 ## FINS as LandField's `vale_fins` rows (16 floats each).
 static func _fin_rows(fins: Array) -> PackedFloat32Array:
