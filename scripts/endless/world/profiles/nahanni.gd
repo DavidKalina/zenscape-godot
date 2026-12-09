@@ -173,13 +173,22 @@ func _init() -> void:
 	spawn = {"at":Vector2(-80.0,4000.0),"alt":70.0,"heading":0.0}
 	# (The fin ridge and the scarp stood here as greybox pieces,
 	# scripts/endless/land_pieces.gd; they are rows of FINS and SCARPS now.)
-	# Greybox pieces stamped on the ground (land_pieces.gd), a row each.
+	# The pieces stamped on the ground (scripts/endless/land_pieces.gd), a row each.
 	pieces = [
 		# The granite towers in the meadow east of the river: the main lane
 		# runs up the meadow at the foot of the east slope (its south leg
 		# heading 350, bending to 15), the eastern towers standing on the
 		# slope's foot; 254 m from the Avenue, 355 m from the Cathedral.
 		{"piece":preload("res://scripts/pieces/towers.gd"),"at":Vector2(800,780),"heading":350,"scale":1.0,"across":1.0,"along":1.0,"tall":1.0},
+		# The hogback: along the rim where the central meadow climbs to the eastern
+		# plain, steep faces west over the meadow, the ground gap (at about
+		# (1341, 1578), floor 466 m) the pass up onto the plain.
+		{"piece":preload("res://scripts/pieces/hogback.gd"),"at":Vector2(1250,1800),"heading":114,"scale":1.0,"tall":1.0,"across":1.0,"along":1.0},
+		# The granite dome on the east lake's west shore, north of the outlet:
+		# its sheer face along the shore looking east-south-east over the water,
+		# its talus running down to the waterline, its back and shoulder on the
+		# valley side behind.
+		{"piece":preload("res://scripts/pieces/dome.gd"),"at":Vector2(2060.0,-3060.0),"heading":20.0,"scale":1.0,"tall":1.0,"across":1.0,"along":1.0},
 	]
 
 ## FINS as LandField's `vale_fins` rows (16 floats each).
