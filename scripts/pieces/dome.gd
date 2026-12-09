@@ -200,7 +200,7 @@ const GROVES_SET := [[Vector2(610.0,560.0),22,30.0,2.6,0.9],[Vector2(330.0,700.0
 	[Vector2(720.0,180.0),16,26.0,1.8,2.0],[Vector2(-330.0,620.0),18,35.0,2.2,1.2]]
 const GROVE_TREES := Vector2i(3,18)
 const TREES_LONE := 60
-const TREES_SADDLE := 110
+const TREES_SADDLE := 45
 const TREES_FOOT := 45
 const TREES_GULLY := 42
 const TREES_LEDGE := 14
@@ -915,6 +915,10 @@ static func trees() -> Array:
 					var a := rng.randf()*TAU
 					p = POCKET+Vector2(cos(a),sin(a))*POCKET_R*0.6*sqrt(rng.randf())
 			if is_rock(p.x,p.y): continue
+			# None on the low line (the face's ledges and the top stand high over
+			# it) nor in the bay dug under the face.
+			if where != "ledge" and where != "top" and on_skim(p): continue
+			if dig(p.x,p.y) > 1.0: continue
 			if where != "ledge" and normal(p.x,p.y).y < 0.8: continue
 			if where == "ledge" and soil(p.x,p.y) < 0.5: continue
 			if where == "foot" and parts(p.x,p.y).z > 1.0: continue
