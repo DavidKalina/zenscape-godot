@@ -173,6 +173,14 @@ func _init() -> void:
 	spawn = {"at":Vector2(-80.0,4000.0),"alt":70.0,"heading":0.0}
 	# (The fin ridge and the scarp stood here as greybox pieces,
 	# scripts/endless/land_pieces.gd; they are rows of FINS and SCARPS now.)
+	# Greybox pieces stamped on the land (land_pieces.gd; --pieces=0 none).
+	# The granite dome on the east lake's west shore, north of the outlet:
+	# its sheer face along the shore looking east-south-east over the water,
+	# its talus running down to the waterline, its back and shoulder on the
+	# valley side behind.
+	pieces = [
+		{"piece":preload("res://scripts/pieces/dome.gd"),"at":Vector2(2060.0,-3060.0),"heading":20.0,"scale":1.0,"tall":1.0,"across":1.0,"along":1.0},
+	]
 
 ## FINS as LandField's `vale_fins` rows (16 floats each).
 static func _fin_rows(fins: Array) -> PackedFloat32Array:
