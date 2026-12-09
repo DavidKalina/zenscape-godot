@@ -212,6 +212,15 @@ static var _box := Rect2()
 ## The graded floors: {line, half, box, level (every FLOOR_STEP m)}.
 static var _floors: Array = []
 const FLOOR_STEP := 10.0
+## The grade baked on a GRADE_CELL m grid over the floors' box (bilinear
+## between), and the site's tables as packed arrays.
+const GRADE_CELL := 6.0
+static var _gg := PackedFloat32Array()
+static var _gbox := Rect2()
+static var _gnx := 0
+static var _gnz := 0
+static var _site_g := PackedFloat32Array(Site.GROUND)
+static var _site_w := PackedFloat32Array(Site.WATER)
 const CELL := 32.0
 const BSTRIDE := 8
 
@@ -451,6 +460,7 @@ static func shapes() -> Array:
 		var w: float = float(rb[5])
 		box = box.merge(Rect2(Vector2(rb[0],rb[1]),Vector2.ZERO).expand(Vector2(rb[2],rb[3])).grow(w))
 	_make_floors()
+	_bake_grade()
 	for f: Dictionary in _floors: box = box.merge(f.box)
 	_box = box.grow(4.0)
 	for s: Dictionary in _cols:
@@ -698,11 +708,11 @@ static func rise(x: float, z: float) -> float:
 
 ## The map's bare ground at local (x, z) (towers_site.gd), over its origin's.
 static func site_ground(x: float, z: float) -> float:
-	return _site(Site.GROUND,x,z)
+	return _site(_site_g,x,z)
 
 ## Metres to the map's river at local (x, z) (100 where farther).
 static func site_water(x: float, z: float) -> float:
-	return _site(Site.WATER,x,z)
+	return _site(_site_w,x,z)
 
 static func _site(a: PackedFloat32Array, x: float, z: float) -> float:
 	var fx := clampf((x-Site.X0)/Site.STEP,0.0,Site.NX-1.001)
@@ -749,9 +759,34 @@ static func _make_floors() -> void:
 		_floors.append({"line": pts, "half": half, "box": bb.grow(half+FLOOR_BLEND), "level": lev})
 
 ## The grade at local (x, z): the floors' level over the map's ground, blended
-## to 0 off them (m; 0 off every floor and by the river).
+## to 0 off them (m; 0 off every floor and by the river). Read off the baked
+## grid.
 static func grade(x: float, z: float) -> float:
-	if _floors.is_empty(): shapes()
+	if _gg.is_empty(): shapes()
+	var fx := (x-_gbox.position.x)/GRADE_CELL
+	var fz := (z-_gbox.position.y)/GRADE_CELL
+	if fx < 0.0 or fz < 0.0 or fx >= _gnx-1 or fz >= _gnz-1: return 0.0
+	var i := int(fx)
+	var j := int(fz)
+	var k := j*_gnx+i
+	var u := fx-i
+	return lerpf(lerpf(_gg[k],_gg[k+1],u),lerpf(_gg[k+_gnx],_gg[k+_gnx+1],u),fz-j)
+
+## The grade worked out on the grid once.
+static func _bake_grade() -> void:
+	var bb := _floors[0].box as Rect2
+	for f: Dictionary in _floors: bb = bb.merge(f.box)
+	_gbox = bb
+	_gnx = int(ceil(bb.size.x/GRADE_CELL))+2
+	_gnz = int(ceil(bb.size.y/GRADE_CELL))+2
+	var gg := PackedFloat32Array()
+	gg.resize(_gnx*_gnz)
+	for j in _gnz:
+		for i in _gnx:
+			gg[j*_gnx+i] = _grade_exact(bb.position.x+i*GRADE_CELL,bb.position.y+j*GRADE_CELL)
+	_gg = gg
+
+static func _grade_exact(x: float, z: float) -> float:
 	var p := Vector2(x,z)
 	var ws := 0.0
 	var ts := 0.0
