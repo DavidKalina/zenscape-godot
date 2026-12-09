@@ -175,11 +175,14 @@ func _init() -> void:
 	# scripts/endless/land_pieces.gd; they are rows of FINS and SCARPS now.)
 	# The pieces stamped on the ground (scripts/endless/land_pieces.gd), a row each.
 	pieces = [
-		# The granite towers in the meadow east of the river: the main lane
-		# runs up the meadow at the foot of the east slope (its south leg
-		# heading 350, bending to 15), the eastern towers standing on the
-		# slope's foot; 254 m from the Avenue, 355 m from the Cathedral.
-		{"piece":preload("res://scripts/pieces/towers.gd"),"at":Vector2(800,780),"heading":350,"scale":1.0,"across":1.0,"along":1.0,"tall":1.0},
+		# The granite towers in the meadow east of the river, turned round:
+		# the main lane's straight leg runs north at world x 650 from z 990 to
+		# 310 on the flat meadow, its bend down by the river near (525, 1470)
+		# where the pilot turns in, leaving onto the meadow near (650, 10). Its
+		# floors are graded level across against the map's ground
+		# (towers_site.gd, made for this row). Rock 289 m or more from the
+		# Avenue, the Ring and the Cathedral.
+		{"piece":preload("res://scripts/pieces/towers.gd"),"at":Vector2(630,1010),"heading":180,"scale":1.0,"across":1.0,"along":1.0,"tall":1.0},
 		# The hogback: a small range on the central meadow's flat between the
 		# north and east river arms, striking about east-west, steep faces north
 		# over a grass bench, back slopes down to the meadow south. Its ground
