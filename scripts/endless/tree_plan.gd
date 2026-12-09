@@ -351,6 +351,8 @@ func _arches_near(field: RefCounted, x0: float, z0: float, x1: float, z1: float)
 	if seed == 1: out.append_array(preload("res://scripts/endless/way_towers.gd").tree_keepouts(x0,z0,x1,z1))
 	# The placed sites' clear footprints (placed_list.gd).
 	out.append_array(preload("res://scripts/endless/placed_list.gd").tree_keepouts(field.get("world"),x0-pad,z0-pad,x1+pad,z1+pad,ARCH_CLEAR))
+	# The land pieces' flown lanes (a piece script's `tree_keepouts()`).
+	if field.has_method("pieces"): out.append_array(_piece_keepouts(field.pieces(),x0-pad,z0-pad,x1+pad,z1+pad))
 	var rocks := _rock_flags()
 	var any_rocks: bool = RockPlan.any(rocks,false)
 	if float(arches.density) <= 0.0 and not any_rocks: return out
@@ -415,6 +417,31 @@ static func _rock_flags() -> Dictionary:
 	var got := _rocks
 	_arch_lock.unlock()
 	return got
+
+## The land pieces' (land_pieces.gd) lanes near a world rectangle as arch
+## keep-outs: a piece script's static `tree_keepouts()` lists its lanes in its
+## own frame, [from: Vector2, to: Vector2, half width (m)] each; every lane is
+## cut into pieces of at most LANE_PIECE m (an arch is read within 400 m), and
+## the arch's approach keeps its ends open too.
+const LANE_PIECE := 150.0
+func _piece_keepouts(pcs: RefCounted, x0: float, z0: float, x1: float, z1: float) -> Array:
+	var out: Array = []
+	if pcs == null: return out
+	for i in int(pcs.count()):
+		var s: Script = pcs.script_of(i)
+		if not s.has_method("tree_keepouts"): continue
+		for lane: Array in s.tree_keepouts():
+			var a: Vector2 = pcs.to_world(i,lane[0])
+			var b: Vector2 = pcs.to_world(i,lane[1])
+			var ab := b-a
+			var n := maxi(1,ceili(ab.length()/LANE_PIECE))
+			var d := ab.normalized()
+			var half := float(lane[2])*float(pcs.scale_of(i))-ARCH_CLEAR
+			for k in n:
+				var m := a+ab*((k+0.5)/n)
+				if m.x < x0-LANE_PIECE or m.x > x1+LANE_PIECE or m.y < z0-LANE_PIECE or m.y > z1+LANE_PIECE: continue
+				out.append([m,d.y,d.x,maxf(half,1.0),ab.length()*0.5/n])
+	return out
 
 ## The arches near a world rectangle (`_arches_near`) as six floats each,
 ## [x, z, cos, sin, half span, half depth]: for the native plan (ZenScapeTrees).
