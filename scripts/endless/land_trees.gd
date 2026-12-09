@@ -388,7 +388,7 @@ func setup(land_seed: int) -> void:
 ## the library is built and current (--trees-native=0 or --gdscript-kernels:
 ## GDScript).
 const NATIVE_CLASS := &"ZenScapeTrees"
-const NATIVE_VERSION := 1
+const NATIVE_VERSION := 2
 static func native_wanted() -> bool:
 	var args := LaunchArgs.user_args()
 	if "--trees-native=0" in args or "--gdscript-kernels" in args or "--land-native=0" in args: return false
@@ -402,7 +402,13 @@ func _native_config(r := -1) -> Dictionary:
 	return {"seed":seed,"share":share if r < 0 else float(regional[r].share),"meadows":meadows if r < 0 else float(regional[r].meadows),"gap":WorldScale.opening(Plan.TOY_GAP),"lane_open":WorldScale.opening(Plan.TOY_LANE),
 		"dims":PackedVector3Array(_dims),"weights":weights,"tint":_tint,"crown_fit":PackedVector3Array(_crown_fit),"detail":_detail >= 0.0,"rings":_rings,
 		"tree_line":world.flora_value("tree_line",Plan.TREE_LINE) if r < 0 else Plan.TREE_LINE,
-		"scatter":scatter if r < 0 else float(regional[r].scatter),"scatter_lone":scatter_lone if r < 0 else float(regional[r].lone)}
+		"scatter":scatter if r < 0 else float(regional[r].scatter),"scatter_lone":scatter_lone if r < 0 else float(regional[r].lone),
+		"gap_dense":Plan.GAP_DENSE*_woods_gap(),"dense_per":Plan.DENSITY.x*Plan.dense_ratio_of(_dims,_woods_gap())}
+
+## The dense woods' gap over GAP_DENSE: --woods-gap, else the world's flora
+## `woods_gap`, else Plan.WOODS_GAP.
+func _woods_gap() -> float:
+	return Plan.woods_gap(float(world.flora_value("woods_gap",Plan.WOODS_GAP)))
 
 ## A distance crown's value over the near crown's (HeroTrees SPRUCE_PAINT `knob`):
 ## the near crown's gaps and core read as a darker mass at range.
@@ -475,6 +481,7 @@ func _far_shader(band: Vector4) -> ShaderMaterial:
 func _plan_for(r := -1) -> RefCounted:
 	if r < 0 or regional.is_empty():
 		var p: RefCounted = Plan.new(seed,share,_dims,_arch_flags)
+		p.set_woods_gap(_woods_gap())
 		p.meadows = meadows
 		p.scatter = scatter
 		p.lone = scatter_lone
@@ -482,6 +489,7 @@ func _plan_for(r := -1) -> RefCounted:
 		return p
 	var g: Dictionary = regional[r]
 	var q: RefCounted = Plan.new(seed,float(g.share),_dims,_arch_flags)
+	q.set_woods_gap(_woods_gap())
 	q.meadows = float(g.meadows)
 	q.scatter = float(g.scatter)
 	q.lone = float(g.lone)
