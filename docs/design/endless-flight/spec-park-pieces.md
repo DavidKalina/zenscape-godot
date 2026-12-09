@@ -320,3 +320,44 @@ Per piece:
 `land_pieces.gd`, the ground shader and `tree_plan.gd` belong to the stamp
 lane, which is still proving its paint and bake; the skim lanes leave them
 alone and do not chase rock colour. The look pass follows this round.
+
+## Round 5: the look pass (spec change, 2026-12-08)
+
+The three pieces are placed with skim lines (round 4, merged): the towers at
+(630,1010) heading 180, the hogback at (330,-650) heading 174.3, the dome at
+(2063,-2995) heading 20. Everything in this round is judged from the plane's
+height on those lines (5 to 20 m), not from above. Two lanes at once.
+
+**Lane paint** (`lane/stamp`, worktree `zenscape-park-stamp`) owns
+`land_pieces.gd`, the ground shader and `tree_plan.gd`:
+
+- Sunlit stone is close to blown out and the dome reads tan, like sandstone:
+  granite should read grey-white with warm light on it, at morning and at
+  evening.
+- Scree and talus draw as smooth brown dirt: they should read as broken rock.
+- The stone's edge against the meadow is a clean line: break it up.
+- Flat facets on rock close up on the coarser chunks.
+- The far trees ignore pieces (stone and `tree_keepouts()`); trees stand in the
+  dome's back valley on its skim line: find out why and keep every tree layer
+  off the lines and the rock.
+- A piece's `trees()` should plant only where the piece lifts the land, not
+  its study's meadow groves on top of the map's forest.
+- The dome's north leg crosses the map's own craggy hill toe: a way for a
+  piece to smooth the ground under its line (the towers already grade their
+  floors with a negative rise; see `towers.gd` `grade()`).
+
+**Lane dress** (`lane/dress`, worktree `zenscape-park-dome`) owns the three
+piece files and their rows:
+
+- Hogback: a find (a dark stone block) stands on the grass strip in front of
+  the gap at about (436,-753); the range reads small and backlit from the
+  launcher's approach; the eastern segment has no line of its own.
+- Dome: water under only the north half of the face; the face leg could run
+  closer; a branch of the line through the Lake aqueduct's arches; grass and
+  flowers in the back valley and on the saddle.
+- Towers: the east loop's bank cut into the slope foot and the cut round the
+  bend by the river, seen from the side; the launcher's start beside a tree
+  and the road; the 90 degree turn from the slot onto the west cross.
+- Each piece: what it says is stone, scree, soil and grass (`ground`), its
+  bands (`shade`) and its stone colour, so ledges and tops carry grass and
+  feet carry scree.
