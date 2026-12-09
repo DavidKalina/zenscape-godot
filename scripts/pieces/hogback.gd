@@ -72,6 +72,8 @@ const NOTCH_U := 72.0
 const NOTCH_W := 60.0
 const NOTCH_FLOOR := 56.0
 const NOTCH_WALL_DEG := 74.0
+## How far (m) past the notch's walls the land behind it is kept clear of trees.
+const NOTCH_CLEAR := 30.0
 ## The bedding: the slabs' layers, a band every BED m deep (the study darkens
 ## every other band on the faces).
 const BED := 26.0
@@ -302,6 +304,8 @@ static func trees() -> Array:
 			if where == "slope" and r < 6.0: continue
 			if where != "slope" and r > 0.5: continue
 			if is_rock(x,z) or tint(x,z) > 0.05: continue
+			# None behind the notch, so it shows from the start as a slot of sky.
+			if z < spine_z(x) and absf(x-NOTCH_U) < NOTCH_W*0.5+NOTCH_CLEAR: continue
 			# Clumped: the meadow's trees thin out near the start's line of
 			# sight to the two ways through.
 			var p := Vector2(x,z)

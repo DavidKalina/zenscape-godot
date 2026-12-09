@@ -12,8 +12,8 @@ extends Node3D
 ## Keys: as endless flight (A D bank, W S pitch, mouse steers, Shift brake,
 ## Space boost, Q E knife edge), R back to the start.
 ## Flags: --at=x,z --alt=m --heading=deg (the launch; default out on the
-## face side, south of the range, heading north at it with the ground gap
-## to the left and the notch to the right).
+## face side, south of the range, heading north straight at the notch,
+## a little above its floor, with the ground gap off to the left).
 
 const SkyPlane = preload("res://scripts/sky_plane.gd")
 const PlaneFigure = preload("res://scripts/plane_figure.gd")
@@ -66,7 +66,7 @@ var tree_count := 0
 var land_ms := 0
 var _space: PhysicsDirectSpaceState3D
 var _fly_look := Vector2.ZERO
-var _start := Vector3(-80.0,70.0,620.0)
+var _start := Vector3(60.0,64.0,520.0)
 var _heading := 0.0
 
 func _ready() -> void:
