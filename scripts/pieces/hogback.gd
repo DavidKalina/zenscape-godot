@@ -494,6 +494,18 @@ static func tint(x: float, z: float) -> float:
 	var top := face_top(i,crest(i,f.x))-FOOT
 	return maxf(wall,smoothstep(-3.0,4.0,d)*smoothstep(top-4.0,top+6.0,r.x))
 
+## In a map: soil on the stone at (x, z) (0..1), where grass grows: the
+## ledges' treads and the crests' rounded tops, wherever the slabs' surface
+## lies flatter than SOIL_UP (the normal's y, from the rise), patchy along
+## the range so the grass runs in strips, not a ruled line.
+const SOIL_UP := 0.8
+static func soil(x: float, z: float) -> float:
+	if tint(x,z) <= 0.05: return 0.0
+	var e := 1.0
+	var n := Vector3(rise(x-e,z)-rise(x+e,z),2.0*e,rise(x,z-e)-rise(x,z+e)).normalized()
+	var flat := smoothstep(SOIL_UP-0.06,SOIL_UP+0.06,n.y)
+	return flat*smoothstep(-0.6,0.2,sin(x*0.051+1.3)+0.6*sin(x*0.13+z*0.07))
+
 ## The shared bed level (q, m; see BEDS) of the surface at (x, z), for the
 ## study's bands; -1000 off the slabs and the low ridge.
 static func bed(x: float, z: float) -> float:

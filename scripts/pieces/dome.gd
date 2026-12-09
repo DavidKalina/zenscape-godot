@@ -200,7 +200,7 @@ const GROVES_SET := [[Vector2(610.0,560.0),22,30.0,2.6,0.9],[Vector2(330.0,700.0
 	[Vector2(720.0,180.0),16,26.0,1.8,2.0],[Vector2(-330.0,620.0),18,35.0,2.2,1.2]]
 const GROVE_TREES := Vector2i(3,18)
 const TREES_LONE := 60
-const TREES_SADDLE := 110
+const TREES_SADDLE := 45
 const TREES_FOOT := 45
 const TREES_GULLY := 42
 const TREES_LEDGE := 14
@@ -215,7 +215,7 @@ const TREE_SEED := 31
 const SKIM_LINE := [Vector2(420.0,400.0),Vector2(230.0,370.0),Vector2(0.0,410.0),Vector2(-170.0,370.0),
 	Vector2(-270.0,230.0),Vector2(-335.0,60.0),Vector2(-330.0,-70.0),Vector2(-300.0,-170.0),
 	Vector2(-250.0,-270.0),Vector2(-135.0,-355.0),Vector2(20.0,-425.0),Vector2(235.0,-515.0)]
-const SKIM_OUT := 85.0
+const SKIM_OUT := 68.0
 const SKIM_KEEP := 40.0
 
 ## --- The parts -----------------------------------------------------------
@@ -637,7 +637,7 @@ static func floor_height(x: float, z: float) -> float:
 
 ## The land's height at local (x, z).
 static func height(x: float, z: float) -> float:
-	return floor_height(x,z)+rise(x,z)
+	return floor_height(x,z)+lift(x,z)
 
 ## The ground's normal at (x, z).
 static func normal(x: float, z: float) -> Vector3:
@@ -726,17 +726,91 @@ static func is_rock(x: float, z: float) -> bool:
 
 ## --- Stamped into a map (scripts/endless/land_pieces.gd) ---------------------
 
+## The granite's colour in a map (sRGB): grey-white, a little cool, so it
+## does not read as warm sandstone in the sun.
+const STONE := Color(0.64,0.68,0.73)
+## Grass on the gentler top: soil patches where the bare top is flatter than
+## this (the normal's y), within TOP_SOIL m of the high point.
+const TOP_GENTLE := 0.94
+const TOP_SOIL := 150.0
+
+## Soil patches on the gentle top (0..1): where the rock is nearly flat, in
+## drifts, never a ring.
+static func _top_soil(x: float, z: float) -> float:
+	var d := Vector2(x-TOP.x,(z-TOP.y)*0.8).length()
+	if d > TOP_SOIL or x > face_x(z)-6.0: return 0.0
+	var e := 2.0
+	var nx := _slabs(x-e,z)-_slabs(x+e,z)
+	var nz := _slabs(x,z-e)-_slabs(x,z+e)
+	var ny := 2.0*e/sqrt(nx*nx+nz*nz+4.0*e*e)
+	var drift := sin(x*0.031+1.3)*sin(z*0.027+0.4)+0.45*sin((x+z)*0.083)
+	return smoothstep(TOP_GENTLE-0.02,TOP_GENTLE+0.03,ny)*smoothstep(0.05,0.45,drift)*smoothstep(TOP_SOIL,TOP_SOIL*0.6,d)
+
+## The talus's scree (0..1): bare under the face and on the cones, breaking
+## up downhill into grass in tongues and patches, so it grades into the shore
+## and the meadow instead of ending on a line.
+static func _scree(x: float, z: float, talus: float) -> float:
+	if talus <= 0.3: return 0.0
+	var patch := 0.5*sin(x*0.13+z*0.07)*sin(z*0.11-x*0.05)+0.3*sin(x*0.37+1.0)*sin(z*0.29)
+	return smoothstep(1.0,TALUS_ROCK,talus-TONGUE*0.7*_tongue(x,z)+4.0*patch)
+
+## The piece's ground in a map: Color(granite, scree, soil, 0). Bare granite
+## on the domes, scree on the talus and the gully's cone, soil (grass) on
+## the ledges, the gully's floor, the top's pocket and its gentle drifts; the
+## saddle and the valley floor below the granite stay the map's grass.
+static func ground(x: float, z: float) -> Color:
+	var p := parts(x,z)
+	var st := tint_of(p)
+	var sc := _scree(x,z,p.w)
+	var so := maxf(soil(x,z),_top_soil(x,z))
+	var b := boulder(x,z)
+	if b > 1.0:
+		st = maxf(st,smoothstep(1.0,2.5,b))
+		sc = 0.0
+		so = 0.0
+	# Scree only where the dome's rock is not (the talus against the face).
+	sc *= 1.0-st
+	return Color(st*(1.0-so),sc*(1.0-so),so,0.0)
+
 ## The piece's rise over the ground it stands on at local (x, z); 0 off it,
-## its foot eased to 0 (no step where it meets).
+## its foot eased to 0 (no step where it meets). In a map the shore under
+## the face's south half is dug below the lake (`dig`); the study has no
+## lake and keeps its meadow (`height` reads `lift`).
 static func rise(x: float, z: float) -> float:
 	var r := reach()
 	if not r.has_point(Vector2(x,z)): return 0.0
+	return lift(x,z)-dig(x,z)
+
+## What the domes, the saddle and the talus raise at (x, z), without the dig.
+static func lift(x: float, z: float) -> float:
 	return join(parts(x,z))+boulder(x,z)
 
-## The local box `rise` is 0 outside of.
+## The bay dug under the face's south half (m down), so the water runs along
+## the whole face: from the talus's outer foot (DIG_U from the face's line,
+## eased in) out past the reach's east edge, over the face's south half
+## (DIG_Z: eased in, full, full, eased out, local z). The Lake aqueduct's
+## land end (AQUEDUCT_KEEP: local x, z, kept radius, eased over) keeps its
+## ground, an islet. DIG_D is deep enough to take the map's shore meadow
+## there (-14 to -35 m) under the lake's -40.
+const DIG_D := 44.0
+const DIG_U := Vector2(35.0,120.0)
+const DIG_Z := Vector4(-150.0,-60.0,250.0,340.0)
+const AQUEDUCT_KEEP := Vector4(438.0,123.0,22.0,60.0)
+static func dig(x: float, z: float) -> float:
+	if z <= DIG_Z.x or z >= DIG_Z.w: return 0.0
+	var u := x-face_x(clampf(z,-480.0,300.0))
+	if u <= DIG_U.x: return 0.0
+	var w := smoothstep(DIG_U.x,DIG_U.y,u)*smoothstep(DIG_Z.x,DIG_Z.y,z)*smoothstep(DIG_Z.w,DIG_Z.z,z)
+	# The shore line wanders, not ruled along the face.
+	w *= 1.0-0.25*smoothstep(0.3,1.0,sin(z*0.041+1.2)*sin(z*0.017))*(1.0-smoothstep(DIG_U.y,DIG_U.y+40.0,u))
+	var d := Vector2(x-AQUEDUCT_KEEP.x,z-AQUEDUCT_KEEP.y).length()
+	w *= smoothstep(AQUEDUCT_KEEP.z,AQUEDUCT_KEEP.z+AQUEDUCT_KEEP.w,d)
+	return DIG_D*w
+
+## The local box `rise` is 0 outside of (east far enough for the dig).
 static func reach() -> Rect2:
 	var x0 := SHOULDER.x-SHOULDER_RUN*1.1
-	var x1 := TOP.x+FACE_OFF+TALUS_RUN*1.6+40.0
+	var x1 := TOP.x+FACE_OFF+260.0
 	var z0 := TOP.y-NORTH_RUN*1.15-40.0
 	var z1 := TOP.y+SOUTH_RUN*1.1+60.0
 	return Rect2(x0,z0,x1-x0,z1-z0)
@@ -841,6 +915,10 @@ static func trees() -> Array:
 					var a := rng.randf()*TAU
 					p = POCKET+Vector2(cos(a),sin(a))*POCKET_R*0.6*sqrt(rng.randf())
 			if is_rock(p.x,p.y): continue
+			# None on the low line (the face's ledges and the top stand high over
+			# it) nor in the bay dug under the face.
+			if where != "ledge" and where != "top" and on_skim(p): continue
+			if dig(p.x,p.y) > 1.0: continue
 			if where != "ledge" and normal(p.x,p.y).y < 0.8: continue
 			if where == "ledge" and soil(p.x,p.y) < 0.5: continue
 			if where == "foot" and parts(p.x,p.y).z > 1.0: continue

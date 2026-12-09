@@ -186,9 +186,13 @@ func _init() -> void:
 		# The hogback: a small range on the central meadow's flat between the
 		# north and east river arms, striking about east-west, steep faces north
 		# over a grass bench, back slopes down to the meadow south. Its ground
-		# gap (about (441, -665)) is meadow at the land's level; the skim line
-		# runs along the north foot, through the gap and back along the south.
-		{"piece":preload("res://scripts/pieces/hogback.gd"),"at":Vector2(330,-650),"heading":174.3,"scale":0.55,"tall":1.25,"across":0.85,"along":1.0},
+		# gap (about (441, -615)) is meadow at the land's level; the skim line
+		# runs along the north foot, through the gap and back along the south,
+		# a branch on along the bench round the east end. Set 50 m south of
+		# where it first stood so the cracked chamber (cracked_walls.gd
+		# start-north, (431, -740)) stands on the meadow out past the bench,
+		# not on the line in front of the gap.
+		{"piece":preload("res://scripts/pieces/hogback.gd"),"at":Vector2(330,-600),"heading":174.3,"scale":0.55,"tall":1.25,"across":0.85,"along":1.0},
 		# The granite dome on the east lake's west shore, north of the outlet:
 		# its sheer face along the shore looking east-south-east over the water,
 		# its talus running down to the waterline, its back and shoulder on the
