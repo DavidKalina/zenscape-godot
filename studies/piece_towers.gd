@@ -67,7 +67,7 @@ var flight_ready := false
 var tree_count := 0
 var _space: PhysicsDirectSpaceState3D
 var _fly_look := Vector2.ZERO
-var _start := Vector3(0.0,45.0,660.0)
+var _start := Vector3(-20.0,45.0,760.0)
 var _heading := 0.0
 ## The fine grid over the cluster (drawn, and the plane rides it).
 var _hs := PackedFloat32Array()
@@ -158,7 +158,7 @@ func _build_land() -> void:
 ## The cluster's box finely, each cell split along the diagonal that matches
 ## the land at its middle (a wall's curved edge follows it, no saw-teeth).
 func _build_fine(mat: Material) -> void:
-	var c := Towers.CLUSTER.grow(FINE_GROW)
+	var c := Towers.reach().grow(FINE_GROW)
 	_box = Rect2((c.position/COARSE).floor()*COARSE,Vector2.ZERO)
 	_box.end = (c.end/COARSE).ceil()*COARSE
 	_n = int(_box.size.x/FINE)+1
@@ -189,7 +189,13 @@ func _build_fine(mat: Material) -> void:
 			var hr := _hs[k+1] if i < _n-1 else y
 			var hd := _hs[k-_n] if j > 0 else y
 			var hu := _hs[k+_n] if j < _m-1 else y
-			var nm := Vector3(hl-hr,2.0*FINE,hd-hu).normalized()
+			# Two cells each way as well: a sheer wall drawn on the grid
+			# shades in stripes per column with the near cells alone.
+			var hl2 := _hs[k-2] if i > 1 else hl
+			var hr2 := _hs[k+2] if i < _n-2 else hr
+			var hd2 := _hs[k-2*_n] if j > 1 else hd
+			var hu2 := _hs[k+2*_n] if j < _m-2 else hu
+			var nm := (Vector3(hl-hr,2.0*FINE,hd-hu).normalized()+Vector3(hl2-hr2,4.0*FINE,hd2-hu2).normalized()).normalized()
 			var x := x0+i*FINE
 			var z := z0+j*FINE
 			verts[k] = Vector3(x,y,z)
@@ -275,8 +281,11 @@ func _add_mesh(label: String, verts: PackedVector3Array, normals: PackedVector3A
 func _colour(x: float, z: float, y: float, rise: float, nm: Vector3) -> Color:
 	var r := Vector2(x,z).length()
 	var c := GRASS.lerp(GRASS_FAR,smoothstep(500.0,Towers.MEADOW_R,r))
-	if rise > Towers.TALUS_H+1.0: c = TOP_GRASS
 	var rock := smoothstep(Towers.ROCK_UP+0.08,Towers.ROCK_UP-0.08,nm.y)
+	if rise > Towers.TALUS_H+1.0:
+		# Grass only on the broad tops; the slender ones end in bare rock.
+		if Towers.grassy(x,z): c = TOP_GRASS
+		else: rock = 1.0
 	# The scree at every foot is bare too, however gentle.
 	rock = maxf(rock,smoothstep(0.3,1.5,rise)*smoothstep(Towers.TALUS_H+3.0,Towers.TALUS_H+1.0,rise))
 	var granite := smoothstep(0.5,Towers.TALUS_H+2.0,rise)
