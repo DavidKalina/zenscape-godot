@@ -215,7 +215,7 @@ const TREE_SEED := 31
 const SKIM_LINE := [Vector2(420.0,400.0),Vector2(230.0,370.0),Vector2(0.0,410.0),Vector2(-170.0,370.0),
 	Vector2(-270.0,230.0),Vector2(-335.0,60.0),Vector2(-330.0,-70.0),Vector2(-300.0,-170.0),
 	Vector2(-250.0,-270.0),Vector2(-135.0,-355.0),Vector2(20.0,-425.0),Vector2(235.0,-515.0)]
-const SKIM_OUT := 85.0
+const SKIM_OUT := 68.0
 const SKIM_KEEP := 40.0
 
 ## --- The parts -----------------------------------------------------------
