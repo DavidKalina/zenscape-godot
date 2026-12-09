@@ -41,8 +41,12 @@ const GRASS_FAR := Color("587f38")
 const TOP_GRASS := Color("6d9440")
 const ROCK := Color("8a7a66")
 const ROCK_DARK := Color("6e6252")
-const GRANITE := Color("c2b8a4")
-const GRANITE_SHADE := Color("a69a84")
+const GRANITE := Color("b8ad98")
+const GRANITE_2 := Color("98938a")
+const GRANITE_FRESH := Color("e6dcc8")
+const STREAK := Color("3c362e")
+const GRASS_DRY := Color("8a9448")
+const GRASS_LUSH := Color("4c7a32")
 const LEAF := Color("2f5a28")
 const LEAF_LIGHT := Color("4c7a30")
 const BARK := Color("4a3a2a")
@@ -275,26 +279,37 @@ func _add_mesh(label: String, verts: PackedVector3Array, normals: PackedVector3A
 	node.material_override = mat
 	add_child(node)
 
-## Grass in the meadow and on the tops, grey-brown scree at the feet, pale
-## granite up the walls (the piece's own `tint`, read here from the grid's
-## normal and rise rather than sampled again).
+## Grass in the meadow and on the tops and ledges, grey-brown scree at the
+## feet (grass running up into it in tongues), pale granite up the walls in
+## two tones, dark water streaks down them and paler rock where a slab broke
+## away (the piece's own `surface`, `tongue` and `grassy`; the rock read here
+## from the grid's normal and rise rather than sampled again).
 func _colour(x: float, z: float, y: float, rise: float, nm: Vector3) -> Color:
 	var r := Vector2(x,z).length()
 	var c := GRASS.lerp(GRASS_FAR,smoothstep(500.0,Towers.MEADOW_R,r))
+	# Drier on slopes and rises, lusher in the hollows and round the feet.
+	var ground := y-rise
+	c = c.lerp(GRASS_DRY,clampf(smoothstep(0.995,0.9,nm.y)*0.7+smoothstep(4.0,10.0,ground)*0.35,0.0,0.8))
+	c = c.lerp(GRASS_LUSH,smoothstep(1.0,-2.0,ground)*0.5)
 	var rock := smoothstep(Towers.ROCK_UP+0.08,Towers.ROCK_UP-0.08,nm.y)
 	if rise > Towers.TALUS_H+1.0:
-		# Grass only on the broad tops; the slender ones end in bare rock.
-		if Towers.grassy(x,z): c = TOP_GRASS
+		# Grass only on the broad tops and the ledges; the rest is bare rock.
+		if Towers.grassy(x,z): c = TOP_GRASS.lerp(GRASS_DRY,0.3*smoothstep(0.98,0.9,nm.y))
 		else: rock = 1.0
-	# The scree at every foot is bare too, however gentle.
-	rock = maxf(rock,smoothstep(0.3,1.5,rise)*smoothstep(Towers.TALUS_H+3.0,Towers.TALUS_H+1.0,rise))
+	# The scree at every foot is bare too, however gentle, but for the
+	# tongues of grass that run up into it.
+	var lo := 0.3+1.6*Towers.tongue(x,z)
+	rock = maxf(rock,smoothstep(lo,lo+1.2,rise)*smoothstep(Towers.TALUS_H+3.0,Towers.TALUS_H+1.0,rise))
 	var granite := smoothstep(0.5,Towers.TALUS_H+2.0,rise)
-	# Faint horizontal banding and darker joints down the walls.
-	var band := 0.5+0.5*sin(y*0.21+x*0.03)
-	var stone := ROCK.lerp(ROCK_DARK,band*0.6)
-	stone = stone.lerp(GRANITE.lerp(GRANITE_SHADE,band*0.5),granite)
-	c = c.lerp(stone,rock)
-	return c.lerp(c*0.9,0.5+0.5*sin(x*0.07)*sin(z*0.09))
+	if rock > 0.0:
+		var look := Towers.surface(x,z) if rise > 0.5 else Vector3.ZERO
+		var stone := ROCK.lerp(ROCK_DARK,0.5*Towers.tongue(z,x))
+		var pale := GRANITE.lerp(GRANITE_2,look.x)
+		pale = pale.lerp(GRANITE_FRESH,look.z)
+		pale = pale.lerp(STREAK,minf(look.y*1.5,0.9))
+		stone = stone.lerp(pale,granite)
+		c = c.lerp(stone,rock)
+	return c
 
 ## The stand-in trees: a trunk and a cone crown each (two MultiMeshes), and
 ## a cylinder on RuinBump.LAYER each for the plane to glance off.

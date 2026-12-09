@@ -1,48 +1,125 @@
 extends RefCounted
-## A greybox piece of land: a cluster of granite towers of different kinds
-## standing in open meadow, with lanes to fly between them. Centred on its
-## own origin. The wide main lane (MAIN_LANE) enters from the south (+z) up
-## x = -20, then bends once at the middle to run north-north-east past the
-## tallest tower; medium lanes branch off west, a tight slot runs north-south
-## between two tall towers east of the lane's southern leg, and two towers on
-## the west are joined by a low rock wall to fly over.
+## A greybox piece of land: a cluster of weathered granite towers standing in
+## open meadow, with lanes to fly between them. Centred on its own origin. The
+## wide main lane (MAIN_LANE) enters from the south (+z) up x = -20, then bends
+## once at the middle to run north-north-east past the tallest tower; medium
+## lanes branch off west, a tight slot runs north-south between two tall towers
+## east of the lane's southern leg, and two towers on the west are joined by a
+## low rock wall to fly over.
+##
+## The rock breaks along two joint sets shared by the whole piece (JOINTS):
+## every tower's plan is cut by faces along them, its bold cracks are the
+## joints that cross it, and its top is broken into blocks between them that
+## stand at different heights. Towers rise in uneven tiers (benches where a
+## slab fell away, the part above sometimes off-centre); some are bundles of
+## fused columns; one has fallen and lies as a boulder pile. Fallen boulders,
+## talus cones under the cracks and low rock ribs gather at the feet, kept out
+## of the lanes.
 ##
 ## Pure functions of local (x, z) and the constants below; no scene state
-## (the shapes are worked out from the table once and kept). Every size is a
+## (the shapes are worked out from the tables once and kept). Every size is a
 ## first guess. studies/piece_towers.gd builds and flies it.
 
 ## The towers, one row each, to move or retune one by hand:
 ##  0 x, 1 z: the foot's centre.
 ##  2 base: m across the short way; 3 height (m) of the top's rim.
-##  4 taper: the top's width over the base's (straight sides between).
-##  5 crown: m the summit stands over its rim; 6 point: 0 a dome, 1 a cone.
+##  4 taper: the top's width over the base's (tiers and walls between).
+##  5 crown: m the summit stands over its rim.
+##  6 kind: 0 a top broken into joint blocks, 1 the spire (one at most),
+##    2 a butte (a broad top, its blocks barely broken).
 ##  7 stretch: long way over short; 8 turn: deg, the long axis from +x.
-##  9 corners: how many angles the outline has; 10 jag: how unevenly far
-##    out they stand (share of the radius), so the plan is angular or lobed.
-##  11 step: 0, or the share of the height a shoulder ledge stands at;
-##  12 inset: the upper part's width at the ledge (share of the base);
-##  13 shift: m the upper part stands off-centre along the long axis (one
-##    face runs sheer past the ledge, so it reads as leaning).
-##  14 split: m deep a cleft cuts the summit across its long axis (2 horns).
-##  15 scree: m tall the apron at its foot (0: the wall meets the meadow).
-##  16 grass: 1 a grassy top with trees, 0 bare rock.
+##  9 benches: 0..2 ledges where the wall steps in, at uneven heights.
+##  10 lean: m the part above the benches stands off-centre (one face runs
+##     sheer past them).
+##  11 bundle: 0..2 more columns fused to it, lower and narrower.
+##  12 away: deg, which way the lean and the fused columns go (kept off the
+##     lanes).
+##  13 split: m deep a cleft cuts the summit across its long axis.
+##  14 scree: m tall the apron at its foot (0: the wall meets the meadow).
+##  15 grass: 1 a grassy top with trees, 0 bare rock.
+##  16 jag: how unevenly far out its faces stand (share of the radius).
 const TOWERS := [
-	[112.0, 4.0, 50.0, 222.0, 0.48, 22.0, 0.85, 1.3, 30.0, 6, 0.20, 0.0, 0.0, 0.0, 0.0, 6.0, 0],       # A: the tallest, a spire inside the bend
-	[-78.0, -178.0, 90.0, 112.0, 0.92, 4.0, 0.0, 1.55, 70.0, 7, 0.24, 0.0, 0.0, 0.0, 0.0, 7.0, 1],     # B: broad butte, the bend's outside
-	[-140.0, 318.0, 80.0, 96.0, 0.90, 3.0, 0.0, 1.6, 100.0, 5, 0.26, 0.0, 0.0, 0.0, 0.0, 7.0, 1],      # C: broad butte, south-west by the lane
-	[60.0, 290.0, 44.0, 198.0, 0.62, 8.0, 0.5, 1.45, 95.0, 5, 0.10, 0.0, 0.0, 0.0, 62.0, 0.0, 0],      # D: slender, split summit; the slot's west wall
-	[133.0, 276.0, 60.0, 182.0, 0.40, 6.0, 0.3, 1.3, 85.0, 6, 0.14, 0.55, 0.52, 8.0, 0.0, 0.0, 0],     # E: tall, stepped; the slot's east wall
-	[-178.0, 174.0, 42.0, 176.0, 0.60, 14.0, 0.2, 1.2, 20.0, 6, 0.16, 0.0, 0.0, 0.0, 0.0, 5.0, 0],     # F: slender, rounded bare top; the low wall's east end
-	[-290.0, 34.0, 88.0, 88.0, 0.90, 3.0, 0.0, 1.25, 40.0, 6, 0.26, 0.0, 0.0, 0.0, 0.0, 7.0, 1],       # G: broad low butte; the low wall's west end
-	[-190.0, -76.0, 70.0, 166.0, 0.62, 5.0, 0.4, 1.3, 10.0, 6, 0.18, 0.50, 0.55, -18.0, 0.0, 6.0, 0],  # H: stepped, leaning look (a shoulder on one side)
-	[46.0, -292.0, 40.0, 166.0, 0.42, 24.0, 1.0, 1.15, 120.0, 5, 0.22, 0.0, 0.0, 0.0, 0.0, 5.0, 0],    # J: slender spire, west wall of the north leg
-	[200.0, -214.0, 66.0, 134.0, 0.80, 12.0, 0.0, 1.35, -20.0, 7, 0.26, 0.0, 0.0, 0.0, 0.0, 7.0, 1],   # K: rounded, grassy; east wall of the north leg
-	[340.0, 150.0, 56.0, 92.0, 0.70, 10.0, 0.6, 1.2, 60.0, 5, 0.22, 0.0, 0.0, 0.0, 0.0, 6.0, 1],       # M: outlier east, a squat stump
-	[-300.0, -400.0, 46.0, 128.0, 0.55, 16.0, 0.5, 1.25, 150.0, 5, 0.18, 0.0, 0.0, 30.0, 0.0, 5.0, 0], # N: outlier north-west, a split pillar
+	[112.0, 4.0, 50.0, 222.0, 0.42, 5.0, 0, 1.3, 30.0, 2, 7.0, 1, 40.0, 28.0, 6.0, 0, 0.16],        # A: the tallest, a fused tower narrowing in tiers, inside the bend
+	[-78.0, -178.0, 90.0, 112.0, 0.90, 4.0, 2, 1.55, 70.0, 1, 0.0, 0, 200.0, 0.0, 7.0, 1, 0.20],   # B: broad butte, the bend's outside
+	[-140.0, 318.0, 80.0, 96.0, 0.88, 3.0, 2, 1.6, 100.0, 1, 0.0, 0, 180.0, 0.0, 7.0, 1, 0.22],    # C: broad butte, south-west by the lane
+	[60.0, 290.0, 41.0, 198.0, 0.60, 8.0, 0, 1.45, 95.0, 1, 4.0, 0, 200.0, 50.0, 0.0, 0, 0.10],    # D: slender, split summit; the slot's west wall
+	[133.0, 276.0, 55.0, 182.0, 0.46, 6.0, 0, 1.3, 85.0, 2, 9.0, 2, 10.0, 0.0, 0.0, 0, 0.12],      # E: tall, fused columns behind; the slot's east wall
+	[-178.0, 174.0, 42.0, 176.0, 0.58, 10.0, 0, 1.2, 20.0, 2, 5.0, 0, 200.0, 0.0, 5.0, 0, 0.14],   # F: slender, stepped; the low wall's east end
+	[-290.0, 34.0, 88.0, 88.0, 0.90, 3.0, 2, 1.25, 40.0, 0, 0.0, 0, 180.0, 0.0, 7.0, 1, 0.22],     # G: broad low butte; the low wall's west end
+	[-190.0, -76.0, 66.0, 166.0, 0.58, 5.0, 0, 1.3, 10.0, 2, 10.0, 2, 215.0, 0.0, 6.0, 0, 0.16],   # H: a bundle of fused columns, leaning
+	[46.0, -292.0, 37.0, 158.0, 0.50, 6.0, 0, 1.15, 120.0, 1, 3.0, 0, 250.0, 0.0, 5.0, 0, 0.18],   # J: slender, broken top, west wall of the north leg
+	[200.0, -214.0, 60.0, 134.0, 0.80, 10.0, 2, 1.35, -20.0, 1, 0.0, 1, 330.0, 0.0, 7.0, 1, 0.22], # K: rounded, grassy, a column fused on; east wall of the north leg
+	[340.0, 150.0, 56.0, 34.0, 0.80, 2.0, 0, 1.2, 60.0, 0, 0.0, 0, 0.0, 0.0, 8.0, 0, 0.24],        # M: the fallen tower's stump (FALLEN)
+	[-300.0, -400.0, 46.0, 128.0, 0.55, 12.0, 0, 1.25, 150.0, 1, 6.0, 0, 200.0, 26.0, 5.0, 0, 0.18], # N: outlier north-west, a split pillar
 ]
 ## The main lane's middle line (south to north) with its one bend; the start
 ## looks up it, and no meadow trees stand near it.
 const MAIN_LANE := [Vector2(-20.0,700.0),Vector2(-20.0,20.0),Vector2(200.0,-460.0)]
+## The other ways through, kept clear of boulders, ribs and foot trees: pairs
+## of TOWERS rows (the medium lanes, the main lane's walls, the slot).
+const LANES := [[2,5],[1,7],[6,7],[3,4],[2,3],[8,9],[0,9],[1,8],[0,1],[0,3]]
+## The slot's flown line (x) and its run (z), kept clear.
+const SLOT_X := 91.0
+const SLOT_Z := Vector2(80.0,600.0)
+## The main lane's half-width kept free of boulders and foot trees (m).
+const LANE_KEEP := 62.0
+
+## The two joint sets: the strike (deg from +x) of each set's vertical planes,
+## and the spread (m) between neighbouring planes, uneven.
+const JOINTS := [24.0, 107.0]
+const JOINT_GAP := Vector2(14.0,52.0)
+## Share of the planes that open into bold cracks on the walls, and how deep
+## (m, at the boldest) and wide (m at the wall) a crack is, V-shaped.
+const CRACK_SHARE := 0.5
+const CRACK_DEEP := 9.0
+const CRACK_WIDE := 10.0
+## The outline's small wander (m) and its middle wander (share of the radius).
+const WANDER := 1.6
+const WANDER_MID := 0.05
+## Bins round each column's outline.
+const BINS := 96
+## The faces stand in by this share of the footprint's reach (a plan cut by
+## faces stands out past the footprint at its corners).
+const FIT := 0.85
+## A broken top's blocks drop up to this share of the top tier's height (a
+## butte's up to BUTTE_DROP m); TOP_WHOLE of the blocks stay whole.
+const DROP_SHARE := 0.3
+const BUTTE_DROP := 4.0
+const TOP_WHOLE := 0.4
+## Water streaks per column (besides one down every bold crack) and their
+## width (m, uneven).
+const STREAKS := Vector2i(2,5)
+const STREAK_WIDE := 9.0
+## Scars where a slab broke off the upper wall: how many per stepped column,
+## how far in (m) and over how many bins.
+const SCARS := 2
+const SCAR_DEEP := Vector2(3.0,7.0)
+const SCAR_BINS := Vector2i(4,9)
+
+## The fallen tower: its stump's row, the way it fell (deg from +x), the run
+## of its pile (m) and how many blocks.
+const FALLEN_ROW := 10
+const FALLEN_DIR := 18.0
+const FALLEN_RUN := 190.0
+const FALLEN_BLOCKS := 12
+## Fallen boulders round every foot: one per BOULDER_EVERY m of a tower's
+## height (plus two), 3 to 15 m tall, fewer and smaller farther out.
+const BOULDER_EVERY := 18.0
+const BOULDER_H := Vector2(3.0,15.0)
+## A block's sides fall over 1/BOULDER_EDGE of its half-width.
+const BOULDER_EDGE := 6.0
+## Low rock ribs out from some feet, away from the lanes: x0, z0 (at a foot),
+## x1, z1 (the far end), height at the foot (m), width (m).
+const RIBS := [
+	[-325.0, 50.0, -415.0, 92.0, 10.0, 30.0],   # out west from G
+	[-112.0, -222.0, -170.0, -305.0, 9.0, 26.0],  # north-west from B
+	[236.0, -232.0, 340.0, -262.0, 11.0, 28.0],  # east from K
+	[-176.0, 352.0, -252.0, 410.0, 8.0, 24.0],   # south-west from C
+]
+
+## A rib's joint blocks past this share of the drop are gone (gaps).
+const RIB_GAP := 0.7
+
 ## The low wall: the two towers it joins (rows of TOWERS), its height as a
 ## share of the lower one's, its width on top and the run of its steep
 ## sides (m), and how far its middle sags (share of its height).
@@ -53,178 +130,473 @@ const WALL_TOP := 10.0
 const WALL_SIDE := 9.0
 const WALL_SAG := 0.15
 ## The tallest scree apron (m); each tower's own is its `scree` column. The
-## apron runs SCREE_RUN m out per metre of its height.
+## apron runs SCREE_RUN m out per metre of its height; under a bold crack it
+## builds a cone CONE times taller.
 const TALUS_H := 7.0
-const SCREE_RUN := 1.7
+const SCREE_RUN := 1.8
+const CONE := 1.6
 ## The rim of a top rounds over this many metres in from its edge.
 const LIP := 3.0
-## The walls flare out toward the foot by this power on the height (1 straight).
-const FLARE := 1.2
-## Vertical cracks: CRACKS per tower at uneven angles, CRACK_DEEP m deep,
-## CRACK_WIDE m across at the wall, V-shaped.
-const CRACKS := 4
-const CRACK_DEEP := 4.0
-const CRACK_WIDE := 7.0
+## The lowest tier's wall flares out toward the foot by this power on the
+## height (1 straight); the tiers above are straight.
+const FLARE := 1.35
 ## A split summit's cleft walls climb this many metres per metre out.
 const SPLIT_STEEP := 3.0
-## The meadow: a faint roll, flat out to MEADOW_R, then rising RIM_RISE m
-## over RIM_RUN m (low hills to frame it).
+## The meadow: rolls ROLL m over a few hundred, rises RISE_IN m toward the
+## cluster, flat out to MEADOW_R, then rising RIM_RISE m over RIM_RUN m.
+const ROLL := 2.5
+const RISE_IN := 5.0
 const MEADOW_R := 1400.0
 const RIM_RUN := 500.0
 const RIM_RISE := 60.0
+## Low rock outcrops in the meadow, away from the cluster: x, z, long and
+## short half-widths, height (m), turn (deg).
+const OUTCROPS := [
+	[-640.0, 520.0, 75.0, 40.0, 11.0, 24.0],
+	[660.0, -430.0, 95.0, 50.0, 14.0, 107.0],
+]
 ## Steeper than this (the normal's y under it) is bare rock, not grass.
 const ROCK_UP := 0.7
-## Trees: scattered in the meadow outside the cluster (none in its lanes),
-## a few on each grassy top; their heights (m).
-const TREES_MEADOW := 260
-const TREES_PER_TOP := 5
-const TREE_TALL := Vector2(12.0,22.0)
+## Trees: groves in the meadow outside the cluster (none in its lanes), a few
+## on each grassy top, groves at the feet under the gullies, some on ledges
+## and along the low wall; their heights (m).
+const TREES_MEADOW := 240
+const TREES_PER_TOP := 6
+const GROVES := 20
+const FOOT_GROVES := 14
+const TREE_TALL := Vector2(9.0,24.0)
 const TREE_SEED := 31
 
-## The worked-out shapes (one Dictionary per row) and the cluster's box.
-static var _shapes: Array = []
+## The worked-out shapes: columns (one Dictionary each), boulders (rows of
+## 8 floats), the joint planes, the lookup grid and the cluster's box.
+static var _cols: Array = []
+static var _bould := PackedFloat32Array()
+static var _planes: Array = []
+static var _bold: Array = []
+static var _normals: Array = []
+static var _grid: Array = []
+static var _gw := 0
+static var _gh := 0
 static var _box := Rect2()
+const CELL := 32.0
+const BSTRIDE := 8
 
-## One tower's outline and cracks, from its row (the same every call).
-static func _make(row: Array, i: int) -> Dictionary:
+## --- Joints ------------------------------------------------------------------
+
+static func _hash(a: int, b: int, c: int) -> float:
+	var h := (a*73856093) ^ (b*19349663) ^ (c*83492791)
+	h = ((h ^ (h >> 13))*1274126177) & 0x7fffffff
+	return float(h & 0xffff)/65535.0
+
+## The joint planes: per set, sorted offsets along its normal, and how bold
+## each is as a crack (0 most of them).
+static func _make_joints() -> void:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 7919*(i+3)
-	var r: float = float(row[2])*0.5
-	var n: int = row[9]
-	var jag: float = row[10]
-	var turn := deg_to_rad(float(row[8]))
+	rng.seed = 4127
+	for k in JOINTS.size():
+		var a := deg_to_rad(float(JOINTS[k])+90.0)
+		_normals.append(Vector2(cos(a),sin(a)))
+		var offs := PackedFloat32Array()
+		var bold := PackedFloat32Array()
+		var u := -1200.0+rng.randf()*40.0
+		while u < 1200.0:
+			offs.append(u)
+			bold.append(rng.randf_range(0.5,1.0) if rng.randf() < CRACK_SHARE else 0.0)
+			u += rng.randf_range(JOINT_GAP.x,JOINT_GAP.y)
+		_planes.append(offs)
+		_bold.append(bold)
+
+## 0..1: how far the joint block at (x, z) has dropped (0 for TOP_WHOLE of them).
+static func block(x: float, z: float, id: int) -> float:
+	var n0: Vector2 = _normals[0]
+	var n1: Vector2 = _normals[1]
+	var p0: PackedFloat32Array = _planes[0]
+	var p1: PackedFloat32Array = _planes[1]
+	var h := _hash(p0.bsearch(x*n0.x+z*n0.y),p1.bsearch(x*n1.x+z*n1.y),id)
+	return 0.0 if h < TOP_WHOLE else (h-TOP_WHOLE)/(1.0-TOP_WHOLE)
+
+## --- Columns -----------------------------------------------------------------
+
+## A column: its outline table round centre c, its tiers and top.
+static func _column(c: Vector2, base: float, h: float, taper: float, crown: float, kind: int,
+		stretch: float, turn_deg: float, benches: int, lean: float, away_deg: float, split: float,
+		scree: float, grass: int, jag: float, id: int) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7919*(id+3)
+	var r := base*0.5
+	var turn := deg_to_rad(turn_deg)
 	var ax := Vector2(cos(turn),sin(turn))
 	var bx := Vector2(-ax.y,ax.x)
-	var stretch: float = row[7]
-	var pts := PackedVector2Array()
+	# The plan: faces cut along the joints (both ways of both sets) and one or
+	# two odd ones, each standing out unevenly from the stretched footprint.
+	var faces: Array = []
+	var dirs: Array = []
+	for n: Vector2 in _normals:
+		dirs.append(n)
+		dirs.append(-n)
+	for k in rng.randi_range(1,3):
+		var a := rng.randf()*TAU
+		dirs.append(Vector2(cos(a),sin(a)))
+	for n0: Vector2 in dirs:
+		var n := n0.rotated(deg_to_rad(rng.randf_range(-9.0,9.0)))
+		var sup := sqrt(pow(r*stretch*n.dot(ax),2.0)+pow(r*n.dot(bx),2.0))
+		faces.append([n,FIT*sup*(1.0+jag*rng.randf_range(-1.0,0.7))])
+	var tab := PackedFloat32Array()
+	tab.resize(BINS+1)
+	for b in BINS:
+		var a := -PI+TAU*float(b)/BINS
+		var u := Vector2(cos(a),sin(a))
+		var best := INF
+		for f: Array in faces:
+			var n: Vector2 = f[0]
+			var dn := u.dot(n)
+			if dn > 0.05: best = minf(best,float(f[1])/dn)
+		tab[b] = minf(best,r*stretch*1.6)
+	# Corners rounded off a little, then the middle and small wanders.
+	tab = _smooth(tab,1)
+	var ph := rng.randf()*TAU
+	var ph2 := rng.randf()*TAU
+	var small := PackedFloat32Array()
+	small.resize(BINS+1)
+	for b in BINS: small[b] = rng.randf_range(-1.0,1.0)*WANDER
+	small = _smooth(small,1)
+	for b in BINS:
+		var a := -PI+TAU*float(b)/BINS
+		tab[b] *= 1.0+WANDER_MID*(0.6*sin(2.0*a+ph)+0.4*sin(5.0*a+ph2))
+		tab[b] += small[b]
+	# Bold cracks: where a bold joint plane cuts across the wall.
+	var notch := PackedFloat32Array()
+	notch.resize(BINS+1)
+	for b in BINS:
+		var a := -PI+TAU*float(b)/BINS
+		var u := Vector2(cos(a),sin(a))
+		var p := c+u*tab[b]
+		for k in _normals.size():
+			var n: Vector2 = _normals[k]
+			if absf(u.dot(n)) > 0.6: continue
+			var offs: PackedFloat32Array = _planes[k]
+			var bold: PackedFloat32Array = _bold[k]
+			var w := p.dot(n)
+			var i := offs.bsearch(w)
+			for j in [i-1,i]:
+				if j < 0 or j >= offs.size() or bold[j] <= 0.0: continue
+				var off := absf(w-offs[j])
+				if off < CRACK_WIDE*0.5:
+					notch[b] = maxf(notch[b],bold[j]*(1.0-off/(CRACK_WIDE*0.5)))
+	var deep := CRACK_DEEP*clampf(base/70.0,0.45,1.0)
+	for b in BINS:
+		tab[b] = maxf(tab[b]-deep*notch[b],r*0.4)
+	tab[BINS] = tab[0]
+	# Scree: uneven round the foot, a cone under every bold crack.
+	var scr := PackedFloat32Array()
+	scr.resize(BINS+1)
+	var cone := _smooth(notch,3)
+	var ph3 := rng.randf()*TAU
+	for b in BINS:
+		var a := -PI+TAU*float(b)/BINS
+		scr[b] = scree*(0.65+0.35*sin(3.0*a+ph3)+CONE*minf(cone[b]*2.0,1.0))
+	scr[BINS] = scr[0]
+	# Water streaks: down the cracks and in a few other runs.
+	var streak := PackedFloat32Array()
+	streak.resize(BINS+1)
+	var nk := _smooth(notch,2)
+	for b in BINS: streak[b] = minf(nk[b]*1.5,1.0)
+	var arc := r*TAU/BINS
+	for k in rng.randi_range(STREAKS.x,STREAKS.y):
+		var b0 := rng.randi()%BINS
+		var span := clampi(int(STREAK_WIDE/arc*rng.randf_range(0.5,1.5)),2,14)
+		var v := rng.randf_range(0.5,1.0)
+		for j in span:
+			var b := (b0+j)%BINS
+			streak[b] = maxf(streak[b],v*sin(PI*(float(j)+0.5)/span))
+	streak = _smooth(streak,1)
+	# Tiers: benches at uneven heights; the wall's shrink shared unevenly
+	# between the tiers (one battered, one near sheer) and the benches.
+	var ys: Array = [-1.0]
+	var fr := [rng.randf_range(0.2,0.42),rng.randf_range(0.52,0.74)]
+	if benches == 1: fr = [rng.randf_range(0.3,0.62)]
+	for k in benches: ys.append(h*float(fr[k]))
+	ys.append(h)
+	var shrink := 1.0-taper
+	var insets: Array = []
+	var ins_sum := 0.0
+	for k in benches:
+		var v := rng.randf_range(0.07,0.15)
+		insets.append(v)
+		ins_sum += v
+	var walls := maxf(shrink-ins_sum,0.05)
+	var weights: Array = []
+	var w_sum := 0.0
+	for k in benches+1:
+		var y_lo := maxf(float(ys[k]),0.0)
+		var wgt := (float(ys[k+1])-y_lo)*rng.randf_range(0.25,1.2)
+		weights.append(wgt)
+		w_sum += wgt
+	var away := Vector2(cos(deg_to_rad(away_deg)),sin(deg_to_rad(away_deg)))
+	var tiers := PackedFloat32Array()
+	var sf := 1.0
+	for k in benches+1:
+		if k > 0: sf -= float(insets[k-1])
+		var st := maxf(sf-walls*float(weights[k])/w_sum,0.12)
+		var o := away*lean*float(k)/maxf(float(benches),1.0)*rng.randf_range(0.7,1.0)
+		tiers.append_array([o.x,o.y,sf,st,float(ys[k]),float(ys[k+1])])
+		sf = st
+	# Scars on the upper tier of a stepped column: recessed, fresh rock.
+	var up := tab.duplicate()
+	var fresh := PackedFloat32Array()
+	fresh.resize(BINS+1)
+	if benches > 0:
+		for s in SCARS:
+			var b0 := rng.randi()%BINS
+			var span := rng.randi_range(SCAR_BINS.x,SCAR_BINS.y)
+			var dp := rng.randf_range(SCAR_DEEP.x,SCAR_DEEP.y)
+			for j in span:
+				var b := (b0+j)%BINS
+				var wgt := sin(PI*(float(j)+0.5)/span)
+				up[b] = maxf(up[b]-dp*minf(wgt*1.6,1.0),r*0.35)
+				fresh[b] = maxf(fresh[b],minf(wgt*1.6,1.0))
+	up[BINS] = up[0]
+	fresh[BINS] = fresh[0]
 	var far := 0.0
-	var a0 := rng.randf()*TAU
-	for k in n:
-		var a := a0+TAU*(float(k)+rng.randf_range(-0.28,0.28))/float(n)
-		var rr := r*(1.0+jag*rng.randf_range(-1.0,1.0))
-		var local := Vector2(cos(a)*rr*stretch,sin(a)*rr)
-		var p := ax*local.x+bx*local.y
-		pts.append(p)
-		far = maxf(far,p.length())
-	# Counter-clockwise in (x, z) about the centre, so a point's edge is found
-	# by the sign of two cross products.
-	var order := range(n)
-	order.sort_custom(func(p: int, q: int) -> bool: return atan2(pts[p].y,pts[p].x) < atan2(pts[q].y,pts[q].x))
-	var sorted := PackedVector2Array()
-	for k in order: sorted.append(pts[k])
-	var cracks := PackedVector2Array()
-	var ca := rng.randf()*TAU
-	for k in CRACKS:
-		ca += TAU/float(CRACKS)*rng.randf_range(0.45,1.5)
-		cracks.append(Vector2(cos(ca),sin(ca)))
-	var shift: float = row[13]
-	var scree: float = row[15]
+	for b in BINS: far = maxf(far,tab[b]+scr[b]*SCREE_RUN)
 	return {
-		"pts": sorted, "cracks": cracks, "ax": ax,
-		"reach": far+absf(shift)+scree*SCREE_RUN+2.0,
-		"up": ax*shift,
+		"c": c, "tab": tab, "up": up, "scr": scr, "streak": streak, "fresh": fresh,
+		"tiers": tiers, "nt": benches+1, "h": h, "crown": crown, "kind": kind,
+		"split": split, "ax": ax, "grass": grass, "id": id, "r": r,
+		"drop": BUTTE_DROP if kind == 2 else (0.0 if kind == 1 else (h-float(ys[benches]))*DROP_SHARE*(1.0 if benches > 0 else 0.6)),
+		"reach": far+lean+4.0, "tone": rng.randf(),
 	}
+
+## A wrapped table smoothed `n` times with [1, 2, 1].
+static func _smooth(t: PackedFloat32Array, n: int) -> PackedFloat32Array:
+	var a := t.duplicate()
+	for pass_ in n:
+		var b := a.duplicate()
+		for i in BINS:
+			b[i] = 0.25*a[(i+BINS-1)%BINS]+0.5*a[i]+0.25*a[(i+1)%BINS]
+		b[BINS] = b[0]
+		a = b
+	return a
 
 ## The shapes, worked out once.
 static func shapes() -> Array:
-	if _shapes.is_empty():
-		var box := Rect2()
-		for i in TOWERS.size():
-			var row: Array = TOWERS[i]
-			var s := _make(row,i)
-			_shapes.append(s)
-			var c := Vector2(row[0],row[1])
-			var e: float = s.reach
-			var b := Rect2(c-Vector2(e,e),Vector2(e,e)*2.0)
-			box = b if i == 0 else box.merge(b)
-		_box = box.grow(4.0)
-	return _shapes
+	if not _cols.is_empty(): return _cols
+	_make_joints()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2203
+	for i in TOWERS.size():
+		var row: Array = TOWERS[i]
+		var c := Vector2(row[0],row[1])
+		_cols.append(_column(c,row[2],row[3],row[4],row[5],row[6],row[7],row[8],row[9],row[10],row[12],row[13],row[14],row[15],row[16],i))
+	# The fused columns: lower, narrower, standing off the main one's side.
+	for i in TOWERS.size():
+		var row: Array = TOWERS[i]
+		var n: int = row[11]
+		for j in n:
+			var main: Dictionary = _cols[i]
+			var a := deg_to_rad(float(row[12])+(-1.0 if j == 0 else 1.0)*rng.randf_range(22.0,48.0))
+			var base := float(row[2])*rng.randf_range(0.5,0.66)
+			var c := Vector2(row[0],row[1])+Vector2(cos(a),sin(a))*(float(main.r)*rng.randf_range(0.6,0.85)+base*0.25)
+			var hh := float(row[3])*(rng.randf_range(0.48,0.6) if j == 0 else rng.randf_range(0.66,0.8))
+			_cols.append(_column(c,base,hh,rng.randf_range(0.6,0.8),rng.randf_range(3.0,8.0),0,rng.randf_range(1.1,1.4),
+				float(row[8])+rng.randf_range(-30.0,30.0),rng.randi_range(0,1),3.0,float(row[12]),0.0,row[14],0,0.16,100+i*4+j))
+	_make_boulders(rng)
+	# The box and the lookup grid.
+	var box := Rect2()
+	var first := true
+	for s: Dictionary in _cols:
+		var e: float = s.reach
+		var c: Vector2 = s.c
+		var b := Rect2(c-Vector2(e,e),Vector2(e,e)*2.0)
+		box = b if first else box.merge(b)
+		first = false
+	for k in _bould.size()/BSTRIDE:
+		var e := maxf(_bould[k*BSTRIDE+2],_bould[k*BSTRIDE+3])
+		box = box.merge(Rect2(Vector2(_bould[k*BSTRIDE],_bould[k*BSTRIDE+1])-Vector2(e,e),Vector2(e,e)*2.0))
+	for rb: Array in RIBS:
+		var w: float = float(rb[5])
+		box = box.merge(Rect2(Vector2(rb[0],rb[1]),Vector2.ZERO).expand(Vector2(rb[2],rb[3])).grow(w))
+	_box = box.grow(4.0)
+	_gw = int(ceil(_box.size.x/CELL))
+	_gh = int(ceil(_box.size.y/CELL))
+	_grid.resize(_gw*_gh)
+	for k in _grid.size(): _grid[k] = PackedInt32Array()
+	for k in _cols.size():
+		var s: Dictionary = _cols[k]
+		_grid_add(k,s.c,s.reach)
+	for k in _bould.size()/BSTRIDE:
+		_grid_add(_cols.size()+k,Vector2(_bould[k*BSTRIDE],_bould[k*BSTRIDE+1]),maxf(_bould[k*BSTRIDE+2],_bould[k*BSTRIDE+3]))
+	return _cols
 
-## The outline's distance from the centre toward (dx, dz) (d its length), a
-## crack notched in where one runs.
-static func _edge(s: Dictionary, dx: float, dz: float, d: float) -> float:
-	var pts: PackedVector2Array = s.pts
-	var n := pts.size()
-	var a := pts[n-1]
-	var b := pts[0]
-	var before := dx*a.y-dz*a.x > 0.0
-	for k in n:
-		# The edge whose start lies clockwise of (dx, dz) and whose end lies
-		# anticlockwise of it.
-		var q := pts[k]
-		var after := dx*q.y-dz*q.x > 0.0
-		if after and not before:
-			a = pts[k-1] if k > 0 else pts[n-1]
-			b = q
-			break
-		before = after
-	var ex := b.x-a.x
-	var ez := b.y-a.y
-	var r := (a.x*ez-a.y*ex)/maxf((dx*ez-dz*ex)/d,1e-4)
-	var cracks: PackedVector2Array = s.cracks
-	for c in cracks:
-		if c.x*dx+c.y*dz <= 0.0: continue
-		var off := absf(c.x*dz-c.y*dx)/d*r
-		if off < CRACK_WIDE*0.5:
-			r -= CRACK_DEEP*(1.0-off/(CRACK_WIDE*0.5))
-	return r
+static func _grid_add(id: int, c: Vector2, e: float) -> void:
+	var i0 := clampi(int((c.x-e-_box.position.x)/CELL),0,_gw-1)
+	var i1 := clampi(int((c.x+e-_box.position.x)/CELL),0,_gw-1)
+	var j0 := clampi(int((c.y-e-_box.position.y)/CELL),0,_gh-1)
+	var j1 := clampi(int((c.y+e-_box.position.y)/CELL),0,_gh-1)
+	for j in range(j0,j1+1):
+		for i in range(i0,i1+1):
+			var cell: PackedInt32Array = _grid[j*_gw+i]
+			cell.append(id)
+			_grid[j*_gw+i] = cell
 
-## Height over the ground of one straight-sided part of a tower: q is the
-## point's distance over the outline's (1 at the foot), the part running
-## from scale `lo` at y0 up to scale `hi` at y1. 0 outside it.
-static func _part(q: float, lo: float, y0: float, hi: float, y1: float) -> float:
-	if q >= lo: return 0.0
-	if q <= hi: return y1
-	return y0+(y1-y0)*pow((lo-q)/(lo-hi),FLARE)
+## Whether a boulder or tree of half-width `margin` at p would stand in a lane.
+static func in_lane(p: Vector2, margin: float) -> bool:
+	if off_lane(p) < LANE_KEEP+margin: return true
+	if absf(p.x-SLOT_X) < 26.0+margin and p.y > SLOT_Z.x and p.y < SLOT_Z.y: return true
+	for pr: Array in LANES:
+		var ra: Array = TOWERS[int(pr[0])]
+		var rb: Array = TOWERS[int(pr[1])]
+		var a := Vector2(ra[0],ra[1])
+		var b := Vector2(rb[0],rb[1])
+		var ab := b-a
+		var t := (p-a).dot(ab)/ab.length_squared()
+		if t < 0.0 or t > 1.0: continue
+		if p.distance_to(a+ab*t) < 22.0+margin: return true
+	return false
 
-## One tower's rise over the ground at (x, z) (0 off its foot).
-static func tower_rise(row: Array, s: Dictionary, x: float, z: float) -> float:
-	var dx: float = x-float(row[0])
-	var dz: float = z-float(row[1])
+## The boulders: the fallen tower's pile and the scatter round every foot.
+static func _make_boulders(rng: RandomNumberGenerator) -> void:
+	var rows := PackedFloat32Array()
+	# The fallen tower: big blocks in a line from its stump, smaller and
+	# more scattered toward the far end, turned near the way it fell.
+	var st: Array = TOWERS[FALLEN_ROW]
+	var dir := deg_to_rad(FALLEN_DIR)
+	var fd := Vector2(cos(dir),sin(dir))
+	var side := Vector2(-fd.y,fd.x)
+	var c0 := Vector2(st[0],st[1])+fd*float(st[2])*0.45
+	for k in FALLEN_BLOCKS:
+		var t := (float(k)+rng.randf_range(0.0,0.8))/FALLEN_BLOCKS
+		var p := c0+fd*t*FALLEN_RUN+side*rng.randf_range(-1.0,1.0)*(4.0+t*26.0)
+		var hh := lerpf(20.0,5.0,t)*rng.randf_range(0.55,1.1)
+		var b := hh*rng.randf_range(0.7,1.0)
+		var turn := dir+deg_to_rad(rng.randf_range(-40.0,40.0))
+		rows.append_array([p.x,p.y,b*rng.randf_range(1.0,1.7),b,cos(turn),sin(turn),hh,rng.randf_range(-0.35,0.35)])
+	# The scatter: thinning and shrinking with distance from each foot.
+	for i in _cols.size():
+		var s: Dictionary = _cols[i]
+		if i == FALLEN_ROW: continue
+		var hh0: float = s.h
+		var n := int(hh0/BOULDER_EVERY)+2
+		var placed := 0
+		var tries := 0
+		while placed < n and tries < n*12:
+			tries += 1
+			var a := rng.randf()*TAU
+			var u := Vector2(cos(a),sin(a))
+			var c: Vector2 = s.c
+			var tab: PackedFloat32Array = s.tab
+			var bi := int((a+PI)/TAU*BINS)%BINS
+			var out := -log(maxf(rng.randf(),0.02))*22.0
+			var p := c+u*(tab[bi]+out)
+			var k := clampf(out/90.0,0.0,1.0)
+			var bh := clampf(lerpf(BOULDER_H.y,BOULDER_H.x,k)*rng.randf_range(0.45,1.0),BOULDER_H.x,minf(BOULDER_H.y,hh0*0.12))
+			var ba := bh*rng.randf_range(0.9,1.5)
+			if in_lane(p,ba+4.0): continue
+			var n0: Vector2 = _normals[rng.randi()%2]
+			var turn := n0.angle()+deg_to_rad(rng.randf_range(-15.0,15.0))
+			rows.append_array([p.x,p.y,ba,ba*rng.randf_range(0.55,0.9),cos(turn),sin(turn),bh,rng.randf_range(-0.2,0.2)])
+			placed += 1
+	_bould = rows
+
+## One boulder's rise at (x, z): an angular block (an octagon in plan) with
+## steep sides and a tilted, broken top.
+static func _boulder(k: int, x: float, z: float) -> float:
+	var o := k*BSTRIDE
+	var dx := x-_bould[o]
+	var dz := z-_bould[o+1]
+	var cs := _bould[o+4]
+	var sn := _bould[o+5]
+	var u := (dx*cs+dz*sn)/_bould[o+2]
+	var v := (-dx*sn+dz*cs)/_bould[o+3]
+	var au := absf(u)
+	var av := absf(v)
+	var e := maxf(maxf(au,av),(au+av)*0.74)
+	if e >= 1.0: return 0.0
+	var t := _bould[o+7]
+	return _bould[o+6]*minf((1.0-e)*BOULDER_EDGE,1.0)*(1.0+t*u-0.6*t*v)
+
+## A table's value at angle bin f (0..BINS).
+static func _at(t: PackedFloat32Array, f: float) -> float:
+	var i := mini(int(f),BINS-1)
+	return t[i]+(t[i+1]-t[i])*(f-float(i))
+
+## One column's rise over the ground at (x, z), and which part of it is there:
+## (height, part) with part 0 off it, 1 scree, 2 wall, 3 bench, 4 top.
+static func _col(s: Dictionary, x: float, z: float) -> Vector2:
+	var c: Vector2 = s.c
+	var dx := x-c.x
+	var dz := z-c.y
 	var e: float = s.reach
-	if dx*dx+dz*dz > e*e: return 0.0
-	var d := maxf(sqrt(dx*dx+dz*dz),0.01)
-	var r := _edge(s,dx,dz,d)
-	var q := d/r
-	var h: float = row[3]
-	var taper: float = row[4]
-	var step: float = row[11]
-	var scree: float = row[15]
-	var top_q := taper
-	var top_y := h
+	var d2 := dx*dx+dz*dz
+	if d2 > e*e: return Vector2.ZERO
+	var d := maxf(sqrt(d2),0.01)
+	var tab: PackedFloat32Array = s.tab
+	var f := (atan2(dz,dx)+PI)*(BINS/TAU)
+	var r0 := _at(tab,f)
+	var q := d/r0
+	var scr: PackedFloat32Array = s.scr
+	var sc := _at(scr,f)
+	if q >= 1.0:
+		var y := _scree(q,r0,sc)
+		return Vector2(y,1.0 if y > 0.0 else 0.0)
+	var tiers: PackedFloat32Array = s.tiers
+	var nt: int = s.nt
 	var y := 0.0
-	var tq := q
-	if step > 0.0:
-		# The lower part to the ledge, then the upper part off-centre on it.
-		var y1 := h*step
-		var s1 := 1.0-(1.0-taper)*step
-		y = _part(q,1.0,scree,s1,y1)
-		var up: Vector2 = s.up
-		var ux := dx-up.x
-		var uz := dz-up.y
-		var ud := maxf(sqrt(ux*ux+uz*uz),0.01)
-		tq = ud/_edge(s,ux,uz,ud)
-		var inset: float = row[12]
-		if tq >= inset: return maxf(y,_scree(q,r,scree))
-		y = maxf(y,_part(tq,inset,y1,taper,h))
-	else:
-		y = _part(q,1.0,scree,taper,h)
-		if q >= 1.0: return _scree(q,r,scree)
-	if tq < top_q:
-		var lip := LIP/r
-		if tq > top_q-lip:
-			var k := (tq-(top_q-lip))/lip
-			y = top_y-1.5*k*k
+	var part := 2.0
+	for k in nt:
+		var o := k*6
+		var sf := tiers[o+2]
+		var st := tiers[o+3]
+		var y0 := sc if k == 0 else tiers[o+4]
+		var y1 := tiers[o+5]
+		var qk := q
+		var rk := r0
+		var ux := dx
+		var uz := dz
+		if k > 0:
+			ux = dx-tiers[o]
+			uz = dz-tiers[o+1]
+			var dk := maxf(sqrt(ux*ux+uz*uz),0.01)
+			var fk := (atan2(uz,ux)+PI)*(BINS/TAU)
+			rk = _at(s.up if k == nt-1 else tab,fk)
+			qk = dk/rk
+		if qk >= sf: continue
+		var v: float
+		var pk := 2.0
+		if qk > st:
+			v = y0+(y1-y0)*((sf-qk)/(sf-st) if k > 0 else pow((sf-qk)/(sf-st),FLARE))
+		elif k < nt-1:
+			v = y1
+			pk = 3.0
 		else:
-			var k := tq/(top_q-lip)
-			var dome := 1.0-k*k
-			y = top_y+float(row[5])*lerpf(dome,1.0-k,float(row[6]))
-	var split: float = row[14]
+			v = _summit(s,x,z,ux,uz,qk,st,rk,y1,tiers[o+4])
+			pk = 4.0
+		if v > y:
+			y = v
+			part = pk
+	return Vector2(y,part)
+
+## The top of a column's last tier: a rounded rim, the summit's crown (a cone
+## for the spire), broken into joint blocks at different heights, the cleft
+## of a split top.
+static func _summit(s: Dictionary, x: float, z: float, ux: float, uz: float, qk: float, st: float, rk: float, y1: float, y0: float) -> float:
+	var lip := LIP/rk
+	var v: float
+	if qk > st-lip:
+		var k := (qk-(st-lip))/lip
+		v = y1-1.5*k*k
+	else:
+		var k := qk/(st-lip)
+		var crown: float = s.crown
+		v = y1+crown*((1.0-k) if int(s.kind) == 1 else (1.0-k*k))
+	var drop: float = s.drop
+	if drop > 0.0: v -= drop*block(x,z,int(s.id))*(0.3 if float(s.split) > 0.0 else 1.0)
+	var split: float = s.split
 	if split > 0.0:
 		var ax: Vector2 = s.ax
-		var cleft := top_y+float(row[5])-split+SPLIT_STEEP*absf(ax.x*dx+ax.y*dz)
-		y = minf(y,maxf(cleft,top_y-split))
-	return y
+		var cleft := y1+float(s.crown)-split+SPLIT_STEEP*absf(ax.x*ux+ax.y*uz)
+		v = minf(v,maxf(cleft,y1-split))
+	return maxf(v,y0)
 
 ## The scree apron just outside the foot (q over 1).
 static func _scree(q: float, r: float, scree: float) -> float:
@@ -232,7 +604,8 @@ static func _scree(q: float, r: float, scree: float) -> float:
 	var k := 1.0-(q-1.0)*r/(scree*SCREE_RUN)
 	return scree*k*k if k > 0.0 else 0.0
 
-## The low wall's rise over the ground at (x, z).
+## The low wall's rise over the ground at (x, z): a sagging crest broken into
+## joint blocks.
 static func wall_rise(x: float, z: float) -> float:
 	var p: Array = TOWERS[WALL_FROM]
 	var q: Array = TOWERS[WALL_TO]
@@ -243,22 +616,61 @@ static func wall_rise(x: float, z: float) -> float:
 	var s := Vector2(x,z).distance_to(a+ab*t)
 	var half := WALL_TOP*0.5
 	if s >= half+WALL_SIDE: return 0.0
-	var top := minf(float(p[3]),float(q[3]))*WALL_SHARE*(1.0-WALL_SAG*sin(PI*t))
+	var top := minf(float(p[3]),float(q[3]))*WALL_SHARE*(1.0-WALL_SAG*sin(PI*t))*(1.0-0.14*block(x,z,97))
 	if s <= half: return top
 	var k := (s-half)/WALL_SIDE
 	return top*(1.0-k*k*(3.0-2.0*k))
+
+## A rib's rise at (x, z): a low ridge falling from the foot to its far end,
+## its crest stepped where joints cross it.
+static func rib_rise(rb: Array, x: float, z: float) -> float:
+	var a := Vector2(rb[0],rb[1])
+	var b := Vector2(rb[2],rb[3])
+	var ab := b-a
+	var p := Vector2(x,z)
+	var t := clampf((p-a).dot(ab)/ab.length_squared(),0.0,1.0)
+	var half := float(rb[5])*0.5*(1.0-0.45*t)
+	var s := p.distance_to(a+ab*t)
+	if s >= half: return 0.0
+	# Broken where joints cross it: some blocks gone (gaps), the rest stepped.
+	var bk := block(x,z,91)
+	if bk > RIB_GAP: return 0.0
+	var crest := float(rb[4])*pow(1.0-t,0.7)*(1.0-0.5*bk)
+	var k := s/half
+	return crest*minf((1.0-k)*3.0,1.0)
 
 ## --- The stamper's contract (scripts/endless/land_pieces.gd) ----------------
 
 ## The cluster's rise over the ground it stands on at local (x, z); 0 off it,
 ## its feet eased to 0.
 static func rise(x: float, z: float) -> float:
-	var sh := shapes()
-	if not _box.has_point(Vector2(x,z)): return 0.0
-	var h := wall_rise(x,z)
-	for i in TOWERS.size():
-		h = maxf(h,tower_rise(TOWERS[i],sh[i],x,z))
-	return h
+	return _top(x,z).y
+
+## The highest thing at (x, z): (item, height, part); item -1 off every one,
+## -2 the low wall or a rib, a column's index, or a boulder (columns' count
+## and up). Part as _col, 5 for a boulder, wall or rib.
+static func _top(x: float, z: float) -> Vector3:
+	var cols := shapes()
+	if not _box.has_point(Vector2(x,z)): return Vector3(-1.0,0.0,0.0)
+	var best := Vector3(-1.0,0.0,0.0)
+	var w := wall_rise(x,z)
+	if w > 0.0: best = Vector3(-2.0,w,5.0)
+	for rb: Array in RIBS:
+		var v := rib_rise(rb,x,z)
+		if v > best.y: best = Vector3(-2.0,v,5.0)
+	var i := int((x-_box.position.x)/CELL)
+	var j := int((z-_box.position.y)/CELL)
+	if i < 0 or j < 0 or i >= _gw or j >= _gh: return best
+	var nc := cols.size()
+	var cell: PackedInt32Array = _grid[j*_gw+i]
+	for id in cell:
+		if id < nc:
+			var v := _col(cols[id],x,z)
+			if v.x > best.y: best = Vector3(id,v.x,v.y)
+		else:
+			var v := _boulder(id-nc,x,z)
+			if v > best.y: best = Vector3(id,v,5.0)
+	return best
 
 ## The local box `rise` is 0 outside of.
 static func reach() -> Rect2:
@@ -267,13 +679,32 @@ static func reach() -> Rect2:
 
 ## --- The study's land --------------------------------------------------------
 
-## The meadow: a faint roll, the rim's low hills far out.
+## The meadow: a gentle roll, rising a little toward the cluster, two low
+## outcrops, the rim's low hills far out.
 static func floor_height(x: float, z: float) -> float:
-	var h := 0.6*sin(x*0.009+0.7)*sin(z*0.011+1.9)+0.3*sin((x+z)*0.027)
+	var h := ROLL*(0.6*sin(x*0.0061+1.3)*sin(z*0.0047+0.4)+0.4*sin(x*0.0113-z*0.0087+2.1))
+	h += 0.3*sin((x+z)*0.027)
 	var r := Vector2(x,z).length()
+	h += RISE_IN*(1.0-smoothstep(250.0,1100.0,r))
 	if r > MEADOW_R:
 		h += RIM_RISE*smoothstep(MEADOW_R,MEADOW_R+RIM_RUN,r)*(0.8+0.2*sin(atan2(z,x)*5.0))
+	for oc: Array in OUTCROPS:
+		h += outcrop(oc,x,z)
 	return h
+
+## A low outcrop's rise: a jointed knob, its sides stepped in ledges.
+static func outcrop(oc: Array, x: float, z: float) -> float:
+	var dx := x-float(oc[0])
+	var dz := z-float(oc[1])
+	var a := float(oc[2])
+	if dx*dx+dz*dz > a*a: return 0.0
+	var t := deg_to_rad(float(oc[5]))
+	var u := (dx*cos(t)+dz*sin(t))/a
+	var v := (-dx*sin(t)+dz*cos(t))/float(oc[3])
+	var e := 0.5*(u*u+v*v)+0.5*maxf(u*u,v*v)
+	if e >= 1.0: return 0.0
+	var y := float(oc[4])*sqrt(1.0-e)*(1.0+0.3*u)
+	return y-fmod(y,3.0)*0.3
 
 ## The land's height at local (x, z).
 static func height(x: float, z: float) -> float:
@@ -288,27 +719,62 @@ static func normal(x: float, z: float) -> Vector3:
 static func is_rock(x: float, z: float) -> bool:
 	return normal(x,z).y < ROCK_UP or (rise(x,z) > TALUS_H+1.0 and not grassy(x,z))
 
-## Whether the tower standing highest at (x, z) has a grassy top (false off
-## every tower).
+## Whether the highest thing at (x, z) holds soil: a grassy top, a ledge, the
+## low wall (false off every tower and on bare rock).
 static func grassy(x: float, z: float) -> bool:
-	var sh := shapes()
-	var best := 0.5
-	var g := false
-	for i in TOWERS.size():
-		var h := tower_rise(TOWERS[i],sh[i],x,z)
-		if h > best:
-			best = h
-			g = int(TOWERS[i][16]) == 1
-	if wall_rise(x,z) >= best: return true
-	return g
+	var t := _top(x,z)
+	if t.y < 0.5: return false
+	if t.x == -2.0: return wall_rise(x,z) >= t.y
+	if t.x < 0.0 or int(t.x) >= _cols.size(): return false
+	if t.z == 3.0: return true
+	return t.z == 4.0 and int(_cols[int(t.x)].grass) == 1
+
+## A top's or ledge's rim is where the land RIM_LOOK m further out lies
+## RIM_DROP m or more below it.
+const RIM_LOOK := 3.0
+const RIM_DROP := 6.0
+
+## The surface's look at (x, z), for the study's colours: x a second granite
+## tone (0..1, by column and joint block), y a dark water streak (0..1,
+## strongest under the rim and ledges), z fresh pale rock where a slab broke
+## away (0..1).
+static func surface(x: float, z: float) -> Vector3:
+	var t := _top(x,z)
+	if t.x < 0.0 or int(t.x) >= _cols.size(): return Vector3(0.5*block(x,z,7),0.0,0.0)
+	var s: Dictionary = _cols[int(t.x)]
+	var c: Vector2 = s.c
+	var f := (atan2(z-c.y,x-c.x)+PI)*(BINS/TAU)
+	var tone := clampf(float(s.tone)*0.7+0.3*block(x,z,5),0.0,1.0)
+	if t.z < 2.0: return Vector3(tone,0.0,0.0)
+	if t.z > 2.0:
+		# On a top or a ledge only at its rim, where the wall below takes the
+		# colour down from it (the walls are near sheer on the grid).
+		var d := maxf(Vector2(x-c.x,z-c.y).length(),0.01)
+		var out := Vector2(x-c.x,z-c.y)/d*RIM_LOOK
+		if rise(x+out.x,z+out.y) > t.y-RIM_DROP: return Vector3(tone,0.0,0.0)
+	var h: float = s.h
+	var k := clampf(t.y/h,0.0,1.0)
+	var streak := _at(s.streak,f)*(0.35+0.65*k)*smoothstep(0.02,0.2,k)
+	var tiers: PackedFloat32Array = s.tiers
+	var nt: int = s.nt
+	var fresh := 0.0
+	if nt > 1 and t.y > tiers[(nt-1)*6+4]:
+		var o := (nt-1)*6
+		fresh = _at(s.fresh,(atan2(z-c.y-tiers[o+1],x-c.x-tiers[o])+PI)*(BINS/TAU))
+	return Vector3(tone,streak,fresh)
 
 ## 0..1: how much of the surface at (x, z) is the towers' pale granite (their
-## walls, bare tops and the low wall; not grassy tops, not the meadow).
+## walls, bare tops, boulders, ribs and the low wall; not grassy tops or
+## ledges, not the meadow).
 static func tint(x: float, z: float) -> float:
 	var r := rise(x,z)
 	if r < 0.5: return 0.0
 	if r > TALUS_H+1.0 and not grassy(x,z): return 1.0
 	return smoothstep(ROCK_UP+0.08,ROCK_UP-0.08,normal(x,z).y)*smoothstep(0.5,TALUS_H,r)
+
+## 0..1: where grass runs up into the scree in tongues (1 grass wins).
+static func tongue(x: float, z: float) -> float:
+	return clampf(0.5+0.5*sin(x*0.11+2.0*sin(z*0.043))*sin(z*0.097+1.7*sin(x*0.051)),0.0,1.0)
 
 ## The tallest tower's row.
 static func tallest() -> int:
@@ -328,47 +794,107 @@ static func off_lane(p: Vector2) -> float:
 		best = minf(best,p.distance_to(a+ab*t))
 	return best
 
-## The trees: [{at: Vector3 (base on the ground), tall: m, where: "meadow" or
-## "top"}], the same every call. None on rock or in the cluster's lanes.
+## The trees: [{at: Vector3 (base on the ground), tall: m, where: "meadow",
+## "top", "ledge", "foot" or "wall"}], the same every call. None on rock or
+## in the cluster's lanes.
 static func trees() -> Array:
+	var cols := shapes()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = TREE_SEED
 	var out: Array = []
 	# A few on every grassy top, well in from its rim.
 	for i in TOWERS.size():
 		var row: Array = TOWERS[i]
-		if int(row[16]) != 1: continue
-		var top_r: float = float(row[2])*0.5*float(row[4])
+		if int(row[15]) != 1: continue
+		var s: Dictionary = cols[i]
+		var tiers: PackedFloat32Array = s.tiers
+		var o := (int(s.nt)-1)*6
+		var top_r: float = float(s.r)*tiers[o+3]
 		var placed := 0
 		var tries := 0
 		while placed < TREES_PER_TOP and tries < 80:
 			tries += 1
 			var a := rng.randf()*TAU
-			var p := Vector2(row[0],row[1])+Vector2(cos(a)*float(row[7]),sin(a))*sqrt(rng.randf())*top_r*0.7
-			if rise(p.x,p.y) < float(row[3])-2.0 or is_rock(p.x,p.y): continue
-			out.append({"at": Vector3(p.x,height(p.x,p.y),p.y), "tall": rng.randf_range(TREE_TALL.x,TREE_TALL.y)*0.7, "where": "top"})
+			var p := Vector2(row[0],row[1])+Vector2(tiers[o],tiers[o+1])+Vector2(cos(a)*float(row[7]),sin(a))*sqrt(rng.randf())*top_r*0.8
+			if not grassy(p.x,p.y) or is_rock(p.x,p.y): continue
+			out.append({"at": Vector3(p.x,height(p.x,p.y),p.y), "tall": rng.randf_range(TREE_TALL.x,TREE_TALL.y)*rng.randf_range(0.5,0.85), "where": "top"})
 			placed += 1
-	# The meadow: in loose clumps round the cluster, none in it.
-	var clumps: Array = []
-	for k in 24:
+	# On the ledges, where soil gathers: a few small ones.
+	for i in cols.size():
+		var s: Dictionary = cols[i]
+		if int(s.nt) < 2: continue
+		var c: Vector2 = s.c
+		var tab: PackedFloat32Array = s.tab
+		var placed := 0
+		for tries in 60:
+			if placed >= 3: break
+			var a := rng.randf()*TAU
+			var bi := int((a+PI)/TAU*BINS)%BINS
+			var p := c+Vector2(cos(a),sin(a))*tab[bi]*rng.randf_range(0.35,0.95)
+			var t := _top(p.x,p.y)
+			if t.z != 3.0 or normal(p.x,p.y).y < 0.9: continue
+			out.append({"at": Vector3(p.x,height(p.x,p.y),p.y), "tall": rng.randf_range(TREE_TALL.x,TREE_TALL.y)*0.5, "where": "ledge"})
+			placed += 1
+	# Along the low wall's crest (the saddle).
+	var wa: Array = TOWERS[WALL_FROM]
+	var wb: Array = TOWERS[WALL_TO]
+	for k in 7:
+		var t := rng.randf_range(0.25,0.75)
+		var p := Vector2(wa[0],wa[1]).lerp(Vector2(wb[0],wb[1]),t)
+		if not grassy(p.x,p.y) or normal(p.x,p.y).y < 0.85: continue
+		out.append({"at": Vector3(p.x,height(p.x,p.y),p.y), "tall": rng.randf_range(TREE_TALL.x,TREE_TALL.y)*0.6, "where": "wall"})
+	# Groves at the feet, below the gullies where soil and water gather.
+	for g in FOOT_GROVES:
+		var i := rng.randi()%TOWERS.size()
+		if i == FALLEN_ROW and g%2 == 0: continue
+		var s: Dictionary = cols[i]
+		var c: Vector2 = s.c
+		var tab: PackedFloat32Array = s.tab
+		var scr: PackedFloat32Array = s.scr
+		# The tallest scree bin of a few tried: under a crack.
+		var best := 0
+		for tries in 8:
+			var b := rng.randi()%BINS
+			if scr[b] > scr[best]: best = b
+		var a := -PI+TAU*float(best)/BINS
+		var u := Vector2(cos(a),sin(a))
+		var g0 := c+u*(tab[best]+scr[best]*SCREE_RUN+rng.randf_range(4.0,16.0))
+		var n := rng.randi_range(4,9)
+		for k in n:
+			var p := g0+Vector2(rng.randf_range(-1.0,1.0),rng.randf_range(-1.0,1.0))*rng.randf_range(4.0,22.0)
+			if in_lane(p,8.0) or rise(p.x,p.y) > 0.3: continue
+			out.append({"at": Vector3(p.x,height(p.x,p.y),p.y), "tall": rng.randf_range(TREE_TALL.x,TREE_TALL.y)*rng.randf_range(0.6,1.0), "where": "foot"})
+	# The meadow: groves of mixed sizes and a few stringers, open between.
+	var groves: Array = []
+	for k in GROVES:
 		var a := rng.randf()*TAU
-		clumps.append(Vector2(cos(a),sin(a))*rng.randf_range(560.0,MEADOW_R+200.0))
+		groves.append([Vector2(cos(a),sin(a))*rng.randf_range(520.0,MEADOW_R+200.0),rng.randf_range(30.0,90.0),rng.randf()*TAU,rng.randf() < 0.3])
 	var placed := 0
 	var tries := 0
 	var keep_clear := reach().grow(60.0)
 	while placed < TREES_MEADOW and tries < TREES_MEADOW*40:
 		tries += 1
+		var gr: Array = groves[rng.randi()%groves.size()]
+		var c: Vector2 = gr[0]
+		var rr: float = gr[1]
 		var p: Vector2
-		if rng.randf() < 0.7:
-			var c: Vector2 = clumps[rng.randi()%clumps.size()]
-			var a := rng.randf()*TAU
-			p = c+Vector2(cos(a),sin(a))*sqrt(rng.randf())*70.0
+		if bool(gr[3]):
+			# A stringer: a long thin line, as along a swale.
+			var ang: float = gr[2]
+			p = c+Vector2(cos(ang),sin(ang))*rng.randf_range(-2.5,2.5)*rr+Vector2(-sin(ang),cos(ang))*rng.randf_range(-12.0,12.0)
 		else:
 			var a := rng.randf()*TAU
-			p = Vector2(cos(a),sin(a))*rng.randf_range(460.0,MEADOW_R+300.0)
+			p = c+Vector2(cos(a),sin(a))*sqrt(rng.randf())*rr
 		if keep_clear.has_point(p): continue
 		# The start's approach up the main lane kept open.
 		if off_lane(p) < 120.0: continue
-		out.append({"at": Vector3(p.x,height(p.x,p.y),p.y), "tall": rng.randf_range(TREE_TALL.x,TREE_TALL.y), "where": "meadow"})
+		if outcrop_at(p) > 1.0: continue
+		out.append({"at": Vector3(p.x,height(p.x,p.y),p.y), "tall": rng.randf_range(TREE_TALL.x,TREE_TALL.y)*rng.randf_range(0.6,1.0), "where": "meadow"})
 		placed += 1
 	return out
+
+## The outcrops' height at p (0 off them).
+static func outcrop_at(p: Vector2) -> float:
+	var h := 0.0
+	for oc: Array in OUTCROPS: h = maxf(h,outcrop(oc,p.x,p.y))
+	return h
