@@ -167,9 +167,10 @@ const CANOPY_DARK := 0.78
 ## --tree-reach=old: the trees' hand-overs as before the reach round (the
 ## far crown tier drawn with the sprays' airy "far" boughs).
 static var reach_old := false
+const REACH_CORE_NEAR := 0.6
 var reach_value := 0.35
 var reach_far := 0.8
-var reach_core := Vector2(0.95,0.98)
+var reach_core := Vector2(0.92,0.97)
 var _core_crowns: Array = []
 var _core_material_v: Array = []
 var seed := 1
@@ -335,15 +336,24 @@ func setup(land_seed: int) -> void:
 			_far_material_v.append(far_m)
 			_family_material_v.append(family_m)
 			_far_crowns.append(HeroTrees.spruce_far_mesh(v,base))
-			if not reach_old:
-				# The far crown's core: the mid crown drawn small and in shade
-				# inside the far crown's boughs, the mass between them.
-				if far_m is ShaderMaterial and reach_far < 1.0:
-					var got: Variant = (far_m as ShaderMaterial).get_shader_parameter("spruce_value")
-					var sv: Vector2 = got if got is Vector2 else Vector2.ONE
-					(far_m as ShaderMaterial).set_shader_parameter("spruce_value",Vector2(sv.x,sv.y*reach_far))
-				var core_m: Material = far_m.duplicate()
-				_lift(core_m,"midlift",reach_value)
+			if not reach_old and far_m is ShaderMaterial:
+				# Past DETAIL the far crown's thin boughs let the light through
+				# and read pale and airy beside the solid, shaded sprites at
+				# FAR_CUT. Its core, the mid crown drawn a little small and in
+				# shade inside the boughs, is the mass between them; the boughs
+				# and the core darken across the band (spruce_value.y over
+				# spruce_value_ramp), the full crown's tone at DETAIL and about
+				# the sprites' at FAR_CUT.
+				var got: Variant = (far_m as ShaderMaterial).get_shader_parameter("spruce_value")
+				var sv: Vector2 = got if got is Vector2 else Vector2.ONE
+				var ramp := Vector2(_detail,_far_cut)
+				(far_m as ShaderMaterial).set_shader_parameter("spruce_value",Vector2(sv.x,sv.y*reach_far))
+				(far_m as ShaderMaterial).set_shader_parameter("spruce_value_ramp",ramp)
+				var core_m := far_m.duplicate() as ShaderMaterial
+				_lift(core_m,"midlift",REACH_CORE_NEAR)
+				var cv: Vector2 = core_m.get_shader_parameter("spruce_value")
+				core_m.set_shader_parameter("spruce_value",Vector2(cv.x,cv.y*reach_value/REACH_CORE_NEAR))
+				core_m.set_shader_parameter("spruce_value_ramp",ramp)
 				_core_material_v.append(core_m)
 				_core_crowns.append(_shrunk(HeroTrees.spruce_mid_mesh(v,base),reach_core))
 			_family_crowns.append(HeroTrees.spruce_mid_mesh(v,base))

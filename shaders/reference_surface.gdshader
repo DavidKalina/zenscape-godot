@@ -113,6 +113,8 @@ uniform float spruce_texture_gain = 1.0;
 // alike); y: b's micro-facets folded into tone where they fade out (40 to
 // 110 m) and on the distance crowns past them.
 uniform vec2 spruce_value = vec2(1.0);
+// Where spruce_value.y eases in, m from the eye (land_trees.gd's far crowns take it across their band).
+uniform vec2 spruce_value_ramp = vec2(40.0, 110.0);
 // --spruce-look=g (shaders/spruce_variety.gdshaderinc; all off at 0): the
 // variety (share of blue trees, grove scale m, grove lean, a green tree's own
 // blue), the needles and the haze (inner olive, fresh tips, mid-distance
@@ -1133,7 +1135,7 @@ void fragment() {
 	if (spruce_round > 0.0) {
 		tint *= spruce_value.x;
 		tint = zs_tree_vary(tint, tree_root);
-		if (spruce_texture == 2) tint *= mix(spruce_value.y, 1.0, 1.0 - smoothstep(40.0, 110.0, distance(world_position, zs_camera_position)));
+		if (spruce_texture == 2) tint *= mix(spruce_value.y, 1.0, 1.0 - smoothstep(spruce_value_ramp.x, spruce_value_ramp.y,distance(world_position, zs_camera_position)));
 		if (spruce_var.y > 0.0) tint = zs_sv_keep(tint, distance(world_position, zs_camera_position), spruce_g.z);
 		// The light bake's thinness (COLOR.a; tools/blender_trees/spruce_sprays.py
 		// light_bake): 1 on a lone bough tip with open air past it, toward 0 deep
