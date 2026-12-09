@@ -174,11 +174,13 @@ const Site = preload("res://scripts/pieces/towers_site.gd")
 ## The skim lines besides the main lane and the slot, low ways between the
 ## towers on grass: [points (local), half width (m) kept clear and graded].
 ## The west cross runs in from the river through the gap between A and D/E,
-## over the slot and the main lane; the east cross runs from the main lane out
-## through the gap between C and F to the slope.
+## over the slot and the main lane; the east loop leaves the main lane through
+## the gap between C and F, runs along the slope's foot on its flat step past
+## C and N and comes back down into the main lane by its north mouth (out on
+## the slope itself the ground climbs 50 in 100).
 const SKIM := [
 	[[Vector2(250.0,140.0),Vector2(91.0,140.0),Vector2(-20.0,150.0)],40.0],
-	[[Vector2(-20.0,230.0),Vector2(-160.0,262.0),Vector2(-420.0,262.0)],32.0],
+	[[Vector2(-20.0,230.0),Vector2(-160.0,262.0),Vector2(-320.0,330.0),Vector2(-320.0,700.0),Vector2(-160.0,850.0),Vector2(-20.0,960.0)],32.0],
 ]
 ## The floors graded level across: the main lane (run on to the north and to
 ## the river at the south), the slot and the skim lines: [points, half (m)].
