@@ -511,6 +511,10 @@ func area(field: RefCounted, x0: float, z0: float, size: float) -> PackedFloat32
 	var j0 := floori(z0/SLOT)-border
 	var n := int(size/SLOT)+border*2+2
 	var near_arches := _arches_near(field,x0,z0,x0+size,z0+size)
+	# The world's pieces (land_pieces.gd): none on their bare stone, and their
+	# own trees put in first.
+	var ps: RefCounted = field.pieces() if field.has_method("pieces") else null
+	if ps != null and not ps.meets(x0-SLOT*border,z0-SLOT*border,x0+size+SLOT*border,z0+size+SLOT*border): ps = null
 	# The lattice's land: shapes at the slot middles, for the mask and the
 	# up (from the neighbours' heights).
 	var shapes: Array = []
@@ -537,6 +541,7 @@ func area(field: RefCounted, x0: float, z0: float, size: float) -> PackedFloat32
 			if s.has("peak"): continue
 			var px := (si+_hash01(si,sj,2))*SLOT
 			var pz := (sj+_hash01(si,sj,3))*SLOT
+			if ps != null and ps.bare(px,pz): continue
 			var m := mask(field,px,pz,s,up)
 			var kind := -1
 			if roll < m.x*TAKE_DENSE: kind = DENSE
@@ -552,6 +557,15 @@ func area(field: RefCounted, x0: float, z0: float, size: float) -> PackedFloat32
 			var spread := GAP_DENSE if kind == DENSE else GAP_GROVE
 			var g := gap*(GAP_LONE if kind == LONE else lerpf(spread.x,spread.y,_hash01(si,sj,7)))
 			cand.append([px,pz,_hash01(si,sj,8),(dims[v] as Vector3).x*sc*wd*SPACE_AT,g,kind,si,sj,v,sc,wd])
+	if ps != null:
+		for t: Vector3 in ps.trees_in((i0+1)*SLOT,(j0+1)*SLOT,(i0+n-1)*SLOT,(j0+n-1)*SLOT):
+			var si := floori(t.x/SLOT)
+			var sj := floori(t.y/SLOT)
+			var v := _variant(_hash01(si,sj,4))
+			var d: Vector3 = dims[v]
+			var sc := t.z/d.y if t.z > 0.0 and d.y > 0.0 else lerpf(SIZE_GROVE.x,SIZE_GROVE.y,_hash01(si,sj,5))
+			var wd := lerpf(WIDE_DENSE.x,WIDE_DENSE.y,_hash01(si,sj,6))
+			cand.append([t.x,t.y,2.0,d.x*sc*wd*SPACE_AT,0.0,GROVE,si,sj,v,sc,wd])
 	# The thinning, in rank order (highest first) over the cell and its
 	# border: a candidate stands unless one already standing is nearer than
 	# their two crowns' reach and the wider gap of the two. The border is

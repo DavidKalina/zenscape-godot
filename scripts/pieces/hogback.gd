@@ -573,3 +573,18 @@ static func trees() -> Array:
 			mine.append(p)
 			placed += 1
 	return out
+
+## In a map (land_pieces.gd): the slabs' stone colour (sRGB, the study's
+## GRANITE), and its shade at (x, z): alternate beds (BEDS) darker, toward the
+## study's GRANITE_BAND, so the faces carry the shared bedding.
+const STONE := Color(0.796,0.749,0.659)
+static func shade(x: float, z: float) -> float:
+	var q := bed(x,z)
+	if q < -999.0: return 1.0
+	var k := 0
+	while k < BEDS.size() and q > float(BEDS[k]): k += 1
+	var lo := float(BEDS[k-1]) if k > 0 else -20.0
+	var hi := float(BEDS[k]) if k < BEDS.size() else lo+20.0
+	var edge := smoothstep(-4.0,5.0,q-lo)*smoothstep(-4.0,5.0,hi-q)
+	var band := (1.0 if k%2 == 1 else 0.25)*edge
+	return lerpf(1.0,0.74,band*0.9)

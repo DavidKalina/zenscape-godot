@@ -600,6 +600,11 @@ varying vec4 river_frame;
 // The land's shape (land_stream _shape, CUSTOM3): how proud (over 0.5) or
 // sunk each vertex stands at 4, 14 and 40 m; a 1 where it was made.
 varying vec4 land_shape;
+// A world piece's own ground (land_pieces.gd `apply_chunk`): x where a piece
+// lifted the land (its mark in the river's distance, CUSTOM1.x), y its stone
+// and z its scree (CUSTOM0.zw there, not a flow), each times x; the stone's
+// colour is the vertex colour there.
+varying vec3 piece_paint;
 
 void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -610,6 +615,9 @@ void vertex() {
 	dry_low = 1.0 - smoothstep(sea_y - 300.0, sea_y - 200.0, CUSTOM1.z);
 	river = CUSTOM1.xyz;
 	river_flow = (CUSTOM0.zw * 2.0 - 1.0) * 4.0;
+	float piece_on = smoothstep(1400.0, 1900.0, CUSTOM1.x);
+	piece_paint = vec3(piece_on, CUSTOM0.z * piece_on, CUSTOM0.w * piece_on);
+	river_flow *= 1.0 - piece_on;
 	river_frame = river_live > 0.5 ? CUSTOM2 : vec4(0.0);
 	land_shape = CUSTOM3;
 	// The river's water drawn flat at its level: the grid's bed under it
@@ -1212,6 +1220,8 @@ void fragment() {
 	}
 	// (The rock's own faces, before the high ground's broken rock: the summit
 	// caps keep off them.)
+	// A piece's stone and scree are rock whatever their slope (a ragged edge).
+	if (piece_paint.x > 0.002) rocky = max(rocky, smoothstep(0.3, 0.6, max(piece_paint.y, piece_paint.z) + (zs_noise(gxz / 7.0) - 0.5) * 0.25));
 	float rock_face = rocky;
 	// More rock breaking through the high ground.
 	rocky = max(rocky, smoothstep(0.88, 0.80, n.y + rock_edge) * alpine * (old_rock ? 1.0 : 0.6));
@@ -1699,6 +1709,18 @@ void fragment() {
 		lit_n = normalize(mix(n, lit_n, rocky * (1.0 - pk_scree)));
 	}
 	rock = hued(rock, rock_hue) * rock_tint * pow(PEAK_BASALT_TINT, vec3(pk_dark));
+	if (piece_paint.x > 0.002 && piece_paint.y + piece_paint.z > 0.002) {
+		// A piece's stone: its own colour (the vertex's), shaded by the map's
+		// rock paint (its beds, grain and painted light) as a brightness; its
+		// scree the same stone, darker and broken.
+		vec3 base = hued(mix(ROCK, ROCK_PALE, 0.4), rock_hue) * rock_tint;
+		float lit = clamp(luma(rock) / max(luma(base), 0.01), 0.45, 1.6);
+		vec3 stone = land_colour.rgb * lit;
+		vec3 scree_c = land_colour.rgb * (0.62 + 0.38 * zs_noise(gxz / 1.3)) * mix(1.0, lit, 0.5);
+		float share = piece_paint.y + piece_paint.z;
+		vec3 own = mix(stone, scree_c, piece_paint.z / share);
+		rock = mix(rock, own, clamp(share / piece_paint.x, 0.0, 1.0));
+	}
 
 	vec3 sand = SAND * (1.0 + fine * 0.25 + mid * 0.2);
 	vec2 sand_tilt = vec2(0.0);
