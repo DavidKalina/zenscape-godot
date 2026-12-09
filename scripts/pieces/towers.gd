@@ -41,23 +41,23 @@ extends RefCounted
 const TOWERS := [
 	[112.0, 4.0, 50.0, 222.0, 0.42, 5.0, 0, 1.3, 30.0, 2, 7.0, 1, 40.0, 28.0, 6.0, 0, 0.16],        # A: the tallest, a fused tower narrowing in tiers, inside the bend
 	[-78.0, -178.0, 90.0, 112.0, 0.90, 4.0, 2, 1.55, 70.0, 1, 0.0, 0, 200.0, 0.0, 7.0, 1, 0.20],   # B: broad butte, the bend's outside
-	[-140.0, 318.0, 80.0, 96.0, 0.88, 3.0, 2, 1.6, 100.0, 1, 0.0, 0, 180.0, 0.0, 7.0, 1, 0.22],    # C: broad butte, south-west by the lane
+	[-140.0, 360.0, 80.0, 96.0, 0.88, 3.0, 2, 1.6, 100.0, 1, 0.0, 0, 180.0, 0.0, 7.0, 1, 0.22],    # C: broad butte, south-west by the lane
 	[60.0, 290.0, 41.0, 198.0, 0.60, 8.0, 0, 1.45, 95.0, 1, 4.0, 0, 200.0, 50.0, 0.0, 0, 0.10],    # D: slender, split summit; the slot's west wall
 	[133.0, 276.0, 55.0, 182.0, 0.46, 6.0, 0, 1.3, 85.0, 2, 9.0, 2, 10.0, 0.0, 0.0, 0, 0.12],      # E: tall, fused columns behind; the slot's east wall
 	[-178.0, 174.0, 42.0, 176.0, 0.58, 10.0, 0, 1.2, 20.0, 2, 5.0, 0, 200.0, 0.0, 5.0, 0, 0.14],   # F: slender, stepped; the low wall's east end
 	[-290.0, 34.0, 88.0, 88.0, 0.90, 3.0, 2, 1.25, 40.0, 0, 0.0, 0, 180.0, 0.0, 7.0, 1, 0.22],     # G: broad low butte; the low wall's west end
 	[-190.0, -76.0, 66.0, 166.0, 0.58, 5.0, 0, 1.3, 10.0, 2, 10.0, 2, 215.0, 0.0, 6.0, 0, 0.16],   # H: a bundle of fused columns, leaning
-	[46.0, -292.0, 37.0, 158.0, 0.50, 6.0, 0, 1.15, 120.0, 1, 3.0, 0, 250.0, 0.0, 5.0, 0, 0.18],   # J: slender, broken top, west wall of the north leg
-	[200.0, -214.0, 60.0, 134.0, 0.80, 10.0, 2, 1.35, -20.0, 1, 0.0, 1, 330.0, 0.0, 7.0, 1, 0.22], # K: rounded, grassy, a column fused on; east wall of the north leg
-	[340.0, 150.0, 56.0, 34.0, 0.80, 2.0, 0, 1.2, 60.0, 0, 0.0, 0, 0.0, 0.0, 8.0, 0, 0.24],        # M: the fallen tower's stump (FALLEN)
-	[370.0, -420.0, 46.0, 128.0, 0.55, 12.0, 0, 1.25, 150.0, 1, 6.0, 0, 20.0, 26.0, 5.0, 0, 0.18], # N: outlier north-east, a split pillar (east, not west, so the Nahanni row keeps clear of the Avenue)
+	[200.0, -350.0, 37.0, 158.0, 0.50, 6.0, 0, 1.15, 120.0, 1, 3.0, 0, 250.0, 0.0, 5.0, 0, 0.18],  # J: slender, broken top, past the river from the south leg
+	[200.0, -214.0, 60.0, 134.0, 0.80, 10.0, 2, 1.35, -20.0, 1, 0.0, 1, 330.0, 0.0, 7.0, 1, 0.22], # K: rounded, grassy, a column fused on; past the river from the bend
+	[-120.0, -480.0, 56.0, 34.0, 0.80, 2.0, 0, 1.2, 60.0, 0, 0.0, 0, 0.0, 0.0, 8.0, 0, 0.24],        # M: the fallen tower's stump (FALLEN), out by the south way in
+	[-170.0, 640.0, 46.0, 128.0, 0.55, 12.0, 0, 1.25, 150.0, 1, 6.0, 0, 20.0, 26.0, 5.0, 0, 0.18], # N: outlier by the main lane's south mouth, a split pillar (the Nahanni row turned round: kept off the river side)
 ]
 ## The main lane's middle line (south to north) with its one bend; the start
 ## looks up it, and no meadow trees stand near it.
-const MAIN_LANE := [Vector2(-20.0,700.0),Vector2(-20.0,20.0),Vector2(200.0,-460.0)]
+const MAIN_LANE := [Vector2(-20.0,700.0),Vector2(-20.0,20.0),Vector2(105.0,-460.0)]
 ## The other ways through, kept clear of boulders, ribs and foot trees: pairs
 ## of TOWERS rows (the medium lanes, the main lane's walls, the slot).
-const LANES := [[2,5],[1,7],[6,7],[3,4],[2,3],[8,9],[0,9],[1,8],[0,1],[0,3]]
+const LANES := [[2,5],[1,7],[6,7],[3,4],[2,3],[0,9],[1,8],[0,1],[0,3]]
 ## The slot's flown line (x) and its run (z), kept clear.
 const SLOT_X := 91.0
 const SLOT_Z := Vector2(80.0,600.0)
@@ -103,7 +103,7 @@ const SCAR_BINS := Vector2i(4,9)
 ## The fallen tower: its stump's row, the way it fell (deg from +x), the run
 ## of its pile (m) and how many blocks.
 const FALLEN_ROW := 10
-const FALLEN_DIR := 18.0
+const FALLEN_DIR := 300.0
 const FALLEN_RUN := 190.0
 const FALLEN_BLOCKS := 12
 ## Fallen boulders round every foot: one per BOULDER_EVERY m of a tower's
@@ -115,10 +115,9 @@ const BOULDER_EDGE := 6.0
 ## Low rock ribs out from some feet, away from the lanes: x0, z0 (at a foot),
 ## x1, z1 (the far end), height at the foot (m), width (m).
 const RIBS := [
-	[-325.0, 50.0, -415.0, 92.0, 10.0, 30.0],   # out west from G
+	[-325.0, 50.0, -385.0, 80.0, 10.0, 30.0],   # out west from G
 	[-112.0, -222.0, -170.0, -305.0, 9.0, 26.0],  # north-west from B
-	[236.0, -232.0, 340.0, -262.0, 11.0, 28.0],  # east from K
-	[-176.0, 352.0, -252.0, 410.0, 8.0, 24.0],   # south-west from C
+	[-176.0, 394.0, -252.0, 452.0, 8.0, 24.0],   # south-west from C
 ]
 
 ## A rib's joint blocks past this share of the drop are gone (gaps).
@@ -146,10 +145,8 @@ const LIP := 3.0
 const FLARE := 1.35
 ## A split summit's cleft walls climb this many metres per metre out.
 const SPLIT_STEEP := 3.0
-## The meadow: rolls ROLL m over a few hundred, rises RISE_IN m toward the
-## cluster, flat out to MEADOW_R, then rising RIM_RISE m over RIM_RUN m.
-const ROLL := 2.5
-const RISE_IN := 5.0
+## The study's meadow: flat out to MEADOW_R (the map's ground under the row),
+## then rising RIM_RISE m over RIM_RUN m.
 const MEADOW_R := 1400.0
 const RIM_RUN := 500.0
 const RIM_RISE := 60.0
@@ -171,6 +168,36 @@ const FOOT_GROVES := 14
 const TREE_TALL := Vector2(9.0,24.0)
 const TREE_SEED := 31
 
+## The ground it stands on in its map (towers_site.gd, a grid in the piece's
+## frame): the lanes are graded against it, and the study draws it.
+const Site = preload("res://scripts/pieces/towers_site.gd")
+## The skim lines besides the main lane and the slot, low ways between the
+## towers on grass: [points (local), half width (m) kept clear and graded].
+## The west cross runs in from the river through the gap between A and D/E,
+## over the slot and the main lane; the east cross runs from the main lane out
+## through the gap between C and F to the slope.
+const SKIM := [
+	[[Vector2(250.0,140.0),Vector2(91.0,140.0),Vector2(-20.0,150.0)],40.0],
+	[[Vector2(-20.0,230.0),Vector2(-160.0,262.0),Vector2(-420.0,262.0)],32.0],
+]
+## The floors graded level across: the main lane (run on to the north and to
+## the river at the south), the slot and the skim lines: [points, half (m)].
+## Each blends to the map's ground over FLOOR_BLEND m past its half and over
+## FLOOR_END m at its ends, and keeps off the river (WATER_KEEP).
+const MAIN_FLOOR := [[Vector2(105.0,-460.0),Vector2(-20.0,20.0),Vector2(-20.0,700.0),Vector2(-20.0,1020.0)],56.0]
+const SLOT_FLOOR := [[Vector2(91.0,20.0),Vector2(91.0,760.0)],18.0]
+const FLOOR_BLEND := 70.0
+const FLOOR_END := 140.0
+## A floor's level along its line: the ground along it averaged FLOOR_SMOOTH m
+## either way (a knoll on the line is cut, a dip filled).
+const FLOOR_SMOOTH := 160.0
+## No grade within WATER_KEEP.x m of the river, the full grade past .y.
+const WATER_KEEP := Vector2(30.0,80.0)
+## A tower stands level: what it rises over LEVEL_H m is measured from the
+## graded ground at its middle, so its top is level and its foot meets the
+## slope.
+const LEVEL_H := 14.0
+
 ## The worked-out shapes: columns (one Dictionary each), boulders (rows of
 ## 8 floats), the joint planes, the lookup grid and the cluster's box.
 static var _cols: Array = []
@@ -182,6 +209,9 @@ static var _grid: Array = []
 static var _gw := 0
 static var _gh := 0
 static var _box := Rect2()
+## The graded floors: {line, half, box, level (every FLOOR_STEP m)}.
+static var _floors: Array = []
+const FLOOR_STEP := 10.0
 const CELL := 32.0
 const BSTRIDE := 8
 
@@ -420,7 +450,12 @@ static func shapes() -> Array:
 	for rb: Array in RIBS:
 		var w: float = float(rb[5])
 		box = box.merge(Rect2(Vector2(rb[0],rb[1]),Vector2.ZERO).expand(Vector2(rb[2],rb[3])).grow(w))
+	_make_floors()
+	for f: Dictionary in _floors: box = box.merge(f.box)
 	_box = box.grow(4.0)
+	for s: Dictionary in _cols:
+		var c: Vector2 = s.c
+		s["lev"] = site_ground(c.x,c.y)+grade(c.x,c.y)
 	_gw = int(ceil(_box.size.x/CELL))
 	_gh = int(ceil(_box.size.y/CELL))
 	_grid.resize(_gw*_gh)
@@ -447,6 +482,8 @@ static func _grid_add(id: int, c: Vector2, e: float) -> void:
 static func in_lane(p: Vector2, margin: float) -> bool:
 	if off_lane(p) < LANE_KEEP+margin: return true
 	if absf(p.x-SLOT_X) < 26.0+margin and p.y > SLOT_Z.x and p.y < SLOT_Z.y: return true
+	for sk: Array in SKIM:
+		if _off(sk[0],p) < float(sk[1])+margin: return true
 	for pr: Array in LANES:
 		var ra: Array = TOWERS[int(pr[0])]
 		var rb: Array = TOWERS[int(pr[1])]
@@ -648,7 +685,105 @@ static func rib_rise(rb: Array, x: float, z: float) -> float:
 ## The cluster's rise over the ground it stands on at local (x, z); 0 off it,
 ## its feet eased to 0.
 static func rise(x: float, z: float) -> float:
-	return _top(x,z).y
+	var t := _top(x,z)
+	var g := grade(x,z)
+	var r := t.y
+	if r > 0.0 and t.x >= 0.0 and int(t.x) < _cols.size():
+		# Its top level: measured from the graded ground at its middle.
+		var lev: float = _cols[int(t.x)].lev
+		r = maxf(r+smoothstep(0.0,LEVEL_H,r)*(lev-site_ground(x,z)-g),0.0)
+	return g+r
+
+## --- The site and the graded floors -------------------------------------------
+
+## The map's bare ground at local (x, z) (towers_site.gd), over its origin's.
+static func site_ground(x: float, z: float) -> float:
+	return _site(Site.GROUND,x,z)
+
+## Metres to the map's river at local (x, z) (100 where farther).
+static func site_water(x: float, z: float) -> float:
+	return _site(Site.WATER,x,z)
+
+static func _site(a: PackedFloat32Array, x: float, z: float) -> float:
+	var fx := clampf((x-Site.X0)/Site.STEP,0.0,Site.NX-1.001)
+	var fz := clampf((z-Site.Z0)/Site.STEP,0.0,Site.NZ-1.001)
+	var i := int(fx)
+	var j := int(fz)
+	var k := j*Site.NX+i
+	var u := fx-i
+	return lerpf(lerpf(a[k],a[k+1],u),lerpf(a[k+Site.NX],a[k+Site.NX+1],u),fz-j)
+
+## The floors: each line's level along it, the ground averaged (the river's
+## channel left out).
+static func _make_floors() -> void:
+	var rows: Array = [MAIN_FLOOR,SLOT_FLOOR]
+	rows.append_array(SKIM)
+	for row: Array in rows:
+		var pts := PackedVector2Array(row[0])
+		var half: float = row[1]
+		var raw := PackedFloat32Array()
+		var wet := PackedFloat32Array()
+		for k in pts.size()-1:
+			var a := pts[k]
+			var b := pts[k+1]
+			var n := maxi(1,int(a.distance_to(b)/FLOOR_STEP))
+			for i in n:
+				var p := a.lerp(b,float(i)/n)
+				raw.append(site_ground(p.x,p.y))
+				wet.append(smoothstep(WATER_KEEP.x,WATER_KEEP.y,site_water(p.x,p.y)))
+		var e := pts[pts.size()-1]
+		raw.append(site_ground(e.x,e.y))
+		wet.append(smoothstep(WATER_KEEP.x,WATER_KEEP.y,site_water(e.x,e.y)))
+		var lev := PackedFloat32Array()
+		var span := int(FLOOR_SMOOTH/FLOOR_STEP)
+		for i in raw.size():
+			var sum := 0.0
+			var ws := 0.0
+			for j in range(maxi(i-span,0),mini(i+span+1,raw.size())):
+				var w := wet[j]+0.001
+				sum += raw[j]*w
+				ws += w
+			lev.append(sum/ws)
+		var bb := Rect2(pts[0],Vector2.ZERO)
+		for p in pts: bb = bb.expand(p)
+		_floors.append({"line": pts, "half": half, "box": bb.grow(half+FLOOR_BLEND), "level": lev})
+
+## The grade at local (x, z): the floors' level over the map's ground, blended
+## to 0 off them (m; 0 off every floor and by the river).
+static func grade(x: float, z: float) -> float:
+	if _floors.is_empty(): shapes()
+	var p := Vector2(x,z)
+	var ws := 0.0
+	var ts := 0.0
+	for f: Dictionary in _floors:
+		var bb: Rect2 = f.box
+		if not bb.has_point(p): continue
+		var pts: PackedVector2Array = f.line
+		var best := INF
+		var at := 0.0
+		var run := 0.0
+		for k in pts.size()-1:
+			var a := pts[k]
+			var ab := pts[k+1]-a
+			var l := ab.length()
+			var t := clampf((p-a).dot(ab)/(l*l),0.0,1.0)
+			var d := p.distance_to(a+ab*t)
+			if d < best:
+				best = d
+				at = run+t*l
+			run += l
+		var half: float = f.half
+		var w := (1.0-smoothstep(half,half+FLOOR_BLEND,best))*smoothstep(0.0,FLOOR_END,at)*smoothstep(0.0,FLOOR_END,run-at)
+		if w <= 0.0: continue
+		var lev: PackedFloat32Array = f.level
+		var fi := clampf(at/FLOOR_STEP,0.0,lev.size()-1.001)
+		var i := int(fi)
+		ts += w*lerpf(lev[i],lev[i+1],fi-i)
+		ws += w
+	if ws <= 0.0: return 0.0
+	var keep := smoothstep(WATER_KEEP.x,WATER_KEEP.y,site_water(x,z))
+	if keep <= 0.0: return 0.0
+	return minf(ws,1.0)*keep*(ts/ws-site_ground(x,z))
 
 ## The highest thing at (x, z): (item, height, part); item -1 off every one,
 ## -2 the low wall or a rib, a column's index, or a boulder (columns' count
@@ -690,6 +825,14 @@ static func tree_keepouts() -> Array:
 	for k in line.size()-1:
 		out.append([line[k],line[k+1],LANE_KEEP])
 	out.append([Vector2(SLOT_X,SLOT_Z.y+TREE_RUN_IN),Vector2(SLOT_X,SLOT_Z.x),SLOT_KEEP])
+	# The skim lines, run on past their ends.
+	for sk: Array in SKIM:
+		var sp: Array = sk[0]
+		var a: Vector2 = sp[0]
+		var b: Vector2 = sp[sp.size()-1]
+		var l: Array = [a+(a-(sp[1] as Vector2)).normalized()*TREE_RUN_IN*0.5]+sp+[b+(b-(sp[sp.size()-2] as Vector2)).normalized()*TREE_RUN_IN*0.5]
+		for k in l.size()-1:
+			out.append([l[k],l[k+1],float(sk[1])+6.0])
 	return out
 
 ## The local box `rise` is 0 outside of.
@@ -699,13 +842,11 @@ static func reach() -> Rect2:
 
 ## --- The study's land --------------------------------------------------------
 
-## The meadow: a gentle roll, rising a little toward the cluster, two low
+## The meadow: the map's own ground under the row (towers_site.gd), two low
 ## outcrops, the rim's low hills far out.
 static func floor_height(x: float, z: float) -> float:
-	var h := ROLL*(0.6*sin(x*0.0061+1.3)*sin(z*0.0047+0.4)+0.4*sin(x*0.0113-z*0.0087+2.1))
-	h += 0.3*sin((x+z)*0.027)
+	var h := site_ground(x,z)
 	var r := Vector2(x,z).length()
-	h += RISE_IN*(1.0-smoothstep(250.0,1100.0,r))
 	if r > MEADOW_R:
 		h += RIM_RISE*smoothstep(MEADOW_R,MEADOW_R+RIM_RUN,r)*(0.8+0.2*sin(atan2(z,x)*5.0))
 	for oc: Array in OUTCROPS:
@@ -805,10 +946,14 @@ static func tallest() -> int:
 
 ## How far (x, z) is from the main lane's middle line.
 static func off_lane(p: Vector2) -> float:
+	return _off(MAIN_LANE,p)
+
+## How far (x, z) is from a polyline.
+static func _off(pts: Array, p: Vector2) -> float:
 	var best := INF
-	for k in MAIN_LANE.size()-1:
-		var a: Vector2 = MAIN_LANE[k]
-		var b: Vector2 = MAIN_LANE[k+1]
+	for k in pts.size()-1:
+		var a: Vector2 = pts[k]
+		var b: Vector2 = pts[k+1]
 		var ab := b-a
 		var t := clampf((p-a).dot(ab)/ab.length_squared(),0.0,1.0)
 		best = minf(best,p.distance_to(a+ab*t))
