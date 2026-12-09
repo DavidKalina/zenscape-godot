@@ -440,7 +440,8 @@ func _piece_keepouts(pcs: RefCounted, x0: float, z0: float, x1: float, z1: float
 			for k in n:
 				var m := a+ab*((k+0.5)/n)
 				if m.x < x0-LANE_PIECE or m.x > x1+LANE_PIECE or m.y < z0-LANE_PIECE or m.y > z1+LANE_PIECE: continue
-				out.append([m,d.y,d.x,maxf(half,1.0),ab.length()*0.5/n])
+				# (Each box runs on by its half width: at a bend the boxes overlap.)
+				out.append([m,d.y,d.x,maxf(half,1.0),ab.length()*0.5/n+maxf(half,1.0)])
 	return out
 
 ## The arches near a world rectangle (`_arches_near`) as six floats each,
@@ -641,6 +642,9 @@ func far_cell(field: RefCounted, cx: int, cz: int) -> Dictionary:
 	var x0 := cx*FAR_CELL
 	var z0 := cz*FAR_CELL
 	var near_arches := _arches_near(field,x0,z0,x0+FAR_CELL,z0+FAR_CELL)
+	# The world's pieces (land_pieces.gd): none on their bare stone.
+	var ps: RefCounted = field.pieces() if field.has_method("pieces") else null
+	if ps != null and not ps.meets(x0,z0,x0+FAR_CELL,z0+FAR_CELL): ps = null
 	var hs := PackedFloat32Array()
 	hs.resize(n*n)
 	var shapes: Array = []
@@ -676,6 +680,7 @@ func far_cell(field: RefCounted, cx: int, cz: int) -> Dictionary:
 			if roll >= want: continue
 			var kind := DENSE if roll < m.x*per.x*FAR_KEEP.x else (GROVE if roll < m.x*per.x*FAR_KEEP.x+m.y*c*per.y*FAR_KEEP.y else LONE)
 			if _by_arch(near_arches,px,pz): continue
+			if ps != null and ps.bare(px,pz): continue
 			var size := SIZE_DENSE if kind == DENSE else (SIZE_GROVE if kind == GROVE else SIZE_LONE)
 			var sc := lerpf(size.x,size.y,_hash01(si,sj,15))
 			var grow := FAR_GROW if kind != LONE else Vector2.ONE
