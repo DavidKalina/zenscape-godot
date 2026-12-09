@@ -180,10 +180,12 @@ func _init() -> void:
 		# heading 350, bending to 15), the eastern towers standing on the
 		# slope's foot; 254 m from the Avenue, 355 m from the Cathedral.
 		{"piece":preload("res://scripts/pieces/towers.gd"),"at":Vector2(800,780),"heading":350,"scale":1.0,"across":1.0,"along":1.0,"tall":1.0},
-		# The hogback: along the rim where the central meadow climbs to the eastern
-		# plain, steep faces west over the meadow, the ground gap (at about
-		# (1341, 1578), floor 466 m) the pass up onto the plain.
-		{"piece":preload("res://scripts/pieces/hogback.gd"),"at":Vector2(1250,1800),"heading":114,"scale":1.0,"tall":1.0,"across":1.0,"along":1.0},
+		# The hogback: a small range on the central meadow's flat between the
+		# north and east river arms, striking about east-west, steep faces north
+		# over a grass bench, back slopes down to the meadow south. Its ground
+		# gap (about (441, -665)) is meadow at the land's level; the skim line
+		# runs along the north foot, through the gap and back along the south.
+		{"piece":preload("res://scripts/pieces/hogback.gd"),"at":Vector2(330,-650),"heading":174.3,"scale":0.55,"tall":1.25,"across":0.85,"along":1.0},
 		# The granite dome on the east lake's west shore, north of the outlet:
 		# its sheer face along the shore looking east-south-east over the water,
 		# its talus running down to the waterline, its back and shoulder on the

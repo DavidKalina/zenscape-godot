@@ -23,8 +23,8 @@ extends RefCounted
 ##  is broken off there in a steep end, mostly hidden in its neighbour)]
 const SLABS := [
 	[-905.0, 320.0, 128.0, 0.72, -20.0, 0.30, 0.60, 0.15],
-	[-710.0, 395.0, 192.0, 0.84, 24.0, 0.12, 0.50, 0.40],
-	[-165.0, 360.0, 150.0, 0.22, -16.0, 0.45, 0.66, 0.45],
+	[-710.0, 360.0, 192.0, 0.84, 24.0, 0.12, 0.50, 0.40],
+	[-130.0, 325.0, 150.0, 0.22, -16.0, 0.45, 0.66, 0.45],
 	[20.0, 300.0, 200.0, 0.64, 30.0, 0.25, 0.60, 0.50],
 	[160.0, 385.0, 170.0, 0.56, -28.0, 0.30, 0.56, 0.60],
 	[440.0, 300.0, 145.0, 0.66, 14.0, 0.40, 0.62, 0.40],
@@ -89,11 +89,11 @@ const APRON_DEG := 38.0
 const BASE_H := 52.0
 const BASE_WAVE := 0.3
 ## The ground gap: between these two u (m), nothing stands.
-const GAP := Vector2(-315.0,-165.0)
+const GAP := Vector2(-350.0,-130.0)
 ## How far (m) out from the spine the range can reach, toward the back and
 ## toward the face (the box `rise` is 0 outside).
 const REACH_BACK := 370.0
-const REACH_FACE := 275.0
+const REACH_FACE := 335.0
 ## The plan's bow: how far (m) the ends swing toward the face, and the half
 ## length the bow is measured over.
 const BOW := 95.0
@@ -144,11 +144,15 @@ const SLOPE_OPEN := 0.12
 ## broken where the joints cross them. One row each: [west end u (m), length
 ## (m), height (m), v of the crest (m), where the point sits (0..1)].
 const RIBS := [
-	[-660.0, 130.0, 24.0, 205.0, 0.7], [-492.0, 76.0, 14.0, 232.0, 0.35],
-	[-150.0, 150.0, 29.0, 214.0, 0.62], [112.0, 58.0, 11.0, 248.0, 0.3],
-	[318.0, 165.0, 32.0, 199.0, 0.72], [553.0, 96.0, 19.0, 238.0, 0.45],
-	[694.0, 64.0, 11.0, 216.0, 0.3],
+	[-660.0, 130.0, 24.0, 265.0, 0.7], [-520.0, 76.0, 14.0, 292.0, 0.35],
+	[-60.0, 110.0, 29.0, 274.0, 0.62], [112.0, 58.0, 11.0, 308.0, 0.3],
+	[318.0, 165.0, 32.0, 259.0, 0.72], [553.0, 96.0, 19.0, 298.0, 0.45],
+	[694.0, 64.0, 11.0, 276.0, 0.3],
 ]
+## The bench: a strip of open grass along the faces' foot, between v BENCH.x
+## and BENCH.y (m), out of the ribs' and the boulders' way and kept free of
+## trees, so a pilot can run the length of the range low under the faces.
+const BENCH := Vector2(115.0,205.0)
 ## The ribs' faces, a share of FACE_DEG's slope.
 const RIB_FACE := 0.8
 ## Talus: under a chute the apron runs out further, a fan (share flatter).
@@ -156,8 +160,8 @@ const TALUS := 0.3
 ## Fallen boulders on the face side: how many, from v BOULDER_V out
 ## BOULDER_RUN m, thinning out and getting smaller; heights (m).
 const BOULDERS := 80
-const BOULDER_V := 115.0
-const BOULDER_RUN := 140.0
+const BOULDER_V := 92.0
+const BOULDER_RUN := 200.0
 const BOULDER_TALL := Vector2(3.0,15.0)
 const BOULDER_SEED := 7
 ## The study's meadow rises toward the range by this much (m) over about
@@ -336,6 +340,7 @@ static func boulders(u: float, v: float) -> float:
 			if bu > GAP.x-25.0 and bu < GAP.y+25.0: continue
 			var k := rng.randf()
 			var bv := BOULDER_V+BOULDER_RUN*k*k
+			if bv > BENCH.x-10.0 and bv < BENCH.y+10.0: continue
 			var h := lerpf(BOULDER_TALL.y,BOULDER_TALL.x,k)*rng.randf_range(0.55,1.0)
 			var row := [bu,bv,h*rng.randf_range(0.9,1.5),h]
 			var c := int(floor((bu+HALF+60.0)/JOINT_CELL))
@@ -378,7 +383,7 @@ static func _range(u: float, v: float) -> Vector2:
 		if h > best:
 			best = h
 			who = i
-	if v > 100.0:
+	if v > 75.0:
 		var rb := ribs(u,v)
 		if rb > best:
 			best = rb
@@ -408,6 +413,27 @@ static func rise(x: float, z: float) -> float:
 	var f := frame(x,z)
 	if f.y < -REACH_BACK or f.y > REACH_FACE: return 0.0
 	return _range(f.x,f.y).x
+
+## The skim lanes kept free of trees (scripts/endless/tree_plan.gd): [from,
+## to, half width], local m. The bench along the faces' foot, the ground gap
+## straight through, and the back slopes' foot, each run on past the ends.
+const LANE_RUN := 250.0
+const LANE_HALF := 110.0
+const BACK_LANE := -290.0
+
+static func tree_keepouts() -> Array:
+	var out: Array = []
+	var gx := gap_middle().x
+	out.append([Vector2(gx,spine_z(gx)+BACK_LANE-LANE_RUN),Vector2(gx,spine_z(gx)+REACH_FACE+LANE_RUN),LANE_HALF])
+	# The notch, the higher line, narrower.
+	out.append([Vector2(NOTCH_U,spine_z(NOTCH_U)+BACK_LANE-LANE_RUN),Vector2(NOTCH_U,spine_z(NOTCH_U)+REACH_FACE+LANE_RUN),LANE_HALF*0.7])
+	for v: float in [(BENCH.x+BENCH.y)*0.5,BACK_LANE]:
+		var x := -HALF-LANE_RUN
+		while x < HALF+LANE_RUN:
+			var x1 := minf(x+150.0,HALF+LANE_RUN)
+			out.append([Vector2(x,spine_z(x)+v),Vector2(x1,spine_z(x1)+v),LANE_HALF])
+			x = x1
+	return out
 
 ## The local box `rise` is 0 outside of.
 static func reach() -> Rect2:
@@ -560,6 +586,9 @@ static func trees() -> Array:
 			# gap's lane.
 			if z < spine_z(x) and absf(x-NOTCH_U) < NOTCH_W*0.5+NOTCH_CLEAR: continue
 			if absf(x-gap_x) < 45.0 and absf(z-spine_z(x)) < 450.0: continue
+			# None on the skim lanes: the bench and the back slopes' foot.
+			var lv := z-spine_z(x)
+			if (lv > BENCH.x-20.0 and lv < BENCH.y+20.0) or absf(lv-BACK_LANE) < 40.0: continue
 			var p := Vector2(x,z)
 			var near := false
 			for t: Dictionary in out:
