@@ -187,8 +187,10 @@ func _init() -> void:
 		# The granite dome on the east lake's west shore, north of the outlet:
 		# its sheer face along the shore looking east-south-east over the water,
 		# its talus running down to the waterline, its back and shoulder on the
-		# valley side behind.
-		{"piece":preload("res://scripts/pieces/dome.gd"),"at":Vector2(2060.0,-3060.0),"heading":20.0,"scale":1.0,"tall":1.0,"across":1.0,"along":1.0},
+		# valley side behind. Narrowed (across, along) and set 70 m south so a
+		# low line runs round it: the north side clear of the hills' toe, a
+		# grass valley between it and the shoulder (dome.gd SKIM_LINE).
+		{"piece":preload("res://scripts/pieces/dome.gd"),"at":Vector2(2063.0,-2995.0),"heading":20.0,"scale":1.0,"tall":1.0,"across":0.88,"along":0.82},
 	]
 
 ## FINS as LandField's `vale_fins` rows (16 floats each).

@@ -6,8 +6,12 @@ extends RefCounted
 ## talus at its foot. The other sides are slabs that steepen toward the
 ## ground, a subsidiary bulge on the south-west so the outline is not one
 ## curve, and loose exfoliation shells lying on them. A gently rounded bald
-## top to land on. A smaller shoulder dome to the west, joined by a wooded
-## saddle.
+## top to land on. A smaller shoulder dome to the west, a grass valley
+## between them crossed by a low saddle.
+##
+## A low line runs round it (SKIM_LINE): along the south foot, up the valley
+## behind over the saddle, down the north side and back along the face's foot
+## just out from the talus; trees keep off it (`tree_keepouts`).
 ##
 ## Its weathering is a few named features, each with a cause, not noise:
 ## - shells: curved slabs 5 to 15 m thick, each running part of the way
@@ -123,17 +127,20 @@ const ARCH_BACK := 17.0
 ## The talus at the face's foot: its height there as a share of the face's
 ## top, and how far out it runs (m, where the face is tallest); then the
 ## cones under the broken parts, a row each: [z, half-width (m), added
-## share].
-const TALUS_SHARE := 0.15
-const TALUS_RUN := 95.0
+## share]. Short and steep, so the water (or the shore's flat) comes in close
+## under the face and the low line along it runs clear of the scree.
+const TALUS_SHARE := 0.1
+const TALUS_RUN := 62.0
 const CONES := [[-318.0,38.0,0.3],[-122.0,55.0,0.3],[-40.0,48.0,0.25],[66.0,30.0,0.2],[214.0,42.0,0.3]]
 ## The talus cone at the gully's mouth: where along it (share), its height
 ## (m) and run (m).
 const MOUTH_AT := 0.93
 const MOUTH_H := 13.0
 const MOUTH_RUN := 70.0
-## The shoulder dome: its middle, height and run (round), its profile.
-const SHOULDER := Vector2(-430.0,70.0)
+## The shoulder dome: its middle, height and run (round), its profile. Far
+## enough west that a grass valley about 100 m wide runs between its foot and
+## the main dome's.
+const SHOULDER := Vector2(-560.0,70.0)
 const SHOULDER_H := 108.0
 const SHOULDER_RUN := 175.0
 const SHOULDER_POW := 2.2
@@ -143,7 +150,8 @@ const SHOULDER_SQUASH := Vector2(1.18,0.86)
 const SHOULDER_SHELL := Vector3(0.72,6.0,2.6)
 ## The saddle between them: its height (m), half-width (m), and the share of
 ## the line between the two highs it runs along (from the shoulder's end).
-const SADDLE_H := 52.0
+## Low: a grass hump on the floor of the valley the low line runs up.
+const SADDLE_H := 12.0
 const SADDLE_W := 95.0
 const SADDLE_SPAN := Vector2(0.15,0.75)
 ## Where the parts meet, the seam is rounded over this many m.
@@ -163,6 +171,9 @@ const BOULDER_OUT := 45.0
 const BOULDER_TALL := Vector2(3.0,15.0)
 const TOP_BOULDERS := 6
 const BOULDER_SEED := 7
+## No boulders where the talus stands lower than this (m): its outer apron and
+## the shore under the face are kept clear for the low line.
+const TALUS_LOW := 10.0
 ## The top's soil pocket (its middle and radius, m), where a few trees grow.
 const POCKET := Vector2(88.0,-162.0)
 const POCKET_R := 26.0
@@ -180,7 +191,7 @@ const RIM_RISE := 70.0
 ## The low rock outcrops out in the meadow, a row each: [x, z, height (m),
 ## run along, run across (m), bearing of its long axis (rad)].
 const OUTCROPS := [[860.0,470.0,14.0,85.0,38.0,1.15],[-880.0,-340.0,22.0,120.0,55.0,0.35]]
-## Trees: groves out in the meadow, the saddle's wood, the foot, the gully,
+## Trees: groves out in the meadow, the saddle's (off the low line), the foot, the gully,
 ## the ledges, the top's pocket; their heights (m).
 const GROVES := 60
 ## Groves placed by hand (in sight of the start and the face pass), a row
@@ -196,6 +207,16 @@ const TREES_LEDGE := 14
 const TREES_TOP := 5
 const TREE_TALL := Vector2(6.0,24.0)
 const TREE_SEED := 31
+
+## The low line round the piece (local m): from the south-east along the south
+## foot, up the valley between the dome and the shoulder, over the saddle, down
+## the north side to the face's north end; then back south along the face
+## SKIM_OUT m out from its line (`skim_line`). Trees keep SKIM_KEEP m off it.
+const SKIM_LINE := [Vector2(420.0,400.0),Vector2(230.0,370.0),Vector2(0.0,410.0),Vector2(-170.0,370.0),
+	Vector2(-270.0,230.0),Vector2(-335.0,60.0),Vector2(-330.0,-70.0),Vector2(-300.0,-170.0),
+	Vector2(-250.0,-270.0),Vector2(-135.0,-355.0),Vector2(20.0,-425.0),Vector2(235.0,-515.0)]
+const SKIM_OUT := 85.0
+const SKIM_KEEP := 40.0
 
 ## --- The parts -----------------------------------------------------------
 
@@ -511,6 +532,10 @@ static func _boulders_ready() -> void:
 		var p := parts(x,z)
 		var rock := maxf(p.x,p.w)
 		var near := 0.0
+		# Off the face's side of the meadow and the talus's outer, lower part:
+		# the low line runs there.
+		var front := x > face_x(z)
+		if front and p.w < TALUS_LOW: continue
 		if rock > 0.5 and rock < 22.0: near = 1.0 if p.w > 0.5 else 0.5
 		elif rock <= 0.5:
 			# Out on the meadow: thinning with distance from the foot.
@@ -717,6 +742,38 @@ static func reach() -> Rect2:
 	return Rect2(x0,z0,x1-x0,z1-z0)
 
 ## --- Trees ---------------------------------------------------------------
+
+## The low line as one closed run of local points: SKIM_LINE, then south
+## along the face SKIM_OUT m out from it, back to the start.
+static var _skim: Array = []
+static func skim_line() -> Array:
+	if not _skim.is_empty(): return _skim
+	var out: Array = SKIM_LINE.duplicate()
+	var z := -420.0
+	while z <= 330.0:
+		out.append(Vector2(face_x(z)+SKIM_OUT,z))
+		z += 125.0
+	out.append(SKIM_LINE[0])
+	_skim = out
+	return out
+
+## The low line's lanes for the map's trees (tree_plan.gd): [from, to, half
+## width (m)] each, local.
+static func tree_keepouts() -> Array:
+	var out: Array = []
+	var line := skim_line()
+	for k in line.size()-1:
+		out.append([line[k],line[k+1],SKIM_KEEP])
+	return out
+
+## Whether local (x, z) lies within SKIM_KEEP m of the low line.
+static func on_skim(p: Vector2) -> bool:
+	var line := skim_line()
+	for k in line.size()-1:
+		var a: Vector2 = line[k]
+		var b: Vector2 = line[k+1]
+		if Geometry2D.get_closest_point_to_segment(p,a,b).distance_to(p) < SKIM_KEEP: return true
+	return false
 
 ## The trees: [{at: Vector3 (base on the ground), tall: m, where: "meadow",
 ## "saddle", "foot", "gully", "ledge" or "top"}], the same every call. None
