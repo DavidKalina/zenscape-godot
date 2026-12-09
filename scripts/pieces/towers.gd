@@ -136,7 +136,7 @@ const WALL_SAG := 0.15
 ## apron runs SCREE_RUN m out per metre of its height; under a bold crack it
 ## builds a cone CONE times taller.
 const TALUS_H := 7.0
-const SCREE_RUN := 1.8
+const SCREE_RUN := 2.8
 const CONE := 1.6
 ## The rim of a top rounds over this many metres in from its edge.
 const LIP := 3.0
@@ -1168,8 +1168,8 @@ static func ground(x: float, z: float) -> Color:
 	var part := int(t.z)
 	if part == 1:
 		# The apron: scree, thinning to grass tongues at its outer edge.
-		var sc := smoothstep(0.3,2.5,t.y)
-		var so := tongue(x,z)*(1.0-smoothstep(1.0,4.5,t.y))
+		var sc := smoothstep(0.2,1.5,t.y)
+		var so := smoothstep(0.5,0.8,tongue(x,z))*(1.0-smoothstep(0.6,3.5,t.y))
 		return Color(0.0,sc*(1.0-so),so)
 	var flat := smoothstep(SOIL_FLAT.x,SOIL_FLAT.y,normal(x,z).y)
 	if t.x == -2.0 or t.x >= _cols.size():
