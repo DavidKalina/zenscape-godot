@@ -159,6 +159,10 @@ struct Config {
 	// tree_plan.gd `tree_line` (the world's, else TREE_LINE).
 	double tree_line_x = 60.0, tree_line_y = 82.0;
 	double gap = 0.0, lane_open = 0.0;
+	// tree_plan.gd `gap_dense` and `dense_per` (the dense woods' gap spread and
+	// the far plan's dense density, both following the woods' gap).
+	F2 gap_dense = GAP_DENSE;
+	float dense_per = DENSITY[0];
 	std::vector<Vector3> dims;
 	std::vector<float> weights;
 	FNL forest, clump, lane, lane_warp, clearing, meadow_keep, copse;
@@ -460,7 +464,7 @@ struct Planner {
 		if (cfg.share <= 0.0) return out;
 		const double gap = cfg.gap;
 		const double rm = r_most();
-		const double reach_most = rm * maxf(SIZE_LONE.y, SIZE_DENSE.y) * maxf(WIDE_LONE.y, WIDE_DENSE.y) * SPACE_AT * 2.0 + gap * maxf(GAP_GROVE.y, GAP_DENSE.y);
+		const double reach_most = rm * maxf(SIZE_LONE.y, SIZE_DENSE.y) * maxf(WIDE_LONE.y, WIDE_DENSE.y) * SPACE_AT * 2.0 + gap * maxf(GAP_GROVE.y, cfg.gap_dense.y);
 		const int64_t border = int64_t(std::ceil(reach_most * BORDER / SLOT)) + 1;
 		const int64_t i0 = floori(x0 / SLOT) - border;
 		const int64_t j0 = floori(z0 / SLOT) - border;
@@ -502,7 +506,7 @@ struct Planner {
 				const F2 wide = kind == LONE ? WIDE_LONE : WIDE_DENSE;
 				const double sc = lerpf(sizes.x, sizes.y, hash01(si, sj, 5));
 				const double wd = lerpf(wide.x, wide.y, hash01(si, sj, 6));
-				const F2 spread = kind == DENSE ? GAP_DENSE : GAP_GROVE;
+				const F2 spread = kind == DENSE ? cfg.gap_dense : GAP_GROVE;
 				const double g = gap * (kind == LONE ? GAP_LONE : lerpf(spread.x, spread.y, hash01(si, sj, 7)));
 				Cand c;
 				c.px = px;
@@ -525,7 +529,7 @@ struct Planner {
 		}
 		std::vector<int32_t> grid(size_t(n * n), -1);
 		std::vector<uint8_t> kept(cand.size(), 0);
-		const double gap_most = gap * maxf(GAP_GROVE.y, GAP_DENSE.y);
+		const double gap_most = gap * maxf(GAP_GROVE.y, cfg.gap_dense.y);
 		const double r_reach = rm * maxf(SIZE_LONE.y, SIZE_DENSE.y) * maxf(WIDE_LONE.y, WIDE_DENSE.y) * SPACE_AT;
 		for (size_t k = 0; k < cand.size(); ++k) {
 			const Cand &c = cand[k];
@@ -600,7 +604,7 @@ struct Planner {
 		godot::PackedFloat32Array ws;
 		ws.resize((n - 2) * (n - 2));
 		float *wp = ws.ptrw();
-		const Vector3 per = Vector3(DENSITY[0], DENSITY[1], DENSITY[2]) * float(FAR_SLOT) * float(FAR_SLOT) / float(10000.0);
+		const Vector3 per = Vector3(cfg.dense_per, DENSITY[1], DENSITY[2]) * float(FAR_SLOT) * float(FAR_SLOT) / float(10000.0);
 		for (int64_t j = 1; j < n - 1; ++j) {
 			for (int64_t i = 1; i < n - 1; ++i) {
 				const int64_t si = i0 + i;
@@ -808,7 +812,7 @@ protected:
 	}
 
 public:
-	int64_t version() const { return 1; }
+	int64_t version() const { return 2; }
 
 	int64_t hash_check(int64_t a, int64_t b, int64_t c, int64_t d) const { return int64_t(zstrees::hash4(a, b, c, d)); }
 
@@ -825,6 +829,9 @@ public:
 		}
 		cfg.gap = double(d.get("gap", 0.0));
 		cfg.lane_open = double(d.get("lane_open", 0.0));
+		const Vector2 gd = d.get("gap_dense", Vector2(zstrees::GAP_DENSE.x, zstrees::GAP_DENSE.y));
+		cfg.gap_dense = zstrees::F2{gd.x, gd.y};
+		cfg.dense_per = float(double(d.get("dense_per", double(zstrees::DENSITY[0]))));
 		const PackedVector3Array dims = d.get("dims", PackedVector3Array());
 		cfg.dims.assign(dims.ptr(), dims.ptr() + dims.size());
 		const PackedFloat32Array w = d.get("weights", PackedFloat32Array());

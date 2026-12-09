@@ -65,7 +65,7 @@ const GAP_DENSE := Vector2(1.0,1.5)
 ## wide enough to fly through flat out; --woods-gap=old (or 1) the old
 ## spacing, --woods-gap=X X times GAP_DENSE. The groves, copses, lone trees
 ## and the woods' edge (where the dense weight fades into grove) keep theirs.
-const WOODS_GAP := 1.0
+const WOODS_GAP := 1.5
 const GAP_GROVE := Vector2(1.5,3.2)
 const GAP_LONE := 9.0
 ## A slot's chance of a candidate, by kind (the rank thins them after).
@@ -202,13 +202,14 @@ func _init(land_seed := 1, forest_share := 1.0, variant_dims: Array = [], arch_f
 	_weights = variant_weights()
 	set_woods_gap(woods_gap())
 
-## --woods-gap=X (X times GAP_DENSE; `old` 1), else WOODS_GAP.
-static func woods_gap() -> float:
+## --woods-gap=X (X times GAP_DENSE; `old` 1), else the world's (its flora
+## `woods_gap`, `world_gap`).
+static func woods_gap(world_gap := WOODS_GAP) -> float:
 	for a: String in preload("res://scripts/launch_args.gd").user_args():
 		if a.begins_with("--woods-gap="):
 			var v := a.get_slice("=",1)
 			return 1.0 if v == "old" else maxf(v.to_float(),0.1)
-	return WOODS_GAP
+	return world_gap
 
 ## The dense woods' gaps `scale` times GAP_DENSE, and the far plan's dense
 ## density with them: DENSITY.x (measured at GAP_DENSE) over the square of
@@ -219,9 +220,12 @@ func set_woods_gap(scale: float) -> void:
 
 ## The far plan's dense density at `scale` over GAP_DENSE's (see set_woods_gap).
 func dense_ratio(scale: float) -> float:
+	return dense_ratio_of(dims,scale)
+
+static func dense_ratio_of(variant_dims: Array, scale: float) -> float:
 	var r := 0.0
-	for d: Vector3 in dims: r += d.x
-	r /= maxf(dims.size(),1)
+	for d: Vector3 in variant_dims: r += d.x
+	r /= maxf(variant_dims.size(),1)
 	var reach := 2.0*r*(SIZE_DENSE.x+SIZE_DENSE.y)*0.5*(WIDE_DENSE.x+WIDE_DENSE.y)*0.5*SPACE_AT
 	var g := WorldScale.opening(TOY_GAP)*(GAP_DENSE.x+GAP_DENSE.y)*0.5
 	# Measured 2026-12-08 (scratch/woods.gd, 5 dense spots, default world):
