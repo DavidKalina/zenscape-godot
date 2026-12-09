@@ -181,6 +181,9 @@ const Site = preload("res://scripts/pieces/towers_site.gd")
 const SKIM := [
 	[[Vector2(250.0,140.0),Vector2(91.0,140.0),Vector2(-20.0,150.0)],40.0,0.3,90.0],
 	[[Vector2(-20.0,230.0),Vector2(-160.0,262.0),Vector2(-320.0,330.0),Vector2(-320.0,700.0),Vector2(-160.0,850.0),Vector2(-20.0,960.0)],32.0,0.6,140.0],
+	# The slot's exit: out of its south mouth on a diagonal onto the west
+	# cross (not a square turn).
+	[[Vector2(91.0,300.0),Vector2(91.0,225.0),Vector2(175.0,155.0),Vector2(250.0,140.0)],28.0,0.3,90.0],
 ]
 ## The floors graded along their line: the main lane (run on to the north and
 ## to the river at the south), the slot and the skim lines: [points, half (m),
