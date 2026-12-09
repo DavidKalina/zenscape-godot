@@ -65,6 +65,10 @@ const GAP_DENSE := Vector2(1.0,1.5)
 ## wide enough to fly through flat out; --woods-gap=old (or 1) the old
 ## spacing, --woods-gap=X X times GAP_DENSE. The groves, copses, lone trees
 ## and the woods' edge (where the dense weight fades into grove) keep theirs.
+## A world may set its own in its flora (`woods_gap`). 1.5 chosen 2026-12-08:
+## steered low passes knocked a third fewer trees on the default world and a
+## quarter as many on Nahanni, and the woods still read as woods from 150 m;
+## 2.0 read as open parkland from inside.
 const WOODS_GAP := 1.5
 const GAP_GROVE := Vector2(1.5,3.2)
 const GAP_LONE := 9.0
