@@ -73,7 +73,7 @@ const PAINT_CELL := 2
 const BAKE_VERSION := 4
 const BAKE_DIR := "user://piece_bake"
 ## Pale granite (sRGB).
-const STONE := Color(0.80,0.77,0.71)
+const STONE := Color(0.79,0.78,0.75)
 ## The river distance a painted vertex carries (the shader's mark: no river
 ## is ever this far).
 const PAINT_MARK := 2000.0
@@ -593,6 +593,21 @@ func trees_in(x0: float, z0: float, x1: float, z1: float) -> PackedVector3Array:
 			if t.x >= x0 and t.x < x1 and t.y >= z0 and t.y < z1: out.append(t)
 	return out
 
+## A piece's trees (its `trees()`) kept: those tagged "where" other than
+## TREES_NOT_OWN (or "own": true), and the rest where it lifts the land over
+## TREES_LIFT m; none within its `tree_keepouts()` lanes' half width and
+## TREES_LANE m (world), nor on its bare stone or scree.
+const TREES_NOT_OWN := ["meadow","lone"]
+const TREES_LIFT := 1.0
+const TREES_LANE := 4.0
+
+## Whether world point `l` lies within a lane of `lanes` ([from, to, half
+## width] each, world) and `pad` m.
+static func _on_lane(lanes: Array, l: Vector2, pad: float) -> bool:
+	for lane: Array in lanes:
+		if Geometry2D.get_closest_point_to_segment(l,lane[0],lane[1]).distance_to(l) < float(lane[2])+pad: return true
+	return false
+
 ## Piece `i`'s trees in the world (Vector3(x, z, size)), kept for the run.
 static var _trees := {}
 func trees_of(i: int) -> PackedVector3Array:
@@ -604,9 +619,13 @@ func trees_of(i: int) -> PackedVector3Array:
 	if got != null: return got
 	var out := PackedVector3Array()
 	if s.has_method("trees"):
+		var lanes: Array = []
+		if s.has_method("tree_keepouts"):
+			for lane: Array in s.tree_keepouts(): lanes.append([to_world(i,lane[0]),to_world(i,lane[1]),float(lane[2])*_scale[i]])
 		for t: Variant in s.trees():
 			var l := Vector2.ZERO
 			var size := 0.0
+			var own := false
 			if t is Vector3:
 				l = Vector2(t.x,t.y)
 				size = t.z
@@ -615,8 +634,13 @@ func trees_of(i: int) -> PackedVector3Array:
 				var at: Variant = t.get("at",Vector2.ZERO)
 				l = Vector2(at.x,at.z) if at is Vector3 else at
 				size = float(t.get("tall",t.get("size",0.0)))
+				own = bool(t.get("own",false)) or (t.has("where") and not String(t.where) in TREES_NOT_OWN)
 			else: continue
 			var w := to_world(i,l)
+			# Only where the piece lifts the land or marks the tree its own: its
+			# study's meadow would stand on top of the map's forest.
+			if not own and _rise_own(i,w.x,w.y) < TREES_LIFT: continue
+			if _on_lane(lanes,w,TREES_LANE) or bare(w.x,w.y): continue
 			out.append(Vector3(w.x,w.y,size*_scale[i]))
 	_bake_lock.lock()
 	_trees[key] = out
