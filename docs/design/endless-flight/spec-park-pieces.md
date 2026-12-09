@@ -1,0 +1,118 @@
+# Spec: park pieces (loop `park-pieces`)
+
+Three new greybox land pieces, each a standalone scene the user launches and
+flies, in the same form as the fin ridge (`scripts/pieces/fin_ridge.gd`,
+`studies/piece_fin_ridge.tscn`). The user judges each by flying it. Placing
+them in the Nahanni map is NOT part of this loop; it comes after the user
+has flown them.
+
+## Lanes (all at once, one agent each, no trunk)
+
+| Lane | Branch | Piece file | Study | Launcher |
+|---|---|---|---|---|
+| dome | `lane/dome` | `scripts/pieces/dome.gd` | `studies/piece_dome.tscn/.gd` | `run-piece-dome.command/.cmd` |
+| towers | `lane/towers` | `scripts/pieces/towers.gd` | `studies/piece_towers.tscn/.gd` | `run-piece-towers.command/.cmd` |
+| hogback | `lane/hogback` | `scripts/pieces/hogback.gd` | `studies/piece_hogback.tscn/.gd` | `run-piece-hogback.command/.cmd` |
+
+Each lane adds new files only. No lane edits a shared file, another lane's
+files, the stamper (`scripts/endless/land_pieces.gd`), the Nahanni profile,
+or any C++.
+
+## What every piece must be
+
+- **One piece file** of static functions of local (x, z) only, no scene
+  state, the piece centred on its own origin, every size a named constant
+  at the top (one edit retunes it). It provides at least:
+  - `height(x, z)`: the study's land (the piece on the study's own ground).
+  - `rise(x, z)`: the piece alone, as height over whatever ground it is
+    stamped on, eased to 0 at its foot. `reach()`: its footprint as a Rect2.
+    These are the stamper's contract; match the signatures in
+    `fin_ridge.gd`. `rise` must be cheap: time it and report microseconds
+    per call (the scarp's 1.9 µs made its map chunks build in 19 ms).
+  - `is_rock(x, z)` or `rock(x, z)`: bare rock vs grass.
+  - `tint(x, z)`: 0..1, how much of the surface is the piece's own pale
+    granite (the study paints with it; the map cannot use it yet).
+- **A study scene** copied in form from `studies/piece_fin_ridge.gd` (land
+  mesh, collision, greybox trees, the flyable plane, R to reset, `--at=`,
+  `--alt=`, `--heading=`). Cliffs use the diagonal cell split from
+  `studies/piece_scarp.gd` (`SPLIT_GAP`) so edges are not saw-toothed. The
+  land builds in about 2 s or less.
+- **Setting:** open meadow around the piece with scattered greybox trees,
+  enough ground on every side to approach it, circle it and leave. Flat
+  greybox colours: grass green, rock grey-brown, the piece's granite pale.
+- **No overhangs** (it is a height field). No arches or bridges.
+- **Start:** the plane in the air, a few hundred metres out, pointed at the
+  piece's best approach.
+
+## The pieces
+
+Sizes are first guesses the user will change after flying.
+
+### Dome
+A granite dome standing alone in a meadow.
+- A smooth rounded mass, about 800 by 600 m at the base and 320 m tall,
+  not a hemisphere: longer than wide, its high point off-centre.
+- One side sheared off into a single near-vertical face, about 250 m tall
+  and slightly curved in plan, with a talus apron at its foot. Flying along
+  the face is the main pass.
+- The other sides are smooth slabs that steepen toward the ground, with two
+  or three faint concentric shells (low steps a few metres high) around
+  them.
+- A bald top about 80 m across, flat enough to land on.
+- A smaller shoulder dome, about a third of the height, joined to it by a
+  saddle on the side away from the face.
+- Bare pale granite everywhere above the lower slopes; grass and a few
+  trees only on the saddle, the lowest slopes and the talus.
+
+### Towers
+A cluster of granite towers in open ground, with lanes to fly between them.
+- Nine to twelve pillars over about 900 by 600 m of meadow. Heights 80 to
+  220 m, bases 40 to 90 m across, slightly tapered, near-vertical sides,
+  tops flat or rounded with a few trees. No two the same; not on a grid.
+- The lanes are the point. One wide main lane straight through the cluster
+  (about 120 m between walls), two or three medium lanes (about 70 m) that
+  bend, and one tight gap. Measure the plane's wingspan and make the tight
+  gap about three wingspans wide. The lanes are level meadow at ground
+  height.
+- Two of the pillars are joined by a low rock wall (a saddle about a third
+  of their height) to fly over rather than through.
+- The tallest pillar stands near the middle and is visible from every
+  approach.
+- Vertical jointing on the walls (shallow vertical grooves), pale granite.
+
+### Hogback
+A small range of tilted slabs that divides open ground in two, with gaps
+through it.
+- About 1.8 km long, gently curved in plan, made of six to eight tilted
+  slabs standing in a row and overlapping at their ends. Each slab is 250
+  to 400 m long and 120 to 200 m tall.
+- Every slab has the same lean: on one side of the range a long back slope
+  of about 30 to 35 degrees, grass with trees; on the other a steep bare
+  rock face of about 65 to 75 degrees. Each slab's crest rises to a point
+  toward one end, so the range's skyline is a row of teeth of different
+  heights, not a wall.
+- Two ways through: a gap at ground level about 150 m wide between two
+  slabs, and a higher notch about 60 m wide in a saddle roughly half-way up.
+- Open meadow on both sides, so the range is met from either side.
+- Rock faces pale; back slopes grass.
+
+## Proof, per lane (prototype rules, AGENTS.md)
+
+- Headless import and `tools/smoke.py` on the lane's study: PASS.
+- Rendered stills the agent opens, judges and iterates on (`tools/shot.py`
+  or a drive script): top-down, the start view, a low view of the main pass
+  (the dome's face; down the towers' main lane; through the hogback's gap),
+  and a side view that shows the profile. Windowed runs: one at a time,
+  short, watchdog-quit, `-- --no-title`; other lanes are capturing too.
+- A throwaway driver through the real play loop (`scratch/`, uncommitted):
+  the plane spawns and flies; flown level into rock it is stopped at the
+  face; it flies the main pass without touching (dome: along the face;
+  towers: the main lane and the tight gap; hogback: the ground gap and the
+  notch).
+- No committed tests, no sweeps, no full suite.
+
+## Done
+
+Three lane commits on their branches, merged into `iter/park-pieces`, all
+three smoke checks passing on the merge, and a short handoff beside this
+spec: the launch commands, the constants to retune, and what looks wrong.
