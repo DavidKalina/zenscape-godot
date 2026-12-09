@@ -1,8 +1,9 @@
 #!/bin/zsh
-# The Nahanni map, started in the air over the central meadow, west of the
-# hogback on the meadow's eastern rim and lined up on its ground gap (the
-# hogback: scripts/endless/world/profiles/nahanni.gd `pieces`). The gap's floor
-# is the rim, about 300 m over the meadow: climb gently on the way in.
+# The Nahanni map, started low over the central meadow south-west of the
+# hogback (scripts/endless/world/profiles/nahanni.gd `pieces`), on its skim
+# line: over the river arm, along the faces' north foot on the grass
+# bench, right through the ground gap at about (441, -665), out onto the
+# meadow and back west along the back slopes' foot.
 # Double-click, or from a terminal
 #   ./run-nahanni-hogback.command
 #   ./run-nahanni-hogback.command --weight=heavy
@@ -11,7 +12,7 @@
 set -u
 cd "${0:A:h}"
 if [[ -n "${GODOT_BIN:-}" ]]; then export GODOT="$GODOT_BIN"; fi
-python3 tools/play.py -- --world=nahanni --at=610,1252 --alt=360 --heading=114 "$@"
+python3 tools/play.py -- --world=nahanni --at=-330,-250 --alt=12 --heading=15 "$@"
 launch_status=$?
 if (( launch_status != 0 )) && [[ -t 0 ]]; then read -r "launch_reply?Press Return to close this window."; fi
 exit "$launch_status"

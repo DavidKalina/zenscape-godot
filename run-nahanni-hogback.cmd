@@ -1,12 +1,13 @@
 @echo off
-rem The Nahanni map, started in the air over the central meadow, west of the
-rem hogback on the meadow's eastern rim and lined up on its ground gap (the
-rem hogback: scripts/endless/world/profiles/nahanni.gd `pieces`). The gap's
-rem floor is the rim, about 300 m over the meadow: climb gently on the way in.
+rem The Nahanni map, started low over the central meadow south-west of the
+rem hogback (scripts/endless/world/profiles/nahanni.gd `pieces`), on its skim
+rem line: over the river arm, along the faces' north foot on the grass
+rem bench, right through the ground gap at about (441, -665), out onto the
+rem meadow and back west along the back slopes' foot.
 rem Double-click, or from PowerShell
 rem   .\run-nahanni-hogback.cmd
 rem Extra arguments are the game's launch flags (a later --at= / --alt= /
 rem --heading= wins). Runs tools/play.py like run-endless-flight.cmd.
 cd /d "%~dp0"
-python tools\play.py -- --world=nahanni --at=610,1252 --alt=360 --heading=114 %*
+python tools\play.py -- --world=nahanni --at=-330,-250 --alt=12 --heading=15 %*
 if errorlevel 1 pause
