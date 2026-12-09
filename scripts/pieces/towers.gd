@@ -136,7 +136,7 @@ const WALL_SAG := 0.15
 ## apron runs SCREE_RUN m out per metre of its height; under a bold crack it
 ## builds a cone CONE times taller.
 const TALUS_H := 7.0
-const SCREE_RUN := 1.8
+const SCREE_RUN := 2.8
 const CONE := 1.6
 ## The rim of a top rounds over this many metres in from its edge.
 const LIP := 3.0
@@ -179,16 +179,30 @@ const Site = preload("res://scripts/pieces/towers_site.gd")
 ## C and N and comes back down into the main lane by its north mouth (out on
 ## the slope itself the ground climbs 50 in 100).
 const SKIM := [
-	[[Vector2(250.0,140.0),Vector2(91.0,140.0),Vector2(-20.0,150.0)],40.0],
-	[[Vector2(-20.0,230.0),Vector2(-160.0,262.0),Vector2(-320.0,330.0),Vector2(-320.0,700.0),Vector2(-160.0,850.0),Vector2(-20.0,960.0)],32.0],
+	[[Vector2(250.0,140.0),Vector2(91.0,140.0),Vector2(-20.0,150.0)],40.0,0.3,90.0],
+	[[Vector2(-20.0,230.0),Vector2(-160.0,262.0),Vector2(-320.0,330.0),Vector2(-320.0,700.0),Vector2(-160.0,850.0),Vector2(-20.0,960.0)],32.0,0.6,140.0],
+	# The slot's exit: out of its south mouth on a diagonal onto the west
+	# cross (not a square turn).
+	[[Vector2(91.0,300.0),Vector2(91.0,225.0),Vector2(175.0,155.0),Vector2(250.0,140.0)],28.0,0.3,90.0],
 ]
-## The floors graded level across: the main lane (run on to the north and to
-## the river at the south), the slot and the skim lines: [points, half (m)].
-## Each blends to the map's ground over FLOOR_BLEND m past its half and over
-## FLOOR_END m at its ends, and keeps off the river (WATER_KEEP).
-const MAIN_FLOOR := [[Vector2(105.0,-460.0),Vector2(-20.0,20.0),Vector2(-20.0,700.0),Vector2(-20.0,1020.0)],56.0]
+## The floors graded along their line: the main lane (run on to the north and
+## to the river at the south), the slot and the skim lines: [points, half (m),
+## cross (the share of the ground's slope across the line kept: 0 level
+## across, so a line on a slope is a shelf with a cut bank), blend (m)]. Each
+## blends to the map's ground over its blend (FLOOR_BLEND if none, uneven
+## along the line by BLEND_WANDER) past its half and over FLOOR_END m at its
+## ends, and keeps off the river (WATER_KEEP).
+const MAIN_FLOOR := [[Vector2(105.0,-460.0),Vector2(-20.0,20.0),Vector2(-20.0,700.0),Vector2(-20.0,1020.0)],56.0,0.15,90.0]
 const SLOT_FLOOR := [[Vector2(91.0,20.0),Vector2(91.0,760.0)],18.0]
 const FLOOR_BLEND := 70.0
+const BLEND_WANDER := 0.35
+## Low swells (m) left on a floor's blend, so its edge is not a drawn line.
+const FLOOR_SWELL := 0.9
+## Blocks fallen at the foot of a cut bank (where a line's uphill side stands
+## BANK_RISE m over its line BANK_LOOK m out): one tried every BANK_EVERY m.
+const BANK_RISE := 8.0
+const BANK_LOOK := 60.0
+const BANK_EVERY := 26.0
 const FLOOR_END := 140.0
 ## A floor's level along its line: the ground along it averaged FLOOR_SMOOTH m
 ## either way (a knoll on the line is cut, a dip filled).
@@ -549,6 +563,27 @@ static func _make_boulders(rng: RandomNumberGenerator) -> void:
 			var turn := n0.angle()+deg_to_rad(rng.randf_range(-15.0,15.0))
 			rows.append_array([p.x,p.y,ba,ba*rng.randf_range(0.55,0.9),cos(turn),sin(turn),bh,rng.randf_range(-0.2,0.2)])
 			placed += 1
+	# A few blocks at the foot of each cut bank, off the line's uphill side.
+	for sk: Array in SKIM:
+		var pts: Array = sk[0]
+		var half: float = sk[1]
+		for k in pts.size()-1:
+			var a: Vector2 = pts[k]
+			var b: Vector2 = pts[k+1]
+			var n := (b-a).normalized().orthogonal()
+			var steps := int(a.distance_to(b)/BANK_EVERY)
+			for i in steps:
+				var p := a.lerp(b,(float(i)+rng.randf())/steps)
+				for sd: float in [-1.0,1.0]:
+					var up := site_ground(p.x+n.x*sd*BANK_LOOK,p.y+n.y*sd*BANK_LOOK)-site_ground(p.x,p.y)
+					if up < BANK_RISE or rng.randf() < 0.45: continue
+					for m in rng.randi_range(1,3):
+						var q := p+n*sd*(half+rng.randf_range(16.0,40.0))+(b-a).normalized()*rng.randf_range(-8.0,8.0)
+						var bh := rng.randf_range(2.0,5.5)
+						var ba := bh*rng.randf_range(1.0,1.6)
+						if in_lane(q,ba+4.0): continue
+						var turn := (_normals[rng.randi()%2] as Vector2).angle()+deg_to_rad(rng.randf_range(-20.0,20.0))
+						rows.append_array([q.x,q.y,ba,ba*rng.randf_range(0.55,0.9),cos(turn),sin(turn),bh,rng.randf_range(-0.3,0.3)])
 	_bould = rows
 
 ## One boulder's rise at (x, z): an angular block (an octagon in plan) with
@@ -758,7 +793,10 @@ static func _make_floors() -> void:
 			lev.append(sum/ws)
 		var bb := Rect2(pts[0],Vector2.ZERO)
 		for p in pts: bb = bb.expand(p)
-		_floors.append({"line": pts, "half": half, "box": bb.grow(half+FLOOR_BLEND), "level": lev})
+		var cross: float = row[2] if row.size() > 2 else 0.0
+		var blend: float = row[3] if row.size() > 3 else FLOOR_BLEND
+		_floors.append({"line": pts, "half": half, "box": bb.grow(half+blend*(1.0+BLEND_WANDER)), "level": lev,
+			"cross": cross, "blend": blend})
 
 ## The grade at local (x, z): the floors' level over the map's ground, blended
 ## to 0 off them (m; 0 off every floor and by the river). Read off the baked
@@ -799,6 +837,7 @@ static func _grade_exact(x: float, z: float) -> float:
 		var best := INF
 		var at := 0.0
 		var run := 0.0
+		var near := p
 		for k in pts.size()-1:
 			var a := pts[k]
 			var ab := pts[k+1]-a
@@ -808,14 +847,22 @@ static func _grade_exact(x: float, z: float) -> float:
 			if d < best:
 				best = d
 				at = run+t*l
+				near = a+ab*t
 			run += l
 		var half: float = f.half
-		var w := (1.0-smoothstep(half,half+FLOOR_BLEND,best))*smoothstep(0.0,FLOOR_END,at)*smoothstep(0.0,FLOOR_END,run-at)
+		# The blend runs wider and narrower along the line.
+		var blend: float = f.blend*(1.0+BLEND_WANDER*sin(at*0.019+half)*sin(at*0.051+1.3))
+		var w := (1.0-smoothstep(half,half+blend,best))*smoothstep(0.0,FLOOR_END,at)*smoothstep(0.0,FLOOR_END,run-at)
 		if w <= 0.0: continue
 		var lev: PackedFloat32Array = f.level
 		var fi := clampf(at/FLOOR_STEP,0.0,lev.size()-1.001)
 		var i := int(fi)
-		ts += w*lerpf(lev[i],lev[i+1],fi-i)
+		var tgt := lerpf(lev[i],lev[i+1],fi-i)
+		# Keep a share of the ground's own slope across the line.
+		tgt += float(f.cross)*(site_ground(x,z)-site_ground(near.x,near.y))
+		# Low swells on the blend, none on the flown middle.
+		tgt += FLOOR_SWELL*4.0*w*(1.0-w)*sin(x*0.047+2.0*sin(z*0.031))*sin(z*0.053+1.7*sin(x*0.029))
+		ts += w*tgt
 		ws += w
 	if ws <= 0.0: return 0.0
 	var keep := smoothstep(WATER_KEEP.x,WATER_KEEP.y,site_water(x,z))
@@ -1101,6 +1148,42 @@ static func outcrop_at(p: Vector2) -> float:
 	for oc: Array in OUTCROPS: h = maxf(h,outcrop(oc,p.x,p.y))
 	return h
 
-## In a map (land_pieces.gd): the towers' stone colour (sRGB, the study's
-## GRANITE).
-const STONE := Color(0.722,0.678,0.596)
+## In a map (land_pieces.gd): the towers' stone colour (sRGB, a grey-white
+## granite), its shade (each column's own tone, dark water streaks, paler
+## fresh scars), and its ground: Color(stone, scree, soil).
+const STONE := Color(0.73,0.72,0.69)
+## A bare top's joint blocks with soil on them (share), and how flat a bench,
+## top or crest must be (the normal's y) for grass.
+const TOP_SOIL := 0.35
+const SOIL_FLAT := Vector2(0.74,0.9)
+
+static func shade(x: float, z: float) -> float:
+	var s := surface(x,z)
+	return lerpf(0.8,1.1,s.x)*(1.0-0.32*s.y)*(1.0+0.12*s.z)
+
+## Bare stone on walls, boulders, ribs and the low wall's sides; grass on
+## benches, grassy tops, some of a bare top's blocks and flat crests; scree on
+## the aprons and round the boulders' feet, broken by grass tongues as it
+## thins into the meadow; the graded floors and the meadow the map's own.
+static func ground(x: float, z: float) -> Color:
+	var t := _top(x,z)
+	if t.x == -1.0 or t.y < 0.3: return Color(0.0,0.0,0.0)
+	var part := int(t.z)
+	if part == 1:
+		# The apron: scree, thinning to grass tongues at its outer edge.
+		var sc := smoothstep(0.2,1.5,t.y)
+		var so := smoothstep(0.5,0.8,tongue(x,z))*(1.0-smoothstep(0.6,3.5,t.y))
+		return Color(0.0,sc*(1.0-so),so)
+	var flat := smoothstep(SOIL_FLAT.x,SOIL_FLAT.y,normal(x,z).y)
+	if t.x == -2.0 or t.x >= _cols.size():
+		# A block, a rib or the low wall: stone, scree round its foot, grass
+		# on the low wall's flat crest.
+		if t.y < 1.5: return Color(0.3,0.7,0.0)
+		var so := flat if (t.x == -2.0 and wall_rise(x,z) >= t.y) else 0.0
+		return Color(1.0-so,0.0,so)
+	var so := 0.0
+	if part == 3: so = flat
+	elif part == 4:
+		var grass := int(_cols[int(t.x)].grass) == 1
+		so = flat if grass or block(x,z,13) < TOP_SOIL else 0.0
+	return Color(1.0-so,0.0,so)
