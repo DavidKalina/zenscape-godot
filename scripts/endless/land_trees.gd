@@ -148,6 +148,7 @@ const FADE := Vector3(12.0,15.0,30.0)
 ## mid-dither at once, a ring of grain.
 const LOD_SPREAD := 30.0
 const LOD_SOFT_FADE := 2.0
+const DETAIL_FADE := 12.0
 static var _spread := 0.0
 var _fade := FADE
 const LOD_SLACK := 25.0
@@ -167,7 +168,9 @@ const CANOPY_DARK := 0.78
 ## --tree-reach=old: the trees' hand-overs as before the reach round (the
 ## far crown tier drawn with the sprays' airy "far" boughs).
 static var reach_old := false
-const REACH_CORE_NEAR := 0.6
+## The far crown core's tone at DETAIL: the full crown's (1.0; it was 0.6,
+## which left the far crown darker than the full one at the swap).
+const REACH_CORE_NEAR := 1.0
 ## The far crown core's tone at DETAIL (it eases to reach_value by FAR_CUT);
 ## --reach-core-near=G.
 var reach_core_near := REACH_CORE_NEAR
@@ -318,9 +321,14 @@ func setup(land_seed: int) -> void:
 	if SpruceSprites.soft_wanted():
 		_spread = LOD_SPREAD
 		_fade = Vector3(LOD_SOFT_FADE,LOD_SOFT_FADE,FADE.z)
-		# --lod-fade=M: the full-to-far crown dither M m either side of DETAIL
-		# (a cross-fade the eye can follow at speed); --lod-fade=M,N also the
-		# far crown to sprite one at FAR_CUT.
+		# The full crown's many small sprays and the far crown's few big flat
+		# boughs differ most at DETAIL, close enough that a 4 m swap (a tenth of
+		# a second flat out) read as a pop: each tree dissolves from one to the
+		# other over DETAIL_FADE m either side instead (about half a second at
+		# 50 m/s). --tree-reach=old the 2 m swap.
+		if not reach_old: _fade.x = DETAIL_FADE
+		# --lod-fade=M: the full-to-far crown dither M m either side of DETAIL;
+		# --lod-fade=M,N also the far crown to sprite one at FAR_CUT.
 		for a in LaunchArgs.user_args():
 			if a.begins_with("--lod-fade="):
 				var v := a.get_slice("=",1)
