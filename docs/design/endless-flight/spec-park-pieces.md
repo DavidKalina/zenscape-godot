@@ -275,3 +275,48 @@ a throwaway driver through the real play loop that flies the piece's line in
 the map (the dome's face pass, the towers' main lane and tight slot, the
 hogback's gap and notch) with no crash and its least clearance reported;
 rendered stills the agent has looked at. No committed tests.
+
+## Round 4: the skim pass (spec change, 2026-12-08)
+
+The user plays low: the plane skims the grass. A piece the pilot can only fly
+over from height does not work. So before the look pass, each piece in the map
+is tuned for a **skim line**: a continuous line a pilot can hold at about 5 to
+20 m over the ground, on open grass, sand or water, that comes in from the
+nearest open ground, goes along or through the piece's best part, and leaves
+onto open ground again, without a climb the plane cannot hold at speed and
+without forest or bare broken rock under it.
+
+Three lanes at once, one per piece, each in its own worktree
+(`lane/dome`, `lane/towers`, `lane/hogback`), on the merged rows:
+
+1. **Audit.** Fly the piece low through the real play loop and say plainly how
+   good it is today: the line's length, how much of it is over grass, sand or
+   water against trees and rock, the steepest climb it asks for against what
+   the plane holds, where the pilot is forced up, and what is seen from skim
+   height (stills from the plane's own height, not from above).
+2. **Tune.** Change the row, the piece file and its `tree_keepouts()` until the
+   line is good: move or turn the piece, level or regrade its floors, open
+   meadow on the line, give it a second line where the ground allows. A piece
+   may move as far as it needs to, if it stays 600 m from the other pieces and
+   250 m from the placed sites.
+3. **Report** the line as world points so the user can fly it, and a launcher
+   that starts low on it.
+
+Per piece:
+
+- **Hogback.** Today it sits on an escarpment rim; its gap's floor is at 466 m
+  with the land climbing behind, and forest stands in the gap and the notch.
+  It wants low ground: a range the pilot runs along at the foot on grass, then
+  turns through a gap whose floor is meadow at the level of the ground on both
+  sides. Likely a new site.
+- **Towers.** The main lane and the slot are already flown at 12 to 15 m. The
+  knoll on the south approach, the floor's tilt across the lane, the eastern
+  towers on the slope and the trees in the medium lanes are the things to
+  weigh; the medium lanes could become lines of their own.
+- **Dome.** The low line is the water and the beach under the face. Weigh the
+  talus the low pass clipped at 2.8 m, a meadow line round the back through
+  the saddle or the gully, and how the line joins the river valley.
+
+`land_pieces.gd`, the ground shader and `tree_plan.gd` belong to the stamp
+lane, which is still proving its paint and bake; the skim lanes leave them
+alone and do not chase rock colour. The look pass follows this round.
