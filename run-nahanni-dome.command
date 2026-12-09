@@ -1,7 +1,8 @@
 #!/bin/zsh
-# The Nahanni map, started in the air over the east lake, 800 m out from the
-# granite dome's sheer face on the lake's west shore and pointed at it (the
-# dome: scripts/endless/world/profiles/nahanni.gd `pieces`). Double-click, or
+# The Nahanni map, started 15 m over the east lake off the north end of the
+# granite dome's sheer face, heading down the face on the dome's low line
+# (scripts/pieces/dome.gd SKIM_LINE; the row in
+# scripts/endless/world/profiles/nahanni.gd `pieces`). Double-click, or
 # from a terminal
 #   ./run-nahanni-dome.command
 #   ./run-nahanni-dome.command --weight=heavy
@@ -10,7 +11,7 @@
 set -u
 cd "${0:A:h}"
 if [[ -n "${GODOT_BIN:-}" ]]; then export GODOT="$GODOT_BIN"; fi
-python3 tools/play.py -- --world=nahanni --at=3050,-3450 --alt=60 --heading=244 "$@"
+python3 tools/play.py -- --world=nahanni --at=2500,-3420 --alt=15 --heading=195 "$@"
 launch_status=$?
 if (( launch_status != 0 )) && [[ -t 0 ]]; then read -r "launch_reply?Press Return to close this window."; fi
 exit "$launch_status"
