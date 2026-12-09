@@ -116,3 +116,82 @@ through it.
 Three lane commits on their branches, merged into `iter/park-pieces`, all
 three smoke checks passing on the merge, and a short handoff beside this
 spec: the launch commands, the constants to retune, and what looks wrong.
+
+## Round 2: the natural pass (spec change)
+
+The user flew round 1's stills and wants every piece to look more natural:
+the greybox reads too plain and too regular. One more lane iteration per
+piece, on the same lane branches, each changing only its own files.
+
+### What "natural" means here (all three)
+
+Structured geology, not random lumps. Adding noise everywhere turns a
+shape into mush and is the failure to avoid. Each change below is a named
+feature with a cause (rock breaks along joints, debris collects at the
+foot, water runs down the same lines, trees grow where soil gathers).
+
+- **Break the regularity that gives the shape away as made.** No repeated
+  spacing, no equal sizes, no mirror symmetry, no perfectly straight or
+  perfectly circular line longer than about 50 m. Outlines and crests
+  wander at two or three scales (hundreds of metres, tens, a few).
+- **Joints:** cracks, corners and ledges follow two or three shared
+  directions across the whole piece, at uneven spacing, a few bold ones
+  rather than many even ones.
+- **The foot:** rock does not meet meadow at a clean line. Talus cones
+  under gullies and broken faces, scattered fallen boulders (as land
+  bumps from 3 to 15 m, thinning with distance), grass running up into the
+  scree in tongues.
+- **The ground:** the meadow rolls gently (a few metres over hundreds),
+  rises a little toward the piece, and has one or two low rock outcrops
+  away from it. Keep every flown pass open.
+- **Trees:** in groves and stringers where soil would gather (ledges,
+  gullies, the foot, saddles), with open meadow between, not an even
+  scatter. Mixed sizes.
+- **Surface in the study:** modest colour variation from the piece file,
+  as pure functions: dark vertical water streaks below ledges and lips, a
+  second granite tone, lighter fresh rock where a slab has broken away,
+  grass tone varying with slope and height. Still greybox: no textures.
+
+### Per piece
+
+- **Dome:** the side away from the face is a plain mound: give it
+  exfoliation shells with real relief (overlapping curved slabs 5 to 15 m
+  thick with broken edges, one or two arch-shaped scars where a shell fell
+  away), a long diagonal ramp or gully with trees, and a subsidiary bulge
+  so the outline is not one curve. On the face, replace the even vertical
+  flutes with a few big features: a diagonal ledge system, one large
+  arch-shaped recess, streaks. The top is gently rounded bare rock with a
+  few boulders and trees, still landable. The saddle is wooded so it reads
+  from far off.
+- **Towers:** several still read as obelisks. Profiles should bulge, waist
+  and step unevenly; two or three towers are bundles of fused columns of
+  different heights; tops are broken (one clean spire at most); one tower
+  has fallen and lies as a boulder pile; buttes have ragged rims. Low rock
+  ribs and slabs join some bases without closing a lane. Remove the dark
+  cave-like crack at the foot of two towers.
+- **Hogback:** from the face side the slabs must read as leaning plates:
+  show the bedding as parallel tilted bands and ledges shared by every
+  slab, visible on the faces and the broken ends. The back slopes get
+  shallow gullies with tree stringers. The notch becomes a V-shaped cut
+  with rock on both sides down to its floor, not a slot on a pale shelf.
+  Fix the blotchy grass and scree on the aprons. Add a second, much lower
+  row of small tilted ribs in front of the face side, broken and partial.
+
+### Hold steady
+
+- The piece's identity and its flown passes: re-measure and report every
+  lane, gap and notch width, and keep them within about 10% of round 1
+  (dome face pass; towers main lane, medium lanes and the 27.5 m tight
+  gap; hogback 150 m ground gap and the notch flyable at about 65 m up).
+- Pure functions of (x, z), constants at the top, tables of rows, `rise`,
+  `reach`, `tint`. `rise` at or under about 5 microseconds per call on the
+  rock; report it. Land build about 3 s or less.
+- No overhangs.
+
+### Proof
+
+As round 1, with new stills beside the old ones for comparison (prefix
+`nat_`): the same views as round 1, plus one close view of the foot and
+one of the feature the piece's list leads with. Judge old against new,
+side by side, and iterate until the new one is clearly less made-looking
+without having lost the shape.
