@@ -168,6 +168,9 @@ const CANOPY_DARK := 0.78
 ## far crown tier drawn with the sprays' airy "far" boughs).
 static var reach_old := false
 const REACH_CORE_NEAR := 0.6
+## The far crown core's tone at DETAIL (it eases to reach_value by FAR_CUT);
+## --reach-core-near=G.
+var reach_core_near := REACH_CORE_NEAR
 var reach_value := 0.35
 var reach_far := 0.8
 var reach_core := Vector2(0.92,0.97)
@@ -297,6 +300,7 @@ func setup(land_seed: int) -> void:
 	for a in LaunchArgs.user_args():
 		if a.begins_with("--reach-value="): reach_value = float(a.get_slice("=",1))
 		elif a.begins_with("--reach-far="): reach_far = float(a.get_slice("=",1))
+		elif a.begins_with("--reach-core-near="): reach_core_near = float(a.get_slice("=",1))
 		elif a.begins_with("--reach-core="): reach_core = Vector2(float(a.get_slice("=",1).get_slice(",",0)),float(a.get_slice("=",1).get_slice(",",1)))
 	if HeroTrees.spruce_has_far():
 		_detail = DETAIL
@@ -314,6 +318,14 @@ func setup(land_seed: int) -> void:
 	if SpruceSprites.soft_wanted():
 		_spread = LOD_SPREAD
 		_fade = Vector3(LOD_SOFT_FADE,LOD_SOFT_FADE,FADE.z)
+		# --lod-fade=M: the full-to-far crown dither M m either side of DETAIL
+		# (a cross-fade the eye can follow at speed); --lod-fade=M,N also the
+		# far crown to sprite one at FAR_CUT.
+		for a in LaunchArgs.user_args():
+			if a.begins_with("--lod-fade="):
+				var v := a.get_slice("=",1)
+				_fade.x = maxf(float(v.get_slice(",",0)),0.1)
+				if v.contains(","): _fade.y = maxf(float(v.get_slice(",",1)),0.1)
 	# --tree-calm=0: the crowns' per-tree hash as before, on the interpolated
 	# foot, so it grains pixel by pixel (shaders/reference_surface `tree_calm`).
 	if "--tree-calm=0" in LaunchArgs.user_args():
@@ -350,9 +362,9 @@ func setup(land_seed: int) -> void:
 				(far_m as ShaderMaterial).set_shader_parameter("spruce_value",Vector2(sv.x,sv.y*reach_far))
 				(far_m as ShaderMaterial).set_shader_parameter("spruce_value_ramp",ramp)
 				var core_m := far_m.duplicate() as ShaderMaterial
-				_lift(core_m,"midlift",REACH_CORE_NEAR)
+				_lift(core_m,"midlift",reach_core_near)
 				var cv: Vector2 = core_m.get_shader_parameter("spruce_value")
-				core_m.set_shader_parameter("spruce_value",Vector2(cv.x,cv.y*reach_value/REACH_CORE_NEAR))
+				core_m.set_shader_parameter("spruce_value",Vector2(cv.x,cv.y*reach_value/reach_core_near))
 				core_m.set_shader_parameter("spruce_value_ramp",ramp)
 				_core_material_v.append(core_m)
 				_core_crowns.append(_shrunk(HeroTrees.spruce_mid_mesh(v,base),reach_core))
@@ -677,8 +689,8 @@ func step(at: Vector3, plane_at: Vector3) -> void:
 ## trees past it draw the next crown in any case).
 func _detail_tiles(at: Vector3) -> void:
 	# Out to each crown's fade and the shader's slack.
-	_stand_tiles(at,0,_detail+FADE.x+LOD_SLACK,DETAIL_TILE,_parts.map(func(p: Array) -> Mesh: return p[1]),_detail_material)
-	_stand_tiles(at,1,_far_cut+FADE.y+LOD_SLACK,FAR_TILE,_far_crowns,_far_material_v)
+	_stand_tiles(at,0,_detail+maxf(FADE.x,_fade.x)+LOD_SLACK,DETAIL_TILE,_parts.map(func(p: Array) -> Mesh: return p[1]),_detail_material)
+	_stand_tiles(at,1,_far_cut+maxf(FADE.y,_fade.y)+LOD_SLACK,FAR_TILE,_far_crowns,_far_material_v)
 
 func _stand_tiles(at: Vector3, kind: int, reach: float, size: float, meshes: Array, materials: Array) -> void:
 	var per := int(BLOCK/size)
@@ -1260,7 +1272,7 @@ func _commit(done: Dictionary) -> void:
 				# Godot measures the range from the batch's middle: a block's near trees
 				# are up to its half diagonal closer, so without it their trunks came
 				# in under the crowns at 60 to 110 m. The band in the shader cuts each.
-				near.visibility_range_end = _far_cut+FADE.y+LOD_SLACK+(0.0 if reach_old else BLOCK*0.71+_spread)
+				near.visibility_range_end = _far_cut+maxf(FADE.y,_fade.y)+LOD_SLACK+(0.0 if reach_old else BLOCK*0.71+_spread)
 				holder.add_child(near)
 				continue
 			# With far crowns, the block draws the family's crown past FAR_CUT;
