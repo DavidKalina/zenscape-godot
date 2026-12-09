@@ -37,19 +37,25 @@ extends RefCounted
 ##
 ## The bake: a piece's `rise` costs microseconds a call, and the map asks it
 ## for every vertex of every chunk (and from every chunk's own LandField), so
-## each piece is sampled once to a grid in its own frame (BAKE_CELL m a side
-## in the world, bilinear between) and `rise` reads the grid: collision, the
-## drawn land, the grass and the trees all read the same grid. Its ground (the
-## paint grid, PAINT_CELL m) from the optional, static:
+## each placed piece is sampled once to a grid on the world's own whole metres
+## (BAKE_CELL, bilinear between) and `rise` reads the grid. Every chunk vertex
+## (whole metres at every level) is a grid node, so the drawn land and its
+## collision take the piece's own rise there exactly; the grass and the trees
+## read the same grid. The bake runs on the worker pool while the first frames
+## run; until it is done `rise` asks the piece itself (the same values, slower).
+## Its ground (the paint grid, PAINT_CELL m) from the optional, static:
 ##   ground(x, z) -> Color  r its own stone (0..1), g scree, b soil (grass
 ##                         grows), a unused; else from these where it has them:
 ##   tint(x, z) -> float    its own stone's share (0..1),
 ##   scree(x, z) -> float   scree (0..1),
-##   soil(x, z) -> float    soil on the stone (0..1), or grassy(x, z) -> bool.
+##   soil(x, z) -> float    soil on the stone (0..1), or grassy(x, z) -> bool;
+##   shade(x, z) -> float   optional: the stone colour's brightness there (1
+##                         plain; a piece's beds as bands), 0..2.
 ## The stone's colour (sRGB): the row's "stone", else the script's STONE
 ## constant, else STONE (pale granite). The baked grids are kept for the run
 ## (shared by every LandField) and on disk under BAKE_DIR, named by the
-## piece's file (its text's hash) and the cells, so an edited piece rebakes.
+## piece's file, the hash of its text and of the files it preloads, and its
+## placement, so an edited or moved piece rebakes.
 ## The map draws it (land_pieces `apply_chunk` into the chunk's arrays, read by
 ## shaders/endless_ground.gdshader `piece_paint`): a lifted vertex carries the
 ## river's distance PAINT_MARK (no river there), CUSTOM0.z the stone, .w the
@@ -62,11 +68,9 @@ extends RefCounted
 
 ## Lifted less than this (m), the land is the map's own (river, trees).
 const LIFTED := 0.5
-## The bake's cells (world m): the rise's (level 0 draws and collides at 1 m),
-## and the paint's.
-const BAKE_CELL := 1.0
-const PAINT_CELL := 2.0
-const BAKE_VERSION := 2
+## The paint's cells (world m, even); the rise's are the world's whole metres.
+const PAINT_CELL := 2
+const BAKE_VERSION := 4
 const BAKE_DIR := "user://piece_bake"
 ## Pale granite (sRGB).
 const STONE := Color(0.80,0.77,0.71)
@@ -76,11 +80,37 @@ const PAINT_MARK := 2000.0
 ## Stone or scree at least this (0..1): the forest keeps off.
 const BARE := 0.4
 
+## One placed piece's bake: its rise on the world's whole metres from (ox, oz)
+## (nx by nz, m), and its paint on the same nodes (stone, scree, soil, shade
+## bytes; shade 128 is 1), made every PAINT_CELL m and filled between. Made on
+## the worker pool; `ready` once both are whole.
+class Bake extends RefCounted:
+	var key := ""
+	var ox := 0
+	var oz := 0
+	var nx := 0
+	var nz := 0
+	var pnx := 0
+	var pnz := 0
+	var h := PackedFloat32Array()
+	var p := PackedByteArray()
+	var ready := false
+	var task := -1
+	var waited := true
+	var left := 0
+	var hrows: Array = []
+	var prows: Array = []
+	var started := 0
+	var ms := 0.0
+	var lock := Mutex.new()
+
 ## The bakes, by key (shared by every LandField in the run).
 static var _bakes := {}
 static var _bake_lock := Mutex.new()
-## The last load's bake time (ms, 0 when every grid came from memory or disk).
+## The last bake's time (ms, on the pool; 0 when every grid came from memory
+## or disk), and the last load's own time spent on the bakes (ms).
 static var bake_ms := 0.0
+static var load_ms := 0.0
 
 var _script: Array = []
 var _cx := PackedFloat64Array()
@@ -92,18 +122,19 @@ var _scale := PackedFloat64Array()
 var _sx := PackedFloat64Array()
 var _sz := PackedFloat64Array()
 var _tall := PackedFloat64Array()
+## The rise's world metres per piece unit of `rise` (tall times scale).
+var _k := PackedFloat64Array()
 ## The local reach, and the world box round it (x0, z0, x1, z1 a row).
 var _local: Array[Rect2] = []
 var _box := PackedFloat64Array()
-## Each piece's baked rise (local grid: origin, cell, size) and paint
-## (stone, scree, soil bytes), and its stone's colour.
-var _bh: Array[PackedFloat32Array] = []
-var _bp: Array[PackedByteArray] = []
-var _bo: Array[Vector2] = []
-var _bc := PackedFloat64Array()
-var _bn: Array[Vector2i] = []
-var _pc := PackedFloat64Array()
-var _pn: Array[Vector2i] = []
+## Each piece's bake, and, once it is ready, its grids taken here (1 in _got).
+var _bk: Array[Bake] = []
+var _got := PackedByteArray()
+var _wh: Array[PackedFloat32Array] = []
+var _wp: Array[PackedByteArray] = []
+## Per piece: ox, oz, nx, nz, pnx, pnz.
+var _wn := PackedInt32Array()
+var _lock := Mutex.new()
 var _stone: Array[Color] = []
 
 ## What the last `apply` moved: its rise over the ground (m).
@@ -119,7 +150,7 @@ static func make(world: RefCounted) -> RefCounted:
 	return new(rows as Array)
 
 func _init(rows: Array) -> void:
-	bake_ms = 0.0
+	var t0 := Time.get_ticks_usec()
 	for row: Dictionary in rows:
 		var s: Script = row.piece
 		var at: Vector2 = row.get("at",Vector2.ZERO)
@@ -134,6 +165,7 @@ func _init(rows: Array) -> void:
 		_sx.append(sc*maxf(float(row.get("across",1.0)),0.01))
 		_sz.append(sc*maxf(float(row.get("along",1.0)),0.01))
 		_tall.append(float(row.get("tall",1.0)))
+		_k.append(_tall[_tall.size()-1]*sc)
 		var r: Rect2 = s.reach()
 		_local.append(r)
 		# The world box: the local box's corners turned and scaled.
@@ -144,18 +176,15 @@ func _init(rows: Array) -> void:
 			lo = lo.min(w)
 			hi = hi.max(w)
 		_box.append_array([lo.x,lo.y,hi.x,hi.y])
-		# The bake, its cells in local units (the finer scale's).
-		var most := maxf(_sx[_sx.size()-1],_sz[_sz.size()-1])
-		var b := bake_of(s,BAKE_CELL/most,PAINT_CELL/most)
-		_bh.append(b.h)
-		_bp.append(b.p)
-		_bo.append(r.position)
-		_bc.append(float(b.cell))
-		_bn.append(Vector2i(int(b.nx),int(b.nz)))
-		_pc.append(float(b.pcell))
-		_pn.append(Vector2i(int(b.pnx),int(b.pnz)))
+		var b := _bake_for(_script.size()-1)
+		_bk.append(b)
+		_got.append(0)
+		_wh.append(PackedFloat32Array())
+		_wp.append(PackedByteArray())
+		_wn.append_array([b.ox,b.oz,b.nx,b.nz,b.pnx,b.pnz])
 		var consts: Dictionary = s.get_script_constant_map()
 		_stone.append(row.get("stone",consts.get("STONE",STONE)))
+	load_ms = (Time.get_ticks_usec()-t0)/1000.0
 
 ## How many pieces.
 func count() -> int:
@@ -214,8 +243,7 @@ func rise(x: float, z: float) -> float:
 	for i in _script.size():
 		var b := i*4
 		if x < _box[b] or x > _box[b+2] or z < _box[b+1] or z > _box[b+3]: continue
-		var p := to_local(i,x,z)
-		up += _baked(i,p.x,p.y)*_tall[i]*_scale[i]
+		up += _grid(i,x,z) if _have(i) else _rise_own(i,x,z)
 	return up
 
 ## Vector2(world height, meadow) `got` with the pieces on it at (x, z).
@@ -226,107 +254,177 @@ func apply(got: Vector2, x: float, z: float) -> Vector2:
 
 # --- The land's arrays ------------------------------------------------------------
 
+## The pieces' rise over the lattice x0 + i*step, z0 + j*step (nx by nz):
+## read off the grids' nodes where the lattice lies on them, else per point.
+func _ups(x0: float, z0: float, step: float, nx: int, nz: int) -> PackedFloat32Array:
+	var up := PackedFloat32Array()
+	up.resize(nx*nz)
+	var x1 := x0+(nx-1)*step
+	var z1 := z0+(nz-1)*step
+	for p in _script.size():
+		var b := p*4
+		if x1 < _box[b] or x0 > _box[b+2] or z1 < _box[b+1] or z0 > _box[b+3]: continue
+		var whole := step == floorf(step) and x0 == floorf(x0) and z0 == floorf(z0)
+		if _have(p) and whole:
+			var h := _wh[p]
+			var gnx := _wn[p*6+2]
+			var gnz := _wn[p*6+3]
+			var st := int(step)
+			var gx0 := int(x0)-_wn[p*6]
+			var gz0 := int(z0)-_wn[p*6+1]
+			# The lattice's i whose node lies on the grid.
+			var i0 := maxi(0,ceili(-gx0/step))
+			var i1 := mini(nx-1,floori((gnx-1-gx0)/step))
+			var j0 := maxi(0,ceili(-gz0/step))
+			var j1 := mini(nz-1,floori((gnz-1-gz0)/step))
+			for j in range(j0,j1+1):
+				var g := (gz0+j*st)*gnx+gx0
+				var k := j*nx
+				for i in range(i0,i1+1):
+					var v := h[g+i*st]
+					if v != 0.0: up[k+i] += v
+		else:
+			var ax := maxi(0,ceili((_box[b]-x0)/step))
+			var bx := mini(nx-1,floori((_box[b+2]-x0)/step))
+			var az := maxi(0,ceili((_box[b+1]-z0)/step))
+			var bz := mini(nz-1,floori((_box[b+3]-z0)/step))
+			var have := _have(p)
+			for j in range(az,bz+1):
+				for i in range(ax,bx+1):
+					var x := x0+i*step
+					var z := z0+j*step
+					up[j*nx+i] += _grid(p,x,z) if have else _rise_own(p,x,z)
+	return up
+
 ## The pieces' pass over a chunk's arrays (LandField.build_chunk's): heights,
 ## then the normals and colours round what moved, the skirt's copies.
 func apply_chunk(field: Object, impl: Object, made: Dictionary, x0: float, z0: float, step: float, cells: int, skirt_drop: float) -> void:
 	var n := cells+1
 	var w := n+2
+	# The rise over the chunk and its rim (one sample out).
+	var up := _ups(x0-step,z0-step,step,w,w)
+	var any := false
+	for j in n:
+		var k := (j+1)*w+1
+		for i in n:
+			if up[k+i] != 0.0:
+				any = true
+				break
+		if any: break
+	if not any: return
 	var heights: PackedFloat32Array = made.heights
 	var hs := PackedFloat32Array()
-	var mv := PackedByteArray()
 	hs.resize(w*w)
-	mv.resize(w*w)
-	var any := false
-	for j in w:
-		for i in w:
-			var x := x0+(i-1)*step
-			var z := z0+(j-1)*step
+	for j in n:
+		var k := (j+1)*w+1
+		var v := j*n
+		for i in n: hs[k+i] = heights[v+i]+up[k+i]
+	# The vertices redrawn: those that moved or touch one that did.
+	var touch := PackedByteArray()
+	touch.resize(w*w)
+	for j in range(1,n+1):
+		for i in range(1,n+1):
 			var k := j*w+i
-			var inner := i >= 1 and i <= n and j >= 1 and j <= n
-			var up := rise(x,z) if reaches(x,z) else 0.0
-			if not inner:
-				# The rim (one sample out): read through the field, below, only
-				# where a redrawn vertex's normal needs it.
-				hs[k] = NAN
-				if up != 0.0: mv[k] = 1
-				continue
-			hs[k] = heights[(j-1)*n+i-1]+up
-			if up != 0.0:
-				mv[k] = 1
-				any = true
-	if not any: return
-	for j in w:
-		for i in w:
-			var k := j*w+i
-			if not is_nan(hs[k]): continue
-			var near := false
-			for d: int in [k-1,k+1,k-w,k+w]:
-				if d < 0 or d >= w*w: continue
-				var di := d%w
-				var dj := d/w
-				if di < 1 or di > n or dj < 1 or dj > n: continue
-				if mv[d]+mv[d-1]+mv[d+1]+mv[d-w]+mv[d+w] > 0: near = true
-			hs[k] = float(field.height(x0+(i-1)*step,z0+(j-1)*step)) if near else 0.0
+			if up[k] != 0.0 or up[k-1] != 0.0 or up[k+1] != 0.0 or up[k-w] != 0.0 or up[k+w] != 0.0: touch[k] = 1
+	# The rim's heights where a redrawn vertex reads them: the field's own
+	# ground under the pieces' rise.
+	for e in 4:
+		for t in range(1,n+1):
+			var k: int = t if e == 0 else (t*w+w-1 if e == 1 else ((w-1)*w+t if e == 2 else t*w))
+			var d: int = k+w if e == 0 else (k-1 if e == 1 else (k-w if e == 2 else k+1))
+			if touch[d] == 0: continue
+			hs[k] = float(impl.height(x0+(k%w-1)*step,z0+(k/w-1)*step))+up[k]
 	var verts: PackedVector3Array = made.verts
 	var normals: PackedVector3Array = made.normals
 	var colours: PackedColorArray = made.colours
 	var carved: PackedByteArray = made.carved
 	var river: PackedFloat32Array = made.river
-	var ms: PackedColorArray = colours
-	# The vertices the paint is asked for: all that moved or touch one that did.
+	# The pieces' ground on what they lifted: off the one piece's paint grid
+	# where only one meets the chunk (its nodes are the vertices), else per
+	# vertex.
+	var one := -1
+	for p in _script.size():
+		var b4 := p*4
+		if x0+cells*step < _box[b4] or x0 > _box[b4+2] or z0+cells*step < _box[b4+1] or z0 > _box[b4+3]: continue
+		one = p if one == -1 else -2
+	var whole := step == floorf(step) and x0 == floorf(x0) and z0 == floorf(z0)
+	if one >= 0 and not (whole and _have(one)): one = -2
+	var g := _wp[one] if one >= 0 else PackedByteArray()
+	var gox := _wn[one*6] if one >= 0 else 0
+	var goz := _wn[one*6+1] if one >= 0 else 0
+	var gnx := _wn[one*6+2] if one >= 0 else 0
+	var gnz := _wn[one*6+3] if one >= 0 else 0
+	var sti := int(step)
 	var xs := PackedFloat64Array()
 	var zs := PackedFloat64Array()
 	var ys := PackedFloat32Array()
 	var ups := PackedFloat32Array()
 	var mds := PackedFloat32Array()
 	var ids := PackedInt32Array()
-	var lifted := PackedInt32Array()
+	var two := 2.0*step
 	for j in n:
+		var gz := int(z0)+j*sti-goz
+		var grow := gz*gnx
 		for i in n:
 			var k := (j+1)*w+i+1
-			if mv[k]+mv[k-1]+mv[k+1]+mv[k-w]+mv[k+w] == 0: continue
+			if touch[k] == 0: continue
 			var v := j*n+i
 			var y := hs[k]
-			var nrm := Vector3(hs[k-1]-hs[k+1],2.0*step,hs[k-w]-hs[k+w]).normalized()
+			var nrm := Vector3(hs[k-1]-hs[k+1],two,hs[k-w]-hs[k+w]).normalized()
 			normals[v] = nrm
 			heights[v] = y
 			verts[v] = Vector3(i*step,y,j*step)
+			var md := colours[v].a
+			if up[k] != 0.0:
+				# No river on the piece; its mark for the shader's paint. Its
+				# stone and scree in CUSTOM0.zw (no river's flow there), the
+				# stone's colour in the vertex colour where it shows (the map's
+				# grass keeps its own).
+				river[v*3] = PAINT_MARK
+				river[v*3+1] = 0.0
+				var st := 0
+				var sc := 0
+				var sh := 128
+				var pc := one
+				if one >= 0:
+					var gx := int(x0)+i*sti-gox
+					if gx >= 0 and gx < gnx and gz >= 0 and gz < gnz:
+						var q := (grow+gx)*4
+						st = g[q]
+						sc = g[q+1]
+						sh = g[q+3]
+				else:
+					var gr := ground(x0+i*step,z0+j*step)
+					if gr.a >= 0.0:
+						st = roundi(gr.r*255.0)
+						sc = roundi(gr.g*255.0)
+						pc = int(gr.a)
+				carved[v*4+2] = st
+				carved[v*4+3] = sc
+				if st+sc > 0:
+					var col := _stone[pc]
+					if sh != 128:
+						var f := sh/128.0
+						col = Color(col.r*f,col.g*f,col.b*f)
+					col.a = md
+					colours[v] = col
+					continue
 			xs.append(x0+i*step)
 			zs.append(z0+j*step)
 			ys.append(y)
 			ups.append(nrm.y)
-			mds.append(ms[v].a)
+			mds.append(md)
 			ids.append(v)
-			if mv[k] == 0: continue
-			# No river on the piece; its mark for the shader's paint.
-			river[v*3] = PAINT_MARK
-			river[v*3+1] = 0.0
-			lifted.append(ids.size()-1)
 	if not ids.is_empty():
 		var cs: PackedColorArray = field.colours(xs,zs,ys,ups,mds)
 		for q in ids.size():
 			var c := cs[q]
 			c.a = mds[q]
 			colours[ids[q]] = c
-		# The piece's ground on what it lifted: its stone and scree in
-		# CUSTOM0.zw (no river's flow there), the stone's colour in the
-		# vertex colour where it shows (the map's grass keeps its own).
-		for q: int in lifted:
-			var v := ids[q]
-			var g := ground(xs[q],zs[q])
-			var st := g.r if g.a >= 0.0 else 0.0
-			var sc := g.g if g.a >= 0.0 else 0.0
-			carved[v*4+2] = roundi(st*255.0)
-			carved[v*4+3] = roundi(sc*255.0)
-			if st+sc > 0.004:
-				var col := stone_of(int(g.a))
-				col.a = mds[q]
-				colours[v] = col
 	for e in 4:
 		for t in n:
 			var from: int = t if e == 0 else (t*n+cells if e == 1 else (cells*n+t if e == 2 else t*n))
-			var k := ((from/n)+1)*w+(from%n)+1
-			if mv[k]+mv[k-1]+mv[k+1]+mv[k-w]+mv[k+w] == 0: continue
+			if touch[((from/n)+1)*w+(from%n)+1] == 0: continue
 			var sv := n*n+e*n+t
 			verts[sv] = verts[from]-Vector3(0.0,skirt_drop,0.0)
 			normals[sv] = normals[from]
@@ -342,63 +440,98 @@ func apply_chunk(field: Object, impl: Object, made: Dictionary, x0: float, z0: f
 	made.carved = carved
 	made.river = river
 
-## The pieces' pass over LandField.grid's arrays (the grass's, the horizon's).
+## The pieces' pass over LandField.grid's arrays (the grass's, the horizon's):
+## the heights lifted, and the river's distance on what they lifted 1000 (no
+## river), or -1 on their bare stone and scree (the grass reads it as a
+## river's bank stones and keeps off).
 func apply_grid(got: Dictionary, x0: float, z0: float, step: float, nx: int, nz: int, pad: int) -> void:
 	var hs: PackedFloat32Array = got.heights
 	var rs: PackedFloat32Array = got.get("river",PackedFloat32Array())
-	for j in nz:
-		for i in nx:
-			var x := x0+(i-pad)*step
-			var z := z0+(j-pad)*step
-			if not reaches(x,z): continue
-			var up := rise(x,z)
-			if up == 0.0: continue
-			var k := j*nx+i
-			hs[k] += up
-			if not rs.is_empty() and up > LIFTED: rs[k] = 1000.0
+	var gx0 := x0-pad*step
+	var gz0 := z0-pad*step
+	var up := _ups(gx0,gz0,step,nx,nz)
+	var ra := not rs.is_empty()
+	for k in nx*nz:
+		var u := up[k]
+		if u == 0.0: continue
+		hs[k] += u
+		if ra and u > LIFTED:
+			var x := gx0+(k%nx)*step
+			var z := gz0+(k/nx)*step
+			rs[k] = -1.0 if bare(x,z) else 1000.0
 	got.heights = hs
-	if not rs.is_empty(): got.river = rs
+	if ra: got.river = rs
 
 # --- The bake -----------------------------------------------------------------
 
-## Piece `i`'s baked rise at local (x, z) (bilinear; 0 off its grid).
-func _baked(i: int, x: float, z: float) -> float:
-	var o := _bo[i]
-	var c := _bc[i]
-	var n := _bn[i]
-	var fx := (x-o.x)/c
-	var fz := (z-o.y)/c
-	if fx < 0.0 or fz < 0.0 or fx > n.x-1 or fz > n.y-1: return 0.0
-	var gi := mini(int(fx),n.x-2)
-	var gj := mini(int(fz),n.y-2)
+## Whether piece `i`'s bake is ready (its grids then taken into this one).
+func _have(i: int) -> bool:
+	if _got[i] == 1: return true
+	var b := _bk[i]
+	b.lock.lock()
+	var r := b.ready
+	var wait := r and not b.waited
+	if wait: b.waited = true
+	b.lock.unlock()
+	if not r: return false
+	if wait: WorkerThreadPool.wait_for_group_task_completion(b.task)
+	_lock.lock()
+	if _got[i] == 0:
+		_wh[i] = b.h
+		_wp[i] = b.p
+		_got[i] = 1
+	_lock.unlock()
+	return true
+
+## Piece `i`'s rise at world (x, z) off its own script (before its bake).
+func _rise_own(i: int, x: float, z: float) -> float:
+	var p := to_local(i,x,z)
+	if not _local[i].has_point(p): return 0.0
+	return float(_script[i].rise(p.x,p.y))*_k[i]
+
+## Piece `i`'s ground at world (x, z) off its own script (before its bake).
+func _ground_one(i: int, x: float, z: float) -> Color:
+	if _have(i): return _ground_grid(i,x,z)
+	if absf(_rise_own(i,x,z)) < 0.05: return Color(0,0,0,0)
+	var p := to_local(i,x,z)
+	return ground_of(_script[i],p.x,p.y)
+
+## Piece `i`'s baked rise at world (x, z) (bilinear; 0 off its grid).
+func _grid(i: int, x: float, z: float) -> float:
+	var fx := x-_wn[i*6]
+	var fz := z-_wn[i*6+1]
+	var nx := _wn[i*6+2]
+	var nz := _wn[i*6+3]
+	if fx < 0.0 or fz < 0.0 or fx > nx-1 or fz > nz-1: return 0.0
+	var gi := mini(int(fx),nx-2)
+	var gj := mini(int(fz),nz-2)
 	var tx := fx-gi
 	var tz := fz-gj
-	var h := _bh[i]
-	var k := gj*n.x+gi
+	var h := _wh[i]
+	var k := gj*nx+gi
 	var a := h[k]+(h[k+1]-h[k])*tx
-	var b := h[k+n.x]+(h[k+n.x+1]-h[k+n.x])*tx
+	var b := h[k+nx]+(h[k+nx+1]-h[k+nx])*tx
 	return a+(b-a)*tz
 
-## Piece `i`'s baked ground at local (x, z): Color(stone, scree, soil) (0..1,
+## Piece `i`'s baked ground at world (x, z): Color(stone, scree, soil) (0..1,
 ## bilinear; 0 off its grid).
-func _ground_baked(i: int, x: float, z: float) -> Color:
-	var o := _bo[i]
-	var c := _pc[i]
-	var n := _pn[i]
-	var fx := (x-o.x)/c
-	var fz := (z-o.y)/c
-	if fx < 0.0 or fz < 0.0 or fx > n.x-1 or fz > n.y-1: return Color(0,0,0,0)
-	var gi := mini(int(fx),n.x-2)
-	var gj := mini(int(fz),n.y-2)
+func _ground_grid(i: int, x: float, z: float) -> Color:
+	var fx := x-_wn[i*6]
+	var fz := z-_wn[i*6+1]
+	var nx := _wn[i*6+2]
+	var nz := _wn[i*6+3]
+	if fx < 0.0 or fz < 0.0 or fx > nx-1 or fz > nz-1: return Color(0,0,0,0)
+	var gi := mini(int(fx),nx-2)
+	var gj := mini(int(fz),nz-2)
 	var tx := fx-gi
 	var tz := fz-gj
-	var p := _bp[i]
+	var p := _wp[i]
 	var out := Color(0,0,0,0)
 	for ch in 3:
-		var k := (gj*n.x+gi)*3+ch
-		var k2 := k+n.x*3
-		var a := lerpf(p[k],p[k+3],tx)
-		var b := lerpf(p[k2],p[k2+3],tx)
+		var k := (gj*nx+gi)*4+ch
+		var k2 := k+nx*4
+		var a := lerpf(p[k],p[k+4],tx)
+		var b := lerpf(p[k2],p[k2+4],tx)
 		out[ch] = lerpf(a,b,tz)/255.0
 	return out
 
@@ -409,8 +542,7 @@ func ground(x: float, z: float) -> Color:
 	for i in _script.size():
 		var b := i*4
 		if x < _box[b] or x > _box[b+2] or z < _box[b+1] or z > _box[b+3]: continue
-		var p := to_local(i,x,z)
-		var g := _ground_baked(i,p.x,p.y)
+		var g := _ground_one(i,x,z)
 		if maxf(g.r,g.g)+g.b > maxf(best.r,best.g)+best.b:
 			best = g
 			best.a = i
@@ -425,6 +557,30 @@ func bare(x: float, z: float) -> bool:
 	if not reaches(x,z): return false
 	var g := ground(x,z)
 	return g.a >= 0.0 and maxf(g.r,g.g) > BARE
+
+## Whether every bake is ready.
+static func baked() -> bool:
+	_bake_lock.lock()
+	var all := _bakes.values()
+	_bake_lock.unlock()
+	for b: Bake in all:
+		b.lock.lock()
+		var r := b.ready
+		b.lock.unlock()
+		if not r: return false
+	return true
+
+## Waits for every bake still on the pool (the main thread; for checks).
+static func wait_bakes() -> void:
+	_bake_lock.lock()
+	var all := _bakes.values()
+	_bake_lock.unlock()
+	for b: Bake in all:
+		b.lock.lock()
+		var wait := not b.waited
+		b.waited = true
+		b.lock.unlock()
+		if wait: WorkerThreadPool.wait_for_group_task_completion(b.task)
 
 ## The pieces' own trees in the world box (x0, z0)..(x1, z1): Vector3(x, z,
 ## size, 0 the map's own).
@@ -441,7 +597,7 @@ func trees_in(x0: float, z0: float, x1: float, z1: float) -> PackedVector3Array:
 static var _trees := {}
 func trees_of(i: int) -> PackedVector3Array:
 	var s: Script = _script[i]
-	var key := "%s|%f|%f|%f|%f|%f" % [s.resource_path,_cx[i],_cz[i],_ca[i],_sx[i],_sz[i]]
+	var key := "%s|%f|%f|%f|%f|%f|%f|%f" % [s.resource_path,_cx[i],_cz[i],_ca[i],_sa[i],_sx[i],_sz[i],_scale[i]]
 	_bake_lock.lock()
 	var got: Variant = _trees.get(key)
 	_bake_lock.unlock()
@@ -467,26 +623,142 @@ func trees_of(i: int) -> PackedVector3Array:
 	_bake_lock.unlock()
 	return out
 
-## The bake of piece script `s` at cells `cell` (rise) and `pcell` (paint),
-## local units: from this run's, else from disk, else made (threaded on the
-## main thread) and kept. Keyed by the file's text, so an edited piece
-## rebakes (a piece's preloaded helpers are not in the key).
-static func bake_of(s: Script, cell: float, pcell: float) -> Dictionary:
-	var path := s.resource_path
-	var src := FileAccess.get_file_as_string(path)
-	var key := "%s_%s_%d_%d_v%d" % [path.get_file().get_basename(),src.md5_text().substr(0,12),roundi(cell*1000.0),roundi(pcell*1000.0),BAKE_VERSION]
+## Piece `i`'s bake: this run's, else from disk, else started on the pool.
+func _bake_for(i: int) -> Bake:
+	var s: Script = _script[i]
+	var b4 := i*4
+	var ox := floori(_box[b4]/PAINT_CELL)*PAINT_CELL
+	var oz := floori(_box[b4+1]/PAINT_CELL)*PAINT_CELL
+	var ex := ceili(_box[b4+2]/PAINT_CELL)*PAINT_CELL
+	var ez := ceili(_box[b4+3]/PAINT_CELL)*PAINT_CELL
+	var place := "%.3f,%.3f,%.6f,%.6f,%.5f,%.5f,%.5f" % [_cx[i],_cz[i],_ca[i],_sa[i],_sx[i],_sz[i],_k[i]]
+	var key := "%s_%s_%s_v%d" % [s.resource_path.get_file().get_basename(),source_hash(s.resource_path).substr(0,12),place.md5_text().substr(0,10),BAKE_VERSION]
 	_bake_lock.lock()
-	var got: Variant = _bakes.get(key)
-	if got == null:
-		got = _load_bake(key)
-		if got == null:
-			var t := Time.get_ticks_usec()
-			got = _make_bake(s,cell,pcell)
-			bake_ms += (Time.get_ticks_usec()-t)/1000.0
-			if src != "": _save_bake(key,got)
-		_bakes[key] = got
+	var b: Bake = _bakes.get(key)
+	if b == null:
+		b = Bake.new()
+		b.key = key
+		b.ox = ox
+		b.oz = oz
+		b.nx = ex-ox+1
+		b.nz = ez-oz+1
+		b.pnx = (ex-ox)/PAINT_CELL+1
+		b.pnz = (ez-oz)/PAINT_CELL+1
+		var got: Variant = _load_bake(key)
+		if got != null and (got as Dictionary).h.size() == b.nx*b.nz and (got as Dictionary).p.size() == b.nx*b.nz*4:
+			b.h = got.h
+			b.p = got.p
+			b.ready = true
+		else:
+			_start(b,s,_cx[i],_cz[i],_ca[i],_sa[i],_sx[i],_sz[i],_k[i],_local[i])
+		_bakes[key] = b
 	_bake_lock.unlock()
-	return got
+	return b
+
+## The bake made on the pool (its rows at once, the paint on the even rows),
+## joined by the last row to finish.
+static func _start(b: Bake, s: Script, cx: float, cz: float, ca: float, sa: float, sx: float, sz: float, k: float, r: Rect2) -> void:
+	# The piece's lazy caches made here, before any worker reads them.
+	var mid := r.get_center()
+	s.rise(mid.x,mid.y)
+	ground_of(s,mid.x,mid.y)
+	b.hrows.resize(b.nz)
+	b.prows.resize(b.pnz)
+	b.left = b.nz
+	b.waited = false
+	b.started = Time.get_ticks_usec()
+	var ox := b.ox
+	var oz := b.oz
+	var nx := b.nx
+	var pnx := b.pnx
+	var lx0 := r.position.x
+	var lz0 := r.position.y
+	var lx1 := r.end.x
+	var lz1 := r.end.y
+	var shaded := s.has_method("shade")
+	var job := func(j: int) -> void:
+		var row := PackedFloat32Array()
+		row.resize(nx)
+		var even := j%PAINT_CELL == 0
+		var prow := PackedByteArray()
+		if even:
+			prow.resize(pnx*4)
+			for q in pnx: prow[q*4+3] = 128
+		var dz := float(oz+j)-cz
+		for i in nx:
+			var dx := float(ox+i)-cx
+			var lx := (dx*ca+dz*sa)/sx
+			var lz := (dz*ca-dx*sa)/sz
+			if lx < lx0 or lx > lx1 or lz < lz0 or lz > lz1: continue
+			var v := float(s.rise(lx,lz))*k
+			row[i] = v
+			if even and i%PAINT_CELL == 0 and absf(v) >= 0.05:
+				var g := ground_of(s,lx,lz)
+				var q := (i/PAINT_CELL)*4
+				prow[q] = roundi(clampf(g.r,0.0,1.0)*255.0)
+				prow[q+1] = roundi(clampf(g.g,0.0,1.0)*255.0)
+				prow[q+2] = roundi(clampf(g.b,0.0,1.0)*255.0)
+				if shaded and g.r+g.g > 0.0: prow[q+3] = clampi(roundi(float(s.shade(lx,lz))*128.0),0,255)
+		b.lock.lock()
+		b.hrows[j] = row
+		if even: b.prows[j/PAINT_CELL] = prow
+		b.left -= 1
+		var last := b.left == 0
+		b.lock.unlock()
+		if last: _finish(b)
+	b.task = WorkerThreadPool.add_group_task(job,b.nz,-1,true,"piece bake")
+
+static func _finish(b: Bake) -> void:
+	var p := _paint_fine(b)
+	var h := PackedFloat32Array()
+	for row: PackedFloat32Array in b.hrows: h.append_array(row)
+	_save_bake(b.key,{"h": h, "p": p})
+	b.lock.lock()
+	b.h = h
+	b.p = p
+	b.hrows = []
+	b.prows = []
+	b.ms = (Time.get_ticks_usec()-b.started)/1000.0
+	b.ready = true
+	b.lock.unlock()
+	bake_ms = b.ms
+
+## The paint (made every PAINT_CELL m) on the rise's whole metres, the
+## nodes between the mean of the made ones round them, where the rise lifts.
+static func _paint_fine(b: Bake) -> PackedByteArray:
+	var p := PackedByteArray()
+	p.resize(b.nx*b.nz*4)
+	var row3 := b.pnx*4
+	for j in b.nz:
+		var jz := j/PAINT_CELL
+		var dz := row3 if j%PAINT_CELL != 0 and jz < b.pnz-1 else 0
+		var coarse: PackedByteArray = b.prows[jz]
+		var below: PackedByteArray = b.prows[jz+1] if dz != 0 else coarse
+		var hrow: PackedFloat32Array = b.hrows[j]
+		var o := j*b.nx*4
+		for i in b.nx:
+			if hrow[i] == 0.0: continue
+			var ix := i/PAINT_CELL
+			var a := ix*4
+			if i%PAINT_CELL != 0 and ix < b.pnx-1:
+				for ch in 4: p[o+i*4+ch] = (coarse[a+ch]+coarse[a+4+ch]+below[a+ch]+below[a+4+ch]+2)/4
+			elif dz != 0:
+				for ch in 4: p[o+i*4+ch] = (coarse[a+ch]+below[a+ch]+1)/2
+			else:
+				for ch in 4: p[o+i*4+ch] = coarse[a+ch]
+	return p
+
+## A hash of a script's text and of the scripts it preloads (to two levels),
+## so a piece's edited helpers rebake it too. Where the text is gone (an
+## exported build), the project's version stands in.
+static func source_hash(path: String, depth := 2) -> String:
+	var src := FileAccess.get_file_as_string(path)
+	if src == "": return str(ProjectSettings.get_setting("application/config/version","0")).md5_text()
+	var all := src
+	if depth > 0:
+		var re := RegEx.create_from_string("preload\\(\\s*\"(res://[^\"]+\\.gd)\"\\s*\\)")
+		for m in re.search_all(src): all += source_hash(m.get_string(1),depth-1)
+	return all.md5_text()
 
 static func _load_bake(key: String) -> Variant:
 	var path := "%s/%s.bin" % [BAKE_DIR,key]
@@ -494,7 +766,7 @@ static func _load_bake(key: String) -> Variant:
 	var f := FileAccess.open(path,FileAccess.READ)
 	if f == null: return null
 	var got: Variant = f.get_var()
-	if not (got is Dictionary) or not (got as Dictionary).has("h"): return null
+	if not (got is Dictionary) or not (got as Dictionary).has("h") or not (got as Dictionary).has("p"): return null
 	return got
 
 static func _save_bake(key: String, b: Dictionary) -> void:
@@ -512,55 +784,3 @@ static func ground_of(s: Script, x: float, z: float) -> Color:
 	if s.has_method("soil"): so = clampf(float(s.soil(x,z)),0.0,1.0)
 	elif s.has_method("grassy"): so = 1.0 if s.grassy(x,z) else 0.0
 	return Color(st*(1.0-so),sc*(1.0-so),so,0.0)
-
-static func _make_bake(s: Script, cell: float, pcell: float) -> Dictionary:
-	var r: Rect2 = s.reach()
-	var nx := int(ceil(r.size.x/cell))+1
-	var nz := int(ceil(r.size.y/cell))+1
-	var pnx := int(ceil(r.size.x/pcell))+1
-	var pnz := int(ceil(r.size.y/pcell))+1
-	# The piece's lazy caches made here, before any worker reads them.
-	var mid := r.get_center()
-	s.rise(mid.x,mid.y)
-	ground_of(s,mid.x,mid.y)
-	var hrows: Array = []
-	hrows.resize(nz)
-	var prows: Array = []
-	prows.resize(pnz)
-	var hjob := func(j: int) -> void:
-		var row := PackedFloat32Array()
-		row.resize(nx)
-		var z := r.position.y+j*cell
-		for i in nx: row[i] = float(s.rise(r.position.x+i*cell,z))
-		hrows[j] = row
-	# The paint's cells a whole number of the rise's: its rise read from them.
-	var every := maxi(roundi(pcell/cell),1)
-	pcell = cell*every
-	pnx = int(ceil(r.size.x/pcell))+1
-	pnz = int(ceil(r.size.y/pcell))+1
-	var pjob := func(j: int) -> void:
-		var row := PackedByteArray()
-		row.resize(pnx*3)
-		var z := r.position.y+j*pcell
-		var hrow: PackedFloat32Array = hrows[mini(j*every,nz-1)]
-		for i in pnx:
-			var x := r.position.x+i*pcell
-			if absf(hrow[mini(i*every,nx-1)]) < 0.05: continue
-			var g := ground_of(s,x,z)
-			row[i*3] = roundi(clampf(g.r,0.0,1.0)*255.0)
-			row[i*3+1] = roundi(clampf(g.g,0.0,1.0)*255.0)
-			row[i*3+2] = roundi(clampf(g.b,0.0,1.0)*255.0)
-		prows[j] = row
-	if OS.get_thread_caller_id() == OS.get_main_thread_id():
-		var a := WorkerThreadPool.add_group_task(hjob,nz,-1,true,"piece bake")
-		WorkerThreadPool.wait_for_group_task_completion(a)
-		var b := WorkerThreadPool.add_group_task(pjob,pnz,-1,true,"piece paint bake")
-		WorkerThreadPool.wait_for_group_task_completion(b)
-	else:
-		for j in nz: hjob.call(j)
-		for j in pnz: pjob.call(j)
-	var h := PackedFloat32Array()
-	for row: PackedFloat32Array in hrows: h.append_array(row)
-	var p := PackedByteArray()
-	for row: PackedByteArray in prows: p.append_array(row)
-	return {"h": h, "p": p, "cell": cell, "nx": nx, "nz": nz, "pcell": pcell, "pnx": pnx, "pnz": pnz}

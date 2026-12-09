@@ -898,3 +898,7 @@ static func outcrop_at(p: Vector2) -> float:
 	var h := 0.0
 	for oc: Array in OUTCROPS: h = maxf(h,outcrop(oc,p.x,p.y))
 	return h
+
+## In a map (land_pieces.gd): the towers' stone colour (sRGB, the study's
+## GRANITE).
+const STONE := Color(0.722,0.678,0.596)
