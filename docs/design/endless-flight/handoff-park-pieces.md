@@ -57,3 +57,46 @@ Not checked: flown by hand; any of them at the map's grid; frame rate.
 
 - Placing the pieces in the Nahanni map (the stamper takes one row each).
 - A way for a piece to tint its own rock in the map.
+
+## Round 2: the natural pass (merge efb9f9c9)
+
+All three pieces reworked on their lanes and merged; smoke passes for all
+three on the merge. Launchers and starts as above (the hogback starts
+pointed at its notch).
+
+- **Dome:** a second bulge, four exfoliation shells with broken edges and
+  two arch scars, a diagonal gully with trees, a wooded saddle; on the
+  face, three diagonal ledges, one large arch and water streaks in place
+  of the flutes; talus, fallen blocks, rolling meadow, trees in groves.
+- **Towers:** two shared joint directions, ledges and tiers, fused
+  columns, broken tops, one fallen tower (a stump and a line of blocks),
+  blocks and scree at the feet, four low ribs.
+- **Hogback:** every slab on shared tilted beds with ledges and bands, a
+  V-shaped notch (floor about 24 m), clean aprons, front ribs, talus,
+  boulders, gully tree stringers.
+
+| | `rise` on the rock | Land build |
+|---|---|---|
+| Dome | 4.2 µs | 2.9 s |
+| Towers | 4.1 µs | 1.4 s |
+| Hogback | 3.2 µs | 1.9 s |
+
+Passes, re-measured by scripted pilot: dome face pass clear (45 m out at
+110 m up: 78 m least clearance, was 88 m); towers main lane 112.5 m, tight
+slot 28.5 m, G-H and B-H medium lanes moved by about 15% and 11%; hogback
+ground gap 82 m to each side, notch 35 m to the side at 64 m up.
+
+Looks wrong after round 2:
+- Dome: ledges shade as saw-tooth slits close up; the arch is a set-back
+  wall over a slab, not a recess; broad slabs between features are smooth;
+  meadow near the start is bare.
+- Towers: wall faces between ledges are smooth sheets with fine grooves;
+  granite washes out near white in sun, so streaks barely show.
+- Hogback: front ribs read as brown mounds from far off; bands saw-tooth
+  faintly on the steepest faces; the notch shows meadow, not sky, from the
+  start.
+
+The dome's `rise` now includes its fallen blocks (a cache from a fixed
+seed) and its `reach` grew. These costs are about twice round 1's; the
+scarp at 1.9 µs made its map chunks build in 19 ms, so expect the map
+integration to need a cheaper path (baking each piece to a height grid).
