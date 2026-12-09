@@ -300,6 +300,13 @@ func setup(land_seed: int) -> void:
 	if SpruceSprites.soft_wanted():
 		_spread = LOD_SPREAD
 		_fade = Vector3(LOD_SOFT_FADE,LOD_SOFT_FADE,FADE.z)
+	# --tree-calm=0: the crowns' per-tree hash as before, on the interpolated
+	# foot, so it grains pixel by pixel (shaders/reference_surface `tree_calm`).
+	if "--tree-calm=0" in LaunchArgs.user_args():
+		for p: Array in _parts:
+			for s in (p[1] as Mesh).get_surface_count():
+				var m := (p[1] as Mesh).surface_get_material(s) as ShaderMaterial
+				if m != null: m.set_shader_parameter("tree_calm",false)
 	if _detail >= 0.0:
 		for v in HeroTrees.SPRUCE.size():
 			var base: Material = (_parts[v][1] as Mesh).surface_get_material(0)
