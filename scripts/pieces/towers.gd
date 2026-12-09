@@ -1145,6 +1145,42 @@ static func outcrop_at(p: Vector2) -> float:
 	for oc: Array in OUTCROPS: h = maxf(h,outcrop(oc,p.x,p.y))
 	return h
 
-## In a map (land_pieces.gd): the towers' stone colour (sRGB, the study's
-## GRANITE).
-const STONE := Color(0.722,0.678,0.596)
+## In a map (land_pieces.gd): the towers' stone colour (sRGB, a grey-white
+## granite), its shade (each column's own tone, dark water streaks, paler
+## fresh scars), and its ground: Color(stone, scree, soil).
+const STONE := Color(0.73,0.72,0.69)
+## A bare top's joint blocks with soil on them (share), and how flat a bench,
+## top or crest must be (the normal's y) for grass.
+const TOP_SOIL := 0.35
+const SOIL_FLAT := Vector2(0.74,0.9)
+
+static func shade(x: float, z: float) -> float:
+	var s := surface(x,z)
+	return lerpf(0.8,1.1,s.x)*(1.0-0.32*s.y)*(1.0+0.12*s.z)
+
+## Bare stone on walls, boulders, ribs and the low wall's sides; grass on
+## benches, grassy tops, some of a bare top's blocks and flat crests; scree on
+## the aprons and round the boulders' feet, broken by grass tongues as it
+## thins into the meadow; the graded floors and the meadow the map's own.
+static func ground(x: float, z: float) -> Color:
+	var t := _top(x,z)
+	if t.x == -1.0 or t.y < 0.3: return Color(0.0,0.0,0.0)
+	var part := int(t.z)
+	if part == 1:
+		# The apron: scree, thinning to grass tongues at its outer edge.
+		var sc := smoothstep(0.3,2.5,t.y)
+		var so := tongue(x,z)*(1.0-smoothstep(1.0,4.5,t.y))
+		return Color(0.0,sc*(1.0-so),so)
+	var flat := smoothstep(SOIL_FLAT.x,SOIL_FLAT.y,normal(x,z).y)
+	if t.x == -2.0 or t.x >= _cols.size():
+		# A block, a rib or the low wall: stone, scree round its foot, grass
+		# on the low wall's flat crest.
+		if t.y < 1.5: return Color(0.3,0.7,0.0)
+		var so := flat if (t.x == -2.0 and wall_rise(x,z) >= t.y) else 0.0
+		return Color(1.0-so,0.0,so)
+	var so := 0.0
+	if part == 3: so = flat
+	elif part == 4:
+		var grass := int(_cols[int(t.x)].grass) == 1
+		so = flat if grass or block(x,z,13) < TOP_SOIL else 0.0
+	return Color(1.0-so,0.0,so)
