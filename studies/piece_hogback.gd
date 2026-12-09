@@ -40,7 +40,8 @@ const BACK_GRASS := Color("6a8c3c")
 const ROCK := Color("8a7a66")
 const ROCK_DARK := Color("6e6252")
 const GRANITE := Color("cbbfa8")
-const GRANITE_BAND := Color("a99a82")
+const GRANITE_BAND := Color("968670")
+const SCREE := Color("b2a891")
 const LEAF := Color("2f5a28")
 const LEAF_LIGHT := Color("4c7a30")
 const BARK := Color("4a3a2a")
@@ -232,27 +233,36 @@ func _grid(label: String, origin: Vector2, nx: int, nz: int, step: float, hole: 
 	add_child(node)
 
 func _colour(x: float, z: float, y: float, nm: Vector3) -> Color:
-	var c := GRASS.lerp(GRASS_DRY,0.35+0.35*sin(x*0.004+1.0)*sin(z*0.005))
+	# Grass: drier on the steeper and higher ground, lusher low and flat; a
+	# slow change over the meadow, no blotches.
 	var up := y-Hog.floor_height(x,z)
-	if up > 1.0: c = c.lerp(BACK_GRASS,clampf(up/40.0,0.0,1.0))
+	var c := GRASS.lerp(GRASS_DRY,clampf(0.15+0.12*sin(x*0.0021+1.0)+0.08*sin(z*0.0027+0.3),0.0,1.0))
+	if up > 1.0: c = c.lerp(BACK_GRASS,clampf(up/60.0,0.0,1.0))
+	c = c.lerp(GRASS_DRY,smoothstep(0.97,0.8,nm.y)*0.5)
 	var rock := smoothstep(Hog.ROCK_UP+0.08,Hog.ROCK_UP-0.06,nm.y)
-	# The face's apron and the slabs' broken ends: scree showing through grass.
-	if up > 2.0: rock = maxf(rock,0.4*smoothstep(0.86,0.7,nm.y))
-	var stone := ROCK.lerp(ROCK_DARK,0.5+0.5*sin(y*0.31+x*0.05))
+	var stone := ROCK
 	var tint := Hog.tint(x,z) if up > 0.5 else 0.0
-	# The slabs' layers: a darker band every other BED m down from a slab's
-	# top bed. They lean with the back slope, so the slabs' broken ends
-	# show the tilt; on the faces they run level.
-	var d := Hog.bed_depth(x,z) if rock > 0.3 or tint > 0.0 else -1.0
+	# The shared bedding: alternate beds (Hog.BEDS) a shade darker, the same
+	# levels across every slab, dipping with the back slope; so the faces
+	# show stacked bands and the broken ends and the notch's walls the tilt.
+	var q := Hog.bed(x,z) if rock > 0.2 or tint > 0.0 else -1000.0
 	var band := 0.0
-	if d >= 0.0: band = smoothstep(0.3,0.55,absf(fmod(d/Hog.BED,2.0)-1.0))
+	if q > -999.0:
+		var k := 0
+		while k < Hog.BEDS.size() and q > float(Hog.BEDS[k]): k += 1
+		var lo := float(Hog.BEDS[k-1]) if k > 0 else -20.0
+		var hi := float(Hog.BEDS[k]) if k < Hog.BEDS.size() else lo+20.0
+		var edge := smoothstep(-4.0,5.0,q-lo)*smoothstep(-4.0,5.0,hi-q)
+		band = (1.0 if k%2 == 1 else 0.25)*edge
 	stone = stone.lerp(ROCK_DARK.darkened(0.1),band*0.6)
 	if tint > 0.0:
-		var granite := GRANITE.lerp(GRANITE_BAND,band*0.8)
+		var granite := GRANITE.lerp(GRANITE_BAND,band*0.9)
 		stone = stone.lerp(granite,tint)
 		rock = maxf(rock,tint*smoothstep(Hog.ROCK_UP+0.25,Hog.ROCK_UP+0.05,nm.y))
-	c = c.lerp(stone,rock)
-	return c.lerp(c*0.9,0.5+0.5*sin(x*0.07)*sin(z*0.09))
+	# Scree under the faces: one even tone, its edge in tongues (Hog.scree).
+	var sc := Hog.scree(x,z) if up > 0.5 else 0.0
+	if sc > 0.0: c = c.lerp(SCREE,sc*(1.0-rock))
+	return c.lerp(stone,rock)
 
 ## The stand-in trees: a trunk and a cone crown each (two MultiMeshes), and
 ## a cylinder on RuinBump.LAYER each for the plane to glance off.

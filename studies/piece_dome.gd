@@ -40,10 +40,16 @@ const SPLIT_CLEAR := 0.5
 const FOOT_STAIN := 30.0
 const GRASS := Color("5f8a3a")
 const GRASS_DRY := Color("7a8f45")
+const GRASS_LUSH := Color("4f7f36")
+const SOIL := Color("4a5a30")
 const SCREE := Color("8a7a66")
 const SCREE_DARK := Color("6e6252")
 const GRANITE := Color("d3cbb9")
 const GRANITE_SHADE := Color("aaa190")
+const GRANITE_GREY := Color("b3b0a6")
+const GRANITE_FRESH := Color("ece6d8")
+const GRANITE_OLD := Color("9d9a8e")
+const GRANITE_WET := Color("6f685c")
 const LEAF := Color("2f5a28")
 const LEAF_LIGHT := Color("4c7a30")
 const BARK := Color("4a3a2a")
@@ -166,19 +172,22 @@ func _build_fine(mat: Material) -> void:
 	_n = int(round(_box.size.x/FINE))+1
 	_m = int(round(_box.size.y/FINE))+1
 	_hs.resize(_n*_m)
-	var tints := PackedFloat32Array()
-	tints.resize(_n*_m)
-	var talus := PackedFloat32Array()
-	talus.resize(_n*_m)
+	var paints := PackedColorArray()
+	paints.resize(_n*_m)
+	var soils := PackedFloat32Array()
+	soils.resize(_n*_m)
+	var bs := PackedFloat32Array()
+	bs.resize(_n*_m)
 	for j in _m:
 		for i in _n:
 			var x := _box.position.x+i*FINE
 			var z := _box.position.y+j*FINE
 			var p := Dome.parts(x,z)
 			var k := j*_n+i
-			_hs[k] = Dome.floor_height(x,z)+Dome.join(p)
-			tints[k] = Dome.tint_of(p)
-			talus[k] = p.w
+			bs[k] = Dome.boulder(x,z)
+			_hs[k] = Dome.floor_height(x,z)+Dome.join(p)+bs[k]
+			paints[k] = Dome.paint(x,z,p)
+			soils[k] = Dome.soil(x,z) if paints[k].r < 0.99 and p.x+p.y > 1.0 else 0.0
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colours := PackedColorArray()
@@ -200,7 +209,7 @@ func _build_fine(mat: Material) -> void:
 			var z := _box.position.y+j*FINE
 			verts[k] = Vector3(x,y,z)
 			normals[k] = nm
-			colours[k] = _colour(x,z,y,nm,tints[k],talus[k])
+			colours[k] = _colour(x,z,y,nm,paints[k],soils[k],smoothstep(1.0,2.5,bs[k]))
 	var index := PackedInt32Array()
 	index.resize((_n-1)*(_m-1)*6)
 	_split.resize(_n*_m)
@@ -253,7 +262,7 @@ func _build_meadow(origin: Vector2, n: int, mat: Material) -> void:
 			var k := j*w+i
 			verts[k] = Vector3(x,y,z)
 			normals[k] = nm
-			colours[k] = _colour(x,z,y,nm,0.0,0.0)
+			colours[k] = _colour(x,z,y,nm,Color(smoothstep(1.0,3.0,Dome.outcrop(x,z)),0.0,0.0,0.0),0.0,1.0)
 	var index := PackedInt32Array()
 	for j in n:
 		for i in n:
@@ -279,23 +288,36 @@ func _add_mesh(label: String, verts: PackedVector3Array, normals: PackedVector3A
 	node.material_override = mat
 	add_child(node)
 
-## Grass, the talus's scree, the dome's pale granite (its tint).
-func _colour(x: float, z: float, y: float, nm: Vector3, tint: float, talus: float) -> Color:
-	var c := GRASS.lerp(GRASS_DRY,0.5+0.5*sin(x*0.011+0.4)*sin(z*0.013))
+## Grass (its tone with slope and height), the talus's scree, the dome's
+## granite in two tones, lighter where fresh, darker down the water
+## streaks, grey on the fallen blocks and outcrops (`weathered`); `paint`
+## from Dome.paint (granite, scree, fresh, wet).
+func _colour(x: float, z: float, y: float, nm: Vector3, paint: Color, soil: float, weathered: float) -> Color:
+	var tint := paint.r
+	var steep := smoothstep(0.97,0.75,nm.y)
+	var c := GRASS.lerp(GRASS_LUSH,0.5+0.5*sin(x*0.0041+0.4)*sin(z*0.0057+1.0))
+	# Drier up the slopes and on the rises.
+	c = c.lerp(GRASS_DRY,clampf(0.6*steep+0.03*maxf(y-4.0,0.0),0.0,0.75))
+	# Soil gathered on the rock: dark, mossy.
+	c = c.lerp(SOIL,soil)
 	var scree := SCREE.lerp(SCREE_DARK,0.5+0.5*sin(x*0.13)*sin(z*0.11))
-	var screed := smoothstep(Dome.TALUS_ROCK-4.0,Dome.TALUS_ROCK+4.0,talus)
+	var screed := paint.g
 	# The face's foot stained down into the scree over FOOT_STAIN m, so the
 	# colour's edge doesn't tooth where the face's last row falls.
-	if tint > 0.0 and x > Dome.face_x(z)-FINE:
+	if tint > 0.0 and x > Dome.face_x(z)-FINE and y < Dome.face_foot(z)+FOOT_STAIN and weathered < 0.5:
 		tint *= smoothstep(Dome.face_foot(z),Dome.face_foot(z)+FOOT_STAIN,y)
-		screed = 1.0
+		screed = maxf(screed,1.0-tint)
 	c = c.lerp(scree,screed)
-	# The granite a touch darker where it is steep, streaked down the face.
-	var steep := smoothstep(0.6,0.15,nm.y)
-	var streak := steep*(0.5+0.5*sin(z*0.083+2.0*sin(z*0.029)+y*0.004))
-	var stone := GRANITE.lerp(GRANITE_SHADE,clampf(0.3*(0.5+0.5*sin(x*0.02+z*0.017))+0.3*streak,0.0,1.0))
+	# Two granite tones in broad patches, darker where steep.
+	var tone := smoothstep(-0.3,0.5,sin(x*0.0093+z*0.0041+1.3)+0.6*sin(z*0.0151-x*0.006))
+	var stone := GRANITE.lerp(GRANITE_GREY,tone*0.85)
+	stone = stone.lerp(GRANITE_SHADE,0.35*steep)
+	# Fallen blocks and outcrops: long weathered, grey with lichen.
+	stone = stone.lerp(GRANITE_OLD.lerp(GRANITE_SHADE,0.5+0.5*sin(x*0.7+z*0.5)),weathered*0.85)
+	stone = stone.lerp(GRANITE_FRESH,paint.b)
+	stone = stone.lerp(GRANITE_WET,paint.a*0.7)
 	c = c.lerp(stone,tint)
-	return c.lerp(c*0.9,0.5+0.5*sin(x*0.07)*sin(z*0.09))
+	return c.lerp(c*0.93,0.5+0.5*sin(x*0.07)*sin(z*0.09))
 
 ## The stand-in trees: a trunk and a cone crown each (two MultiMeshes), and
 ## a cylinder on RuinBump.LAYER each for the plane to glance off.

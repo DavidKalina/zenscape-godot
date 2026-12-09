@@ -16,8 +16,9 @@ extends RefCounted
 ##  where the point sits (0 the west end, 1 the east end), stagger (m out
 ##  toward the face; neighbours set apart so their ends overlap side by side),
 ##  shoulder (how full the long side of the crest is: 0 a straight line up to
-##  the point, 0.6 a full curve), thickness (the bare face's height, a share
-##  of the point's; under it the apron runs on down to the meadow), tail (the
+##  the point, 0.6 a full curve), thickness (the bare face's least height, a
+##  share of the crest's; it stands on the bed FACE_BED, and under it the
+##  apron runs on down to the meadow), tail (the
 ##  crest's height at the long side's end, a share of the point's; the slab
 ##  is broken off there in a steep end, mostly hidden in its neighbour)]
 const SLABS := [
@@ -44,11 +45,42 @@ const FACE_DEG := 71.0
 const CREST_ROUND := 5.0
 const FOOT := 5.0
 ## The crest's raggedness: how far (share of a slab's height) it wanders.
-const RAGGED := 0.05
-## The face's flutes: chutes cut back into it and ribs standing out, up to
-## FLUTE m deep (none at the crest, full FLUTE_DOWN m below it).
-const FLUTE := 11.0
+const RAGGED := 0.025
+## The joints: cracks straight across the range that every slab shares (water
+## runs down them). Each cuts a chute back into the face, nicks the crest and
+## runs on as a shallow gully down the back slope. One row each: [u at the
+## spine (m), depth (m) the chute is cut back, half width (m), set (0 square
+## across the range, 1 slanting at JOINT_SLANT_DEG)].
+const JOINTS := [
+	[-842.0, 8.0, 13.0, 0], [-751.0, 12.0, 17.0, 1], [-662.0, 7.0, 11.0, 0],
+	[-548.0, 15.0, 19.0, 0], [-461.0, 9.0, 13.0, 1], [-372.0, 6.0, 10.0, 0],
+	[-121.0, 11.0, 16.0, 0], [-37.0, 14.0, 18.0, 1], [151.0, 8.0, 13.0, 0],
+	[241.0, 16.0, 20.0, 0], [297.0, 7.0, 10.0, 1], [376.0, 12.0, 16.0, 0],
+	[468.0, 8.0, 12.0, 1], [531.0, 11.0, 15.0, 0], [652.0, 14.0, 19.0, 0],
+	[706.0, 6.0, 10.0, 1], [797.0, 10.0, 14.0, 0], [868.0, 7.0, 11.0, 1],
+]
+const JOINT_SLANT_DEG := 22.0
+## How much (share of a chute's depth) a joint nicks the crest, and cuts a
+## gully into the back slope.
+const CREST_NICK := 0.7
+const GULLY := 0.45
+## The chutes reach full depth FLUTE_DOWN m below the crest.
 const FLUTE_DOWN := 45.0
+## The bedding, shared by every slab: one stack of layers dipping with the back
+## slope. A bed's level q is its height where v = 0 (q = y - v tan BACK_DEG),
+## so the same bed sits higher on a slab set out toward the face. Bed tops (q,
+## m), uneven; the study shades alternate beds.
+const BEDS := [9.0, 31.0, 44.0, 58.0, 79.0, 96.0, 104.0, 121.0, 140.0, 157.0, 168.0, 186.0, 214.0]
+## The bed the faces stand on: under it the softer beds weather back into the
+## apron (q, m).
+const FACE_BED := 22.0
+## The hard beds that stand out as ledges across the faces: [q (m), how far
+## (m) the face above steps back]. LEDGE_FLAT: the ledge's slope (0 level,
+## 1 no ledge).
+const LEDGES := [[58.0, 7.0], [96.0, 9.0], [121.0, 5.0], [157.0, 8.0]]
+const LEDGE_FLAT := 0.15
+## The beds' gentle warp along the range (m): the bands are not ruled lines.
+const BED_WARP := 5.0
 ## The apron under the bare face (scree and grass), at APRON_DEG degrees.
 const APRON_DEG := 38.0
 ## The low ridge the slabs stand on (the softer beds): its height (m), the
@@ -61,22 +93,32 @@ const GAP := Vector2(-315.0,-165.0)
 ## How far (m) out from the spine the range can reach, toward the back and
 ## toward the face (the box `rise` is 0 outside).
 const REACH_BACK := 370.0
-const REACH_FACE := 225.0
+const REACH_FACE := 275.0
 ## The plan's bow: how far (m) the ends swing toward the face, and the half
 ## length the bow is measured over.
 const BOW := 95.0
 const HALF := 900.0
-## The notch: along the range (m), its width at the floor (m), its floor's
-## height over the meadow (m) and its walls' angle (degrees).
+## The notch: a V cut through the saddle along u = NOTCH_U, its floor
+## NOTCH_FLOOR m over the meadow at v = NOTCH_V and falling from there as a
+## ravine down both sides (NOTCH_DROP_BACK and _FACE m a metre), its rock walls
+## at NOTCH_WALL_DEG, the V's bottom rounded over about NOTCH_ROUND m.
 const NOTCH_U := 72.0
-const NOTCH_W := 60.0
-const NOTCH_FLOOR := 56.0
-const NOTCH_WALL_DEG := 74.0
+const NOTCH_V := 10.0
+const NOTCH_FLOOR := 26.0
+const NOTCH_DROP_BACK := 0.35
+const NOTCH_DROP_FACE := 0.7
+const NOTCH_WALL_DEG := 53.0
+const NOTCH_ROUND := 8.0
+## How far (m) either side of the notch the low ridge is kept away.
+const NOTCH_BASE := 110.0
+## The notch's width at the plane's height through it, for trees (m).
+const NOTCH_W := 70.0
 ## How far (m) past the notch's walls the land behind it is kept clear of trees.
 const NOTCH_CLEAR := 30.0
-## The bedding: the slabs' layers, a band every BED m deep (the study darkens
-## every other band on the faces).
-const BED := 26.0
+## The scree under the faces: how far down the apron (share, 0 the face's foot,
+## 1 the meadow) it runs, and further under the chutes (talus).
+const SCREE_RUN := 0.42
+const SCREE_CHUTE := 0.4
 ## Steeper than this (the normal's y under it) is bare rock.
 const ROCK_UP := 0.62
 ## The study's meadow: how far it runs past the range's ends, out on the face
@@ -90,8 +132,39 @@ const ROLL := 2.5
 const TREES_FACE := 110
 const TREES_BACK := 150
 const TREES_SLOPE := 140
-const TREE_TALL := Vector2(11.0,20.0)
+const TREE_TALL := Vector2(7.0,22.0)
 const TREE_SEED := 41
+## How near (m) trees may stand; and the share of the meadow's trees set in
+## groves (near another), and of the back slopes' trees outside the gullies.
+const TREE_GAP := 11.0
+const GROVE := 0.8
+const SLOPE_OPEN := 0.12
+
+## The second row: low tilted ribs out in front of the faces, the same lean,
+## broken where the joints cross them. One row each: [west end u (m), length
+## (m), height (m), v of the crest (m), where the point sits (0..1)].
+const RIBS := [
+	[-660.0, 130.0, 24.0, 205.0, 0.7], [-492.0, 76.0, 14.0, 232.0, 0.35],
+	[-150.0, 150.0, 29.0, 214.0, 0.62], [112.0, 58.0, 11.0, 248.0, 0.3],
+	[318.0, 165.0, 32.0, 199.0, 0.72], [553.0, 96.0, 19.0, 238.0, 0.45],
+	[694.0, 64.0, 11.0, 216.0, 0.3],
+]
+## The ribs' faces, a share of FACE_DEG's slope.
+const RIB_FACE := 0.8
+## Talus: under a chute the apron runs out further, a fan (share flatter).
+const TALUS := 0.3
+## Fallen boulders on the face side: how many, from v BOULDER_V out
+## BOULDER_RUN m, thinning out and getting smaller; heights (m).
+const BOULDERS := 80
+const BOULDER_V := 115.0
+const BOULDER_RUN := 140.0
+const BOULDER_TALL := Vector2(3.0,15.0)
+const BOULDER_SEED := 7
+## The study's meadow rises toward the range by this much (m) over about
+## RISE_RUN m; and two low outcrops out on it: [x, z, length, height, heading deg].
+const RISE_TO := 4.0
+const RISE_RUN := 450.0
+const OUTCROPS := [[-470.0, 780.0, 70.0, 9.0, 8.0], [640.0, -840.0, 55.0, 7.0, -12.0]]
 
 ## The slopes of the angles above (kept, not worked out on every call).
 static var _TAN_BACK := tan(deg_to_rad(BACK_DEG))
@@ -99,6 +172,53 @@ static var _TAN_FACE := tan(deg_to_rad(FACE_DEG))
 static var _TAN_NOTCH := tan(deg_to_rad(NOTCH_WALL_DEG))
 static var _TAN_APRON := tan(deg_to_rad(APRON_DEG))
 static var _TAN_END := tan(deg_to_rad(END_DEG))
+static var _TAN_SLANT := tan(deg_to_rad(JOINT_SLANT_DEG))
+## A ledge's run of q over its step back (the face's and the beds' slopes).
+static var _LEDGE_RUN := tan(deg_to_rad(FACE_DEG))+tan(deg_to_rad(BACK_DEG))
+## The joints near each JOINT_CELL m along u (indices into JOINTS), worked out
+## once from the table.
+const JOINT_CELL := 50.0
+static var _joint_cells: Array = []
+
+static func _joints_near(u: float) -> Array:
+	if _joint_cells.is_empty():
+		var reach := maxf(REACH_BACK,REACH_FACE)*_TAN_SLANT+25.0
+		for k in int(ceil(2.0*(HALF+60.0)/JOINT_CELL))+1:
+			var lo := -HALF-60.0+k*JOINT_CELL
+			var near: Array[int] = []
+			for j in JOINTS.size():
+				var row: Array = JOINTS[j]
+				var r := (reach if int(row[3]) == 1 else 0.0)+float(row[2])
+				if float(row[0])+r >= lo and float(row[0])-r <= lo+JOINT_CELL: near.append(j)
+			_joint_cells.append(near)
+	var c := int(floor((u+HALF+60.0)/JOINT_CELL))
+	if c < 0 or c >= _joint_cells.size(): return []
+	return _joint_cells[c]
+
+## The joints at (u, v): how deep (m) the deepest chute cuts there.
+static func joint(u: float, v: float) -> float:
+	var best := 0.0
+	for j: int in _joints_near(u):
+		var row: Array = JOINTS[j]
+		var a := u-float(row[0])
+		if int(row[3]) == 1: a -= v*_TAN_SLANT
+		var t := a/float(row[2])
+		if t*t >= 1.0: continue
+		var p := 1.0-t*t
+		best = maxf(best,float(row[1])*p*p)
+	return best
+
+## A bed's level at height y (m over the meadow) and (u, v): the shared
+## bedding's coordinate, warped gently along the range.
+static func bed_level(y: float, u: float, v: float) -> float:
+	return y-v*_TAN_BACK+BED_WARP*(sin(u*0.0047+0.8)+0.4*sin(u*0.0131+2.1))
+
+## How far (m) the face is lowered at bed level q by the ledges below it.
+static func _ledges(q: float) -> float:
+	var s := 0.0
+	for l: Array in LEDGES:
+		s += clampf(q-float(l[0]),0.0,float(l[1])*_LEDGE_RUN)
+	return s*(1.0-LEDGE_FLAT)
 
 ## The spine's z at x (the bow), and its slope dz/dx.
 static func spine_z(x: float) -> float:
@@ -142,29 +262,27 @@ static func crest(i: int, u: float, shift := 0.0) -> float:
 	h *= 1.0+RAGGED*t*(sin(u*0.043+i*1.7)+0.6*sin(u*0.117+i*2.3)+0.35*sin(u*0.31+i))
 	return h
 
-## The face's flutes at u (m pushed back; below 0 a rib standing out).
-static func flute(i: int, u: float) -> float:
-	var a := pow(0.5+0.5*sin(u*0.071+i*2.1),4.0)
-	var b := pow(0.5+0.5*sin(u*0.163+i*0.9),6.0)
-	var rib := pow(0.5+0.5*sin(u*0.047+i*1.3+1.0),8.0)
-	return FLUTE*(a+0.7*b-0.5*rib)
-
 ## Slab i's height over the meadow at (u, v), before the notch and fillet
-## (negative off it).
-static func slab(i: int, u: float, v: float) -> float:
+## (negative off it); `jd` the joints' depth there (joint()).
+static func slab(i: int, u: float, v: float, jd := 0.0) -> float:
 	var d := v-float(SLABS[i][4])
 	# The ends broken unevenly: each bed (by its depth d across the range)
 	# reaches a little further or stops a little short.
 	var c := crest(i,u,ENDS*(sin(d*0.083+i*1.9)+0.5*sin(d*0.21+i)))
 	if c <= 0.0: return -1.0
+	# A joint nicks the crest and runs on down the back slope as a gully.
+	c -= jd*CREST_NICK
 	var back := c+d*_TAN_BACK
+	if d < 0.0: back -= jd*GULLY*smoothstep(0.0,20.0,-d*_TAN_BACK)
 	var face := c-d*_TAN_FACE
 	if d > 0.0:
-		# Fluted below the crest; an apron of scree at the foot.
-		face -= flute(i,u)*_TAN_FACE*smoothstep(0.0,FLUTE_DOWN,d*_TAN_FACE)
-		var top := c-float(SLABS[i][6])*float(SLABS[i][2])
+		# The joints' chutes below the crest; the hard beds' ledges (the face
+		# above each steps back); an apron of scree at the foot.
+		face -= jd*_TAN_FACE*smoothstep(0.0,FLUTE_DOWN,d*_TAN_FACE)
+		var top := face_top(i,c)
+		if face > top: face -= _ledges(bed_level(face,u,v))-_ledges(bed_level(top,u,v))
 		var foot := (c-top)/_TAN_FACE
-		face = maxf(face,top-(d-foot)*_TAN_APRON)
+		face = maxf(face,top-(d-foot)*_TAN_APRON*(1.0-TALUS*minf(jd/12.0,1.0)))
 	# A smooth min: the crest a little round.
 	var g := clampf(0.5+0.5*(face-back)/CREST_ROUND,0.0,1.0)
 	return lerpf(face,back,g)-CREST_ROUND*g*(1.0-g)
@@ -173,9 +291,77 @@ static func slab(i: int, u: float, v: float) -> float:
 static func base(u: float, v: float) -> float:
 	var e := smoothstep(-HALF+10.0,-HALF+150.0,u)*smoothstep(HALF+5.0,HALF-130.0,u)
 	e *= 1.0-smoothstep(GAP.x-50.0,GAP.x,u)*smoothstep(GAP.y+50.0,GAP.y,u)
+	# None round the notch, so its walls show as rock down to its floor.
+	e *= smoothstep(NOTCH_BASE*0.4,NOTCH_BASE,absf(u-NOTCH_U))
 	if e <= 0.0: return -1.0
 	var b := BASE_H*e*(1.0+BASE_WAVE*sin(u*0.0061+0.5)+0.4*BASE_WAVE*sin(u*0.019+2.0))
 	return minf(b+v*_TAN_BACK,b-v*_TAN_APRON)
+
+## Where slab i's bare face (crest height c) ends and its apron begins: at
+## the shared bed FACE_BED where the face meets it, so every slab's face
+## stands on the same tilted bed; but at least its thickness share of c.
+static func face_top(i: int, c: float) -> float:
+	var row: Array = SLABS[i]
+	var vf := (c+float(row[4])*_TAN_FACE-FACE_BED)/_LEDGE_RUN
+	return minf(FACE_BED+vf*_TAN_BACK,c*(1.0-float(row[6])))
+
+## The low ribs in front at (u, v): their height (0 off them).
+static func ribs(u: float, v: float) -> float:
+	var best := 0.0
+	for r: Array in RIBS:
+		var s := (u-float(r[0]))/float(r[1])
+		if s <= 0.0 or s >= 1.0: continue
+		var d := v-float(r[3])
+		if d > 20.0 or d < -60.0: continue
+		var p := float(r[4])
+		var t := s/p if s < p else (1.0-s)/(1.0-p)
+		var c := float(r[2])*t*(1.5-0.5*t)*(1.0+0.08*sin(u*0.21+float(r[0])))
+		# Broken where a joint crosses.
+		c -= 1.4*joint(u,v)
+		best = maxf(best,minf(c+d*_TAN_BACK,c-d*_TAN_FACE*RIB_FACE))
+	return best
+
+## The fallen boulders near each JOINT_CELL m along u: [u, v, radius, height].
+static var _boulder_cells: Array = []
+
+static func boulders(u: float, v: float) -> float:
+	if _boulder_cells.is_empty():
+		var n := int(ceil(2.0*(HALF+60.0)/JOINT_CELL))+1
+		for k in n: _boulder_cells.append([])
+		var rng := RandomNumberGenerator.new()
+		rng.seed = BOULDER_SEED
+		var made := 0
+		while made < BOULDERS:
+			var bu := rng.randf_range(-HALF+30.0,HALF-10.0)
+			if bu > GAP.x-25.0 and bu < GAP.y+25.0: continue
+			var k := rng.randf()
+			var bv := BOULDER_V+BOULDER_RUN*k*k
+			var h := lerpf(BOULDER_TALL.y,BOULDER_TALL.x,k)*rng.randf_range(0.55,1.0)
+			var row := [bu,bv,h*rng.randf_range(0.9,1.5),h]
+			var c := int(floor((bu+HALF+60.0)/JOINT_CELL))
+			for cc in [c-1,c,c+1]:
+				if cc >= 0 and cc < n: _boulder_cells[cc].append(row)
+			made += 1
+	var c := int(floor((u+HALF+60.0)/JOINT_CELL))
+	if c < 0 or c >= _boulder_cells.size(): return 0.0
+	var best := 0.0
+	for b: Array in _boulder_cells[c]:
+		var du := u-float(b[0])
+		var dv := v-float(b[1])
+		var t := (du*du+dv*dv)/(float(b[2])*float(b[2]))
+		if t >= 1.0: continue
+		# Blocky: steep sides, a rounded flat-ish top.
+		best = maxf(best,float(b[3])*smoothstep(0.0,0.55,1.0-t))
+	return best
+
+## The notch's cap at (u, v): the range is cut down to it. A V with a
+## rounded bottom, its floor highest at v = NOTCH_V and falling away both ways
+## as a ravine down the back slope and the face's apron.
+static func notch_cap(u: float, v: float) -> float:
+	var nv := v-NOTCH_V
+	var bottom := NOTCH_FLOOR-maxf(-nv,0.0)*NOTCH_DROP_BACK-maxf(nv,0.0)*NOTCH_DROP_FACE
+	var a := u-NOTCH_U
+	return bottom+(sqrt(a*a+NOTCH_ROUND*NOTCH_ROUND)-NOTCH_ROUND)*_TAN_NOTCH
 
 ## The range's height over the meadow at (u, v) and the slab that makes it
 ## (-2 the low ridge under them).
@@ -183,21 +369,31 @@ static func _range(u: float, v: float) -> Vector2:
 	var best := base(u,v)
 	var who := -2 if best > 0.0 else -1
 	best = maxf(best,0.0)
+	var jd := -1.0
 	for i in SLABS.size():
 		var row: Array = SLABS[i]
 		if u <= float(row[0]) or u >= float(row[0])+float(row[1]): continue
-		var h := slab(i,u,v)
+		if jd < 0.0: jd = joint(u,v)
+		var h := slab(i,u,v,jd)
 		if h > best:
 			best = h
 			who = i
+	if v > 100.0:
+		var rb := ribs(u,v)
+		if rb > best:
+			best = rb
+			who = -2
+		var bo := boulders(u,v)
+		if bo > 0.0:
+			best += bo
+			if who == -1: who = -2
 	if who == -1: return Vector2(0.0,-1.0)
-	# The notch: a slot through the range, flat-floored, steep-walled.
-	var off := absf(u-NOTCH_U)-NOTCH_W*0.5
-	var cap := NOTCH_FLOOR+maxf(off,0.0)*_TAN_NOTCH
+	var cap := notch_cap(u,v)
 	if cap < best:
-		# Round the floor's edges a little (smooth min, 3 m).
+		# Round the cut's lip a little (smooth min, 3 m).
 		var g := clampf(0.5+0.5*(cap-best)/3.0,0.0,1.0)
 		best = lerpf(cap,best,g)-3.0*g*(1.0-g)
+	best = maxf(best,0.0)
 	# The fillet into the meadow: no crease at the foot.
 	if best < 2.0*FOOT: best = best*best/(4.0*FOOT)
 	else: best -= FOOT
@@ -225,7 +421,21 @@ static func reach() -> Rect2:
 
 ## The meadow: flat with a gentle roll.
 static func floor_height(x: float, z: float) -> float:
-	return ROLL*(sin(x*0.0041+0.6)*sin(z*0.0053+1.3)+0.5*sin((x-z)*0.0097+2.0))+0.3*sin(x*0.031)*sin(z*0.027)
+	var h := ROLL*(sin(x*0.0041+0.6)*sin(z*0.0053+1.3)+0.5*sin((x-z)*0.0097+2.0))+0.3*sin(x*0.031)*sin(z*0.027)
+	# Rising a little toward the range (soil and old debris), less past its ends.
+	var v := (z-spine_z(x))/RISE_RUN
+	h += RISE_TO*exp(-v*v)*smoothstep(HALF+400.0,HALF-100.0,absf(x))
+	for o: Array in OUTCROPS:
+		var a := deg_to_rad(float(o[4]))
+		var dx := x-float(o[0])
+		var dz := z-float(o[1])
+		var ou := dx*cos(a)+dz*sin(a)
+		var ov := -dx*sin(a)+dz*cos(a)
+		var s := ou/float(o[2])+0.5
+		if s <= 0.0 or s >= 1.0 or absf(ov) > 40.0: continue
+		var c := float(o[3])*sin(s*PI)*(1.0+0.15*sin(ou*0.3))
+		h += maxf(minf(c+ov*_TAN_BACK,c-ov*_TAN_FACE*RIB_FACE),0.0)
+	return h
 
 ## The land's height at local (x, z).
 static func height(x: float, z: float) -> float:
@@ -246,24 +456,51 @@ static func tint(x: float, z: float) -> float:
 	var f := frame(x,z)
 	if f.y < -REACH_BACK or f.y > REACH_FACE or absf(x) > HALF+30.0: return 0.0
 	var r := _range(f.x,f.y)
-	if r.y < 0.0 or r.x < 1.0: return 0.0
+	if r.x < 1.0: return 0.0
+	# The notch's walls: the slabs' stone, cut, down to its floor.
+	var cut := notch_cap(f.x,f.y)
+	var a := absf(f.x-NOTCH_U)
+	var wall := smoothstep(NOTCH_ROUND*0.5,NOTCH_ROUND*1.5,a)*smoothstep(cut-1.0,cut-0.2,r.x+FOOT)
+	wall *= smoothstep(6.0,14.0,r.x)
+	if r.y < 0.0: return wall
 	var i := int(r.y)
 	var d := f.y-float(SLABS[i][4])
-	var top := crest(i,f.x)-float(SLABS[i][6])*float(SLABS[i][2])-FOOT
-	return smoothstep(-3.0,4.0,d)*smoothstep(top-4.0,top+6.0,r.x)
+	var top := face_top(i,crest(i,f.x))-FOOT
+	return maxf(wall,smoothstep(-3.0,4.0,d)*smoothstep(top-4.0,top+6.0,r.x))
 
-## How deep (m) under its slab's top bed the surface at (x, z) lies, for the
-## layers (0 on the back slope; deeper down the face). -1 off the slabs.
-static func bed_depth(x: float, z: float) -> float:
+## The shared bed level (q, m; see BEDS) of the surface at (x, z), for the
+## study's bands; -1000 off the slabs and the low ridge.
+static func bed(x: float, z: float) -> float:
 	var f := frame(x,z)
-	if f.y < -REACH_BACK or f.y > REACH_FACE or absf(x) > HALF+30.0: return -1.0
+	if f.y < -REACH_BACK or f.y > REACH_FACE or absf(x) > HALF+30.0: return -1000.0
 	var r := _range(f.x,f.y)
-	if r.y < 0.0: return -1.0
+	if r.y < 0.0: return -1000.0
+	return bed_level(r.x+FOOT,f.x,f.y)
+
+## The scree on the face side's aprons at (x, z): 0..1. It runs from the
+## face's foot SCREE_RUN of the way down the apron, further as a talus cone
+## under each chute, its edge wandering so grass runs up into it in tongues.
+static func scree(x: float, z: float) -> float:
+	var f := frame(x,z)
+	if f.y < 0.0 or f.y > REACH_FACE or absf(x) > HALF+30.0: return 0.0
+	var r := _range(f.x,f.y)
+	if r.y < 0.0 or r.x < 0.5: return 0.0
+	var u := f.x
+	# The fallen boulders: the same broken stone.
+	if f.y > BOULDER_V-20.0 and boulders(u,f.y) > 1.0: return 1.0
+	var top := 0.0
 	var i := int(r.y)
-	var d := f.y-float(SLABS[i][4])
-	# The top bed: the back slope's plane through the slab's highest point.
-	var top := float(SLABS[i][2])+d*_TAN_BACK
-	return maxf(top-r.x,0.0)
+	if i >= 0:
+		if f.y < float(SLABS[i][4]): return 0.0
+		top = face_top(i,crest(i,u))-FOOT
+	else:
+		top = BASE_H
+	if top <= 1.0: return 0.0
+	var down := 1.0-clampf(r.x/top,0.0,1.0)
+	var reach := SCREE_RUN+SCREE_CHUTE*minf(joint(u,f.y)/10.0,1.0)
+	reach += 0.12*sin(u*0.029+1.3)+0.07*sin(u*0.083+0.4)+0.04*sin(u*0.21)
+	if i < 0: reach *= 0.5
+	return smoothstep(reach+0.05,reach-0.05,down)
 
 ## The ground gap's middle (x, z) and the notch's (x, z, floor y), for the
 ## study's start and checks.
@@ -282,41 +519,57 @@ static func trees() -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = TREE_SEED
 	var out: Array = []
+	var gap_x := gap_middle().x
 	var want := {"face": TREES_FACE, "back": TREES_BACK, "slope": TREES_SLOPE}
 	for where: String in want:
 		var placed := 0
 		var tries := 0
-		while placed < int(want[where]) and tries < int(want[where])*40:
+		var mine: Array[Vector2] = []
+		while placed < int(want[where]) and tries < int(want[where])*60:
 			tries += 1
 			var x := 0.0
 			var z := 0.0
-			match where:
-				"face":
-					x = rng.randf_range(-HALF-MEADOW_ENDS*0.8,HALF+MEADOW_ENDS*0.8)
-					z = spine_z(x)+rng.randf_range(160.0,MEADOW_FACE*0.9)
-				"back":
-					x = rng.randf_range(-HALF-MEADOW_ENDS*0.8,HALF+MEADOW_ENDS*0.8)
-					z = spine_z(x)-rng.randf_range(380.0,MEADOW_BACK*0.9)
-				"slope":
-					x = rng.randf_range(-HALF,HALF)
-					z = spine_z(x)-rng.randf_range(10.0,330.0)
+			if where != "slope" and not mine.is_empty() and rng.randf() < GROVE:
+				# A grove: next to a tree already standing.
+				var at := mine[rng.randi()%mine.size()]
+				var a := rng.randf()*TAU
+				var k := rng.randf_range(TREE_GAP,TREE_GAP*2.6)
+				x = at.x+cos(a)*k
+				z = at.y+sin(a)*k
+			else:
+				match where:
+					"face":
+						x = rng.randf_range(-HALF-MEADOW_ENDS*0.8,HALF+MEADOW_ENDS*0.8)
+						z = spine_z(x)+rng.randf_range(200.0,MEADOW_FACE*0.9)
+					"back":
+						x = rng.randf_range(-HALF-MEADOW_ENDS*0.8,HALF+MEADOW_ENDS*0.8)
+						z = spine_z(x)-rng.randf_range(300.0,MEADOW_BACK*0.9)
+					"slope":
+						x = rng.randf_range(-HALF,HALF)
+						z = spine_z(x)-rng.randf_range(10.0,330.0)
 			var r := rise(x,z)
-			if where == "slope" and r < 6.0: continue
-			if where != "slope" and r > 0.5: continue
+			if where == "slope":
+				if r < 6.0: continue
+				# Stringers down the gullies, where soil and water gather;
+				# few on the open back slopes between.
+				var f := frame(x,z)
+				if joint(f.x,f.y) < 2.5 and rng.randf() > SLOPE_OPEN: continue
+			elif r > 0.5: continue
 			if is_rock(x,z) or tint(x,z) > 0.05: continue
-			# None behind the notch, so it shows from the start as a slot of sky.
+			# None behind the notch, so it shows as a cut; none in the ground
+			# gap's lane.
 			if z < spine_z(x) and absf(x-NOTCH_U) < NOTCH_W*0.5+NOTCH_CLEAR: continue
-			# Clumped: the meadow's trees thin out near the start's line of
-			# sight to the two ways through.
+			if absf(x-gap_x) < 45.0 and absf(z-spine_z(x)) < 450.0: continue
 			var p := Vector2(x,z)
 			var near := false
 			for t: Dictionary in out:
 				var at: Vector3 = t.at
-				if Vector2(at.x,at.z).distance_squared_to(p) < 22.0*22.0:
+				if Vector2(at.x,at.z).distance_squared_to(p) < TREE_GAP*TREE_GAP:
 					near = true
 					break
 			if near: continue
-			var tall := rng.randf_range(TREE_TALL.x,TREE_TALL.y)*(0.8 if where == "slope" else 1.0)
+			var tall := rng.randf_range(TREE_TALL.x,TREE_TALL.y)*(0.85 if where == "slope" else 1.0)
 			out.append({"at": Vector3(x,height(x,z),z), "tall": tall})
+			mine.append(p)
 			placed += 1
 	return out
