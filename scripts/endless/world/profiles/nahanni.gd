@@ -173,6 +173,14 @@ func _init() -> void:
 	spawn = {"at":Vector2(-80.0,4000.0),"alt":70.0,"heading":0.0}
 	# (The fin ridge and the scarp stood here as greybox pieces,
 	# scripts/endless/land_pieces.gd; they are rows of FINS and SCARPS now.)
+	# Greybox pieces stamped on the ground (land_pieces.gd), a row each.
+	pieces = [
+		# The granite towers in the meadow east of the river: the main lane
+		# runs up the meadow at the foot of the east slope (its south leg
+		# heading 350, bending to 15), the eastern towers standing on the
+		# slope's foot; 254 m from the Avenue, 355 m from the Cathedral.
+		{"piece":preload("res://scripts/pieces/towers.gd"),"at":Vector2(800,780),"heading":350,"scale":1.0,"across":1.0,"along":1.0,"tall":1.0},
+	]
 
 ## FINS as LandField's `vale_fins` rows (16 floats each).
 static func _fin_rows(fins: Array) -> PackedFloat32Array:

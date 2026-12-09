@@ -50,7 +50,7 @@ const TOWERS := [
 	[46.0, -292.0, 37.0, 158.0, 0.50, 6.0, 0, 1.15, 120.0, 1, 3.0, 0, 250.0, 0.0, 5.0, 0, 0.18],   # J: slender, broken top, west wall of the north leg
 	[200.0, -214.0, 60.0, 134.0, 0.80, 10.0, 2, 1.35, -20.0, 1, 0.0, 1, 330.0, 0.0, 7.0, 1, 0.22], # K: rounded, grassy, a column fused on; east wall of the north leg
 	[340.0, 150.0, 56.0, 34.0, 0.80, 2.0, 0, 1.2, 60.0, 0, 0.0, 0, 0.0, 0.0, 8.0, 0, 0.24],        # M: the fallen tower's stump (FALLEN)
-	[-300.0, -400.0, 46.0, 128.0, 0.55, 12.0, 0, 1.25, 150.0, 1, 6.0, 0, 200.0, 26.0, 5.0, 0, 0.18], # N: outlier north-west, a split pillar
+	[370.0, -420.0, 46.0, 128.0, 0.55, 12.0, 0, 1.25, 150.0, 1, 6.0, 0, 20.0, 26.0, 5.0, 0, 0.18], # N: outlier north-east, a split pillar (east, not west, so the Nahanni row keeps clear of the Avenue)
 ]
 ## The main lane's middle line (south to north) with its one bend; the start
 ## looks up it, and no meadow trees stand near it.
@@ -63,6 +63,10 @@ const SLOT_X := 91.0
 const SLOT_Z := Vector2(80.0,600.0)
 ## The main lane's half-width kept free of boulders and foot trees (m).
 const LANE_KEEP := 62.0
+## In a map: the slot's half-width kept free of the map's forest (m), and how
+## far past the main lane's and the slot's ends the forest stays off (m).
+const SLOT_KEEP := 30.0
+const TREE_RUN_IN := 200.0
 
 ## The two joint sets: the strike (deg from +x) of each set's vertical planes,
 ## and the spread (m) between neighbouring planes, uneven.
@@ -671,6 +675,22 @@ static func _top(x: float, z: float) -> Vector3:
 			var v := _boulder(id-nc,x,z)
 			if v > best.y: best = Vector3(id,v,5.0)
 	return best
+
+## Where a map's own forest keeps off (tree_plan.gd): the main lane, run on
+## past both ends so its ways in stay open, and the slot; [from, to, half
+## width (m)] each, local.
+static func tree_keepouts() -> Array:
+	var out: Array = []
+	var pts: Array = MAIN_LANE
+	var first: Vector2 = pts[0]
+	var last: Vector2 = pts[pts.size()-1]
+	var run_in := first+(first-(pts[1] as Vector2)).normalized()*TREE_RUN_IN
+	var run_out := last+(last-(pts[pts.size()-2] as Vector2)).normalized()*TREE_RUN_IN
+	var line: Array = [run_in]+pts+[run_out]
+	for k in line.size()-1:
+		out.append([line[k],line[k+1],LANE_KEEP])
+	out.append([Vector2(SLOT_X,SLOT_Z.y+TREE_RUN_IN),Vector2(SLOT_X,SLOT_Z.x),SLOT_KEEP])
+	return out
 
 ## The local box `rise` is 0 outside of.
 static func reach() -> Rect2:
