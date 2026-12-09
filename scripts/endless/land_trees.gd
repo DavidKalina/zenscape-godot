@@ -164,6 +164,14 @@ const CANOPY := Vector2(1250.0,250.0)
 ## The painted canopy's colour over the sprites' mean with the far trees' look (about the sprites' mean after its value, understorey and shade side).
 const CANOPY_DARK := 0.78
 
+## --tree-reach=old: the trees' hand-overs as before the reach round (the
+## far crown tier drawn with the sprays' airy "far" boughs).
+static var reach_old := false
+var reach_value := 0.35
+var reach_far := 0.8
+var reach_core := Vector2(0.95,0.98)
+var _core_crowns: Array = []
+var _core_material_v: Array = []
 var seed := 1
 var share := 1.0
 var meadows := 1.0
@@ -284,6 +292,11 @@ func setup(land_seed: int) -> void:
 		var box := (parts[1] as Mesh).get_aabb()
 		_dims.append(Vector3(maxf(box.size.x,box.size.z)*0.5,box.end.y,maxf(box.position.y,0.0)))
 	_tint = SkyIslets.get("_canopy_tint")
+	reach_old = "--tree-reach=old" in LaunchArgs.user_args()
+	for a in LaunchArgs.user_args():
+		if a.begins_with("--reach-value="): reach_value = float(a.get_slice("=",1))
+		elif a.begins_with("--reach-far="): reach_far = float(a.get_slice("=",1))
+		elif a.begins_with("--reach-core="): reach_core = Vector2(float(a.get_slice("=",1).get_slice(",",0)),float(a.get_slice("=",1).get_slice(",",1)))
 	if HeroTrees.spruce_has_far():
 		_detail = DETAIL
 		for a in LaunchArgs.user_args():
@@ -315,6 +328,17 @@ func setup(land_seed: int) -> void:
 			_far_material_v.append(far_m)
 			_family_material_v.append(family_m)
 			_far_crowns.append(HeroTrees.spruce_far_mesh(v,base))
+			if not reach_old:
+				# The far crown's core: the mid crown drawn small and in shade
+				# inside the far crown's boughs, the mass between them.
+				if far_m is ShaderMaterial and reach_far < 1.0:
+					var got: Variant = (far_m as ShaderMaterial).get_shader_parameter("spruce_value")
+					var sv: Vector2 = got if got is Vector2 else Vector2.ONE
+					(far_m as ShaderMaterial).set_shader_parameter("spruce_value",Vector2(sv.x,sv.y*reach_far))
+				var core_m: Material = far_m.duplicate()
+				_lift(core_m,"midlift",reach_value)
+				_core_material_v.append(core_m)
+				_core_crowns.append(_shrunk(HeroTrees.spruce_mid_mesh(v,base),reach_core))
 			_family_crowns.append(HeroTrees.spruce_mid_mesh(v,base))
 	_shadow_crown = FarTrees.proxy("tree:spruce-endless-canopies",_parts[0][1])
 	_crown = _shadow_crown
@@ -399,10 +423,22 @@ func _native_config(r := -1) -> Dictionary:
 
 ## A distance crown's value over the near crown's (HeroTrees SPRUCE_PAINT `knob`):
 ## the near crown's gaps and core read as a darker mass at range.
-static func _lift(m: Material, knob: String) -> void:
+## A copy of `mesh` drawn in by s.x round its trunk and s.y up its height.
+static func _shrunk(mesh: Mesh, s: Vector2) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	for i in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(i)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for j in verts.size(): verts[j] = Vector3(verts[j].x*s.x,verts[j].y*s.y,verts[j].z*s.x)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+		out.surface_set_material(i,mesh.surface_get_material(i))
+	return out
+
+static func _lift(m: Material, knob: String, gain := 1.0) -> void:
 	var knobs := HeroTrees.spruce_paint_knobs()
 	if not m is ShaderMaterial or knobs.is_empty(): return
-	(m as ShaderMaterial).set_shader_parameter("spruce_value",Vector2(knobs.value*knobs[knob],knobs.bfar))
+	(m as ShaderMaterial).set_shader_parameter("spruce_value",Vector2(knobs.value*knobs[knob]*gain,knobs.bfar))
 
 ## The rings' material (RING_SHADER) from the near crowns' painted one.
 func _ring_shader(crown: ShaderMaterial, band: Vector2, fade: Vector2) -> ShaderMaterial:
@@ -660,6 +696,11 @@ func _stand_tiles(at: Vector3, kind: int, reach: float, size: float, meshes: Arr
 					batch.name = "Spruce%dCrown" % v
 					batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 					holder.add_child(batch)
+					if kind == 1 and v < _core_crowns.size():
+						var core := _batch(_core_crowns[v],bufs[v][0],n,_core_material_v[v])
+						core.name = "Spruce%dCore" % v
+						core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+						holder.add_child(core)
 				(b.node as Node).add_child(holder)
 				_tiles[t] = holder
 
@@ -1191,7 +1232,10 @@ func _commit(done: Dictionary) -> void:
 				var near := _batch(_parts[v][part],slot[part],int(slot[2]),(_crown_band if part == 1 else _trunk_band)[v])
 				near.name = "Spruce%d%s" % [v,"Crown" if part == 1 else "Trunk"]
 				near.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				near.visibility_range_end = _far_cut+FADE.y+LOD_SLACK
+				# Godot measures the range from the batch's middle: a block's near trees
+				# are up to its half diagonal closer, so without it their trunks came
+				# in under the crowns at 60 to 110 m. The band in the shader cuts each.
+				near.visibility_range_end = _far_cut+FADE.y+LOD_SLACK+(0.0 if reach_old else BLOCK*0.71+_spread)
 				holder.add_child(near)
 				continue
 			# With far crowns, the block draws the family's crown past FAR_CUT;
