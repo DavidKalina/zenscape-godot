@@ -361,3 +361,44 @@ piece files and their rows:
 - Each piece: what it says is stone, scree, soil and grass (`ground`), its
   bands (`shade`) and its stone colour, so ledges and tops carry grass and
   feet carry scree.
+
+## Round 6: the fix pass (spec change, 2026-12-09)
+
+Rounds 3 to 5 are merged. This round fixes what the merged map still shows
+wrong, judged from the plane's height on the lines (5 to 20 m). Three lanes
+at once, each with its own files.
+
+**Lane rock** (`lane/rock`, worktree `zenscape-park-stamp`) owns the ground
+shader, `endless_rock.gdshaderinc` and `hogback.gd`:
+
+- Every hogback slab face draws as a cobblestone or crazy-paving pattern (see
+  `captures/shots/look/hog_start_merged.png` in the loop worktree). Round 5
+  made steep lifted ground a piece paints as neither stone nor scree draw as
+  scree, and the hogback marks no faces as stone. Its faces should read as
+  bedded, tilted stone in its own warm colour, with scree only at the feet.
+- Scree reads as laid paving (stones of one size with even gaps) on the
+  dome's south foot, the aqueduct islet and wherever else it shows: it should
+  read as fallen broken rock, mixed sizes, no regular joints.
+- Check the stone of all three pieces at evening light as well as morning;
+  fix what blows out or goes muddy.
+
+**Lane ground** (`lane/ground`, worktree `zenscape-park-dome`) owns
+`land_pieces.gd` and `dome.gd`:
+
+- A way for a piece to smooth the map's own rough ground under its line (the
+  towers grade their floors with a negative rise; this is for ground the
+  piece does not lift). Use it on the dome's north leg, where about 14% of
+  the circuit crosses the map's craggy hill toe: grass under the whole line.
+- Mounds stand in the water west of the Lake aqueduct, from the map's ground.
+- Big flat facets on the dome's face close up.
+- A low pass at the dome costs about 0.5 ms a frame more than before the
+  piece: find where and cut what is cheap to cut.
+
+**Lane towers** (`lane/towers2`, worktree `zenscape-park-towers`) owns
+`towers.gd`, `towers_site.gd` and their tools:
+
+- The slot's exit takes the scripted pilot 5 to 8 m from tower E's foot:
+  give the exit room, so a line flown at cruise clears every wall by 15 m or
+  more without a hard turn.
+- One leg that is meant to run close: a straight or gently curved pass about
+  15 m from a tall wall, over grass, for the sense of speed.
