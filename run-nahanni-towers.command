@@ -1,7 +1,9 @@
 #!/bin/zsh
-# The Nahanni map, started in the air south of the granite towers in the
-# meadow east of the river, 40 m up and lined up on their main lane (the
-# towers: scripts/endless/world/profiles/nahanni.gd `pieces`). Double-click,
+# The Nahanni map, started low (15 m) in the river valley south of the
+# granite towers, heading north up the approach: hold it low, bear right
+# into the main lane at its bend near (525, 1470), run it north and leave
+# onto the meadow near (650, 10) (the towers:
+# scripts/endless/world/profiles/nahanni.gd `pieces`). Double-click,
 # or from a terminal
 #   ./run-nahanni-towers.command
 #   ./run-nahanni-towers.command --weight=heavy
@@ -10,7 +12,7 @@
 set -u
 cd "${0:A:h}"
 if [[ -n "${GODOT_BIN:-}" ]]; then export GODOT="$GODOT_BIN"; fi
-python3 tools/play.py -- --world=nahanni --at=919,1670 --alt=40 --heading=350 "$@"
+python3 tools/play.py -- --world=nahanni --at=520,1780 --alt=15 --heading=0 "$@"
 launch_status=$?
 if (( launch_status != 0 )) && [[ -t 0 ]]; then read -r "launch_reply?Press Return to close this window."; fi
 exit "$launch_status"
