@@ -113,6 +113,8 @@ uniform float spruce_texture_gain = 1.0;
 // alike); y: b's micro-facets folded into tone where they fade out (40 to
 // 110 m) and on the distance crowns past them.
 uniform vec2 spruce_value = vec2(1.0);
+// Where spruce_value.y eases in, m from the eye (land_trees.gd's far crowns take it across their band).
+uniform vec2 spruce_value_ramp = vec2(40.0, 110.0);
 // --spruce-look=g (shaders/spruce_variety.gdshaderinc; all off at 0): the
 // variety (share of blue trees, grove scale m, grove lean, a green tree's own
 // blue), the needles and the haze (inner olive, fresh tips, mid-distance
@@ -289,6 +291,17 @@ uniform vec4 leaf_season = vec4(1.0, 0.0, 0.0, 0.0);
 // 1 lifts the turned green up to the red (scripts/hero_trees.gd SPECIES).
 uniform float autumn_yellow = 0.0;
 varying vec3 leaf_local;
+// The plant's foot (its instance origin), interpolated. Three equal corners
+// interpolate to the foot give or take ~1e-4 m, and a sin hash of it
+// (zs_tree_vary, the spruce rank, the hand-over dither) then gives every pixel
+// its own value: coloured grain on the near crowns, new each frame. With
+// `tree_calm` the vertex puts the foot on a 1/64 m grid and the fragment's
+// trees read `tree_root`, the foot rounded back onto that grid: an error that
+// small never reaches the next grid point, so the hash sees the very same
+// foot on every pixel of a tree. No new varying (Metal's 31). Off
+// (--tree-calm=0, scripts/endless/land_trees.gd): the old grainy hash.
+uniform bool tree_calm = true;
+const float TREE_ROOT_GRID = 64.0;
 varying vec2 plant_root;
 varying float foliage_gust;
 // How far a gust wave lifts a spruce's boughs here (tree_wind.gdshaderinc).
@@ -601,6 +614,7 @@ void vertex() {
 			earth_side = vec4(rim_top - VERTEX.y, rim_top - earth_sides_top, VERTEX.y - earth_sides_base, VERTEX.x + VERTEX.z);
 		}
 		plant_root = MODEL_MATRIX[3].xz - look_shift.xz;
+		if (tree_calm && !grass_blades && !flower_heads) plant_root = round(plant_root * TREE_ROOT_GRID) / TREE_ROOT_GRID;
 		if (leaf_season.w > 0.0) VERTEX *= zs_season_dieback(leaf_season.w);
 		foliage_gust = 0.0;
 		grass_along = grass_blades ? clamp(UV.y, 0.0, 1.0) : 0.0;
@@ -905,6 +919,8 @@ vec3 zs_grass_mute(vec3 g_color, float g_amount) {
 }
 
 void fragment() {
+	// The tree's foot, one value on every pixel of it (`tree_calm`, plant_root).
+	vec2 tree_root = tree_calm ? round(plant_root * TREE_ROOT_GRID) / TREE_ROOT_GRID : plant_root;
 	float sea_mist = 0.0;
 	// A sky peak's point in its range's own frame (sky_peak_look).
 	vec3 peak_rel = vec3(0.0);
@@ -926,13 +942,13 @@ void fragment() {
 		// part of the way into the same light (sky_peak_look).
 		sea_mist = max(sea_mist, zs_peak_low_air(above, peak_rel, zs_motion_time));
 	}
-	if (leaf_season.y > 0.0 && zs_leaf_fallen(leaf_local, plant_root, leaf_season.y)) discard;
+	if (leaf_season.y > 0.0 && zs_leaf_fallen(leaf_local, tree_root, leaf_season.y)) discard;
 	// Trees thin round a shaping tool at work (shaders/shaping_reveal.gdshaderinc).
-	if (tree_tread && zs_revealed(leaf_local, plant_root, tree_tread_height, FRAGCOORD.xy)) discard;
+	if (tree_tread && zs_revealed(leaf_local, tree_root, tree_tread_height, FRAGCOORD.xy)) discard;
 	if (lod_band_on && (lod_fade.x > 0.0 || lod_fade.y > 0.0)) {
-		vec2 lod_foot = zs_camera_position.xz - (plant_root + look_shift.xz);
+		vec2 lod_foot = zs_camera_position.xz - (tree_root + look_shift.xz);
 		float lod_d = length(vec3(lod_foot.x, zs_camera_position.y - world_position.y, lod_foot.y));
-		if (lod_spread > 0.0) lod_d += (zs_lod_hash(plant_root + look_shift.xz) - 0.5) * lod_spread;
+		if (lod_spread > 0.0) lod_d += (zs_lod_hash(tree_root + look_shift.xz) - 0.5) * lod_spread;
 		// Interleaved gradient noise: one threshold a pixel, the same for both levels.
 		float lod_h = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
 		float lod_in = lod_fade.x > 0.0 ? smoothstep(lod_band.x - lod_fade.x, lod_band.x + lod_fade.x, lod_d) : 1.0;
@@ -983,7 +999,7 @@ void fragment() {
 	float spruce_under = 0.0;
 	if (spruce_round > 0.0 && !ground) {
 		spruce_under = smoothstep(0.0, -0.6, face_normal.y);
-		light_normal = zs_spruce_volume_normal(face_normal, world_position.xz - look_shift.xz - plant_root, spruce_round);
+		light_normal = zs_spruce_volume_normal(face_normal, world_position.xz - look_shift.xz - tree_root, spruce_round);
 		// The b look: the volume normal tipped by its place on the tier (the bake's grey down the bough).
 		if (spruce_tier.x > 0.0) light_normal = zs_st_normal(light_normal, zs_spruce_luma(COLOR.rgb) / max(spruce_bake_luma, 1e-3), spruce_tier.x, zs_st_far(distance(world_position, zs_camera_position)));
 		if (spruce_texture == 2) {
@@ -1083,13 +1099,13 @@ void fragment() {
 	}
 	if (terrain_growth && !peak_rock && (rock_treatment > 0 || inland_rock_amount > 0.0 || desert_enabled)) tint = terrain_geology(tint,look_position,face_normal);
 	vec3 before_autumn = tint;
-	if (stand_autumn >= 0.0) zs_autumn_stand_paint(tint, plant_root, zs_autumn * leaf_season.x, stand_autumn);
+	if (stand_autumn >= 0.0) zs_autumn_stand_paint(tint, tree_root, zs_autumn * leaf_season.x, stand_autumn);
 	else zs_autumn_paint(tint, look_position, zs_autumn * leaf_season.x);
 	if (autumn_yellow > 0.0) {
 		float turned = clamp(length(tint - before_autumn) * 4.0, 0.0, 1.0);
 		tint.g = mix(tint.g, max(tint.g, tint.r * 0.8), turned * autumn_yellow);
 	}
-	if (palette_role == 2) zs_season_leaves(tint, leaf_local, plant_root, face_normal, leaf_season.x, leaf_season.z);
+	if (palette_role == 2) zs_season_leaves(tint, leaf_local, tree_root, face_normal, leaf_season.x, leaf_season.z);
 	else if (palette_role == 1 || palette_role == 5) zs_season_grass(tint, leaf_season.x);
 	// A sky peak's grass dries a little through the summer (sky_season).
 	if (sea_cut > -1.0e8) zs_sky_summer_grass(tint);
@@ -1111,15 +1127,15 @@ void fragment() {
 		zs_silver_side(dFdx(world_position), dFdy(world_position), zs_camera_position - world_position, zs_wind_direction));
 	if (plant_growth) tint *= mix(1.0, 0.62, zs_foliage_wet) * (1.0 + 0.16 * foliage_gust);
 	if (spruce_blue > 0.0 || spruce_paint > 0.0)
-		tint = zs_spruce_paint(tint, world_position - look_shift, plant_root, zs_spruce_luma(COLOR.rgb) / max(spruce_bake_luma, 1e-3), spruce_under, spruce_blue, spruce_paint, spruce_tone.zw, spruce_tone2, distance(world_position, zs_camera_position), spruce_var, spruce_g,
+		tint = zs_spruce_paint(tint, world_position - look_shift, tree_root, zs_spruce_luma(COLOR.rgb) / max(spruce_bake_luma, 1e-3), spruce_under, spruce_blue, spruce_paint, spruce_tone.zw, spruce_tone2, distance(world_position, zs_camera_position), spruce_var, spruce_g,
 			spruce_tier, spruce_tier2, zs_st_pixel(distance(world_position, zs_camera_position), PROJECTION_MATRIX[1][1], VIEWPORT_SIZE.y));
 	if (tree_sheen > 0.0) tint = zs_tree_sheen(tint, tree_sheen);
 	if (spruce_texture == 1 || spruce_texture == 3)
 		tint = zs_spruce_texture(tint, spruce_texture, UV, UV2, spruce_texture_gain, distance(world_position, zs_camera_position));
 	if (spruce_round > 0.0) {
 		tint *= spruce_value.x;
-		tint = zs_tree_vary(tint, plant_root);
-		if (spruce_texture == 2) tint *= mix(spruce_value.y, 1.0, 1.0 - smoothstep(40.0, 110.0, distance(world_position, zs_camera_position)));
+		tint = zs_tree_vary(tint, tree_root);
+		if (spruce_texture == 2) tint *= mix(spruce_value.y, 1.0, 1.0 - smoothstep(spruce_value_ramp.x, spruce_value_ramp.y,distance(world_position, zs_camera_position)));
 		if (spruce_var.y > 0.0) tint = zs_sv_keep(tint, distance(world_position, zs_camera_position), spruce_g.z);
 		// The light bake's thinness (COLOR.a; tools/blender_trees/spruce_sprays.py
 		// light_bake): 1 on a lone bough tip with open air past it, toward 0 deep
