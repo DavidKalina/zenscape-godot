@@ -195,3 +195,83 @@ As round 1, with new stills beside the old ones for comparison (prefix
 one of the feature the piece's list leads with. Judge old against new,
 side by side, and iterate until the new one is clearly less made-looking
 without having lost the shape.
+
+## Round 3: into the Nahanni map (spec change, 2026-12-08)
+
+The dome, the towers and the hogback go into `--world=nahanni` through the
+pieces stamper (`scripts/endless/land_pieces.gd`, rows in the profile's
+`pieces`), as the fin ridge and the scarp did. Done is: the user starts
+Nahanni, flies to each one, and it looks like part of the park, drawn with the
+map's own ground, rock, trees and light rather than the study's greybox.
+
+Two stages. Stage A is four lanes at once; stage B runs after they merge.
+
+### Stage A lanes
+
+| lane | branch | worktree | makes |
+|---|---|---|---|
+| stamp | `lane/stamp` | `zenscape-park-stamp` | the stamper's bake, paint hook and dressing hooks |
+| dome | `lane/dome` | `zenscape-park-dome` | the dome's row and fit |
+| towers | `lane/towers` | `zenscape-park-towers` | the towers' row and fit |
+| hogback | `lane/hogback` | `zenscape-park-hogback` | the hogback's row and fit |
+
+Sites (world x, z in metres; north is -z; the survey picture is
+`assets/ui/map/land_nahanni.png`, box x -5120..5120, z -4560..5680). Each
+placement lane may move its piece up to about 500 m from its site to fit the
+ground, and stays 600 m clear of the other pieces and 250 m clear of the
+placed sites in `scripts/endless/ui/map_land_nahanni.gd`.
+
+- **Dome:** the west shore of the east lake, near (2100, -2500), the sheer
+  face looking east over the water. Lake arc (2840, -2405) and Lake aqueduct
+  (2508, -2848) stay clear.
+- **Towers:** the big meadow east of the river, near (750, 800), the main
+  lane running roughly along the valley so a pilot coming up the river can
+  turn in and fly it.
+- **Hogback:** between the central meadow and the bare eastern plain, near
+  (1500, 1500), striking roughly north to south, the gap as the pass between
+  the two.
+- Already placed: the fin ridge at (-170, 150), the scarp at (-1577, -2504).
+
+**The stamp lane** owns `land_pieces.gd`, `piece_dress.gd` and the map's
+paint. It makes:
+
+1. *A cheap rise.* The new pieces cost 3.2 to 4.2 µs a call; the scarp at
+   1.9 µs made 19 ms chunks. The stamper bakes each piece once to a grid and
+   samples it. Fine enough that the towers' 28 m slot, ledges and fallen
+   blocks keep their shape. A chunk inside a piece's box builds within about
+   1.5x of a plain chunk, and the world's load grows by under a second (cache
+   the bake if it needs it).
+2. *A paint hook.* A piece says what its ground is (`is_rock`/`rock`, `tint`,
+   and where it has them `paint`, `soil`, `grassy`, `scree`); the map draws
+   that with its own materials: pale granite on the dome and towers, the
+   hogback's bedded rock, grass and soil on ledges and tops, scree at feet.
+3. *Dressing hooks.* A piece's `trees()` become the map's real trees (and the
+   map's forest keeps off the piece's rock), and its boulders and outcrops
+   become real rock where the engine has a rock to place.
+
+It proves these on the fin ridge and the scarp, which are already rows, and
+on one new piece through a row it does not commit.
+
+**Each placement lane** adds its row to the profile's `pieces`, fits the
+piece to the real ground (heading, scale, `tall`, `across`, `along`), sorts
+out the river, the forest and any placed site it meets, and adds a launcher
+`run-nahanni-<piece>.command`/`.cmd` that starts in the air on the approach.
+It leaves `land_pieces.gd` alone unless the piece cannot be placed without a
+change, and then keeps the change small and lists it. It does not chase rock
+colour or chunk build time: the stamp lane brings those.
+
+### Stage B: the look
+
+After the merge, one fresh agent per piece in the map with the stamp lane's
+hooks: rock colour and banding, grass and trees on ledges and tops, talus and
+boulders, how the foot meets the meadow, water where the piece wants it, and
+the view on the approach at morning and evening light. Stills from the
+approach, from the signature line and from close up.
+
+### Proof (both stages)
+
+Headless import; `tools/smoke.py` on the main scene with `--world=nahanni`;
+a throwaway driver through the real play loop that flies the piece's line in
+the map (the dome's face pass, the towers' main lane and tight slot, the
+hogback's gap and notch) with no crash and its least clearance reported;
+rendered stills the agent has looked at. No committed tests.
