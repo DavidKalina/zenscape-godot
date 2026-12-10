@@ -878,34 +878,61 @@ const LEVEL_SWELL := 2.0
 ## None now: the bay's dig reaches them (DIG_EAST).
 const LEVEL_SPOTS := []
 
-static func level(x: float, z: float) -> Vector2:
-	var p := Vector2(x,z)
-	var best := Vector2.ZERO
-	for s: Array in LEVEL_SPOTS:
-		var w := 1.0-smoothstep(float(s[2]),float(s[2])+float(s[3]),p.distance_to(Vector2(s[0],s[1])))
-		if w > best.x: best = Vector2(w,float(s[4]))
+## The strand under the face leg: the leg runs over the talus's outer toe
+## (the bay's dig eases in there), so a strip of shallow water is drawn under
+## it to STRAND_Y, the talus rising out of it on the face's side. Knots: local
+## x, z (the leg's line); full STRAND_HALF local m either side, eased out over
+## STRAND_BLEND (narrow, so the talus still stands beside), and in and out
+## over STRAND_ENDS at the ends, where it meets the beach and the bay.
+const STRAND := [Vector2(284.0,-290.0),Vector2(275.0,-210.0),Vector2(266.0,-130.0),Vector2(258.0,-50.0),
+	Vector2(270.0,15.0),Vector2(288.0,80.0),Vector2(298.0,150.0),Vector2(305.0,215.0),Vector2(308.0,260.0)]
+const STRAND_Y := -41.2
+const STRAND_HALF := 13.0
+const STRAND_BLEND := 22.0
+const STRAND_ENDS := 50.0
+
+## The nearest point of a polyline (Vector2 or Vector3 knots, xz in x, y) to
+## p: Vector4(distance, run along it to there, its whole run, share along that
+## segment) and the segment's index in `seg`.
+static func _near(line: Array, p: Vector2, seg: Array) -> Vector4:
 	var d := INF
 	var at := 0.0
-	var tgt := 0.0
 	var run := 0.0
-	for k in LEVEL_LINE.size()-1:
-		var a: Vector3 = LEVEL_LINE[k]
-		var b: Vector3 = LEVEL_LINE[k+1]
-		var a2 := Vector2(a.x,a.y)
-		var ab := Vector2(b.x,b.y)-a2
+	var share := 0.0
+	for k in line.size()-1:
+		var a2 := Vector2(line[k].x,line[k].y)
+		var ab := Vector2(line[k+1].x,line[k+1].y)-a2
 		var l := ab.length()
 		var t := clampf((p-a2).dot(ab)/(l*l),0.0,1.0)
 		var dd := p.distance_to(a2+ab*t)
 		if dd < d:
 			d = dd
 			at = run+t*l
-			tgt = lerpf(a.z,b.z,t)
+			share = t
+			seg[0] = k
 		run += l
-	var blend := LEVEL_BLEND*(1.0+0.35*sin(at*0.019+1.1)*sin(at*0.051+1.3))
-	var w := (1.0-smoothstep(LEVEL_HALF,LEVEL_HALF+blend,d))*smoothstep(0.0,LEVEL_ENDS,at)*smoothstep(0.0,LEVEL_ENDS,run-at)
+	return Vector4(d,at,run,share)
+
+static func level(x: float, z: float) -> Vector2:
+	var p := Vector2(x,z)
+	var best := Vector2.ZERO
+	for s: Array in LEVEL_SPOTS:
+		var w := 1.0-smoothstep(float(s[2]),float(s[2])+float(s[3]),p.distance_to(Vector2(s[0],s[1])))
+		if w > best.x: best = Vector2(w,float(s[4]))
+	var seg := [0]
+	var n := _near(LEVEL_LINE,p,seg)
+	var a: Vector3 = LEVEL_LINE[seg[0]]
+	var b: Vector3 = LEVEL_LINE[seg[0]+1]
+	var tgt := lerpf(a.z,b.z,n.w)
+	var blend := LEVEL_BLEND*(1.0+0.35*sin(n.y*0.019+1.1)*sin(n.y*0.051+1.3))
+	var w := (1.0-smoothstep(LEVEL_HALF,LEVEL_HALF+blend,n.x))*smoothstep(0.0,LEVEL_ENDS,n.y)*smoothstep(0.0,LEVEL_ENDS,n.z-n.y)
 	if w > best.x:
 		tgt += LEVEL_SWELL*4.0*w*(1.0-w)*sin(x*0.047+2.0*sin(z*0.031))*sin(z*0.053+1.7*sin(x*0.029))
 		best = Vector2(w,tgt)
+	n = _near(STRAND,p,seg)
+	var sb := STRAND_BLEND*(1.0+0.3*sin(n.y*0.043+0.7))
+	w = (1.0-smoothstep(STRAND_HALF,STRAND_HALF+sb,n.x))*smoothstep(0.0,STRAND_ENDS,n.y)*smoothstep(0.0,STRAND_ENDS,n.z-n.y)
+	if w > best.x: best = Vector2(w,STRAND_Y)
 	return best
 
 static func level_reach() -> Array:
@@ -915,7 +942,11 @@ static func level_reach() -> Array:
 		lo = lo.min(Vector2(v.x,v.y))
 		hi = hi.max(Vector2(v.x,v.y))
 	var m := LEVEL_HALF+LEVEL_BLEND*1.35
-	var out: Array = [Rect2(lo-Vector2(m,m),hi-lo+Vector2(m,m)*2.0)]
+	var box := Rect2(lo-Vector2(m,m),hi-lo+Vector2(m,m)*2.0)
+	# The strand in the same grid (two grids over one point would both pull).
+	m = STRAND_HALF+STRAND_BLEND*1.3
+	for v: Vector2 in STRAND: box = box.merge(Rect2(v-Vector2(m,m),Vector2(m,m)*2.0))
+	var out: Array = [box]
 	lo = Vector2(INF,INF)
 	hi = -lo
 	for s: Array in LEVEL_SPOTS:
