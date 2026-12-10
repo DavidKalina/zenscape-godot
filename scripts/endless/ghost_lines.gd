@@ -1,5 +1,5 @@
 extends Node3D
-## Ghost lines (--ghost-lines, off by default): chase a recorded line and
+## Ghost lines (on by default, --ghost-lines=0 turns them off): chase a recorded line and
 ## score a percent match, offline. A test of whether chasing a line is fun.
 ##
 ## - Setting a line. `fly_keep_line` (Y, the pad's d-pad up) starts a line
@@ -199,7 +199,7 @@ var _guest_armed := true
 
 static func wanted() -> bool:
 	var args := LaunchArgs.user_args()
-	return "--ghost-lines" in args or "--ghost-lines=1" in args
+	return not ("--ghost-lines=0" in args)
 
 func setup(g: Node) -> void:
 	name = "GhostLines"

@@ -363,7 +363,7 @@ var balloons: Node3D
 var traffic: Node
 ## The rival race (scripts/endless/rival_race.gd), or null with no traffic.
 var race: Node
-## Ghost lines (--ghost-lines; scripts/endless/ghost_lines.gd), or null.
+## Ghost lines (on unless --ghost-lines=0; scripts/endless/ghost_lines.gd), or null.
 var ghost_lines: Node
 ## Others flying past that the grass, trees, water and birds react to for the
 ## look only (scripts/endless/passers.gd; the ghost line's ghost puts itself).

@@ -71,7 +71,7 @@ func open_menu() -> void:
 	if not can_open(): return
 	_open = true
 	_away = false
-	# Ghost lines on (--ghost-lines): their page, after the map.
+	# Ghost lines on (the default; --ghost-lines=0 off): their page, after the map.
 	if host.get("ghost_lines") != null and rows.all(func(r: Dictionary) -> bool: return str(r.id) != "lines"):
 		rows.insert(3,{"id":"lines","label":"Lines"})
 	host.overlay = self
