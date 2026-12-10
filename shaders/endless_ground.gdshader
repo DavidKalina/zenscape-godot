@@ -252,6 +252,11 @@ const float PIECE_TINT = 0.2;
 const vec3 PIECE_COOL = vec3(0.88, 0.97, 1.12);
 // How much of the sun's turn in hue (zs_sun_lean) a piece's stone holds off.
 const float PIECE_HOLD = 0.45;
+// How much of the shade's turn in hue (zs_shade_lean, the sky fill cooled
+// against a low warm sun) a piece's stone holds off in its sky fill and
+// shade lift: at dusk the full turn dyed shaded granite navy, far bluer than
+// the land's own paint beside it (which paints its shade's lean itself).
+const float PIECE_SHADE_HOLD = 0.7;
 // Cool stone: from and to its blue's lead over its red (a share of its blue,
 // linear), and how much of the sun's own hue its sunlit side holds off.
 const vec3 PIECE_COLD = vec3(0.08, 0.18, 0.4);
@@ -643,6 +648,12 @@ varying vec3 piece_paint;
 // (CUSTOM1.y, the river's width, none on a piece). 0 lays the beds level; a
 // piece whose beds dip (land_pieces.gd from its `bed_offset`) tilts them.
 varying float piece_bed;
+// A piece's stone's hold on the light (fragment to light()): rgb what the
+// sun's direct light is multiplied by (its hue held off, PIECE_HOLD and
+// PIECE_COLD), so only light that really arrives is held, not the shade
+// under a cast shadow; w the piece's share. Its shade's hold: piece_shade.
+varying vec4 piece_sun;
+varying vec3 piece_shade;
 
 void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -1120,6 +1131,8 @@ float peak_fade(vec2 p, float scale, float fp) {
 }
 
 void fragment() {
+	piece_sun = vec4(1.0, 1.0, 1.0, 0.0);
+	piece_shade = vec3(1.0);
 	vec3 p = world_position;
 	// The paint's tones: this spot's regions' in a world of regions, else the material's.
 	vec3 rp_tone_top = carpet_tone_top;
@@ -1800,7 +1813,10 @@ void fragment() {
 		// blue), and its sunlit face read tan. Warm light on grey-white.
 		float cold_k = smoothstep(PIECE_COLD.x, PIECE_COLD.y, (tint_c.b - tint_c.r) / max(tint_c.b, 0.01));
 		hold = mix(hold, pow(max(zs_sun_hue, vec3(1e-3)), vec3(-PIECE_COLD.z)), cold_k);
-		granite *= mix(vec3(1.0), hold / max(luma(hold), 1e-3), clamp(zs_light_follow, 0.0, 1.0) * smoothstep(0.0, 0.35, dot(n, normalize(zs_sun_direction))));
+		// (On the sun's direct light only, in light(): held in the albedo it
+		// also turned the sky fill and the shade lift, and a sun-facing face
+		// in a cast shadow, its fill already blue, went navy.)
+		piece_sun.rgb = mix(vec3(1.0), hold / max(luma(hold), 1e-3), clamp(zs_light_follow, 0.0, 1.0) * smoothstep(0.0, 0.35, dot(n, normalize(zs_sun_direction))));
 		// Grain: feldspar flecks and a mottle, faded where a pixel covers them.
 		float fpk = max(fp, fp3);
 		float near_g = 1.0 - smoothstep(0.1, 0.4, fpk);
@@ -1907,6 +1923,9 @@ void fragment() {
 		}
 		vec3 own = mix(stone, scree_c, pz);
 		float own_k = clamp(piece_rock / max(rocky, 0.001), 0.0, 1.0);
+		piece_sun.w = clamp(piece_rock, 0.0, 1.0);
+		vec3 sh = pow(max(zs_shade_lean, vec3(1e-3)), vec3(-PIECE_SHADE_HOLD));
+		piece_shade = mix(vec3(1.0), sh / max(luma(sh), 1e-3), clamp(zs_light_follow, 0.0, 1.0) * piece_sun.w);
 		rock = mix(rock, own, own_k);
 		// The map rock's bounce glow is its tan paint's: grey here.
 		rock_glow = mix(rock_glow, vec3(luma(rock_glow)) * PIECE_COOL, own_k);
@@ -2143,7 +2162,8 @@ void fragment() {
 	vec3 hemi = mix(zs_hemi_ground, zs_hemi_sky, fill_y * 0.5 + 0.5) * zs_hemi_energy / PI;
 	float hollow = 0.85 + 0.15 * fill_y;
 	// A cloud overhead takes a little of the sky's fill too.
-	EMISSION = albedo * hemi * hollow * horizon.y * (1.0 - 0.2 * shade) + rock_glow * rocky * (1.0 - snowy) * (1.0 - pk.y) * (1.0 - pk_rock * 0.6);
+	// (A piece's stone holds off part of the shade's turn: piece_shade.)
+	EMISSION = albedo * hemi * piece_shade * hollow * horizon.y * (1.0 - 0.2 * shade) + rock_glow * rocky * (1.0 - snowy) * (1.0 - pk.y) * (1.0 - pk_rock * 0.6);
 	// The rock's glow goes by its own face's turn from the sun, and knows nothing of
 	// another wall's shadow: a Peak wall facing the sun in one fell to black.
 	EMISSION += albedo * hemi * PEAK_CAST_FILL * rocky * pk_rock * (1.0 - snowy) * (1.0 - pk.y) * smoothstep(-0.05, 0.45, dot(lit_n, zs_sun_direction));
@@ -2641,7 +2661,10 @@ void light() {
 	vec3 d;
 	vec3 s;
 	zs_grass_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, ATTENUATION, ROUGHNESS, 0.25, d, s);
+	// A piece's stone: the sun's hue held off on the light that arrives, the
+	// shade's in its lift (piece_sun, piece_shade).
+	if (LIGHT_IS_DIRECTIONAL) d *= mix(vec3(1.0), piece_sun.rgb, piece_sun.w);
 	DIFFUSE_LIGHT += d;
 	SPECULAR_LIGHT += s;
-	if (LIGHT_IS_DIRECTIONAL) DIFFUSE_LIGHT += zs_grass_shade_lift(LIGHT_COLOR, zs_hemi_sky, 1.0 - ATTENUATION * smoothstep(0.0, 0.2, dot(NORMAL, LIGHT)), (INV_VIEW_MATRIX * vec4(LIGHT, 0.0)).y);
+	if (LIGHT_IS_DIRECTIONAL) DIFFUSE_LIGHT += zs_grass_shade_lift(LIGHT_COLOR, zs_hemi_sky, 1.0 - ATTENUATION * smoothstep(0.0, 0.2, dot(NORMAL, LIGHT)), (INV_VIEW_MATRIX * vec4(LIGHT, 0.0)).y) * piece_shade;
 }
