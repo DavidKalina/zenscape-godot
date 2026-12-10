@@ -38,6 +38,8 @@ extends RefCounted
 ##  14 scree: m tall the apron at its foot (0: the wall meets the meadow).
 ##  15 grass: 1 a grassy top with trees, 0 bare rock.
 ##  16 jag: how unevenly far out its faces stand (share of the radius).
+##  17 face (optional): deg, the outward normal of one more pair of faces,
+##     unturned (a fin's long faces kept along a line).
 const TOWERS := [
 	[112.0, 4.0, 50.0, 222.0, 0.42, 5.0, 0, 1.3, 30.0, 2, 7.0, 1, 40.0, 28.0, 6.0, 0, 0.16],        # A: the tallest, a fused tower narrowing in tiers, inside the bend
 	[-78.0, -178.0, 90.0, 112.0, 0.90, 4.0, 2, 1.55, 70.0, 1, 0.0, 0, 200.0, 0.0, 7.0, 1, 0.20],   # B: broad butte, the bend's outside
@@ -51,6 +53,14 @@ const TOWERS := [
 	[200.0, -214.0, 60.0, 134.0, 0.80, 10.0, 2, 1.35, -20.0, 1, 0.0, 1, 330.0, 0.0, 7.0, 1, 0.22], # K: rounded, grassy, a column fused on; past the river from the bend
 	[-120.0, -480.0, 56.0, 34.0, 0.80, 2.0, 0, 1.2, 60.0, 0, 0.0, 0, 0.0, 0.0, 8.0, 0, 0.24],        # M: the fallen tower's stump (FALLEN), out by the south way in
 	[-170.0, 640.0, 46.0, 128.0, 0.55, 12.0, 0, 1.25, 150.0, 1, 6.0, 0, 20.0, 26.0, 5.0, 0, 0.18], # N: outlier by the main lane's south mouth, a split pillar (the Nahanni row turned round: kept off the river side)
+	# The close leg's wall, west of it about 15 m off: fused fins in line
+	# with A's east face, two north of A and three south, stepping down
+	# toward the start; each face turned a few degrees its own way.
+	[101.0, 86.0, 40.0, 104.0, 0.64, 5.0, 0, 2.2, 90.0, 1, 5.0, 0, 0.0, 0.0, 1.5, 0, 0.12, 177.0],    # P1
+	[102.0, 52.0, 44.0, 122.0, 0.60, 6.0, 0, 2.0, 88.0, 1, 6.0, 0, 0.0, 0.0, 1.5, 0, 0.14, 184.0],    # P2
+	[99.0, -45.0, 42.0, 118.0, 0.62, 5.0, 0, 2.0, 92.0, 2, 6.0, 0, 0.0, 0.0, 1.5, 0, 0.12, 182.0],    # Q1
+	[102.0, -88.0, 46.0, 104.0, 0.66, 6.0, 0, 2.1, 90.0, 1, 6.0, 0, 0.0, 0.0, 1.5, 0, 0.14, 176.0],   # Q2
+	[100.0, -128.0, 40.0, 86.0, 0.66, 4.0, 0, 2.0, 94.0, 1, 5.0, 0, 0.0, 0.0, 1.5, 0, 0.12, 183.0],   # Q3
 ]
 ## The main lane's middle line (south to north) with its one bend; the start
 ## looks up it, and no meadow trees stand near it.
@@ -67,6 +77,16 @@ const LANE_KEEP := 62.0
 ## far past the main lane's and the slot's ends the forest stays off (m).
 const SLOT_KEEP := 30.0
 const TREE_RUN_IN := 200.0
+## Flown ways past the ends of the main lane and the slot, kept clear of
+## trees by WAYS_KEEP m (narrower than the lanes): the way in from the start
+## (round and up the river bank onto the main lane's south end), the main
+## lane run on north and the slot run on north.
+const WAYS := [
+	[Vector2(150.0,-610.0),Vector2(110.0,-690.0),Vector2(105.0,-460.0)],
+	[Vector2(-20.0,880.0),Vector2(-20.0,1240.0)],
+	[Vector2(91.0,780.0),Vector2(91.0,1020.0)],
+]
+const WAYS_KEEP := 24.0
 
 ## The two joint sets: the strike (deg from +x) of each set's vertical planes,
 ## and the spread (m) between neighbouring planes, uneven.
@@ -173,19 +193,24 @@ const TREE_SEED := 31
 const Site = preload("res://scripts/pieces/towers_site.gd")
 ## The skim lines besides the main lane and the slot, low ways between the
 ## towers on grass: [points (local), half width (m) kept clear and graded].
-## The west cross runs in from the river through the gap between A and D/E,
-## over the slot and the main lane; the east loop leaves the main lane through
+## The west cross runs from the slot's loop (its west end turns north on the
+## meadow short of the river) through the gap between A and D/E, over the slot
+## and the main lane; the east loop leaves the main lane through
 ## the gap between C and F, runs along the slope's foot on its flat step past
 ## C and N and comes back down into the main lane by its north mouth (out on
 ## the slope itself the ground climbs 50 in 100).
 const SKIM := [
-	[[Vector2(250.0,140.0),Vector2(91.0,140.0),Vector2(-20.0,150.0)],40.0,0.3,90.0],
+	[[Vector2(171.0,140.0),Vector2(91.0,140.0),Vector2(-20.0,150.0)],40.0,0.3,90.0],
 	[[Vector2(-20.0,230.0),Vector2(-160.0,262.0),Vector2(-320.0,330.0),Vector2(-320.0,700.0),Vector2(-160.0,850.0),Vector2(-20.0,960.0)],32.0,0.6,140.0],
-	# The slot's exit: on past E's south foot, then one even turn (80 m
-	# radius) onto the west cross.
-	[[Vector2(91.0,300.0),Vector2(91.0,220.0),Vector2(97.1,189.4),Vector2(114.4,163.4),Vector2(140.4,146.1),Vector2(171.0,140.0),Vector2(250.0,140.0)],28.0,0.3,90.0],
+	# The slot's loop: on past E's south foot, round one even turn (80 m
+	# radius) through the west cross's west end and north up the meadow
+	# west of E (the river 80 m or more off), round again (80 m) short of
+	# the megalith avenue's south end and back into the slot at world
+	# (539,620).
+	[[Vector2(91.0,310.0),Vector2(91.0,220.0),Vector2(93.7,199.3),Vector2(101.7,180.0),Vector2(114.4,163.4),Vector2(131.0,150.7),Vector2(150.3,142.7),Vector2(171.0,140.0),Vector2(191.7,142.7),Vector2(211.0,150.7),Vector2(227.6,163.4),Vector2(240.3,180.0),Vector2(248.3,199.3),Vector2(251.0,220.0),Vector2(251.0,390.0),Vector2(248.3,410.7),Vector2(240.3,430.0),Vector2(227.6,446.6),Vector2(211.0,459.3),Vector2(191.7,467.3),Vector2(171.0,470.0),Vector2(150.3,467.3),Vector2(131.0,459.3),Vector2(114.4,446.6),Vector2(101.7,430.0),Vector2(93.7,410.7),Vector2(91.0,390.0),Vector2(91.0,330.0)],28.0,0.3,90.0],
 	# The close leg: out of the slot's mouth, eased over 25 m, then straight
-	# down A's sheer face about 15 m off it, on to the main lane's south leg.
+	# down the wall of P1, P2, A and Q1 to Q3 (about 270 m) 14 to 20 m off
+	# it, on to the main lane's south leg.
 	[[Vector2(91.0,250.0),Vector2(91.0,220.0),Vector2(87.1,197.5),Vector2(78.5,175.0),Vector2(69.9,152.5),Vector2(66.0,130.0),Vector2(66.0,-290.0),Vector2(74.0,-340.0)],16.0,0.3,60.0],
 ]
 ## The floors graded along their line: the main lane (run on to the north and
@@ -282,7 +307,7 @@ static func block(x: float, z: float, id: int) -> float:
 ## A column: its outline table round centre c, its tiers and top.
 static func _column(c: Vector2, base: float, h: float, taper: float, crown: float, kind: int,
 		stretch: float, turn_deg: float, benches: int, lean: float, away_deg: float, split: float,
-		scree: float, grass: int, jag: float, id: int) -> Dictionary:
+		scree: float, grass: int, jag: float, id: int, face_deg: float = NAN) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7919*(id+3)
 	var r := base*0.5
@@ -303,6 +328,11 @@ static func _column(c: Vector2, base: float, h: float, taper: float, crown: floa
 		var n := n0.rotated(deg_to_rad(rng.randf_range(-9.0,9.0)))
 		var sup := sqrt(pow(r*stretch*n.dot(ax),2.0)+pow(r*n.dot(bx),2.0))
 		faces.append([n,FIT*sup*(1.0+jag*rng.randf_range(-1.0,0.7))])
+	if not is_nan(face_deg):
+		for sg: float in [1.0,-1.0]:
+			var n := Vector2.from_angle(deg_to_rad(face_deg))*sg
+			var sup := sqrt(pow(r*stretch*n.dot(ax),2.0)+pow(r*n.dot(bx),2.0))
+			faces.append([n,FIT*sup*(1.0+jag*rng.randf_range(-0.4,0.4))])
 	var tab := PackedFloat32Array()
 	tab.resize(BINS+1)
 	for b in BINS:
@@ -449,7 +479,8 @@ static func shapes() -> Array:
 	for i in TOWERS.size():
 		var row: Array = TOWERS[i]
 		var c := Vector2(row[0],row[1])
-		_cols.append(_column(c,row[2],row[3],row[4],row[5],row[6],row[7],row[8],row[9],row[10],row[12],row[13],row[14],row[15],row[16],i))
+		_cols.append(_column(c,row[2],row[3],row[4],row[5],row[6],row[7],row[8],row[9],row[10],row[12],row[13],row[14],row[15],row[16],i,
+			float(row[17]) if row.size() > 17 else NAN))
 	# The fused columns: lower, narrower, standing off the main one's side.
 	for i in TOWERS.size():
 		var row: Array = TOWERS[i]
@@ -912,6 +943,9 @@ static func tree_keepouts() -> Array:
 	for k in line.size()-1:
 		out.append([line[k],line[k+1],LANE_KEEP])
 	out.append([Vector2(SLOT_X,SLOT_Z.y+TREE_RUN_IN),Vector2(SLOT_X,SLOT_Z.x),SLOT_KEEP])
+	for way: Array in WAYS:
+		for k in way.size()-1:
+			out.append([way[k],way[k+1],WAYS_KEEP])
 	# The skim lines, run on past their ends.
 	for sk: Array in SKIM:
 		var sp: Array = sk[0]
