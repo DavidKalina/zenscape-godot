@@ -538,6 +538,8 @@ func apply_chunk(field: Object, impl: Object, made: Dictionary, x0: float, z0: f
 	var gnx := _wn[one*6+2] if one >= 0 else 0
 	var gnz := _wn[one*6+3] if one >= 0 else 0
 	var sti := int(step)
+	# A piece whose beds dip gives the shader their offset (`bed_offset`).
+	var bedded: bool = one >= 0 and _script[one].has_method("bed_offset")
 	var xs := PackedFloat64Array()
 	var zs := PackedFloat64Array()
 	var ys := PackedFloat32Array()
@@ -565,6 +567,9 @@ func apply_chunk(field: Object, impl: Object, made: Dictionary, x0: float, z0: f
 				# grass keeps its own).
 				river[v*3] = PAINT_MARK
 				river[v*3+1] = 0.0
+				if bedded:
+					var lp := to_local(one,x0+i*step,z0+j*step)
+					river[v*3+1] = float(_script[one].bed_offset(lp.x,lp.y))*_k[one]
 				var st := 0
 				var sc := 0
 				var sh := 128
@@ -614,7 +619,7 @@ func apply_chunk(field: Object, impl: Object, made: Dictionary, x0: float, z0: f
 			colours[sv] = colours[from]
 			for q in 4: carved[sv*4+q] = carved[from*4+q]
 			river[sv*3] = river[from*3]
-			river[sv*3+1] = -river[from*3+1]
+			river[sv*3+1] = river[from*3+1] if river[from*3] == PAINT_MARK else -river[from*3+1]
 			river[sv*3+2] = river[from*3+2]
 	made.heights = heights
 	made.verts = verts
