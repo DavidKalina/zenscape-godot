@@ -100,3 +100,80 @@ The dome's `rise` now includes its fallen blocks (a cache from a fixed
 seed) and its `reach` grew. These costs are about twice round 1's; the
 scarp at 1.9 µs made its map chunks build in 19 ms, so expect the map
 integration to need a cheaper path (baking each piece to a height grid).
+
+## Rounds 3 to 6: in the Nahanni map (branch `iter/park-pieces`, not on main)
+
+The towers, hogback and dome are rows in `scripts/endless/world/profiles/nahanni.gd`
+(`pieces`), stamped by `scripts/endless/land_pieces.gd`. The fin ridge and
+scarp are LandField `vale_fins` / `vale_scarps`, not rows.
+
+### Fly them
+
+`run-nahanni-towers.command`, `run-nahanni-hogback.command`,
+`run-nahanni-dome.command` (and `.cmd`). Each starts at 15 m on the piece's
+line.
+
+| Piece | Row | Lines (world x,z) |
+|---|---|---|
+| Towers | (630,1010) heading 180 | Main (480,1620) to (650,-190); slot down x 539, exit on an 80 m turn to (459,870); west cross (230,870) to (650,860); east loop by (950,680), (950,310); close leg (539,790) to x 564, straight to (564,1300), 17 m from tower A's east face |
+| Hogback | (330,-600) heading 174.3 | From (-200,-860) along the bench to the gap (441,-615), back west by (250,-422); east branch round (815,-705), (825,-625) |
+| Dome | (2063,-2995) heading 20 | From (2500,-3420): face leg to (2227,-2647), mouth, south foot, back valley, crest, north leg to (2402,-3321); branch through the Lake aqueduct arch at (2428,-2793) |
+
+Every line is meant to be flown at 5 to 20 m over grass, sand or water
+(spec, Round 4).
+
+### What a piece can do
+
+- `rise(x,z)`: baked to a 1 m world grid on worker threads, cached in
+  `user://piece_bake/` (key: piece text, preloads, placement). Negative rise
+  is allowed (the towers level their lane floors with it, `grade()`).
+- `level(x,z)` and `level_reach()`: pull the finished ground (map plus rises)
+  toward a height by a weight, for ground the piece does not lift. The dome
+  uses it on the back valley, crest and north leg (`LEVEL_LINE`) and to sink
+  three mounds by the aqueduct (`LEVEL_SPOTS`). First run after an edit
+  samples it on the main thread during load (122 ms for the dome).
+- Paint: `ground(x,z) -> Color(stone, scree, soil)`, `shade(x,z)`,
+  `const STONE`. On a piece's lifted ground the piece's paint decides what is
+  rock; ground steeper than n.y 0.66 is always rock. Scree draws as separate
+  stones at three sizes on grit.
+- Trees: `trees()` (kept where the piece lifts over 1 m or tagged `own`),
+  `tree_keepouts()` for the lines.
+
+### Checked (round 6 merge, 2d6599fc)
+
+- `tools/smoke.py studies/endless_flight.tscn -- --world=nahanni --no-title --at=<start> --alt=15`
+  passes at the three starts; the three `studies/piece_*.tscn` pass.
+- Driven flights through the play loop (throwaway, in the lane worktrees'
+  `scratch/`): towers lines clear every wall by 17 m or more, 0 crashes; dome
+  circuit 0 crashes, rock under the line 5% (was 14%).
+- Stills from the plane's height: `captures/shots/look/r6_*.png` in the loop
+  worktree, `rock_*.png` in `zenscape-park-stamp`, `ground2_*.png` in
+  `zenscape-park-dome`, `r6_*.png` in `zenscape-park-towers`.
+- The native kernels must be current (v11) or Nahanni's land grows in
+  GDScript at about 3 s a chunk; rebuild with `tools/build_native_kernels.py`.
+
+### Looks wrong or open
+
+- Frame cost at the dome: about 0.5 ms a frame of main-thread script time,
+  from roughly 250 height queries a frame at 2 µs extra each inside a piece's
+  area (camera clearance, sight march, near-ground parts). Needs fewer
+  queries there or a native height path that adds piece heights. GPU cost not
+  measured.
+- Hogback: the map's grass paint on its steep back slopes draws swirled,
+  contour-like patterns; its layers are level in the shader (the tilt shows
+  only in the larger `shade()` bands).
+- Dome: the face reads tan in morning light from the south foot; soil patches
+  on the granite above the back valley smear close up; the talus beside the
+  face leg is the remaining rock under the line (clearance 4.7 m there); a
+  sand spit and a shoal stand where the arch branch's west end lands.
+- Towers: tower A's full-height face is about 50 m long, so the close pass is
+  short; the close leg crosses a creek arm; the west cross's west end drops
+  off the river bank; a tree stands within 11 m of the main lane's south
+  run-in.
+- Shaded scree stones pick up a slight blue close up.
+- Two `tools/shot.py` runs aborted at startup (exit -6) and passed on a
+  rerun; not reproduced.
+- `tools/shot.py` flies about 140 m during its settle: start a still that far
+  back along the heading.
+- Not started: lakes, the forest temple kit, composing the pieces into a
+  story.
