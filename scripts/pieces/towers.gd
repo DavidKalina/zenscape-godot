@@ -184,6 +184,9 @@ const SKIM := [
 	# The slot's exit: on past E's south foot, then one even turn (80 m
 	# radius) onto the west cross.
 	[[Vector2(91.0,300.0),Vector2(91.0,220.0),Vector2(97.1,189.4),Vector2(114.4,163.4),Vector2(140.4,146.1),Vector2(171.0,140.0),Vector2(250.0,140.0)],28.0,0.3,90.0],
+	# The close leg: out of the slot's mouth, eased over 25 m, then straight
+	# down A's sheer face about 15 m off it, on to the main lane's south leg.
+	[[Vector2(91.0,250.0),Vector2(91.0,220.0),Vector2(87.1,197.5),Vector2(78.5,175.0),Vector2(69.9,152.5),Vector2(66.0,130.0),Vector2(66.0,-290.0),Vector2(74.0,-340.0)],16.0,0.3,60.0],
 ]
 ## The floors graded along their line: the main lane (run on to the north and
 ## to the river at the south), the slot and the skim lines: [points, half (m),
