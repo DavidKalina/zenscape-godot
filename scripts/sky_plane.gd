@@ -18,8 +18,9 @@ extends "res://scripts/sky_glide.gd"
 ##
 ## Holding a lean (`lean`: -1 left, 1 right) tips it up on a wingtip,
 ## KNIFE_BANK over, to slip through a gap narrower than its wings; the knife
-## edge does not turn it, so it flies on straight, and let go it rolls back
-## to its bank.
+## edge turns it to that side (KNIFE_TURN, in and out with the tip; the
+## stick held against the lean flies it near straight), and let go it rolls
+## back to its bank.
 ##
 ## Turn while on the knife edge and it drifts: the turn comes round
 ## DRIFT_TURN more again than a banked one, the nose swings in ahead of its
@@ -133,6 +134,12 @@ const WEIGHT_BANK_EASE := 0.03
 ## it tips in and out (seconds).
 const KNIFE_BANK := PI*0.5
 const EASE_KNIFE := 0.12
+## A held knife edge turns it to that side: radians a second at a full
+## knife edge (times `turn_scale`), coming in and out with the tip. Added
+## to the stick's turn, so the stick against the lean holds it straight.
+## `--knife-turn=<rad/s>` (0 the old straight knife edge).
+const KNIFE_TURN := 1.8
+var knife_turn := knife_turn_flag(preload("res://scripts/launch_args.gd").user_args())
 ## The drift (a turn on the knife edge): the turn rate's extra share at a
 ## full drift, the stick it starts at and is full by, how hard a turn against
 ## the lean drifts, the speed it bleeds (m/s²), the nose's lead over its
@@ -446,6 +453,12 @@ static func speed_flag(args: PackedStringArray, otherwise := 1.0) -> float:
 		if arg.begins_with("--plane-speed="): return maxf(0.1,float(arg.substr(14)))
 	return otherwise
 
+## The knife edge's turn: `--knife-turn=<rad/s>` or KNIFE_TURN.
+static func knife_turn_flag(args: PackedStringArray) -> float:
+	for arg in args:
+		if arg.begins_with("--knife-turn="): return maxf(0.0,float(arg.substr(13)))
+	return KNIFE_TURN
+
 static func turn_flag(args: PackedStringArray, speed: float) -> float:
 	for arg in args:
 		if arg.begins_with("--plane-turn="): return maxf(0.1,float(arg.substr(13)))
@@ -561,7 +574,7 @@ func step(delta: float, input: Dictionary, ground: Callable, air := Callable()) 
 		want = smoothstep(DRIFT_ONSET,DRIFT_FULL,absf(turn))
 		if signf(turn) != signf(knife): want *= DRIFT_COUNTER
 	drift = lerpf(drift,want,_ease(EASE_DRIFT,delta))
-	var rate := -_lean/BANK_HELD*TURN_RATE*turn_scale*(1.0+DRIFT_TURN*drift_strength*drift)
+	var rate := -(_lean/BANK_HELD*TURN_RATE+knife*knife_turn)*turn_scale*(1.0+DRIFT_TURN*drift_strength*drift)
 	# Weighted, the turn comes round a beat after the bank.
 	if weighted:
 		_turn = lerpf(_turn,rate,_ease(maxf(float(weight.turn_lag),0.0001),delta))
