@@ -782,6 +782,10 @@ static func _scree(x: float, z: float, talus: float) -> float:
 	var patch := 0.5*sin(x*0.13+z*0.07)*sin(z*0.11-x*0.05)+0.3*sin(x*0.37+1.0)*sin(z*0.29)
 	return smoothstep(1.0,TALUS_ROCK,talus-TONGUE*0.7*_tongue(x,z)+4.0*patch)
 
+## The slope (the ground's normal y) soil eases out between: none below
+## x, full from y.
+const SOIL_STEEP := Vector2(0.8,0.88)
+
 ## The piece's ground in a map: Color(granite, scree, soil, 0). Bare granite
 ## on the domes, scree on the talus and the gully's cone, soil (grass) on
 ## the ledges, the gully's floor, the top's pocket and its gentle drifts; the
@@ -791,6 +795,11 @@ static func ground(x: float, z: float) -> Color:
 	var st := tint_of(p)
 	var sc := _scree(x,z,p.w)
 	var so := maxf(soil(x,z),_top_soil(x,z))
+	# Soil only where the rock is gentle enough to hold it: on the gully's
+	# steep floor and the face's walls it drew as grass paint smeared down
+	# the slope (the ground's paint is projected from above), half bare at
+	# the shader's steepness cut.
+	if so > 0.0: so *= smoothstep(SOIL_STEEP.x,SOIL_STEEP.y,normal(x,z).y)
 	var b := boulder(x,z)
 	if b > 1.0:
 		st = maxf(st,smoothstep(1.0,2.5,b))
