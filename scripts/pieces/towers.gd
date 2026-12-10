@@ -77,6 +77,16 @@ const LANE_KEEP := 62.0
 ## far past the main lane's and the slot's ends the forest stays off (m).
 const SLOT_KEEP := 30.0
 const TREE_RUN_IN := 200.0
+## Flown ways past the ends of the main lane and the slot, kept clear of
+## trees by WAYS_KEEP m (narrower than the lanes): the way in from the start
+## (round and up the river bank onto the main lane's south end), the main
+## lane run on north and the slot run on north.
+const WAYS := [
+	[Vector2(150.0,-610.0),Vector2(110.0,-690.0),Vector2(105.0,-460.0)],
+	[Vector2(-20.0,880.0),Vector2(-20.0,1240.0)],
+	[Vector2(91.0,780.0),Vector2(91.0,1020.0)],
+]
+const WAYS_KEEP := 24.0
 
 ## The two joint sets: the strike (deg from +x) of each set's vertical planes,
 ## and the spread (m) between neighbouring planes, uneven.
@@ -933,6 +943,9 @@ static func tree_keepouts() -> Array:
 	for k in line.size()-1:
 		out.append([line[k],line[k+1],LANE_KEEP])
 	out.append([Vector2(SLOT_X,SLOT_Z.y+TREE_RUN_IN),Vector2(SLOT_X,SLOT_Z.x),SLOT_KEEP])
+	for way: Array in WAYS:
+		for k in way.size()-1:
+			out.append([way[k],way[k+1],WAYS_KEEP])
 	# The skim lines, run on past their ends.
 	for sk: Array in SKIM:
 		var sp: Array = sk[0]
