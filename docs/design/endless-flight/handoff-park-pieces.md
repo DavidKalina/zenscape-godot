@@ -226,3 +226,62 @@ Every line is meant to be flown at 5 to 20 m over grass, sand or water
   is not measured.
 - Evening light and the towers/hogback after the cool-stone change: checked
   on the dome only.
+
+## Round 8: ground to fly on the rock
+
+The user flew round 7: towers and hogback boxy, walls flown beside with no
+ground on them to fly over; the dome blobby and off-colour. Lanes
+`towers4`, `hogback3`, `hogback4`, `paint3`, all merged.
+
+**Built**
+
+- The dome is out of the map (row and launchers removed). `dome.gd` and
+  `studies/piece_dome.tscn` stay, unused by the map.
+- Towers (`towers.gd`): lobed plans with bays, leaning tops; seven
+  grass-floored splits (the fin wall is P1 | P2 | A | Q1 | Q2+Q3, E cut
+  diagonally, B and C each cut in two); a shelf element (`TERRACES`,
+  `shave`) with three shelf lines: round G (15 m then 40 m), the fin shelf
+  beside the close leg (18 m, hopping the splits to 31 m and back to 18 m),
+  and B (24 to 28 m); a columned, slotted wall shape (`_wall_cap`) on cut
+  walls and above benches; low steep faces paint as stone, not scree.
+- Hogback (`hogback.gd`): four unequal segments, three grass gaps (A about
+  103 m at (441,-615), B 61 m at (159,-592), C 47 m at (-32,-602)); three
+  grass benches per face with ramps and a minimum tread width; jointed
+  blocks and ledges on the walls; a flat-floored notch (world x about 300)
+  with stepped, grass-ledged walls, its back floor about 7 degrees, letting
+  out onto the low bench; back slopes near the lines terraced; gap A's
+  tree-free lane bent east clear of the cracked chamber.
+- Shader: the sun hold on piece stone now scales only the sun's direct
+  light (`piece_sun`), and piece stone holds off 0.7 of the dusk shade lean
+  in its sky fill (`piece_shade`). Shaded stone at evening is a dark cool
+  grey.
+
+**Checked**
+
+- Smoke on the merged branch at the towers, the hogback and the old dome
+  site: PASS.
+- Towers: 16 driven lines at 10 m, 0 crashes (lane's driver). Fin shelf
+  least 8.7 m over ground, B shelf 8.1 m.
+- Hogback: five driven lines at 10 m with start flags applied, 0 crashes,
+  using a climb-rate hold the lane wrote and tuned for these lines. Earlier
+  hogback passes had their alt and heading flags dropped by the shell.
+- Crest spikes: cause proved in `crest()` (the long side's end cut, the
+  height-stepped short side); 280 spike cells on a 1 m grid gone.
+- Rim notches on tower cut walls: cause proved (the column groove); fixed.
+- Stills: `captures/shots/look/` in each lane worktree (`t4_` to `t7_`,
+  `hb3_` to `hb8_`, `p3_`), and `r8_*` in the loop worktree.
+
+**Open**
+
+- Steep piece faces within about 25 m of the eye draw pale and flat-lit.
+  Cause not found; specular, the scree far average, the far paint, the carve
+  shade and `ROCK_EASE` are ruled out (lane paint3's commit has the leads).
+- Towers: the west line's nearest wall fell from 15 m to 5 m at about
+  (549,868), near the fin shelf's end (cause guessed, not proved); no still
+  shows the C split; some column tops come to thin points; thin teeth on
+  near-vertical rims come from the 1 m grid.
+- Hogback: the plane dips to 3.6 m at the notch lip and 4.4 m past the
+  notch exit on the driven lines; the notch's upper east wall and gap C's
+  east face are still plain.
+- Midday not shot after the shader change. Nothing flown by hand.
+- Frame cost near pieces: as round 7 left it.
