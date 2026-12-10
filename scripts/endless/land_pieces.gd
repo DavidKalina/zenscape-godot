@@ -61,6 +61,21 @@ extends RefCounted
 ## river's distance PAINT_MARK (no river there), CUSTOM0.z the stone, .w the
 ## scree, and its colour the stone's; the shader makes those rock in the map's
 ## own rock paint and light, coloured as the stone.
+## Levelling the map's own ground (optional, static, for ground the piece does
+## not lift: a craggy toe under its line, mounds in its water):
+##   level(x, z) -> Vector2 (weight 0..1, a world height in m) at local
+##                         (x, z): the finished ground (the map's with every
+##                         rise on it) is drawn toward that height by that
+##                         weight, h + w*(y - h), so the map's own bumps go
+##                         wherever the weight is 1 and blend out with it;
+##   level_reach() -> Array of Rect2  the local boxes outside which the
+##                         weight is 0.
+## The height is the map's own (it does not scale with the row), so a levelled
+## piece fits its row only. It is sampled once to grids (LEVEL_CELL m, kept on
+## disk with the bake) and read wherever the rise is: the drawn land, its
+## collision, the grass and `rise`'s callers through `apply`. A levelled vertex
+## counts as the piece's (its mark, no river), painted the map's way where the
+## piece paints no stone or scree.
 ## Its trees: the optional static trees() -> Array of {at: Vector3 (local; y
 ## unused), tall: m (0 the map's own size)}, given to the map's forest
 ## (tree_plan.gd `area`, the trees' plan near the eye), which keeps its own
@@ -70,6 +85,8 @@ extends RefCounted
 const LIFTED := 0.5
 ## The paint's cells (world m, even); the rise's are the world's whole metres.
 const PAINT_CELL := 2
+## The levelling grids' cells (world m).
+const LEVEL_CELL := 4.0
 const BAKE_VERSION := 4
 const BAKE_DIR := "user://piece_bake"
 ## Pale granite (sRGB).
@@ -136,6 +153,16 @@ var _wp: Array[PackedByteArray] = []
 var _wn := PackedInt32Array()
 var _lock := Mutex.new()
 var _stone: Array[Color] = []
+## The levelling grids (`level`): per grid its world origin, cell count and
+## its weights and heights; and the world box round them all (none: _lany off).
+var _lg: Array[Dictionary] = []
+## The same flattened for `_level`, read per height call: per grid
+## [ox, oz, nx, nz, x1, z1] in _lgh, its weights and heights in _lgw, _lgy.
+var _lgh := PackedFloat32Array()
+var _lgw: Array[PackedFloat32Array] = []
+var _lgy: Array[PackedFloat32Array] = []
+var _lbox := PackedFloat64Array([INF,INF,-INF,-INF])
+var _lany := false
 
 ## What the last `apply` moved: its rise over the ground (m).
 var last_lift := 0.0
@@ -184,6 +211,22 @@ func _init(rows: Array) -> void:
 		_wn.append_array([b.ox,b.oz,b.nx,b.nz,b.pnx,b.pnz])
 		var consts: Dictionary = s.get_script_constant_map()
 		_stone.append(row.get("stone",consts.get("STONE",STONE)))
+		# Its levelling: its grids, and the piece's box grown round them (the
+		# bake keeps to the rise's box, made above).
+		if s.has_method("level") and s.has_method("level_reach"):
+			var i := _script.size()-1
+			for g: Dictionary in _level_for(i,b.key):
+				_lg.append(g)
+				_lgh.append_array([float(g.ox),float(g.oz),float(g.nx),float(g.nz),float(g.ox)+(int(g.nx)-1)*LEVEL_CELL,float(g.oz)+(int(g.nz)-1)*LEVEL_CELL])
+				_lgw.append(g.w)
+				_lgy.append(g.y)
+				var gb := [float(g.ox),float(g.oz),float(g.ox)+(int(g.nx)-1)*LEVEL_CELL,float(g.oz)+(int(g.nz)-1)*LEVEL_CELL]
+				for q in 2:
+					_lbox[q] = minf(_lbox[q],gb[q])
+					_lbox[q+2] = maxf(_lbox[q+2],gb[q+2])
+					_box[i*4+q] = minf(_box[i*4+q],gb[q])
+					_box[i*4+q+2] = maxf(_box[i*4+q+2],gb[q+2])
+				_lany = true
 	load_ms = (Time.get_ticks_usec()-t0)/1000.0
 
 ## How many pieces.
@@ -249,8 +292,51 @@ func rise(x: float, z: float) -> float:
 ## Vector2(world height, meadow) `got` with the pieces on it at (x, z).
 func apply(got: Vector2, x: float, z: float) -> Vector2:
 	last_lift = rise(x,z)
+	if _lany: last_lift += _level(x,z,got.x+last_lift)
 	got.x += last_lift
 	return got
+
+## What the levelling adds to the finished ground `h` at world (x, z) (m).
+func _level(x: float, z: float, h: float) -> float:
+	if x < _lbox[0] or x > _lbox[2] or z < _lbox[1] or z > _lbox[3]: return 0.0
+	var c := 0.0
+	for q in _lgw.size():
+		var o := q*6
+		if x < _lgh[o] or z < _lgh[o+1] or x > _lgh[o+4] or z > _lgh[o+5]: continue
+		var fx := (x-_lgh[o])/LEVEL_CELL
+		var fz := (z-_lgh[o+1])/LEVEL_CELL
+		var nx := int(_lgh[o+2])
+		var gi := mini(int(fx),nx-2)
+		var gj := mini(int(fz),int(_lgh[o+3])-2)
+		var tx := fx-gi
+		var tz := fz-gj
+		var k := gj*nx+gi
+		var ws := _lgw[q]
+		var w := lerpf(lerpf(ws[k],ws[k+1],tx),lerpf(ws[k+nx],ws[k+nx+1],tx),tz)
+		if w <= 0.0: continue
+		var ys := _lgy[q]
+		var y := lerpf(lerpf(ys[k],ys[k+1],tx),lerpf(ys[k+nx],ys[k+nx+1],tx),tz)
+		c += w*(y-(h+c))
+	return c
+
+## Whether the box (x0, z0)..(x1, z1) meets the levelling.
+func _level_meets(x0: float, z0: float, x1: float, z1: float) -> bool:
+	return _lany and x1 >= _lbox[0] and x0 <= _lbox[2] and z1 >= _lbox[1] and z0 <= _lbox[3]
+
+## The levelling over the lattice x0 + i*step, z0 + j*step (nx by nz) added
+## to `up`, on the ground `base` gives at a node (index, x, z).
+func _level_ups(up: PackedFloat32Array, x0: float, z0: float, step: float, nx: int, nz: int, base: Callable) -> void:
+	var i0 := maxi(0,ceili((_lbox[0]-x0)/step))
+	var i1 := mini(nx-1,floori((_lbox[2]-x0)/step))
+	var j0 := maxi(0,ceili((_lbox[1]-z0)/step))
+	var j1 := mini(nz-1,floori((_lbox[3]-z0)/step))
+	for j in range(j0,j1+1):
+		for i in range(i0,i1+1):
+			var k := j*nx+i
+			var x := x0+i*step
+			var z := z0+j*step
+			var c := _level(x,z,float(base.call(k,x,z))+up[k])
+			if c != 0.0: up[k] += c
 
 # --- The land's arrays ------------------------------------------------------------
 
@@ -303,6 +389,14 @@ func apply_chunk(field: Object, impl: Object, made: Dictionary, x0: float, z0: f
 	var w := n+2
 	# The rise over the chunk and its rim (one sample out).
 	var up := _ups(x0-step,z0-step,step,w,w)
+	# The levelling, on the chunk's own ground (the rim's off the field).
+	if _level_meets(x0-step,z0-step,x0+n*step,z0+n*step):
+		var base0: PackedFloat32Array = made.heights
+		_level_ups(up,x0-step,z0-step,step,w,w,func(k: int, x: float, z: float) -> float:
+			var i := k%w-1
+			var j := k/w-1
+			if i >= 0 and j >= 0 and i < n and j < n: return base0[j*n+i]
+			return float(impl.height(x,z)))
 	var any := false
 	for j in n:
 		var k := (j+1)*w+1
@@ -450,6 +544,8 @@ func apply_grid(got: Dictionary, x0: float, z0: float, step: float, nx: int, nz:
 	var gx0 := x0-pad*step
 	var gz0 := z0-pad*step
 	var up := _ups(gx0,gz0,step,nx,nz)
+	if _level_meets(gx0,gz0,gx0+(nx-1)*step,gz0+(nz-1)*step):
+		_level_ups(up,gx0,gz0,step,nx,nz,func(k: int, _x: float, _z: float) -> float: return hs[k])
 	var ra := not rs.is_empty()
 	for k in nx*nz:
 		var u := up[k]
@@ -644,6 +740,55 @@ func trees_of(i: int) -> PackedVector3Array:
 			out.append(Vector3(w.x,w.y,size*_scale[i]))
 	_bake_lock.lock()
 	_trees[key] = out
+	_bake_lock.unlock()
+	return out
+
+## Piece `i`'s levelling grids (`level` over each box of `level_reach`, world
+## aligned, LEVEL_CELL m): this run's, else from disk, else made here (on the
+## main thread: a few tens of thousands of calls).
+static var _levels := {}
+func _level_for(i: int, key: String) -> Array:
+	_bake_lock.lock()
+	var got: Variant = _levels.get(key)
+	_bake_lock.unlock()
+	if got != null: return got
+	var path := "%s/%s_level.bin" % [BAKE_DIR,key]
+	var out: Array = []
+	if FileAccess.file_exists(path):
+		var f := FileAccess.open(path,FileAccess.READ)
+		if f != null:
+			var v: Variant = f.get_var()
+			if v is Array: out = v
+	if out.is_empty():
+		var s: Script = _script[i]
+		for r: Rect2 in s.level_reach():
+			var lo := Vector2(INF,INF)
+			var hi := -lo
+			for c: Vector2 in [r.position,r.position+Vector2(r.size.x,0.0),r.end,r.position+Vector2(0.0,r.size.y)]:
+				var wpt := to_world(i,c)
+				lo = lo.min(wpt)
+				hi = hi.max(wpt)
+			var ox := floorf(lo.x/LEVEL_CELL)*LEVEL_CELL
+			var oz := floorf(lo.y/LEVEL_CELL)*LEVEL_CELL
+			var nx := int(ceilf((hi.x-ox)/LEVEL_CELL))+1
+			var nz := int(ceilf((hi.y-oz)/LEVEL_CELL))+1
+			var ws := PackedFloat32Array()
+			var ys := PackedFloat32Array()
+			ws.resize(nx*nz)
+			ys.resize(nx*nz)
+			for j in nz:
+				for q in nx:
+					var l := to_local(i,ox+q*LEVEL_CELL,oz+j*LEVEL_CELL)
+					if not r.has_point(l): continue
+					var v: Vector2 = s.level(l.x,l.y)
+					ws[j*nx+q] = clampf(v.x,0.0,1.0)
+					ys[j*nx+q] = v.y
+			out.append({"ox": ox, "oz": oz, "nx": nx, "nz": nz, "w": ws, "y": ys})
+		DirAccess.make_dir_recursive_absolute(BAKE_DIR)
+		var f := FileAccess.open(path,FileAccess.WRITE)
+		if f != null: f.store_var(out)
+	_bake_lock.lock()
+	_levels[key] = out
 	_bake_lock.unlock()
 	return out
 

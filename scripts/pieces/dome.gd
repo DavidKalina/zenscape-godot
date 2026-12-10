@@ -344,6 +344,22 @@ static func face_x(z: float) -> float:
 	for row: Array in LEDGES: ledges += _ledge_w(row,z)
 	return TOP.x+FACE_OFF-FACE_BOW*(1.0-t*t)+_knots(z)+0.9*sin(z*0.093+1.1)*sin(z*0.031)-_arch(z).x-LEDGE_BACK*ledges
 
+## The face's relief: m out from the face line, u, taken to where the face's
+## shape is read (_face_drop), so the sheer wall is not a ruled plane between
+## the knots: flutes about 30 m and 12 m apart that lean as they climb (their
+## phase moves with u, the depth into the wall), and a slow 75 m sway. Eased
+## in over FACE_FLUTE_IN m so the lip stays on the line; |d/du| stays under 1
+## so the wall still falls one way.
+const FACE_FLUTES := [[1.5,0.21,0.18,1.3],[0.6,0.53,-0.25,0.7]]
+const FACE_SWAY := 1.0
+const FACE_FLUTE_IN := 16.0
+static func _face_u(u: float, z: float) -> float:
+	if u <= 0.0: return u
+	var r := FACE_SWAY*sin(z*0.083+2.0)
+	for f: Array in FACE_FLUTES:
+		r += float(f[0])*sin(z*float(f[1])+u*float(f[2])+float(f[3]))
+	return maxf(u+r*smoothstep(0.0,FACE_FLUTE_IN,u),0.0)
+
 ## The face's top over the ground at z (0 past its ends), and the talus's
 ## height at its foot.
 static func face_top(z: float) -> float:
@@ -424,7 +440,7 @@ static func _face_drop(u: float, z: float, tall: float) -> Vector3:
 ## the talus's (one of them 0).
 static func _main(x: float, z: float) -> Vector2:
 	var fx := face_x(z)
-	var u := x-fx
+	var u := _face_u(x-fx,z)
 	if u <= 0.0: return Vector2(_slabs(x,z),0.0)
 	var top := _slabs(fx,z)
 	if top <= 0.0: return Vector2.ZERO
@@ -517,8 +533,17 @@ static func _cell_key(i: int, j: int) -> int:
 ## Worked out once from BOULDER_SEED: round the foot (on the talus, the
 ## lowest slabs and the meadow just out from them, thinning outward), and a
 ## few on the top away from its middle.
+## Made once under a lock (the bake and the trees call it from worker
+## threads); _bs_ready is set last, after both caches are whole.
+static var _bs_ready := false
+static var _bs_lock := Mutex.new()
 static func _boulders_ready() -> void:
-	if not _bs.is_empty(): return
+	if _bs_ready: return
+	_bs_lock.lock()
+	if not _bs_ready: _boulders_make()
+	_bs_lock.unlock()
+
+static func _boulders_make() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = BOULDER_SEED
 	var box := Rect2(SHOULDER.x-SHOULDER_RUN-20.0,TOP.y-NORTH_RUN-60.0,TOP.x-SHOULDER.x+SHOULDER_RUN+FACE_OFF+TALUS_RUN*1.6+20.0,NORTH_RUN+SOUTH_RUN+120.0)
@@ -567,18 +592,21 @@ static func _boulders_ready() -> void:
 		var tall := rng.randf_range(2.5,5.0)
 		out.append_array([x,z,tall*1.6,tall*1.2,rng.randf()*PI,tall])
 		tops += 1
-	_bs = out
-	for b in _bs.size()/6:
-		var bx := _bs[b*6]
-		var bz := _bs[b*6+1]
-		var br := _bs[b*6+2]
+	var grid := {}
+	for b in out.size()/6:
+		var bx := out[b*6]
+		var bz := out[b*6+1]
+		var br := out[b*6+2]
 		for i in range(floori((bx-br)/_CELL),floori((bx+br)/_CELL)+1):
 			for j in range(floori((bz-br)/_CELL),floori((bz+br)/_CELL)+1):
 				var key := _cell_key(i,j)
-				if not _grid.has(key): _grid[key] = PackedInt32Array()
-				var l: PackedInt32Array = _grid[key]
+				if not grid.has(key): grid[key] = PackedInt32Array()
+				var l: PackedInt32Array = grid[key]
 				l.append(b)
-				_grid[key] = l
+				grid[key] = l
+	_grid = grid
+	_bs = out
+	_bs_ready = true
 
 ## The boulders' height over the land at (x, z) (m).
 static func boulder(x: float, z: float) -> float:
@@ -670,7 +698,7 @@ static func soil(x: float, z: float) -> float:
 		if top > 0.0:
 			var foot := top*TALUS_SHARE*(1.0+_cones(z))
 			var patch := smoothstep(0.35,0.7,sin(z*0.037+1.0)*sin(z*0.013+0.4)+0.3)
-			s = maxf(s,_face_drop(x-fx,z,top-foot).y*patch)
+			s = maxf(s,_face_drop(_face_u(x-fx,z),z,top-foot).y*patch)
 	var dp := Vector2(x-POCKET.x,z-POCKET.y).length()/POCKET_R
 	s = maxf(s,smoothstep(1.0,0.6,dp+0.15*sin(x*0.3)*sin(z*0.27)))
 	return s
@@ -807,6 +835,80 @@ static func dig(x: float, z: float) -> float:
 	w *= smoothstep(AQUEDUCT_KEEP.z,AQUEDUCT_KEEP.z+AQUEDUCT_KEEP.w,d)
 	return DIG_D*w
 
+## --- The map's ground levelled (land_pieces.gd `level`; the Nahanni row only) ---
+
+## The low line from the back valley over the crest and down the north leg,
+## where it runs in the trough between the map's craggy hill toe and the
+## dome's north foot to the lake: the finished ground drawn to a smooth
+## profile along it (climbing at most 0.3, falling at most 0.45: turf). Knots: local
+## x, z and the world height there (from the ground's own fall, crags taken
+## out); full weight LEVEL_HALF local m either side, eased out over
+## LEVEL_BLEND (wandering), and in and out over LEVEL_ENDS at the ends.
+const LEVEL_LINE := [Vector3(-335.3,59.6,106.0),Vector3(-333.7,23.0,106.9),Vector3(-332.1,-13.6,106.3),
+	Vector3(-330.5,-50.3,103.4),Vector3(-324.7,-86.1,102.7),Vector3(-314.2,-121.0,107.1),Vector3(-303.7,-155.9,112.9),
+	Vector3(-289.8,-189.4,121.9),Vector3(-273.6,-221.9,131.0),Vector3(-257.4,-254.5,135.2),Vector3(-234.8,-280.8,127.6),
+	Vector3(-206.5,-301.8,114.0),Vector3(-178.2,-322.7,100.4),Vector3(-149.9,-343.7,86.8),Vector3(-120.2,-361.4,73.2),
+	Vector3(-88.7,-375.6,59.7),Vector3(-57.2,-389.7,46.2),Vector3(-25.7,-403.8,32.7),Vector3(5.8,-418.0,19.1),
+	Vector3(37.5,-431.7,5.6),Vector3(69.4,-445.2,-6.3),Vector3(101.3,-458.6,-12.2),Vector3(133.2,-472.0,-16.7),
+	Vector3(165.1,-485.4,-20.9),Vector3(197.0,-498.9,-25.8)]
+const LEVEL_HALF := 18.0
+const LEVEL_BLEND := 48.0
+const LEVEL_ENDS := 40.0
+## Low swells on the banks (m), none on the flown middle.
+const LEVEL_SWELL := 2.0
+## The map's mounds in the lake by the aqueduct branch (its shallows' bar
+## and boulders), taken under the water: local x, z, full radius, eased
+## over, the world height.
+const LEVEL_SPOTS := [[501.0,4.0,30.0,24.0,-47.0],[514.0,36.0,30.0,24.0,-47.0],[557.7,61.2,16.0,18.0,-47.0],
+	[554.4,-66.0,16.0,18.0,-47.0]]
+
+static func level(x: float, z: float) -> Vector2:
+	var p := Vector2(x,z)
+	var best := Vector2.ZERO
+	for s: Array in LEVEL_SPOTS:
+		var w := 1.0-smoothstep(float(s[2]),float(s[2])+float(s[3]),p.distance_to(Vector2(s[0],s[1])))
+		if w > best.x: best = Vector2(w,float(s[4]))
+	var d := INF
+	var at := 0.0
+	var tgt := 0.0
+	var run := 0.0
+	for k in LEVEL_LINE.size()-1:
+		var a: Vector3 = LEVEL_LINE[k]
+		var b: Vector3 = LEVEL_LINE[k+1]
+		var a2 := Vector2(a.x,a.y)
+		var ab := Vector2(b.x,b.y)-a2
+		var l := ab.length()
+		var t := clampf((p-a2).dot(ab)/(l*l),0.0,1.0)
+		var dd := p.distance_to(a2+ab*t)
+		if dd < d:
+			d = dd
+			at = run+t*l
+			tgt = lerpf(a.z,b.z,t)
+		run += l
+	var blend := LEVEL_BLEND*(1.0+0.35*sin(at*0.019+1.1)*sin(at*0.051+1.3))
+	var w := (1.0-smoothstep(LEVEL_HALF,LEVEL_HALF+blend,d))*smoothstep(0.0,LEVEL_ENDS,at)*smoothstep(0.0,LEVEL_ENDS,run-at)
+	if w > best.x:
+		tgt += LEVEL_SWELL*4.0*w*(1.0-w)*sin(x*0.047+2.0*sin(z*0.031))*sin(z*0.053+1.7*sin(x*0.029))
+		best = Vector2(w,tgt)
+	return best
+
+static func level_reach() -> Array:
+	var lo := Vector2(INF,INF)
+	var hi := -lo
+	for v: Vector3 in LEVEL_LINE:
+		lo = lo.min(Vector2(v.x,v.y))
+		hi = hi.max(Vector2(v.x,v.y))
+	var m := LEVEL_HALF+LEVEL_BLEND*1.35
+	var out: Array = [Rect2(lo-Vector2(m,m),hi-lo+Vector2(m,m)*2.0)]
+	lo = Vector2(INF,INF)
+	hi = -lo
+	for s: Array in LEVEL_SPOTS:
+		var r := float(s[2])+float(s[3])
+		lo = lo.min(Vector2(s[0],s[1])-Vector2(r,r))
+		hi = hi.max(Vector2(s[0],s[1])+Vector2(r,r))
+	out.append(Rect2(lo,hi-lo))
+	return out
+
 ## The local box `rise` is 0 outside of (east far enough for the dig).
 static func reach() -> Rect2:
 	var x0 := SHOULDER.x-SHOULDER_RUN*1.1
@@ -819,17 +921,23 @@ static func reach() -> Rect2:
 
 ## The low line as one closed run of local points: SKIM_LINE, then south
 ## along the face SKIM_OUT m out from it, back to the start.
+## Made once under a lock: the tree builders call it from worker threads,
+## and two of them writing the cache at once crashed the run.
 static var _skim: Array = []
+static var _skim_lock := Mutex.new()
 static func skim_line() -> Array:
-	if not _skim.is_empty(): return _skim
-	var out: Array = SKIM_LINE.duplicate()
-	var z := -420.0
-	while z <= 330.0:
-		out.append(Vector2(face_x(z)+SKIM_OUT,z))
-		z += 125.0
-	out.append(SKIM_LINE[0])
-	_skim = out
-	return out
+	_skim_lock.lock()
+	if _skim.is_empty():
+		var out: Array = SKIM_LINE.duplicate()
+		var z := -420.0
+		while z <= 330.0:
+			out.append(Vector2(face_x(z)+SKIM_OUT,z))
+			z += 125.0
+		out.append(SKIM_LINE[0])
+		_skim = out
+	var got := _skim
+	_skim_lock.unlock()
+	return got
 
 ## The low line's lanes for the map's trees (tree_plan.gd): [from, to, half
 ## width (m)] each, local.
