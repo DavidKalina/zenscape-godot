@@ -807,6 +807,80 @@ static func dig(x: float, z: float) -> float:
 	w *= smoothstep(AQUEDUCT_KEEP.z,AQUEDUCT_KEEP.z+AQUEDUCT_KEEP.w,d)
 	return DIG_D*w
 
+## --- The map's ground levelled (land_pieces.gd `level`; the Nahanni row only) ---
+
+## The low line from the back valley over the crest and down the north leg,
+## where it runs in the trough between the map's craggy hill toe and the
+## dome's north foot to the lake: the finished ground drawn to a smooth
+## profile along it (climbing at most 0.3, falling at most 0.45: turf). Knots: local
+## x, z and the world height there (from the ground's own fall, crags taken
+## out); full weight LEVEL_HALF local m either side, eased out over
+## LEVEL_BLEND (wandering), and in and out over LEVEL_ENDS at the ends.
+const LEVEL_LINE := [Vector3(-335.3,59.6,106.0),Vector3(-333.7,23.0,106.9),Vector3(-332.1,-13.6,106.3),
+	Vector3(-330.5,-50.3,103.4),Vector3(-324.7,-86.1,102.7),Vector3(-314.2,-121.0,107.1),Vector3(-303.7,-155.9,112.9),
+	Vector3(-289.8,-189.4,121.9),Vector3(-273.6,-221.9,131.0),Vector3(-257.4,-254.5,135.2),Vector3(-234.8,-280.8,127.6),
+	Vector3(-206.5,-301.8,114.0),Vector3(-178.2,-322.7,100.4),Vector3(-149.9,-343.7,86.8),Vector3(-120.2,-361.4,73.2),
+	Vector3(-88.7,-375.6,59.7),Vector3(-57.2,-389.7,46.2),Vector3(-25.7,-403.8,32.7),Vector3(5.8,-418.0,19.1),
+	Vector3(37.5,-431.7,5.6),Vector3(69.4,-445.2,-6.3),Vector3(101.3,-458.6,-12.2),Vector3(133.2,-472.0,-16.7),
+	Vector3(165.1,-485.4,-20.9),Vector3(197.0,-498.9,-25.8)]
+const LEVEL_HALF := 18.0
+const LEVEL_BLEND := 48.0
+const LEVEL_ENDS := 40.0
+## Low swells on the banks (m), none on the flown middle.
+const LEVEL_SWELL := 2.0
+## The map's mounds in the lake by the aqueduct branch (its shallows' bar
+## and boulders), taken under the water: local x, z, full radius, eased
+## over, the world height.
+const LEVEL_SPOTS := [[501.0,4.0,30.0,24.0,-47.0],[514.0,36.0,30.0,24.0,-47.0],[557.7,61.2,16.0,18.0,-47.0],
+	[554.4,-66.0,16.0,18.0,-47.0]]
+
+static func level(x: float, z: float) -> Vector2:
+	var p := Vector2(x,z)
+	var best := Vector2.ZERO
+	for s: Array in LEVEL_SPOTS:
+		var w := 1.0-smoothstep(float(s[2]),float(s[2])+float(s[3]),p.distance_to(Vector2(s[0],s[1])))
+		if w > best.x: best = Vector2(w,float(s[4]))
+	var d := INF
+	var at := 0.0
+	var tgt := 0.0
+	var run := 0.0
+	for k in LEVEL_LINE.size()-1:
+		var a: Vector3 = LEVEL_LINE[k]
+		var b: Vector3 = LEVEL_LINE[k+1]
+		var a2 := Vector2(a.x,a.y)
+		var ab := Vector2(b.x,b.y)-a2
+		var l := ab.length()
+		var t := clampf((p-a2).dot(ab)/(l*l),0.0,1.0)
+		var dd := p.distance_to(a2+ab*t)
+		if dd < d:
+			d = dd
+			at = run+t*l
+			tgt = lerpf(a.z,b.z,t)
+		run += l
+	var blend := LEVEL_BLEND*(1.0+0.35*sin(at*0.019+1.1)*sin(at*0.051+1.3))
+	var w := (1.0-smoothstep(LEVEL_HALF,LEVEL_HALF+blend,d))*smoothstep(0.0,LEVEL_ENDS,at)*smoothstep(0.0,LEVEL_ENDS,run-at)
+	if w > best.x:
+		tgt += LEVEL_SWELL*4.0*w*(1.0-w)*sin(x*0.047+2.0*sin(z*0.031))*sin(z*0.053+1.7*sin(x*0.029))
+		best = Vector2(w,tgt)
+	return best
+
+static func level_reach() -> Array:
+	var lo := Vector2(INF,INF)
+	var hi := -lo
+	for v: Vector3 in LEVEL_LINE:
+		lo = lo.min(Vector2(v.x,v.y))
+		hi = hi.max(Vector2(v.x,v.y))
+	var m := LEVEL_HALF+LEVEL_BLEND*1.35
+	var out: Array = [Rect2(lo-Vector2(m,m),hi-lo+Vector2(m,m)*2.0)]
+	lo = Vector2(INF,INF)
+	hi = -lo
+	for s: Array in LEVEL_SPOTS:
+		var r := float(s[2])+float(s[3])
+		lo = lo.min(Vector2(s[0],s[1])-Vector2(r,r))
+		hi = hi.max(Vector2(s[0],s[1])+Vector2(r,r))
+	out.append(Rect2(lo,hi-lo))
+	return out
+
 ## The local box `rise` is 0 outside of (east far enough for the dig).
 static func reach() -> Rect2:
 	var x0 := SHOULDER.x-SHOULDER_RUN*1.1
