@@ -259,8 +259,13 @@ const vec3 PIECE_EDGE = vec3(13.0, 3.5, 6.0);
 // A piece's ground steeper than this (the normal's y) is always rock, its
 // talus where it paints neither stone nor scree; flatter, its paint decides.
 const float PIECE_BARE_UP = 0.66;
-// Its scree's blocks (m, two sizes) and the gaps' darkening.
-const vec3 PIECE_SCREE = vec3(1.7, 0.6, 0.45);
+// Its scree's stones (m, three sizes).
+const vec3 PIECE_SCREE = vec3(3.2, 1.3, 0.5);
+// The share of each size's cells that hold a stone.
+const vec3 PIECE_SCREE_FILL = vec3(0.5, 0.65, 0.8);
+// The grit's brightness, the stones' (shares of the stone's), and the
+// shadow at a stone's foot.
+const vec3 PIECE_SCREE_GRIT = vec3(0.62, 0.86, 0.45);
 const float PEAK_SHEAR = 200.0;
 const float PEAK_FLOOR_STONES = 0.7;
 const float PEAK_FLOOR_PALE = 1.5;
@@ -1795,8 +1800,10 @@ void fragment() {
 			granite *= 1.0 + beds * warm_k;
 		}
 		vec3 stone = granite * lit;
-		// Scree: a warped grid of blocks at two sizes, each its own tone and
-		// tilt, the gaps between dark; far off, the gaps' mean darkening.
+		// Scree: fallen broken rock. Separate angular stones at three sizes
+		// (PIECE_SCREE), not every cell holding one and each its own size,
+		// turn, tone and tilt, over a darker grit with a shadow at each
+		// stone's foot; far off, the stones' and grit's mean.
 		vec3 scree_c = stone;
 		float pz = piece_paint.y + piece_paint.z > 0.002 ? piece_paint.z / (piece_paint.y + piece_paint.z) : 1.0;
 		pz = max(pz, piece_talus / max(piece_rock, 0.001));
@@ -1805,38 +1812,69 @@ void fragment() {
 			// in contours where the normal turns on a high slope.)
 			vec3 an = abs(n);
 			vec2 sp = an.y > max(an.x, an.z) * 0.9 ? p.xz : (an.x > an.z ? p.zy : p.xy);
+			// A gentle warp, so no row of cells lines up.
+			sp += vec2(er_vnoise(p / 3.1 + vec3(5.0, 1.0, 2.0)), er_vnoise(p / 3.1 + vec3(1.0, 8.0, 4.0))) * 0.9;
+			float grit_see = 1.0 - smoothstep(0.03, 0.15, fpk);
+			float grit = (0.8 + 0.25 * er_tnoise(p / 0.7 + vec3(4.0, 2.0, 9.0))) * mix(1.0, 0.8 + 0.4 * er_tnoise(p / 0.17), grit_see);
+			vec3 base_c = granite * mix(1.0, lit, 0.5) * PIECE_SCREE_GRIT.x * grit;
+			vec3 stones_c = base_c;
+			float cover = 0.0;
+			float shadow = 0.0;
 			vec2 tone_tilt = vec2(0.0);
-			float gaps = 0.0;
-			float tone = 0.0;
-			for (int k = 0; k < 2; k++) {
-				float sz = k == 0 ? PIECE_SCREE.x : PIECE_SCREE.y;
-				// (Cells: the nearest of jittered points, the gap where the
-				// two nearest are as near: stones of uneven shape.)
-				vec2 q = sp / sz + vec2(float(k) * 17.0);
+			float far_cover = 0.0;
+			// The sun in the stones' plane.
+			vec3 sun_l = normalize(zs_sun_direction);
+			vec2 sun_sp = an.y > max(an.x, an.z) * 0.9 ? sun_l.xz : (an.x > an.z ? sun_l.zy : sun_l.xy);
+			sun_sp /= max(length(sun_sp), 0.2);
+			float far_tone = 0.0;
+			for (int k = 0; k < 3; k++) {
+				float sz = PIECE_SCREE[k];
+				float fill = PIECE_SCREE_FILL[k];
+				vec2 q = sp / sz + vec2(float(k) * 17.0, float(k) * 5.0);
 				vec2 qi = floor(q);
 				vec2 qf = q - qi;
-				float d1 = 8.0;
-				float d2 = 8.0;
-				ivec2 ci = ivec2(0);
+				float best = 8.0;
+				ivec2 bi = ivec2(0);
+				vec2 bo = vec2(0.0);
 				for (int cj = -1; cj <= 1; cj++) {
 					for (int cx = -1; cx <= 1; cx++) {
 						ivec2 c = ivec2(qi) + ivec2(cx, cj);
-						vec2 r = vec2(float(cx), float(cj)) + vec2(zs_noise_exact_hash(c + ivec2(k * 7, 1)), zs_noise_exact_hash(c + ivec2(k * 7 + 2, 5))) * 0.8 + 0.1 - qf;
-						float d = dot(r, r);
-						if (d < d1) { d2 = d1; d1 = d; ci = c; }
-						else if (d < d2) d2 = d;
+						float hk = zs_noise_exact_hash(c + ivec2(k * 13, 3));
+						if (hk > fill) continue;
+						vec2 r = vec2(float(cx), float(cj)) + vec2(zs_noise_exact_hash(c + ivec2(k * 7, 1)), zs_noise_exact_hash(c + ivec2(k * 7 + 2, 5))) * 0.7 + 0.15 - qf;
+						// Its own size, turn and squash: an angular block.
+						float rad = mix(0.28, 0.7, zs_noise_exact_hash(c + ivec2(k * 11, 9)));
+						float a = zs_noise_exact_hash(c + ivec2(k * 5, 13)) * 6.283;
+						vec2 rr = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * r;
+						rr.x *= mix(0.75, 1.35, zs_noise_exact_hash(c + ivec2(k * 3, 17)));
+						float d = mix(length(rr), max(abs(rr.x), abs(rr.y)) * 1.15, 0.65) / rad;
+						if (d < best) { best = d; bi = c; bo = -r / rad; }
 					}
 				}
-				float edge = sqrt(d2) - sqrt(d1);
-				float see = 1.0 - smoothstep(0.08, 0.3, fpk / sz);
-				float h = zs_noise_exact_hash(ci + ivec2(k * 31, 7));
-				float h2 = zs_noise_exact_hash(ci + ivec2(k * 31 + 3, 11));
-				float w = k == 0 ? 0.65 : 0.35;
-				tone += (h - 0.5) * w * mix(0.5, 1.0, see);
-				gaps += mix(0.18, 1.0 - smoothstep(0.05, 0.2, edge), see) * w;
-				tone_tilt += (vec2(h, h2) - 0.5) * w * see;
+				float see = 1.0 - smoothstep(0.06, 0.25, fpk / sz);
+				float aa = 0.08 + min(fpk / sz, 0.5) * 3.0;
+				float on = 1.0 - smoothstep(1.0 - aa, 1.0, best);
+				float h = zs_noise_exact_hash(bi + ivec2(k * 31, 7));
+				float h2 = zs_noise_exact_hash(bi + ivec2(k * 31 + 3, 11));
+				vec3 sc_k = granite * mix(1.0, lit, 0.6) * (PIECE_SCREE_GRIT.y + 0.55 * (h - 0.5)) * mix(1.0, 0.92 + 0.16 * h2, see);
+				// The stone's face: lit on its sun side, darker on the far side
+				// and at its rim; its shadow on the grit beyond it.
+				float toward = dot(bo, sun_sp);
+				sc_k *= mix(1.0, (1.0 + 0.3 * toward) * (1.05 - 0.2 * smoothstep(0.6, 1.0, best)), see);
+				on *= see;
+				stones_c = mix(stones_c, sc_k, on);
+				cover = max(cover, on);
+				shadow = max(shadow, (1.0 - smoothstep(1.0, 1.6, best)) * smoothstep(0.1, -0.5, toward) * (1.0 - on) * see);
+				tone_tilt += (vec2(h, h2) - 0.5) * on * 0.6;
+				// (The far mean: how much of the ground each size covers.)
+				far_cover += fill * 0.45 * (1.0 - see);
+				far_tone += (h - 0.5) * 0.3 * (1.0 - see);
 			}
-			scree_c = granite * mix(1.0, lit, 0.6) * (0.9 + 0.7 * tone) * (1.0 - PIECE_SCREE.z * gaps);
+			stones_c *= 1.0 - PIECE_SCREE_GRIT.z * shadow * (1.0 - cover);
+			// Far: the blend of stone and grit the stones would make.
+			vec3 far_c = mix(base_c, granite * mix(1.0, lit, 0.6) * PIECE_SCREE_GRIT.y, clamp(far_cover, 0.0, 0.8)) * (1.0 + far_tone);
+			float near_k = 1.0 - smoothstep(0.1, 0.5, fpk / PIECE_SCREE.x);
+			scree_c = mix(far_c, stones_c, near_k);
 			lit_n = normalize(lit_n + vec3(tone_tilt.x, 0.0, tone_tilt.y) * 0.9 * pz * piece_rock);
 		}
 		vec3 own = mix(stone, scree_c, pz);
