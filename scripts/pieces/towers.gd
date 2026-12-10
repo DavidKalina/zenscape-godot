@@ -183,17 +183,21 @@ const TREE_SEED := 31
 const Site = preload("res://scripts/pieces/towers_site.gd")
 ## The skim lines besides the main lane and the slot, low ways between the
 ## towers on grass: [points (local), half width (m) kept clear and graded].
-## The west cross runs in from the river through the gap between A and D/E,
-## over the slot and the main lane; the east loop leaves the main lane through
+## The west cross runs from the slot's loop (its west end turns north on the
+## meadow short of the river) through the gap between A and D/E, over the slot
+## and the main lane; the east loop leaves the main lane through
 ## the gap between C and F, runs along the slope's foot on its flat step past
 ## C and N and comes back down into the main lane by its north mouth (out on
 ## the slope itself the ground climbs 50 in 100).
 const SKIM := [
-	[[Vector2(250.0,140.0),Vector2(91.0,140.0),Vector2(-20.0,150.0)],40.0,0.3,90.0],
+	[[Vector2(171.0,140.0),Vector2(91.0,140.0),Vector2(-20.0,150.0)],40.0,0.3,90.0],
 	[[Vector2(-20.0,230.0),Vector2(-160.0,262.0),Vector2(-320.0,330.0),Vector2(-320.0,700.0),Vector2(-160.0,850.0),Vector2(-20.0,960.0)],32.0,0.6,140.0],
-	# The slot's exit: on past E's south foot, then one even turn (80 m
-	# radius) onto the west cross.
-	[[Vector2(91.0,300.0),Vector2(91.0,220.0),Vector2(97.1,189.4),Vector2(114.4,163.4),Vector2(140.4,146.1),Vector2(171.0,140.0),Vector2(250.0,140.0)],28.0,0.3,90.0],
+	# The slot's loop: on past E's south foot, round one even turn (80 m
+	# radius) through the west cross's west end and north up the meadow
+	# west of E (the river 80 m or more off), round again (80 m) short of
+	# the megalith avenue's south end and back into the slot at world
+	# (539,620).
+	[[Vector2(91.0,310.0),Vector2(91.0,220.0),Vector2(93.7,199.3),Vector2(101.7,180.0),Vector2(114.4,163.4),Vector2(131.0,150.7),Vector2(150.3,142.7),Vector2(171.0,140.0),Vector2(191.7,142.7),Vector2(211.0,150.7),Vector2(227.6,163.4),Vector2(240.3,180.0),Vector2(248.3,199.3),Vector2(251.0,220.0),Vector2(251.0,390.0),Vector2(248.3,410.7),Vector2(240.3,430.0),Vector2(227.6,446.6),Vector2(211.0,459.3),Vector2(191.7,467.3),Vector2(171.0,470.0),Vector2(150.3,467.3),Vector2(131.0,459.3),Vector2(114.4,446.6),Vector2(101.7,430.0),Vector2(93.7,410.7),Vector2(91.0,390.0),Vector2(91.0,330.0)],28.0,0.3,90.0],
 	# The close leg: out of the slot's mouth, eased over 25 m, then straight
 	# down the wall of P1, P2, A and Q1 to Q3 (about 270 m) 14 to 20 m off
 	# it, on to the main lane's south leg.
