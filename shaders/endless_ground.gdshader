@@ -1164,6 +1164,11 @@ void fragment() {
 	// shear starts at the rock line: the turf keeps its plan, the rock and its
 	// edge keep the shear as it was.
 	shear *= 1.0 - pk.x * smoothstep(rock_up - 0.03, rock_up + 0.01, n.y);
+	// The same on a piece's turf (grass up to PIECE_BARE_UP, steeper than the
+	// map's rule): a hogback's back slope stands 100 m and more over the sea,
+	// so the shear swung the turf's noise metres at a time as the normal
+	// turned, in swirled contour rings. Its turf keeps its plan too.
+	shear *= 1.0 - piece_paint.x * smoothstep(PIECE_BARE_UP - 0.03, PIECE_BARE_UP + 0.01, n.y);
 	vec2 gxz = p.xz + shear * vec2(sheared_y * 0.8, sheared_y * 0.55);
 	fp = max(fp, fp3 * shear);
 	float over = max(p.y - sea_y, DRY_LOW_OVER * dry_low);
