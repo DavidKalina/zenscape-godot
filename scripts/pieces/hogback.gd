@@ -217,6 +217,14 @@ static func joint(u: float, v: float) -> float:
 static func bed_level(y: float, u: float, v: float) -> float:
 	return y-v*_TAN_BACK+BED_WARP*(sin(u*0.0047+0.8)+0.4*sin(u*0.0131+2.1))
 
+## In a map (land_pieces.gd): the beds' offset (m) at (x, z), the height
+## less its bed level (bed_level's y-q), so the shader's thin beds dip with
+## the slabs. Smooth in (x, z) (a plane bent by the bow and the warp), so it
+## carries between vertices.
+static func bed_offset(x: float, z: float) -> float:
+	var f := frame(x,z)
+	return -bed_level(0.0,f.x,f.y)
+
 ## How far (m) the face is lowered at bed level q by the ledges below it.
 static func _ledges(q: float) -> float:
 	var s := 0.0

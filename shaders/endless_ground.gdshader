@@ -252,6 +252,9 @@ const float PIECE_TINT = 0.2;
 const vec3 PIECE_COOL = vec3(0.88, 0.97, 1.12);
 // How much of the sun's turn in hue (zs_sun_lean) a piece's stone holds off.
 const float PIECE_HOLD = 0.45;
+// Cool stone: from and to its blue's lead over its red (a share of its blue,
+// linear), and how much of the sun's own hue its sunlit side holds off.
+const vec3 PIECE_COLD = vec3(0.08, 0.18, 0.4);
 // Warm stone: from and to its red's lead over its blue (a share of its red,
 // linear), and the colour's share it keeps.
 const vec3 PIECE_WARM = vec3(0.18, 0.30, 0.6);
@@ -636,6 +639,10 @@ varying vec4 land_shape;
 // and z its scree (CUSTOM0.zw there, not a flow), each times x; the stone's
 // colour is the vertex colour there.
 varying vec3 piece_paint;
+// A piece's beds' offset (m) there: its bed level is the height less this
+// (CUSTOM1.y, the river's width, none on a piece). 0 lays the beds level; a
+// piece whose beds dip (land_pieces.gd from its `bed_offset`) tilts them.
+varying float piece_bed;
 
 void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -648,6 +655,8 @@ void vertex() {
 	river_flow = (CUSTOM0.zw * 2.0 - 1.0) * 4.0;
 	float piece_on = smoothstep(1400.0, 1900.0, CUSTOM1.x);
 	piece_paint = vec3(piece_on, CUSTOM0.z * piece_on, CUSTOM0.w * piece_on);
+	piece_bed = piece_on > 0.5 ? CUSTOM1.y : 0.0;
+	if (piece_on > 0.5) river.y = 0.0;
 	river_flow *= 1.0 - piece_on;
 	river_frame = river_live > 0.5 ? CUSTOM2 : vec4(0.0);
 	land_shape = CUSTOM3;
@@ -1164,6 +1173,11 @@ void fragment() {
 	// shear starts at the rock line: the turf keeps its plan, the rock and its
 	// edge keep the shear as it was.
 	shear *= 1.0 - pk.x * smoothstep(rock_up - 0.03, rock_up + 0.01, n.y);
+	// The same on a piece's turf (grass up to PIECE_BARE_UP, steeper than the
+	// map's rule): a hogback's back slope stands 100 m and more over the sea,
+	// so the shear swung the turf's noise metres at a time as the normal
+	// turned, in swirled contour rings. Its turf keeps its plan too.
+	shear *= 1.0 - piece_paint.x * smoothstep(PIECE_BARE_UP - 0.03, PIECE_BARE_UP + 0.01, n.y);
 	vec2 gxz = p.xz + shear * vec2(sheared_y * 0.8, sheared_y * 0.55);
 	fp = max(fp, fp3 * shear);
 	float over = max(p.y - sea_y, DRY_LOW_OVER * dry_low);
@@ -1780,6 +1794,12 @@ void fragment() {
 		// its brightness kept, so evening light warms it, not dyes it orange;
 		// its shade keeps the sky's cool.)
 		vec3 hold = pow(max(zs_sun_lean, vec3(1e-3)), vec3(-PIECE_HOLD));
+		// A cool stone, its blue well over its red (the dome's granite), holds
+		// off PIECE_COLD.z of the sun's own hue, not only its turn from the
+		// reference morning: the morning key is orange (red three times its
+		// blue), and its sunlit face read tan. Warm light on grey-white.
+		float cold_k = smoothstep(PIECE_COLD.x, PIECE_COLD.y, (tint_c.b - tint_c.r) / max(tint_c.b, 0.01));
+		hold = mix(hold, pow(max(zs_sun_hue, vec3(1e-3)), vec3(-PIECE_COLD.z)), cold_k);
 		granite *= mix(vec3(1.0), hold / max(luma(hold), 1e-3), clamp(zs_light_follow, 0.0, 1.0) * smoothstep(0.0, 0.35, dot(n, normalize(zs_sun_direction))));
 		// Grain: feldspar flecks and a mottle, faded where a pixel covers them.
 		float fpk = max(fp, fp3);
@@ -1787,15 +1807,16 @@ void fragment() {
 		float mott = er_tnoise(p / 4.5 + vec3(3.0, 9.0, 1.0));
 		float fleck = er_tnoise(p / 0.45 + vec3(1.0, 2.0, 7.0));
 		granite *= (0.9 + 0.2 * mott) * mix(1.0, 0.85 + 0.3 * fleck, near_g);
-		// A warm stone is bedded: thin layers by height, each its own tone,
-		// their seams dark, warped gently so they are not ruled lines (the
-		// piece's own bands, its `shade`, carry the beds' tilt).
+		// A warm stone is bedded: thin layers by its bed level (the height less
+		// the piece's bed offset, piece_bed, so they dip with its slabs), each
+		// its own tone, their seams dark, warped gently so they are not ruled
+		// lines.
 		if (warm_k > 0.01) {
 			float bw = (er_vnoise(p / 37.0 + vec3(2.0, 7.0, 5.0)) - 0.5) * 3.0 + (er_vnoise(p / 9.0 + vec3(6.0, 3.0, 1.0)) - 0.5) * 0.35;
 			float beds = 0.0;
 			for (int k = 0; k < 2; k++) {
 				float th = PIECE_BEDS[k];
-				float lq = p.y / th + bw * (k == 0 ? 1.0 : 0.4) + float(k) * 0.37;
+				float lq = (p.y - piece_bed) / th + bw * (k == 0 ? 1.0 : 0.4) + float(k) * 0.37;
 				float li = floor(lq);
 				float lf = lq - li;
 				float see = 1.0 - smoothstep(0.15, 0.6, fpk / th);
