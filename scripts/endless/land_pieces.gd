@@ -164,8 +164,14 @@ var _lgy: Array[PackedFloat32Array] = []
 var _lbox := PackedFloat64Array([INF,INF,-INF,-INF])
 var _lany := false
 
-## What the last `apply` moved: its rise over the ground (m).
+## What the last `apply` or `lift` moved: its rise over the ground (m).
 var last_lift := 0.0
+## The box round every piece's box (x0, z0, x1, z1): a caller's one test
+## before `lift` (outside it nothing moves).
+var box_all := PackedFloat64Array([INF,INF,-INF,-INF])
+## How many pieces, and whether every bake is taken (`lift`'s fast path).
+var _n := 0
+var _all := false
 
 ## The world's pieces, or null where it lists none (every other world pays
 ## nothing).
@@ -227,6 +233,11 @@ func _init(rows: Array) -> void:
 					_box[i*4+q] = minf(_box[i*4+q],gb[q])
 					_box[i*4+q+2] = maxf(_box[i*4+q+2],gb[q+2])
 				_lany = true
+	_n = _script.size()
+	for i in _n:
+		for q in 2:
+			box_all[q] = minf(box_all[q],_box[i*4+q])
+			box_all[q+2] = maxf(box_all[q+2],_box[i*4+q+2])
 	load_ms = (Time.get_ticks_usec()-t0)/1000.0
 
 ## How many pieces.
@@ -283,6 +294,27 @@ func meets(x0: float, z0: float, x1: float, z1: float) -> bool:
 ## The pieces' rise at world (x, z) (m, summed).
 func rise(x: float, z: float) -> float:
 	var up := 0.0
+	if _all:
+		# Every bake taken: `_grid` inlined (as in `lift`).
+		for i in _n:
+			var b := i*4
+			if x < _box[b] or x > _box[b+2] or z < _box[b+1] or z > _box[b+3]: continue
+			var o := i*6
+			var fx := x-_wn[o]
+			var fz := z-_wn[o+1]
+			var nx := _wn[o+2]
+			var nz := _wn[o+3]
+			if fx < 0.0 or fz < 0.0 or fx > nx-1 or fz > nz-1: continue
+			var gi := mini(int(fx),nx-2)
+			var gj := mini(int(fz),nz-2)
+			var tx := fx-gi
+			var tz := fz-gj
+			var hs := _wh[i]
+			var k := gj*nx+gi
+			var a := hs[k]+(hs[k+1]-hs[k])*tx
+			var c := hs[k+nx]+(hs[k+nx+1]-hs[k+nx])*tx
+			up += a+(c-a)*tz
+		return up
 	for i in _script.size():
 		var b := i*4
 		if x < _box[b] or x > _box[b+2] or z < _box[b+1] or z > _box[b+3]: continue
@@ -295,6 +327,63 @@ func apply(got: Vector2, x: float, z: float) -> Vector2:
 	if _lany: last_lift += _level(x,z,got.x+last_lift)
 	got.x += last_lift
 	return got
+
+## What the pieces add to the ground `h` at world (x, z) (m; also in
+## last_lift): `apply`'s sum, the same operations in the same order, in one
+## call (the height query's path; `rise`, `_grid` and `_level` inlined, read
+## off the baked grids once every bake is taken).
+func lift(h: float, x: float, z: float) -> float:
+	if not _all:
+		last_lift = rise(x,z)
+		if _lany: last_lift += _level(x,z,h+last_lift)
+		_all = true
+		for i in _n:
+			if _got[i] == 0:
+				_all = false
+				break
+		return last_lift
+	var up := 0.0
+	for i in _n:
+		var b := i*4
+		if x < _box[b] or x > _box[b+2] or z < _box[b+1] or z > _box[b+3]: continue
+		var o := i*6
+		var fx := x-_wn[o]
+		var fz := z-_wn[o+1]
+		var nx := _wn[o+2]
+		var nz := _wn[o+3]
+		if fx < 0.0 or fz < 0.0 or fx > nx-1 or fz > nz-1: continue
+		var gi := mini(int(fx),nx-2)
+		var gj := mini(int(fz),nz-2)
+		var tx := fx-gi
+		var tz := fz-gj
+		var hs := _wh[i]
+		var k := gj*nx+gi
+		var a := hs[k]+(hs[k+1]-hs[k])*tx
+		var c := hs[k+nx]+(hs[k+nx+1]-hs[k+nx])*tx
+		up += a+(c-a)*tz
+	if _lany and x >= _lbox[0] and x <= _lbox[2] and z >= _lbox[1] and z <= _lbox[3]:
+		var hh := h+up
+		var c := 0.0
+		for q in _lgw.size():
+			var o := q*6
+			if x < _lgh[o] or z < _lgh[o+1] or x > _lgh[o+4] or z > _lgh[o+5]: continue
+			var fx := (x-_lgh[o])/LEVEL_CELL
+			var fz := (z-_lgh[o+1])/LEVEL_CELL
+			var nx := int(_lgh[o+2])
+			var gi := mini(int(fx),nx-2)
+			var gj := mini(int(fz),int(_lgh[o+3])-2)
+			var tx := fx-gi
+			var tz := fz-gj
+			var k := gj*nx+gi
+			var ws := _lgw[q]
+			var w := lerpf(lerpf(ws[k],ws[k+1],tx),lerpf(ws[k+nx],ws[k+nx+1],tx),tz)
+			if w <= 0.0: continue
+			var ys := _lgy[q]
+			var y := lerpf(lerpf(ys[k],ys[k+1],tx),lerpf(ys[k+nx],ys[k+nx+1],tx),tz)
+			c += w*(y-(hh+c))
+		up += c
+	last_lift = up
+	return up
 
 ## What the levelling adds to the finished ground `h` at world (x, z) (m).
 func _level(x: float, z: float, h: float) -> float:
