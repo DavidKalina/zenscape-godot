@@ -344,6 +344,22 @@ static func face_x(z: float) -> float:
 	for row: Array in LEDGES: ledges += _ledge_w(row,z)
 	return TOP.x+FACE_OFF-FACE_BOW*(1.0-t*t)+_knots(z)+0.9*sin(z*0.093+1.1)*sin(z*0.031)-_arch(z).x-LEDGE_BACK*ledges
 
+## The face's relief: m out from the face line, u, taken to where the face's
+## shape is read (_face_drop), so the sheer wall is not a ruled plane between
+## the knots: flutes about 30 m and 12 m apart that lean as they climb (their
+## phase moves with u, the depth into the wall), and a slow 75 m sway. Eased
+## in over FACE_FLUTE_IN m so the lip stays on the line; |d/du| stays under 1
+## so the wall still falls one way.
+const FACE_FLUTES := [[1.5,0.21,0.18,1.3],[0.6,0.53,-0.25,0.7]]
+const FACE_SWAY := 1.0
+const FACE_FLUTE_IN := 16.0
+static func _face_u(u: float, z: float) -> float:
+	if u <= 0.0: return u
+	var r := FACE_SWAY*sin(z*0.083+2.0)
+	for f: Array in FACE_FLUTES:
+		r += float(f[0])*sin(z*float(f[1])+u*float(f[2])+float(f[3]))
+	return maxf(u+r*smoothstep(0.0,FACE_FLUTE_IN,u),0.0)
+
 ## The face's top over the ground at z (0 past its ends), and the talus's
 ## height at its foot.
 static func face_top(z: float) -> float:
@@ -424,7 +440,7 @@ static func _face_drop(u: float, z: float, tall: float) -> Vector3:
 ## the talus's (one of them 0).
 static func _main(x: float, z: float) -> Vector2:
 	var fx := face_x(z)
-	var u := x-fx
+	var u := _face_u(x-fx,z)
 	if u <= 0.0: return Vector2(_slabs(x,z),0.0)
 	var top := _slabs(fx,z)
 	if top <= 0.0: return Vector2.ZERO
@@ -670,7 +686,7 @@ static func soil(x: float, z: float) -> float:
 		if top > 0.0:
 			var foot := top*TALUS_SHARE*(1.0+_cones(z))
 			var patch := smoothstep(0.35,0.7,sin(z*0.037+1.0)*sin(z*0.013+0.4)+0.3)
-			s = maxf(s,_face_drop(x-fx,z,top-foot).y*patch)
+			s = maxf(s,_face_drop(_face_u(x-fx,z),z,top-foot).y*patch)
 	var dp := Vector2(x-POCKET.x,z-POCKET.y).length()/POCKET_R
 	s = maxf(s,smoothstep(1.0,0.6,dp+0.15*sin(x*0.3)*sin(z*0.27)))
 	return s
