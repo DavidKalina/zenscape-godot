@@ -156,6 +156,11 @@ var _stone: Array[Color] = []
 ## The levelling grids (`level`): per grid its world origin, cell count and
 ## its weights and heights; and the world box round them all (none: _lany off).
 var _lg: Array[Dictionary] = []
+## The same flattened for `_level`, read per height call: per grid
+## [ox, oz, nx, nz, x1, z1] in _lgh, its weights and heights in _lgw, _lgy.
+var _lgh := PackedFloat32Array()
+var _lgw: Array[PackedFloat32Array] = []
+var _lgy: Array[PackedFloat32Array] = []
 var _lbox := PackedFloat64Array([INF,INF,-INF,-INF])
 var _lany := false
 
@@ -212,6 +217,9 @@ func _init(rows: Array) -> void:
 			var i := _script.size()-1
 			for g: Dictionary in _level_for(i,b.key):
 				_lg.append(g)
+				_lgh.append_array([float(g.ox),float(g.oz),float(g.nx),float(g.nz),float(g.ox)+(int(g.nx)-1)*LEVEL_CELL,float(g.oz)+(int(g.nz)-1)*LEVEL_CELL])
+				_lgw.append(g.w)
+				_lgy.append(g.y)
 				var gb := [float(g.ox),float(g.oz),float(g.ox)+(int(g.nx)-1)*LEVEL_CELL,float(g.oz)+(int(g.nz)-1)*LEVEL_CELL]
 				for q in 2:
 					_lbox[q] = minf(_lbox[q],gb[q])
@@ -292,21 +300,21 @@ func apply(got: Vector2, x: float, z: float) -> Vector2:
 func _level(x: float, z: float, h: float) -> float:
 	if x < _lbox[0] or x > _lbox[2] or z < _lbox[1] or z > _lbox[3]: return 0.0
 	var c := 0.0
-	for g: Dictionary in _lg:
-		var fx := (x-float(g.ox))/LEVEL_CELL
-		var fz := (z-float(g.oz))/LEVEL_CELL
-		var nx: int = g.nx
-		var nz: int = g.nz
-		if fx < 0.0 or fz < 0.0 or fx > nx-1 or fz > nz-1: continue
+	for q in _lgw.size():
+		var o := q*6
+		if x < _lgh[o] or z < _lgh[o+1] or x > _lgh[o+4] or z > _lgh[o+5]: continue
+		var fx := (x-_lgh[o])/LEVEL_CELL
+		var fz := (z-_lgh[o+1])/LEVEL_CELL
+		var nx := int(_lgh[o+2])
 		var gi := mini(int(fx),nx-2)
-		var gj := mini(int(fz),nz-2)
+		var gj := mini(int(fz),int(_lgh[o+3])-2)
 		var tx := fx-gi
 		var tz := fz-gj
 		var k := gj*nx+gi
-		var ws: PackedFloat32Array = g.w
+		var ws := _lgw[q]
 		var w := lerpf(lerpf(ws[k],ws[k+1],tx),lerpf(ws[k+nx],ws[k+nx+1],tx),tz)
 		if w <= 0.0: continue
-		var ys: PackedFloat32Array = g.y
+		var ys := _lgy[q]
 		var y := lerpf(lerpf(ys[k],ys[k+1],tx),lerpf(ys[k+nx],ys[k+nx+1],tx),tz)
 		c += w*(y-(h+c))
 	return c

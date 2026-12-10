@@ -533,8 +533,17 @@ static func _cell_key(i: int, j: int) -> int:
 ## Worked out once from BOULDER_SEED: round the foot (on the talus, the
 ## lowest slabs and the meadow just out from them, thinning outward), and a
 ## few on the top away from its middle.
+## Made once under a lock (the bake and the trees call it from worker
+## threads); _bs_ready is set last, after both caches are whole.
+static var _bs_ready := false
+static var _bs_lock := Mutex.new()
 static func _boulders_ready() -> void:
-	if not _bs.is_empty(): return
+	if _bs_ready: return
+	_bs_lock.lock()
+	if not _bs_ready: _boulders_make()
+	_bs_lock.unlock()
+
+static func _boulders_make() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = BOULDER_SEED
 	var box := Rect2(SHOULDER.x-SHOULDER_RUN-20.0,TOP.y-NORTH_RUN-60.0,TOP.x-SHOULDER.x+SHOULDER_RUN+FACE_OFF+TALUS_RUN*1.6+20.0,NORTH_RUN+SOUTH_RUN+120.0)
@@ -583,18 +592,21 @@ static func _boulders_ready() -> void:
 		var tall := rng.randf_range(2.5,5.0)
 		out.append_array([x,z,tall*1.6,tall*1.2,rng.randf()*PI,tall])
 		tops += 1
-	_bs = out
-	for b in _bs.size()/6:
-		var bx := _bs[b*6]
-		var bz := _bs[b*6+1]
-		var br := _bs[b*6+2]
+	var grid := {}
+	for b in out.size()/6:
+		var bx := out[b*6]
+		var bz := out[b*6+1]
+		var br := out[b*6+2]
 		for i in range(floori((bx-br)/_CELL),floori((bx+br)/_CELL)+1):
 			for j in range(floori((bz-br)/_CELL),floori((bz+br)/_CELL)+1):
 				var key := _cell_key(i,j)
-				if not _grid.has(key): _grid[key] = PackedInt32Array()
-				var l: PackedInt32Array = _grid[key]
+				if not grid.has(key): grid[key] = PackedInt32Array()
+				var l: PackedInt32Array = grid[key]
 				l.append(b)
-				_grid[key] = l
+				grid[key] = l
+	_grid = grid
+	_bs = out
+	_bs_ready = true
 
 ## The boulders' height over the land at (x, z) (m).
 static func boulder(x: float, z: float) -> float:
@@ -909,17 +921,23 @@ static func reach() -> Rect2:
 
 ## The low line as one closed run of local points: SKIM_LINE, then south
 ## along the face SKIM_OUT m out from it, back to the start.
+## Made once under a lock: the tree builders call it from worker threads,
+## and two of them writing the cache at once crashed the run.
 static var _skim: Array = []
+static var _skim_lock := Mutex.new()
 static func skim_line() -> Array:
-	if not _skim.is_empty(): return _skim
-	var out: Array = SKIM_LINE.duplicate()
-	var z := -420.0
-	while z <= 330.0:
-		out.append(Vector2(face_x(z)+SKIM_OUT,z))
-		z += 125.0
-	out.append(SKIM_LINE[0])
-	_skim = out
-	return out
+	_skim_lock.lock()
+	if _skim.is_empty():
+		var out: Array = SKIM_LINE.duplicate()
+		var z := -420.0
+		while z <= 330.0:
+			out.append(Vector2(face_x(z)+SKIM_OUT,z))
+			z += 125.0
+		out.append(SKIM_LINE[0])
+		_skim = out
+	var got := _skim
+	_skim_lock.unlock()
+	return got
 
 ## The low line's lanes for the map's trees (tree_plan.gd): [from, to, half
 ## width (m)] each, local.
