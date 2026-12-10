@@ -402,3 +402,44 @@ shader, `endless_rock.gdshaderinc` and `hogback.gd`:
   more without a hard turn.
 - One leg that is meant to run close: a straight or gently curved pass about
   15 m from a tall wall, over grass, for the sense of speed.
+
+## Round 7: what round 6 left (spec change, 2026-12-09)
+
+Round 6 is merged (handoff, "Looks wrong or open"). Four lanes at once,
+judged from the plane's height on the lines.
+
+**Lane paint** (`lane/paint2`, worktree `zenscape-park-stamp`) owns the ground
+shader, `endless_rock.gdshaderinc` and `hogback.gd`:
+
+- The map's grass paint on the hogback's steep back slopes draws swirled,
+  contour-like patterns.
+- The hogback's layers are level; they should follow the slabs' tilt.
+- The dome's face reads tan in morning light from its south foot; its stone
+  is cool grey granite.
+- Shaded scree stones pick up blue close up.
+
+**Lane dome** (`lane/dome2`, worktree `zenscape-park-dome`) owns `dome.gd`
+and its row:
+
+- A sand spit and a shoal stand where the arch branch's west end lands:
+  open water under the whole branch, in and out.
+- The talus beside the face leg is the last rock under the circuit, with
+  4.7 m of clearance: a strip of sand or water under the line there.
+- Soil patches on the granite above the back valley smear close up.
+
+**Lane towers** (`lane/towers3`, worktree `zenscape-park-towers`) owns
+`towers.gd`, `towers_site.gd` and their tools:
+
+- The close leg has about 50 m of tall wall: at least 250 m of wall beside
+  it, about 15 m off, with no forced turn.
+- The west cross's west end drops off the river bank: it ends or turns on
+  level grass.
+- A tree stands within 11 m of the main lane's south run-in.
+
+**Lane perf** (`lane/perf`, worktree `zenscape-park-hogback`) owns
+`land_pieces.gd` and the callers of ground height:
+
+- A low pass at the dome costs about 0.5 ms a frame of main-thread script
+  time: roughly 250 height queries a frame at 2 µs extra each inside a
+  piece's area. Bring a pass at each piece to within 0.1 ms of the same
+  ground without pieces.
