@@ -1477,7 +1477,10 @@ static func ground(x: float, z: float) -> Color:
 		# The apron: scree, thinning to grass tongues at its outer edge.
 		var sc := smoothstep(0.2,1.5,t.y)
 		var so := smoothstep(0.5,0.8,tongue(x,z))*(1.0-smoothstep(0.6,3.5,t.y))
-		return Color(0.0,sc*(1.0-so),so)
+		# A low face cut steep (a shelf's or ramp's edge, an apron the splits
+		# cut) is stone: scree on a wall draws as a pale cobbled block.
+		var lie := smoothstep(0.6,0.72,normal(x,z).y)
+		return Color(1.0-lie,sc*(1.0-so)*lie,so*lie)
 	var flat := smoothstep(SOIL_FLAT.x,SOIL_FLAT.y,normal(x,z).y)
 	if t.x == -3.0:
 		# A shelf: grass on its bench and ramp, stone down its edge.
