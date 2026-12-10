@@ -42,8 +42,8 @@ const TOWERS := [
 	[112.0, 4.0, 50.0, 222.0, 0.42, 5.0, 0, 1.3, 30.0, 2, 7.0, 1, 40.0, 28.0, 6.0, 0, 0.16],        # A: the tallest, a fused tower narrowing in tiers, inside the bend
 	[-78.0, -178.0, 90.0, 112.0, 0.90, 4.0, 2, 1.55, 70.0, 1, 0.0, 0, 200.0, 0.0, 7.0, 1, 0.20],   # B: broad butte, the bend's outside
 	[-140.0, 360.0, 80.0, 96.0, 0.88, 3.0, 2, 1.6, 100.0, 1, 0.0, 0, 180.0, 0.0, 7.0, 1, 0.22],    # C: broad butte, south-west by the lane
-	[60.0, 290.0, 41.0, 198.0, 0.60, 8.0, 0, 1.45, 95.0, 1, 4.0, 0, 200.0, 50.0, 0.0, 0, 0.10],    # D: slender, split summit; the slot's west wall
-	[133.0, 276.0, 55.0, 182.0, 0.46, 6.0, 0, 1.3, 85.0, 2, 9.0, 2, 10.0, 0.0, 0.0, 0, 0.12],      # E: tall, fused columns behind; the slot's east wall
+	[53.0, 290.0, 41.0, 198.0, 0.60, 8.0, 0, 1.45, 95.0, 1, 4.0, 0, 200.0, 50.0, 0.0, 0, 0.10],    # D: slender, split summit; the slot's west wall
+	[140.0, 276.0, 55.0, 182.0, 0.46, 6.0, 0, 1.3, 85.0, 2, 9.0, 2, 10.0, 0.0, 0.0, 0, 0.12],      # E: tall, fused columns behind; the slot's east wall
 	[-178.0, 174.0, 42.0, 176.0, 0.58, 10.0, 0, 1.2, 20.0, 2, 5.0, 0, 200.0, 0.0, 5.0, 0, 0.14],   # F: slender, stepped; the low wall's east end
 	[-290.0, 34.0, 88.0, 88.0, 0.90, 3.0, 2, 1.25, 40.0, 0, 0.0, 0, 180.0, 0.0, 7.0, 1, 0.22],     # G: broad low butte; the low wall's west end
 	[-190.0, -76.0, 66.0, 166.0, 0.58, 5.0, 0, 1.3, 10.0, 2, 10.0, 2, 215.0, 0.0, 6.0, 0, 0.16],   # H: a bundle of fused columns, leaning
@@ -181,9 +181,12 @@ const Site = preload("res://scripts/pieces/towers_site.gd")
 const SKIM := [
 	[[Vector2(250.0,140.0),Vector2(91.0,140.0),Vector2(-20.0,150.0)],40.0,0.3,90.0],
 	[[Vector2(-20.0,230.0),Vector2(-160.0,262.0),Vector2(-320.0,330.0),Vector2(-320.0,700.0),Vector2(-160.0,850.0),Vector2(-20.0,960.0)],32.0,0.6,140.0],
-	# The slot's exit: out of its south mouth on a diagonal onto the west
-	# cross (not a square turn).
-	[[Vector2(91.0,300.0),Vector2(91.0,225.0),Vector2(175.0,155.0),Vector2(250.0,140.0)],28.0,0.3,90.0],
+	# The slot's exit: on past E's south foot, then one even turn (80 m
+	# radius) onto the west cross.
+	[[Vector2(91.0,300.0),Vector2(91.0,220.0),Vector2(97.1,189.4),Vector2(114.4,163.4),Vector2(140.4,146.1),Vector2(171.0,140.0),Vector2(250.0,140.0)],28.0,0.3,90.0],
+	# The close leg: out of the slot's mouth, eased over 25 m, then straight
+	# down A's sheer face about 15 m off it, on to the main lane's south leg.
+	[[Vector2(91.0,250.0),Vector2(91.0,220.0),Vector2(87.1,197.5),Vector2(78.5,175.0),Vector2(69.9,152.5),Vector2(66.0,130.0),Vector2(66.0,-290.0),Vector2(74.0,-340.0)],16.0,0.3,60.0],
 ]
 ## The floors graded along their line: the main lane (run on to the north and
 ## to the river at the south), the slot and the skim lines: [points, half (m),
