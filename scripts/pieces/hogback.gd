@@ -95,8 +95,10 @@ const FACE_BED := 22.0
 ## from a segment's end, a slope; 0 none), where the ramp starts (m in from
 ## the end)]. The low bench climbs as a grass ramp out of the gaps and the
 ## range's ends; the higher ones follow the crest, so they climb along a
-## slab's long side and break off in steps down its short side.
-const BENCHES := [[28.0, 105.0, 0.42, 0.2, 0.0], [75.0, 45.0, 0.55, 0.0, 0.0], [120.0, -10.0, 0.68, 0.0, 0.0]]
+## slab's long side and break off in steps down its short side. (The low
+## ramp at 0.2, 16 degrees in the Nahanni row, was steeper than a plane at
+## 10 m follows: the bench line from gap A met its front lip 1.5 m up.)
+const BENCHES := [[28.0, 105.0, 0.42, 0.11, 0.0], [75.0, 45.0, 0.55, 0.0, 0.0], [120.0, -10.0, 0.68, 0.0, 0.0]]
 ## The treads' slope, up toward the wall behind (a slope); how far (m) their
 ## front edges wander along the range; how far (m) behind the crest line the
 ## wall above the top bench is cut back (the crest drops a little), and more
@@ -155,7 +157,9 @@ const HALF := 900.0
 const NOTCH_U := 72.0
 const NOTCH_V := 10.0
 const NOTCH_FLOOR := 26.0
-const NOTCH_DROP_BACK := 0.35
+## (At 0.35, 24 degrees in the Nahanni row, a plane at 10 m up it came to
+## 1 m over the notch's lip; now about 7 degrees, a long ravine.)
+const NOTCH_DROP_BACK := 0.1
 ## (Face side: nearly level, so the notch lets out onto the low bench.)
 const NOTCH_DROP_FACE := 0.06
 const NOTCH_WALL_DEG := 53.0
