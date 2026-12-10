@@ -540,6 +540,34 @@ static func scree(x: float, z: float) -> float:
 	if i < 0: reach *= 0.5
 	return smoothstep(reach+0.05,reach-0.05,down)
 
+## In a map (land_pieces.gd): the ground at (x, z) as Color(stone, scree,
+## soil). Every steep part of the slabs (faces, broken ends, notch walls, the
+## crags in the back slopes' gullies) and the fallen blocks are the slabs'
+## stone, bedded by `shade`; scree lies only on the aprons at the faces' feet,
+## under the stone; soil on the ledges, the crests' rounded tops and the
+## grassy backs. (Without it the faces' lower half drew as scree, and the
+## ends and crags as the map's talus.)
+const STONE_UP := Vector2(0.66,0.78)
+const STONE_NEAR := 4.0
+static func ground(x: float, z: float) -> Color:
+	var r := rise(x,z)
+	if r < 0.3: return Color(0,0,0,0)
+	var f := frame(x,z)
+	if f.y > BOULDER_V-20.0 and boulders(f.x,f.y) > 0.3: return Color(1,0,0,0)
+	# The steepest drop or climb within STONE_NEAR m: the map paints on a
+	# grid of a few of these metres, so a sheer end standing between flat
+	# nodes takes the stone too.
+	var g := 0.0
+	for e: float in [1.0,STONE_NEAR*0.5,STONE_NEAR]:
+		for d: Vector2 in [Vector2(e,0),Vector2(-e,0),Vector2(0,e),Vector2(0,-e)]:
+			g = maxf(g,absf(rise(x+d.x,z+d.y)-r)/e)
+	var steep := 1.0-smoothstep(STONE_UP.x,STONE_UP.y,1.0/sqrt(1.0+g*g))
+	var face := tint(x,z)
+	var sc := scree(x,z)*(1.0-smoothstep(0.4,0.9,face))*(1.0-steep)
+	var st := maxf(face,steep)*(1.0-sc)
+	var so := soil(x,z)*(1.0-steep)
+	return Color(st*(1.0-so),sc*(1.0-so),so,0.0)
+
 ## The ground gap's middle (x, z) and the notch's (x, z, floor y), for the
 ## study's start and checks.
 static func gap_middle() -> Vector2:

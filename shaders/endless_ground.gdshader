@@ -250,7 +250,15 @@ const float PIECE_EASE = 2.0;
 // warm sun (granite reads grey-white, not tan).
 const float PIECE_TINT = 0.2;
 const vec3 PIECE_COOL = vec3(0.88, 0.97, 1.12);
+// Warm stone: from and to its red's lead over its blue (a share of its red,
+// linear), and the colour's share it keeps.
+const vec3 PIECE_WARM = vec3(0.18, 0.30, 0.6);
+// A warm stone's beds: two thicknesses (m) and the seams' darkening.
+const vec3 PIECE_BEDS = vec3(4.2, 1.3, 0.2);
 const vec3 PIECE_EDGE = vec3(13.0, 3.5, 6.0);
+// A piece's ground steeper than this (the normal's y) is always rock, its
+// talus where it paints neither stone nor scree; flatter, its paint decides.
+const float PIECE_BARE_UP = 0.66;
 // Its scree's blocks (m, two sizes) and the gaps' darkening.
 const vec3 PIECE_SCREE = vec3(1.7, 0.6, 0.45);
 const float PEAK_SHEAR = 200.0;
@@ -1247,12 +1255,17 @@ void fragment() {
 	if (piece_paint.x > 0.002) {
 		float pv = max(piece_paint.y, piece_paint.z) / piece_paint.x;
 		float rag = (er_vnoise(p / PIECE_EDGE.x + vec3(2.0, 5.0, 1.0)) - 0.5) * 0.7 + (er_vnoise(p / PIECE_EDGE.y + vec3(7.0, 1.0, 3.0)) - 0.5) * 0.35;
-		float tongue = smoothstep(0.30, 0.22, er_vnoise(vec3(gxz.x / 7.0, p.y / 2.0, gxz.y / 22.0) + vec3(3.0))) * smoothstep(0.55, 0.75, n.y);
+		float tongue = smoothstep(0.30, 0.22, er_vnoise(vec3(gxz.x / 7.0, p.y / 14.0, gxz.y / 22.0) + vec3(3.0))) * smoothstep(0.7, 0.85, n.y);
 		piece_rock = smoothstep(0.40, 0.50, pv + rag - tongue * 0.9);
 		piece_rock = max(piece_rock, smoothstep(0.70, 0.76, er_vnoise(p / PIECE_EDGE.z + vec3(11.0, 4.0, 8.0))) * smoothstep(0.0, 0.25, pv + 0.08) * (1.0 - smoothstep(0.9, 0.97, n.y)));
-		piece_talus = rocky * (1.0 - smoothstep(0.2, 0.5, pv)) * piece_paint.x;
-		piece_rock = max(piece_rock * piece_paint.x, piece_talus);
-		rocky = max(rocky, piece_rock);
+		// (The piece's paint decides its rock: its unpainted ground is grass up
+		// to PIECE_BARE_UP, steeper than the map's rule, so a grassy back slope
+		// stays grass; steeper than that it is rock, its talus where unpainted.)
+		float bare = smoothstep(PIECE_BARE_UP + 0.04, PIECE_BARE_UP - 0.05, n.y);
+		piece_talus = bare * (1.0 - smoothstep(0.2, 0.5, pv)) * piece_paint.x;
+		// (Its ragged edge leaves no turf on ground that steep.)
+		piece_rock = max(max(piece_rock, bare) * piece_paint.x, piece_talus);
+		rocky = max(rocky * (1.0 - piece_paint.x), piece_rock);
 	}
 	float rock_face = rocky;
 	// More rock breaking through the high ground.
@@ -1752,13 +1765,35 @@ void fragment() {
 		// (Where it paints no stone the vertex keeps the map's colour: grey.)
 		vec3 tint_c = piece_paint.y + piece_paint.z > 0.002 ? land_colour.rgb : vec3(0.57);
 		tl = max(luma(tint_c), 0.02);
-		vec3 granite = mix(vec3(tl), tint_c, PIECE_TINT) * PIECE_COOL * PIECE_ALBEDO;
+		// (A warm stone, its red well over its blue, keeps more of its colour
+		// and no cool lean: the hogback's sandstone-warm beds.)
+		float warm_k = smoothstep(PIECE_WARM.x, PIECE_WARM.y, (tint_c.r - tint_c.b) / max(tint_c.r, 0.01));
+		vec3 granite = mix(vec3(tl), tint_c, mix(PIECE_TINT, PIECE_WARM.z, warm_k)) * mix(PIECE_COOL, vec3(1.0), warm_k) * PIECE_ALBEDO;
 		// Grain: feldspar flecks and a mottle, faded where a pixel covers them.
 		float fpk = max(fp, fp3);
 		float near_g = 1.0 - smoothstep(0.1, 0.4, fpk);
 		float mott = er_tnoise(p / 4.5 + vec3(3.0, 9.0, 1.0));
 		float fleck = er_tnoise(p / 0.45 + vec3(1.0, 2.0, 7.0));
 		granite *= (0.9 + 0.2 * mott) * mix(1.0, 0.85 + 0.3 * fleck, near_g);
+		// A warm stone is bedded: thin layers by height, each its own tone,
+		// their seams dark, warped gently so they are not ruled lines (the
+		// piece's own bands, its `shade`, carry the beds' tilt).
+		if (warm_k > 0.01) {
+			float bw = (er_vnoise(p / 37.0 + vec3(2.0, 7.0, 5.0)) - 0.5) * 3.0 + (er_vnoise(p / 9.0 + vec3(6.0, 3.0, 1.0)) - 0.5) * 0.35;
+			float beds = 0.0;
+			for (int k = 0; k < 2; k++) {
+				float th = PIECE_BEDS[k];
+				float lq = p.y / th + bw * (k == 0 ? 1.0 : 0.4) + float(k) * 0.37;
+				float li = floor(lq);
+				float lf = lq - li;
+				float see = 1.0 - smoothstep(0.15, 0.6, fpk / th);
+				float tone = zs_noise_exact_hash(ivec2(int(li), 41 + k * 7)) - 0.5;
+				// (Not every seam shows: the thin ones about half.)
+				float seam = (1.0 - smoothstep(0.0, 0.05 + fpk / th, lf)) * step(k == 0 ? 0.15 : 0.5, zs_noise_exact_hash(ivec2(int(li), 77 + k * 5)));
+				beds += (tone * (k == 0 ? 0.32 : 0.2) - seam * PIECE_BEDS.z) * see;
+			}
+			granite *= 1.0 + beds * warm_k;
+		}
 		vec3 stone = granite * lit;
 		// Scree: a warped grid of blocks at two sizes, each its own tone and
 		// tilt, the gaps between dark; far off, the gaps' mean darkening.
