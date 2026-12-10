@@ -53,14 +53,15 @@ const TOWERS := [
 	[200.0, -214.0, 60.0, 134.0, 0.80, 10.0, 2, 1.35, -20.0, 1, 0.0, 1, 330.0, 0.0, 7.0, 1, 0.22], # K: rounded, grassy, a column fused on; past the river from the bend
 	[-120.0, -480.0, 56.0, 34.0, 0.80, 2.0, 0, 1.2, 60.0, 0, 0.0, 0, 0.0, 0.0, 8.0, 0, 0.24],        # M: the fallen tower's stump (FALLEN), out by the south way in
 	[-170.0, 640.0, 46.0, 128.0, 0.55, 12.0, 0, 1.25, 150.0, 1, 6.0, 0, 20.0, 26.0, 5.0, 0, 0.18], # N: outlier by the main lane's south mouth, a split pillar (the Nahanni row turned round: kept off the river side)
-	# The close leg's wall, west of it about 15 m off: fused fins in line
-	# with A's east face, two north of A and three south, stepping down
-	# toward the start; each face turned a few degrees its own way.
-	[101.0, 86.0, 40.0, 104.0, 0.64, 5.0, 0, 2.2, 90.0, 1, 5.0, 0, 0.0, 0.0, 1.5, 0, 0.12, 177.0],    # P1
-	[102.0, 52.0, 44.0, 122.0, 0.60, 6.0, 0, 2.0, 88.0, 1, 6.0, 0, 0.0, 0.0, 1.5, 0, 0.14, 184.0],    # P2
-	[99.0, -45.0, 42.0, 118.0, 0.62, 5.0, 0, 2.0, 92.0, 2, 6.0, 0, 0.0, 0.0, 1.5, 0, 0.12, 182.0],    # Q1
-	[102.0, -88.0, 46.0, 104.0, 0.66, 6.0, 0, 2.1, 90.0, 1, 6.0, 0, 0.0, 0.0, 1.5, 0, 0.14, 176.0],   # Q2
-	[100.0, -128.0, 40.0, 86.0, 0.66, 4.0, 0, 2.0, 94.0, 1, 5.0, 0, 0.0, 0.0, 1.5, 0, 0.12, 183.0],   # Q3
+	# The close leg's wall, west of it about 15 m off: fins in line with
+	# A's east face, two north of A and three south, stepping down toward
+	# the start, split apart by CUTS (Q2 and Q3 stay fused); each face
+	# turned a few degrees its own way.
+	[101.0, 104.0, 40.0, 104.0, 0.64, 5.0, 0, 1.25, 90.0, 1, 5.0, 0, 0.0, 0.0, 1.5, 0, 0.12, 177.0],    # P1
+	[102.0, 72.0, 44.0, 122.0, 0.60, 6.0, 0, 1.6, 88.0, 1, 6.0, 0, 0.0, 0.0, 1.5, 0, 0.14, 184.0],    # P2
+	[99.0, -70.0, 42.0, 118.0, 0.62, 5.0, 0, 1.6, 92.0, 2, 6.0, 0, 0.0, 0.0, 1.5, 0, 0.12, 182.0],    # Q1
+	[102.0, -125.0, 46.0, 104.0, 0.66, 6.0, 0, 1.6, 90.0, 1, 6.0, 0, 0.0, 0.0, 1.5, 0, 0.14, 176.0],   # Q2
+	[100.0, -170.0, 40.0, 86.0, 0.66, 4.0, 0, 1.7, 94.0, 1, 5.0, 0, 0.0, 0.0, 1.5, 0, 0.12, 183.0],   # Q3
 ]
 ## The main lane's middle line (south to north) with its one bend; the start
 ## looks up it, and no meadow trees stand near it.
@@ -102,6 +103,34 @@ const WANDER := 1.6
 const WANDER_MID := 0.05
 ## Bins round each column's outline.
 const BINS := 96
+## The plan's lobes (share of the radius the outline bulges and pinches,
+## over two to four lobes round it) and its bays: how many bite into each
+## column, their half-width (deg) and depth (share of the radius). The upper
+## tier's own lobes (share), so the plan changes with height.
+const LOBE := 0.16
+const BAYS := Vector2i(1,3)
+const BAY_WIDE := Vector2(9.0,20.0)
+const BAY_DEEP := Vector2(0.14,0.32)
+const UP_LOBE := 0.12
+## A top leans: its slope (rise over run) at least and at most, so the top
+## tier stands taller on one side.
+const TILT := Vector2(0.05,0.2)
+## The splits: grass-floored gaps cut through rock that read as one slab,
+## each [x0, z0, x1, z1 (local, the gap's middle line), half (m, the floor's
+## half-width), phase]. The walls climb CUT_STEEP m per metre out from the
+## floor's edge; the floor's half-width wanders by CUT_WANDER of itself along
+## the gap.
+const CUTS := [
+	[55.0, 92.0, 150.0, 84.0, 8.0, 0.3],          # P1 | P2: tight, a bank
+	[48.0, 41.0, 165.0, 33.0, 10.0, 1.7],         # P2 | A
+	[48.0, -33.0, 165.0, -42.0, 9.0, 2.9],       # A | Q1
+	[48.0, -94.0, 150.0, -104.0, 14.0, 4.1],       # Q1 | Q2: level
+	[100.0, 232.0, 205.0, 330.0, 8.0, 0.9],       # E split, leaving the slot north-west: a bank
+	[-144.4, -141.0, -3.4, -192.4, 14.0, 5.3],    # B in two across its long way
+	[-205.8, 330.1, -67.9, 354.5, 13.0, 2.2],     # C in two across its long way
+]
+const CUT_STEEP := 4.5
+const CUT_WANDER := 0.45
 ## The faces stand in by this share of the footprint's reach (a plan cut by
 ## faces stands out past the footprint at its corners).
 const FIT := 0.85
@@ -344,8 +373,28 @@ static func _column(c: Vector2, base: float, h: float, taper: float, crown: floa
 			var dn := u.dot(n)
 			if dn > 0.05: best = minf(best,float(f[1])/dn)
 		tab[b] = minf(best,r*stretch*1.6)
-	# Corners rounded off a little, then the middle and small wanders.
-	tab = _smooth(tab,1)
+	# Corners rounded off, then lobes and bays (their own seed, so the rest
+	# of the column's draws stay as they were), then the middle and small
+	# wanders.
+	tab = _smooth(tab,2)
+	var lr := RandomNumberGenerator.new()
+	lr.seed = 5381*(id+7)
+	var lp := [lr.randf()*TAU,lr.randf()*TAU,lr.randf()*TAU,lr.randf()*TAU]
+	var bays: Array = []
+	for k in lr.randi_range(BAYS.x,BAYS.y):
+		bays.append([lr.randf()*TAU-PI,deg_to_rad(lr.randf_range(BAY_WIDE.x,BAY_WIDE.y)),lr.randf_range(BAY_DEEP.x,BAY_DEEP.y)])
+	var ta := lr.randf()*TAU
+	var tilt := Vector2(cos(ta),sin(ta))*(lr.randf_range(TILT.x,TILT.y) if kind != 1 else 0.0)
+	var up_lobe := PackedFloat32Array()
+	up_lobe.resize(BINS+1)
+	for b in BINS:
+		var a := -PI+TAU*float(b)/BINS
+		var m := 1.0+LOBE*(0.5*sin(2.0*a+lp[0])+0.35*sin(3.0*a+lp[1])+0.15*sin(4.0*a+lp[2]))
+		for by: Array in bays:
+			var da := wrapf(a-float(by[0]),-PI,PI)/float(by[1])
+			m -= float(by[2])*exp(-da*da)
+		tab[b] *= maxf(m,0.45)
+		up_lobe[b] = 1.0+UP_LOBE*sin(3.0*a+lp[3])
 	var ph := rng.randf()*TAU
 	var ph2 := rng.randf()*TAU
 	var small := PackedFloat32Array()
@@ -447,6 +496,7 @@ static func _column(c: Vector2, base: float, h: float, taper: float, crown: floa
 				var wgt := sin(PI*(float(j)+0.5)/span)
 				up[b] = maxf(up[b]-dp*minf(wgt*1.6,1.0),r*0.35)
 				fresh[b] = maxf(fresh[b],minf(wgt*1.6,1.0))
+	for b in BINS: up[b] *= up_lobe[b]
 	up[BINS] = up[0]
 	fresh[BINS] = fresh[0]
 	var far := 0.0
@@ -456,7 +506,7 @@ static func _column(c: Vector2, base: float, h: float, taper: float, crown: floa
 		"tiers": tiers, "nt": benches+1, "h": h, "crown": crown, "kind": kind,
 		"split": split, "ax": ax, "grass": grass, "id": id, "r": r,
 		"drop": BUTTE_DROP if kind == 2 else (0.0 if kind == 1 else (h-float(ys[benches]))*DROP_SHARE*(1.0 if benches > 0 else 0.6)),
-		"reach": far+lean+4.0, "tone": rng.randf(),
+		"reach": far+lean+4.0, "tone": rng.randf(), "tilt": tilt,
 	}
 
 ## A wrapped table smoothed `n` times with [1, 2, 1].
@@ -553,6 +603,12 @@ static func in_lane(p: Vector2, margin: float) -> bool:
 		var t := (p-a).dot(ab)/ab.length_squared()
 		if t < 0.0 or t > 1.0: continue
 		if p.distance_to(a+ab*t) < 22.0+margin: return true
+	for ct: Array in CUTS:
+		var a := Vector2(ct[0],ct[1])
+		var b := Vector2(ct[2],ct[3])
+		var ab := b-a
+		var t := clampf((p-a).dot(ab)/ab.length_squared(),0.0,1.0)
+		if p.distance_to(a+ab*t) < float(ct[4])*1.3+margin: return true
 	return false
 
 ## The boulders: the fallen tower's pile and the scatter round every foot.
@@ -683,6 +739,10 @@ static func _col(s: Dictionary, x: float, z: float) -> Vector2:
 			rk = _at(s.up if k == nt-1 else tab,fk)
 			qk = dk/rk
 		if qk >= sf: continue
+		if k == nt-1:
+			# The top tier leans: taller on one side, never below half its height.
+			var tl: Vector2 = s.tilt
+			y1 = maxf(y1+tl.x*ux+tl.y*uz,y0+0.5*(y1-y0))
 		var v: float
 		var pk := 2.0
 		if qk > st:
@@ -927,7 +987,30 @@ static func _top(x: float, z: float) -> Vector3:
 		else:
 			var v := _boulder(id-nc,x,z)
 			if v > best.y: best = Vector3(id,v,5.0)
+	if best.y > 0.0: best.y = minf(best.y,cut_cap(x,z))
 	return best
+
+## How high rock may stand at (x, z) under the splits (INF away from them):
+## 0 on a gap's floor, climbing CUT_STEEP m per metre up its walls.
+static func cut_cap(x: float, z: float) -> float:
+	var cap := INF
+	var p := Vector2(x,z)
+	for ct: Array in CUTS:
+		var a := Vector2(ct[0],ct[1])
+		var b := Vector2(ct[2],ct[3])
+		var ab := b-a
+		var ln := ab.length()
+		var t := clampf((p-a).dot(ab)/(ln*ln),0.0,1.0)
+		var d := p.distance_to(a+ab*t)
+		var half := float(ct[4])
+		if d > half*(1.0+CUT_WANDER)+cap/CUT_STEEP: continue
+		# Each wall wanders on its own, so the gap is never a straight slot.
+		var ph := float(ct[5])
+		var side := signf(ab.x*(p.y-a.y)-ab.y*(p.x-a.x))
+		var al := t*ln
+		var hw := half*(1.0+CUT_WANDER*(0.6*sin(al*0.07+ph+side*1.9)+0.4*sin(al*0.19+ph*2.3+side)))
+		cap = minf(cap,maxf(d-hw,0.0)*CUT_STEEP)
+	return cap
 
 ## Where a map's own forest keeps off (tree_plan.gd): the main lane, run on
 ## past both ends so its ways in stay open, and the slot; [from, to, half
@@ -954,6 +1037,12 @@ static func tree_keepouts() -> Array:
 		var l: Array = [a+(a-(sp[1] as Vector2)).normalized()*TREE_RUN_IN*0.5]+sp+[b+(b-(sp[sp.size()-2] as Vector2)).normalized()*TREE_RUN_IN*0.5]
 		for k in l.size()-1:
 			out.append([l[k],l[k+1],float(sk[1])+6.0])
+	# The splits' floors, run on a little past both ends.
+	for ct: Array in CUTS:
+		var a := Vector2(ct[0],ct[1])
+		var b := Vector2(ct[2],ct[3])
+		var u := (b-a).normalized()*30.0
+		out.append([a-u,b+u,float(ct[4])+4.0])
 	return out
 
 ## The local box `rise` is 0 outside of.
