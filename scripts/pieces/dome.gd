@@ -815,24 +815,40 @@ static func lift(x: float, z: float) -> float:
 
 ## The bay dug under the face's south half (m down), so the water runs along
 ## the whole face: from the talus's outer foot (DIG_U from the face's line,
-## eased in) out past the reach's east edge, over the face's south half
+## eased in) out to DIG_EAST, over the face's south half
 ## (DIG_Z: eased in, full, full, eased out, local z). The Lake aqueduct's
 ## land end (AQUEDUCT_KEEP: local x, z, kept radius, eased over) keeps its
-## ground, an islet. DIG_D is deep enough to take the map's shore meadow
+## ground, a low islet. DIG_D is deep enough to take the map's shore meadow
 ## there (-14 to -35 m) under the lake's -40.
 const DIG_D := 44.0
 const DIG_U := Vector2(35.0,120.0)
 const DIG_Z := Vector4(-150.0,-60.0,250.0,340.0)
-const AQUEDUCT_KEEP := Vector4(438.0,123.0,22.0,60.0)
+const AQUEDUCT_KEEP := Vector4(432.0,131.0,22.0,60.0)
+## The islet's top dug this far (m): a low islet a few metres over the water
+## (the map's ground there is -18), with banks the grass holds, not a knob.
+const AQUEDUCT_ISLET_DIG := 13.0
+## The bay's east end (local x): full to DIG_EAST.x, eased out by DIG_EAST.y
+## (wandering by DIG_EAST_WANDER), so it meets the map's lake and south shore
+## in a slope, not a wall on the reach's edge; it takes the map's shoal by
+## the aqueduct's arch under the water.
+const DIG_EAST := Vector2(560.0,680.0)
+const DIG_EAST_WANDER := 22.0
 static func dig(x: float, z: float) -> float:
 	if z <= DIG_Z.x or z >= DIG_Z.w: return 0.0
+	var xe := x+DIG_EAST_WANDER*sin(z*0.027+0.6)*sin(z*0.011+1.9)
+	if xe >= DIG_EAST.y: return 0.0
 	var u := x-face_x(clampf(z,-480.0,300.0))
 	if u <= DIG_U.x: return 0.0
 	var w := smoothstep(DIG_U.x,DIG_U.y,u)*smoothstep(DIG_Z.x,DIG_Z.y,z)*smoothstep(DIG_Z.w,DIG_Z.z,z)
 	# The shore line wanders, not ruled along the face.
 	w *= 1.0-0.25*smoothstep(0.3,1.0,sin(z*0.041+1.2)*sin(z*0.017))*(1.0-smoothstep(DIG_U.y,DIG_U.y+40.0,u))
-	var d := Vector2(x-AQUEDUCT_KEEP.x,z-AQUEDUCT_KEEP.y).length()
-	w *= smoothstep(AQUEDUCT_KEEP.z,AQUEDUCT_KEEP.z+AQUEDUCT_KEEP.w,d)
+	# The islet's outline wanders (not a ruled circle), tucked in on the side
+	# toward the arch the branch flies through.
+	var o := Vector2(x-AQUEDUCT_KEEP.x,z-AQUEDUCT_KEEP.y)
+	var a := o.angle()
+	var d := o.length()/(1.0+0.12*sin(a*3.0+1.0)+0.07*sin(a*5.0+2.3))
+	w *= lerpf(AQUEDUCT_ISLET_DIG/DIG_D,1.0,smoothstep(AQUEDUCT_KEEP.z,AQUEDUCT_KEEP.z+AQUEDUCT_KEEP.w,d))
+	w *= smoothstep(DIG_EAST.y,DIG_EAST.x,xe)
 	return DIG_D*w
 
 ## --- The map's ground levelled (land_pieces.gd `level`; the Nahanni row only) ---
@@ -859,8 +875,8 @@ const LEVEL_SWELL := 2.0
 ## The map's mounds in the lake by the aqueduct branch (its shallows' bar
 ## and boulders), taken under the water: local x, z, full radius, eased
 ## over, the world height.
-const LEVEL_SPOTS := [[501.0,4.0,30.0,24.0,-47.0],[514.0,36.0,30.0,24.0,-47.0],[557.7,61.2,16.0,18.0,-47.0],
-	[554.4,-66.0,16.0,18.0,-47.0]]
+## None now: the bay's dig reaches them (DIG_EAST).
+const LEVEL_SPOTS := []
 
 static func level(x: float, z: float) -> Vector2:
 	var p := Vector2(x,z)
@@ -906,13 +922,13 @@ static func level_reach() -> Array:
 		var r := float(s[2])+float(s[3])
 		lo = lo.min(Vector2(s[0],s[1])-Vector2(r,r))
 		hi = hi.max(Vector2(s[0],s[1])+Vector2(r,r))
-	out.append(Rect2(lo,hi-lo))
+	if not LEVEL_SPOTS.is_empty(): out.append(Rect2(lo,hi-lo))
 	return out
 
 ## The local box `rise` is 0 outside of (east far enough for the dig).
 static func reach() -> Rect2:
 	var x0 := SHOULDER.x-SHOULDER_RUN*1.1
-	var x1 := TOP.x+FACE_OFF+260.0
+	var x1 := maxf(TOP.x+FACE_OFF+260.0,DIG_EAST.y+DIG_EAST_WANDER)
 	var z0 := TOP.y-NORTH_RUN*1.15-40.0
 	var z1 := TOP.y+SOUTH_RUN*1.1+60.0
 	return Rect2(x0,z0,x1-x0,z1-z0)
