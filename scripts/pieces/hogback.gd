@@ -88,11 +88,26 @@ const BEDS := [9.0, 31.0, 44.0, 58.0, 79.0, 96.0, 104.0, 121.0, 140.0, 157.0, 16
 ## The bed the faces stand on: under it the softer beds weather back into the
 ## apron (q, m).
 const FACE_BED := 22.0
-## The hard beds that stand out as ledges across the faces: [q (m), how far
-## (m) the face above steps back]. LEDGE_FLAT: the ledge's slope (0 level,
-## 1 no ledge).
-const LEDGES := [[58.0, 7.0], [96.0, 9.0], [121.0, 5.0], [157.0, 8.0]]
-const LEDGE_FLAT := 0.15
+## The benches: grass shelves stepping every face, flown along under the
+## wall above. One row each, low to high: [tread height (m over the meadow,
+## at its front edge), front edge (m out from the crest line), the most of
+## the crest's height it may reach (share), ramp (its climb along the range
+## from a segment's end, a slope; 0 none), where the ramp starts (m in from
+## the end)]. The low bench climbs as a grass ramp out of the gaps and the
+## range's ends; the higher ones follow the crest, so they climb along a
+## slab's long side and break off in steps down its short side.
+const BENCHES := [[28.0, 105.0, 0.42, 0.2, 0.0], [75.0, 45.0, 0.55, 0.0, 0.0], [120.0, -10.0, 0.68, 0.0, 0.0]]
+## The treads' slope, up toward the wall behind (a slope); how far (m) their
+## front edges wander along the range; how far (m) behind the crest line the
+## wall above the top bench is cut back (the crest drops a little), and more
+## (share) for every metre a crest stands over CREST_TALL m.
+const TREAD := 0.12
+const BENCH_WOBBLE := 12.0
+const CREST_BACK := 45.0
+const CREST_BACK_TALL := 0.4
+const CREST_TALL := 110.0
+## The short side of a crest (down into a gap) breaks in steps this tall (m).
+const END_STEP := 22.0
 ## The beds' gentle warp along the range (m): the bands are not ruled lines.
 const BED_WARP := 5.0
 ## The apron under the bare face (scree and grass), at APRON_DEG degrees.
@@ -134,13 +149,17 @@ const NOTCH_U := 72.0
 const NOTCH_V := 10.0
 const NOTCH_FLOOR := 26.0
 const NOTCH_DROP_BACK := 0.35
-const NOTCH_DROP_FACE := 0.7
+## (Face side: nearly level, so the notch lets out onto the low bench.)
+const NOTCH_DROP_FACE := 0.06
 const NOTCH_WALL_DEG := 53.0
 const NOTCH_ROUND := 8.0
+## Half the width (m) of the notch's flat grass floor, so a plane passes
+## low over it (a V alone left a slot narrower than the wings at skim height).
+const NOTCH_FLAT := 28.0
 ## How far (m) either side of the notch the low ridge is kept away.
 const NOTCH_BASE := 110.0
 ## The notch's width at the plane's height through it, for trees (m).
-const NOTCH_W := 70.0
+const NOTCH_W := 120.0
 ## How far (m) past the notch's walls the land behind it is kept clear of trees.
 const NOTCH_CLEAR := 30.0
 ## The scree under the faces: how far down the apron (share, 0 the face's foot,
@@ -180,7 +199,7 @@ const RIBS := [
 ## The bench: a strip of open grass along the faces' foot, between v BENCH.x
 ## and BENCH.y (m), out of the ribs' and the boulders' way and kept free of
 ## trees, so a pilot can run the length of the range low under the faces.
-const BENCH := Vector2(115.0,205.0)
+const BENCH := Vector2(165.0,230.0)
 ## The ribs' faces, a share of FACE_DEG's slope.
 const RIB_FACE := 0.8
 ## Talus: under a chute the apron runs out further, a fan (share flatter).
@@ -188,8 +207,8 @@ const TALUS := 0.3
 ## Fallen boulders on the face side: how many, from v BOULDER_V out
 ## BOULDER_RUN m, thinning out and getting smaller; heights (m).
 const BOULDERS := 80
-const BOULDER_V := 92.0
-const BOULDER_RUN := 200.0
+const BOULDER_V := 240.0
+const BOULDER_RUN := 100.0
 const BOULDER_TALL := Vector2(3.0,15.0)
 const BOULDER_SEED := 7
 ## The study's meadow rises toward the range by this much (m) over about
@@ -253,12 +272,33 @@ static func bed_offset(x: float, z: float) -> float:
 	var f := frame(x,z)
 	return -bed_level(0.0,f.x,f.y)
 
-## How far (m) the face is lowered at bed level q by the ledges below it.
-static func _ledges(q: float) -> float:
-	var s := 0.0
-	for l: Array in LEDGES:
-		s += clampf(q-float(l[0]),0.0,float(l[1])*_LEDGE_RUN)
-	return s*(1.0-LEDGE_FLAT)
+## How far (m) u lies inside its segment of the range, from the nearer end
+## (a gap's edge or the range's end); 0 in a gap or past the ends.
+static func into_segment(u: float) -> float:
+	var lo := float(SLABS[0][0])
+	var last: Array = SLABS[SLABS.size()-1]
+	for k in GAPS.size()+1:
+		var hi: float = GAPS[k].x if k < GAPS.size() else float(last[0])+float(last[1])
+		if u > lo and u < hi: return minf(u-lo,hi-u)
+		if k < GAPS.size(): lo = GAPS[k].y
+	return 0.0
+
+## The face side's stairs at d m out from slab i's crest line (crest height
+## c, `e` into_segment): the wall under the crest cut back CREST_BACK m, then
+## each bench's tread and the wall (or, under the lowest, the scree apron)
+## below its front edge. The highest of these at d.
+static func stairs(c: float, u: float, d: float, e: float, talus: float) -> float:
+	var best := c+(-CREST_BACK-CREST_BACK_TALL*maxf(c-CREST_TALL,0.0)-d)*_TAN_FACE
+	for k in BENCHES.size():
+		var b: Array = BENCHES[k]
+		var h := minf(float(b[0]),float(b[2])*c)
+		if float(b[3]) > 0.0: h = minf(h,maxf(e-float(b[4]),0.0)*float(b[3]))
+		if h <= 0.5: continue
+		var front := float(b[1])+BENCH_WOBBLE*(sin(u*0.023+k*2.1)+0.5*sin(u*0.061+k*0.7))
+		var drop := _TAN_APRON*(1.0-talus) if k == 0 else _TAN_FACE
+		var s := h+(front-d)*(TREAD if d < front else drop)
+		best = maxf(best,s)
+	return best
 
 ## The spine's z at x (the bow), and its slope dz/dx.
 static func spine_z(x: float) -> float:
@@ -302,6 +342,9 @@ static func crest(i: int, u: float, shift := 0.0) -> float:
 		h = lerpf(cut,h,g)-4.0*g*(1.0-g)
 	else:
 		h = float(row[2])*t*(1.0+SHORT_FULL*(1.0-t))
+		# Broken in steps, not one smooth cone: short flats, steep risers.
+		var q := h/END_STEP
+		h = END_STEP*(floor(q)+smoothstep(0.45,1.0,q-floor(q)))
 	# Ragged: a little unevenness along the crest, not at the ends.
 	h *= 1.0+RAGGED*t*(sin(u*0.043+i*1.7)+0.6*sin(u*0.117+i*2.3)+0.35*sin(u*0.31+i))
 	# A slow swell and sag: the crest steps up and down along the slab.
@@ -314,21 +357,18 @@ static func slab(i: int, u: float, v: float, jd := 0.0) -> float:
 	var d := v-stagger(i,u)
 	# The ends broken unevenly: each bed (by its depth d across the range)
 	# reaches a little further or stops a little short.
-	var c := crest(i,u,ENDS*(sin(d*0.083+i*1.9)+0.5*sin(d*0.21+i)))
+	# (Slowly: on a short side's steep fall, a 30 m wobble across the range
+	# made the end's edge a sawtooth, teeth 10-20 m tall a few metres apart.)
+	var c := crest(i,u,ENDS*(sin(d*0.05+i*1.9)+0.3*sin(d*0.11+i)))
 	if c <= 0.0: return -1.0
 	# A joint nicks the crest and runs on down the back slope as a gully.
 	c -= jd*CREST_NICK
 	var back := c+d*_TAN_BACK
 	if d < 0.0: back -= jd*GULLY*smoothstep(0.0,20.0,-d*_TAN_BACK)
-	var face := c-d*_TAN_FACE
-	if d > 0.0:
-		# The joints' chutes below the crest; the hard beds' ledges (the face
-		# above each steps back); an apron of scree at the foot.
-		face -= jd*_TAN_FACE*smoothstep(0.0,FLUTE_DOWN,d*_TAN_FACE)
-		var top := face_top(i,u,c)
-		if face > top: face -= _ledges(bed_level(face,u,v))-_ledges(bed_level(top,u,v))
-		var foot := (c-top)/_TAN_FACE
-		face = maxf(face,top-(d-foot)*_TAN_APRON*(1.0-TALUS*minf(jd/12.0,1.0)))
+	# The face side steps down in benches to a scree apron; the joints' chutes
+	# cut it back (the walls deeply, the treads barely) below the crest.
+	var cut := jd*smoothstep(-CREST_BACK,-CREST_BACK+FLUTE_DOWN/_TAN_FACE,d)
+	var face := stairs(c,u,d+cut,into_segment(u),TALUS*minf(jd/12.0,1.0))
 	# A smooth min: the crest a little round.
 	var g := clampf(0.5+0.5*(face-back)/CREST_ROUND,0.0,1.0)
 	return lerpf(face,back,g)-CREST_ROUND*g*(1.0-g)
@@ -341,7 +381,9 @@ static func base(u: float, v: float) -> float:
 	e *= smoothstep(NOTCH_BASE*0.4,NOTCH_BASE,absf(u-NOTCH_U))
 	if e <= 0.0: return -1.0
 	var b := BASE_H*e*(1.0+BASE_WAVE*sin(u*0.0061+0.5)+0.4*BASE_WAVE*sin(u*0.019+2.0))
-	return minf(b+v*_TAN_BACK,b-v*_TAN_APRON)
+	# Behind the slabs' walls only: on the face side the benches are the
+	# ground (it stood out as a 38-degree lump on their treads).
+	return minf(b+v*_TAN_BACK,b-(v+CREST_BACK)*_TAN_FACE)
 
 ## Where slab i's bare face (crest height c) ends and its apron begins: at
 ## the shared bed FACE_BED where the face meets it, so every slab's face
@@ -406,7 +448,7 @@ static func boulders(u: float, v: float) -> float:
 static func notch_cap(u: float, v: float) -> float:
 	var nv := v-NOTCH_V
 	var bottom := NOTCH_FLOOR-maxf(-nv,0.0)*NOTCH_DROP_BACK-maxf(nv,0.0)*NOTCH_DROP_FACE
-	var a := u-NOTCH_U
+	var a := maxf(absf(u-NOTCH_U)-NOTCH_FLAT,0.0)
 	return bottom+(sqrt(a*a+NOTCH_ROUND*NOTCH_ROUND)-NOTCH_ROUND)*_TAN_NOTCH
 
 ## The range's height over the meadow at (u, v) and the slab that makes it
@@ -461,13 +503,22 @@ static func rise(x: float, z: float) -> float:
 const LANE_RUN := 250.0
 const LANE_HALF := 110.0
 const BACK_LANE := -290.0
+## How far (m along the range) each gap's lane bends on its way out past the
+## bench on the face side. Gap A's (the first) bends toward the range's west
+## end, so its exit clears the cracked chamber the Nahanni row has standing
+## straight out from the gap.
+const GAP_EXIT_BEND := [-130.0, 0.0, 0.0]
 
 static func tree_keepouts() -> Array:
 	var out: Array = []
-	for a: Vector2 in GAPS:
+	for k in GAPS.size():
+		var a: Vector2 = GAPS[k]
 		var gx := (a.x+a.y)*0.5
 		var gh := minf(LANE_HALF,(a.y-a.x)*0.5+30.0)
-		out.append([Vector2(gx,spine_z(gx)+BACK_LANE-LANE_RUN),Vector2(gx,spine_z(gx)+REACH_FACE+LANE_RUN),gh])
+		var bend := float(GAP_EXIT_BEND[k])
+		var v0 := BENCH.x
+		out.append([Vector2(gx,spine_z(gx)+BACK_LANE-LANE_RUN),Vector2(gx,spine_z(gx)+v0),gh])
+		out.append([Vector2(gx,spine_z(gx)+v0),Vector2(gx+bend,spine_z(gx+bend)+REACH_FACE+LANE_RUN),gh])
 	# The notch, the higher line, narrower.
 	out.append([Vector2(NOTCH_U,spine_z(NOTCH_U)+BACK_LANE-LANE_RUN),Vector2(NOTCH_U,spine_z(NOTCH_U)+REACH_FACE+LANE_RUN),LANE_HALF*0.7])
 	for v: float in [(BENCH.x+BENCH.y)*0.5,BACK_LANE]:
@@ -528,7 +579,7 @@ static func tint(x: float, z: float) -> float:
 	if r.x < 1.0: return 0.0
 	# The notch's walls: the slabs' stone, cut, down to its floor.
 	var cut := notch_cap(f.x,f.y)
-	var a := absf(f.x-NOTCH_U)
+	var a := maxf(absf(f.x-NOTCH_U)-NOTCH_FLAT,0.0)
 	var wall := smoothstep(NOTCH_ROUND*0.5,NOTCH_ROUND*1.5,a)*smoothstep(cut-1.0,cut-0.2,r.x+FOOT)
 	wall *= smoothstep(6.0,14.0,r.x)
 	if r.y < 0.0: return wall
@@ -609,6 +660,13 @@ static func ground(x: float, z: float) -> Color:
 	var sc := scree(x,z)*(1.0-smoothstep(0.4,0.9,face))*(1.0-steep)
 	var st := maxf(face,steep)*(1.0-sc)
 	var so := soil(x,z)*(1.0-steep)
+	# The benches' treads (and any ground this gentle on the face side): grass
+	# right across, no scree or stone, so a shelf reads as ground to fly on.
+	if f.y > -CREST_BACK-60.0:
+		var tread := smoothstep(0.86,0.93,1.0/sqrt(1.0+g*g))
+		so = maxf(so,tread)
+		sc *= 1.0-tread
+		st *= 1.0-tread
 	return Color(st*(1.0-so),sc*(1.0-so),so,0.0)
 
 ## The ground gap's middle (x, z) and the notch's (x, z, floor y), for the
