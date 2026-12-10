@@ -193,13 +193,8 @@ func _init() -> void:
 		# start-north, (431, -740)) stands on the meadow out past the bench,
 		# not on the line in front of the gap.
 		{"piece":preload("res://scripts/pieces/hogback.gd"),"at":Vector2(330,-600),"heading":174.3,"scale":0.55,"tall":1.25,"across":0.85,"along":1.0},
-		# The granite dome on the east lake's west shore, north of the outlet:
-		# its sheer face along the shore looking east-south-east over the water,
-		# its talus running down to the waterline, its back and shoulder on the
-		# valley side behind. Narrowed (across, along) and set 70 m south so a
-		# low line runs round it: the north side clear of the hills' toe, a
-		# grass valley between it and the shoulder (dome.gd SKIM_LINE).
-		{"piece":preload("res://scripts/pieces/dome.gd"),"at":Vector2(2063.0,-2995.0),"heading":20.0,"scale":1.0,"tall":1.0,"across":0.88,"along":0.82},
+		# (A granite dome stood on the east lake's west shore, dome.gd; taken
+		# out of the map in round 8. studies/piece_dome.tscn still shows it.)
 	]
 
 ## FINS as LandField's `vale_fins` rows (16 floats each).

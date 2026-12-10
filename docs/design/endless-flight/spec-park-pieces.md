@@ -443,3 +443,47 @@ and its row:
   time: roughly 250 height queries a frame at 2 µs extra each inside a
   piece's area. Bring a pass at each piece to within 0.1 ms of the same
   ground without pieces.
+
+## Round 8: ground to fly on the rock (spec change, 2026-12-09)
+
+The user flew round 7. The towers look good from a distance but are boxy
+up close, and neither they nor the hogback give ground to fly over: both are
+walls flown beside. The dome is out of the map (its row and launchers are
+removed; `dome.gd` and `studies/piece_dome.tscn` stay, unused by the map).
+
+Two lanes at once, each owning its piece file. Both are judged from the
+plane at 5 to 20 m over grass, on lines flown through the piece.
+
+**Lane towers** (`lane/towers4`, worktree `zenscape-park-towers`) owns
+`towers.gd`, `towers_site.gd` and their tools:
+
+- Outlines: no straight-sided, box-like footprints. Lobed, uneven plans,
+  varied heights, tops that step or lean.
+- Shelves and ramps: grass benches at several heights (about 10 to 50 m),
+  each reached from the meadow or the next bench by a grass ramp a plane can
+  skim up, wide enough to fly along under the wall above, with a way off
+  the far end. Grass on them, not bare rock or scree.
+- Splits: the large masses (tower A with its fin wall, the D/E pair, any
+  other block that reads as one slab) cut into separate rocks with
+  grass-floored gaps to fly through: most wide enough to fly level, one or
+  two that need a bank.
+- The existing lanes (main lane, close leg, west cross, slot) stay flyable
+  or are replaced by better ones; say which in the commit.
+
+**Lane hogback** (`lane/hogback3`, worktree `zenscape-park-hogback`) owns
+`hogback.gd`:
+
+- Breaks: the one ridge cut into three or four unequal segments with
+  grass-floored gaps crossed at skim height.
+- Benches: the steep face stepped into ledges that carry grass, wide enough
+  to fly along; a ramp or two so a line runs up the back slope, over a
+  saddle and down a bench.
+- Crest: uneven in height and line, so it stops reading as one extruded
+  slab.
+
+Both: the stamper's hooks (`ground`, `level`, `bed_offset`, `trees`,
+`tree_keepouts`) are in `scripts/endless/land_pieces.gd`, owned by neither
+lane; a change needed there goes in Notes for merge. Proof is the smoke
+check, a driven low pass along each new line (clearance over ground, and to
+the walls), and stills from the plane's height on those lines, morning and
+`--hour=17.5`.
