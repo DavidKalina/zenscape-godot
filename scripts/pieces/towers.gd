@@ -53,14 +53,15 @@ const TOWERS := [
 	[200.0, -214.0, 60.0, 134.0, 0.80, 10.0, 2, 1.35, -20.0, 1, 0.0, 1, 330.0, 0.0, 7.0, 1, 0.22], # K: rounded, grassy, a column fused on; past the river from the bend
 	[-120.0, -480.0, 56.0, 34.0, 0.80, 2.0, 0, 1.2, 60.0, 0, 0.0, 0, 0.0, 0.0, 8.0, 0, 0.24],        # M: the fallen tower's stump (FALLEN), out by the south way in
 	[-170.0, 640.0, 46.0, 128.0, 0.55, 12.0, 0, 1.25, 150.0, 1, 6.0, 0, 20.0, 26.0, 5.0, 0, 0.18], # N: outlier by the main lane's south mouth, a split pillar (the Nahanni row turned round: kept off the river side)
-	# The close leg's wall, west of it about 15 m off: fused fins in line
-	# with A's east face, two north of A and three south, stepping down
-	# toward the start; each face turned a few degrees its own way.
-	[101.0, 86.0, 40.0, 104.0, 0.64, 5.0, 0, 2.2, 90.0, 1, 5.0, 0, 0.0, 0.0, 1.5, 0, 0.12, 177.0],    # P1
-	[102.0, 52.0, 44.0, 122.0, 0.60, 6.0, 0, 2.0, 88.0, 1, 6.0, 0, 0.0, 0.0, 1.5, 0, 0.14, 184.0],    # P2
-	[99.0, -45.0, 42.0, 118.0, 0.62, 5.0, 0, 2.0, 92.0, 2, 6.0, 0, 0.0, 0.0, 1.5, 0, 0.12, 182.0],    # Q1
-	[102.0, -88.0, 46.0, 104.0, 0.66, 6.0, 0, 2.1, 90.0, 1, 6.0, 0, 0.0, 0.0, 1.5, 0, 0.14, 176.0],   # Q2
-	[100.0, -128.0, 40.0, 86.0, 0.66, 4.0, 0, 2.0, 94.0, 1, 5.0, 0, 0.0, 0.0, 1.5, 0, 0.12, 183.0],   # Q3
+	# The close leg's wall, west of it about 15 m off: fins in line with
+	# A's east face, two north of A and three south, stepping down toward
+	# the start, split apart by CUTS (Q2 and Q3 stay fused); each face
+	# turned a few degrees its own way.
+	[101.0, 104.0, 40.0, 104.0, 0.64, 5.0, 0, 1.25, 90.0, 1, 5.0, 0, 0.0, 0.0, 1.5, 0, 0.12, 177.0],    # P1
+	[102.0, 72.0, 44.0, 122.0, 0.60, 6.0, 0, 1.6, 88.0, 1, 6.0, 0, 0.0, 0.0, 1.5, 0, 0.14, 184.0],    # P2
+	[99.0, -70.0, 42.0, 118.0, 0.62, 5.0, 0, 1.6, 92.0, 2, 6.0, 0, 0.0, 0.0, 1.5, 0, 0.12, 182.0],    # Q1
+	[102.0, -125.0, 46.0, 104.0, 0.66, 6.0, 0, 1.6, 90.0, 1, 6.0, 0, 0.0, 0.0, 1.5, 0, 0.14, 176.0],   # Q2
+	[100.0, -170.0, 40.0, 86.0, 0.66, 4.0, 0, 1.7, 94.0, 1, 5.0, 0, 0.0, 0.0, 1.5, 0, 0.12, 183.0],   # Q3
 ]
 ## The main lane's middle line (south to north) with its one bend; the start
 ## looks up it, and no meadow trees stand near it.
@@ -102,6 +103,67 @@ const WANDER := 1.6
 const WANDER_MID := 0.05
 ## Bins round each column's outline.
 const BINS := 96
+## The plan's lobes (share of the radius the outline bulges and pinches,
+## over two to four lobes round it) and its bays: how many bite into each
+## column, their half-width (deg) and depth (share of the radius). The upper
+## tier's own lobes (share), so the plan changes with height.
+const LOBE := 0.16
+const BAYS := Vector2i(1,3)
+const BAY_WIDE := Vector2(9.0,20.0)
+const BAY_DEEP := Vector2(0.14,0.32)
+const UP_LOBE := 0.12
+## A top leans: its slope (rise over run) at least and at most, so the top
+## tier stands taller on one side.
+const TILT := Vector2(0.05,0.2)
+## The splits: grass-floored gaps cut through rock that read as one slab,
+## each [x0, z0, x1, z1 (local, the gap's middle line), half (m, the floor's
+## half-width), phase]. The walls climb in columns and ledges (_wall_cap) out from the
+## floor's edge; the floor's half-width wanders by CUT_WANDER of itself along
+## the gap.
+const CUTS := [
+	[55.0, 92.0, 150.0, 84.0, 8.0, 0.3],          # P1 | P2: tight, a bank
+	[48.0, 41.0, 165.0, 33.0, 10.0, 1.7],         # P2 | A
+	[48.0, -33.0, 165.0, -42.0, 9.0, 2.9],       # A | Q1
+	[48.0, -94.0, 150.0, -104.0, 14.0, 4.1],       # Q1 | Q2: level
+	[100.0, 232.0, 205.0, 330.0, 8.0, 0.9],       # E split, leaving the slot north-west: a bank
+	[-144.4, -141.0, -3.4, -192.4, 14.0, 5.3],    # B in two across its long way
+	[-205.8, 330.1, -67.9, 354.5, 13.0, 2.2],     # C in two across its long way
+]
+const CUT_WANDER := 0.45
+## The shelves: grass benches on a tower's flank at several heights, each run
+## reached by a grass ramp from the meadow or the bench below, flown along
+## under the wall above and off the far end. Each [points (local, the line
+## flown), heights (m over the meadow at each point, eased over TER_EASE m
+## either way), inner half (m toward the rock: the bench cuts back into the
+## tower this far, so the wall above stands back), outer half (m), rock side
+## (+1 the rock on the line's left, -1 on its right), shave (optional, m: rock
+## on the open side within this far of the edge is cut down to the bench's
+## face, so a bench carved into a face leaves no lip)]. Past its edges a bench
+## drops in columns and ledges (_wall_cap); each edge steps in and out by up to TER_JAG m
+## joint block by joint block, so the wall above and the face below break
+## along the joints like the towers' own faces.
+const TERRACES := [
+	# G: round its south and west flanks from the G-H lane: a ramp to a bench
+	# at 15 m, a second ramp to one at 40 m, off its north end toward F.
+	[[Vector2(-208.0,-16.0),Vector2(-264.3,-36.5),Vector2(-283.5,-40.7),Vector2(-303.0,-39.9),Vector2(-321.7,-34.0),Vector2(-338.2,-23.5),Vector2(-351.4,-9.0),Vector2(-360.5,8.3),Vector2(-364.7,27.5),Vector2(-363.9,47.0),Vector2(-358.0,65.7),Vector2(-347.5,82.2),Vector2(-333.0,95.4),Vector2(-315.7,104.5),Vector2(-296.5,108.7),Vector2(-277.0,107.9),Vector2(-258.3,102.0)],
+	 [0.0,12.0,15.0,15.0,15.0,15.0,17.7,21.8,25.8,29.9,34.0,38.1,40.0,40.0,40.0,40.0,40.0],35.0,15.0,-1.0],
+	# The fin wall's face toward the close leg, south to north: a ramp from the
+	# meadow south of Q3, a bench at 18 m along Q3 and Q2, then rising rock to
+	# rock across the splits (each gap a hop): Q1 at 24, A at 31, then a
+	# step down to P2 and P1 at 18 (a held line sinks ~13 m crossing P2|A,
+	# so a climb onto P2 ran it into P2's wall), off P1's north end over the
+	# close leg's bend.
+	[[Vector2(80.0,-310.0),Vector2(90.0,-250.0),Vector2(96.0,-200.0),Vector2(96.0,-120.0),Vector2(96.0,-85.0),Vector2(96.0,-50.0),Vector2(96.0,-15.0),Vector2(96.0,20.0),Vector2(96.0,60.0),Vector2(96.0,95.0),Vector2(96.0,125.0)],
+	 [0.0,8.0,18.0,18.0,20.0,24.0,28.0,31.0,18.0,18.0,18.0],9.0,8.0,-1.0,14.0],
+	# B's face toward the main lane's south leg, south to north: a ramp from
+	# the meadow to a bench at 24 m on B's south half, across B's split (a
+	# hop) to 28 m on its north half, off the north end (short of the Q1|Q2
+	# line, which passes north of B).
+	[[Vector2(2.0,-310.0),Vector2(-12.0,-270.0),Vector2(-24.0,-235.0),Vector2(-30.0,-205.0),Vector2(-30.0,-160.0),Vector2(-31.0,-125.0)],
+	 [0.0,9.0,17.0,24.0,26.0,28.0],10.0,10.0,1.0,14.0],
+]
+const TER_JAG := 8.0
+const TER_EASE := 14.0
 ## The faces stand in by this share of the footprint's reach (a plan cut by
 ## faces stands out past the footprint at its corners).
 const FIT := 0.85
@@ -253,6 +315,8 @@ static var _grid: Array = []
 static var _gw := 0
 static var _gh := 0
 static var _box := Rect2()
+## The shelves worked out: {pts, hs, cum (m along at each point), len, box}.
+static var _ter: Array = []
 ## The graded floors: {line, half, box, level (every FLOOR_STEP m)}.
 static var _floors: Array = []
 const FLOOR_STEP := 10.0
@@ -344,8 +408,28 @@ static func _column(c: Vector2, base: float, h: float, taper: float, crown: floa
 			var dn := u.dot(n)
 			if dn > 0.05: best = minf(best,float(f[1])/dn)
 		tab[b] = minf(best,r*stretch*1.6)
-	# Corners rounded off a little, then the middle and small wanders.
-	tab = _smooth(tab,1)
+	# Corners rounded off, then lobes and bays (their own seed, so the rest
+	# of the column's draws stay as they were), then the middle and small
+	# wanders.
+	tab = _smooth(tab,2)
+	var lr := RandomNumberGenerator.new()
+	lr.seed = 5381*(id+7)
+	var lp := [lr.randf()*TAU,lr.randf()*TAU,lr.randf()*TAU,lr.randf()*TAU]
+	var bays: Array = []
+	for k in lr.randi_range(BAYS.x,BAYS.y):
+		bays.append([lr.randf()*TAU-PI,deg_to_rad(lr.randf_range(BAY_WIDE.x,BAY_WIDE.y)),lr.randf_range(BAY_DEEP.x,BAY_DEEP.y)])
+	var ta := lr.randf()*TAU
+	var tilt := Vector2(cos(ta),sin(ta))*(lr.randf_range(TILT.x,TILT.y) if kind != 1 else 0.0)
+	var up_lobe := PackedFloat32Array()
+	up_lobe.resize(BINS+1)
+	for b in BINS:
+		var a := -PI+TAU*float(b)/BINS
+		var m := 1.0+LOBE*(0.5*sin(2.0*a+lp[0])+0.35*sin(3.0*a+lp[1])+0.15*sin(4.0*a+lp[2]))
+		for by: Array in bays:
+			var da := wrapf(a-float(by[0]),-PI,PI)/float(by[1])
+			m -= float(by[2])*exp(-da*da)
+		tab[b] *= maxf(m,0.45)
+		up_lobe[b] = 1.0+UP_LOBE*sin(3.0*a+lp[3])
 	var ph := rng.randf()*TAU
 	var ph2 := rng.randf()*TAU
 	var small := PackedFloat32Array()
@@ -447,6 +531,7 @@ static func _column(c: Vector2, base: float, h: float, taper: float, crown: floa
 				var wgt := sin(PI*(float(j)+0.5)/span)
 				up[b] = maxf(up[b]-dp*minf(wgt*1.6,1.0),r*0.35)
 				fresh[b] = maxf(fresh[b],minf(wgt*1.6,1.0))
+	for b in BINS: up[b] *= up_lobe[b]
 	up[BINS] = up[0]
 	fresh[BINS] = fresh[0]
 	var far := 0.0
@@ -456,7 +541,7 @@ static func _column(c: Vector2, base: float, h: float, taper: float, crown: floa
 		"tiers": tiers, "nt": benches+1, "h": h, "crown": crown, "kind": kind,
 		"split": split, "ax": ax, "grass": grass, "id": id, "r": r,
 		"drop": BUTTE_DROP if kind == 2 else (0.0 if kind == 1 else (h-float(ys[benches]))*DROP_SHARE*(1.0 if benches > 0 else 0.6)),
-		"reach": far+lean+4.0, "tone": rng.randf(),
+		"reach": far+lean+4.0, "tone": rng.randf(), "tilt": tilt,
 	}
 
 ## A wrapped table smoothed `n` times with [1, 2, 1].
@@ -509,6 +594,8 @@ static func shapes() -> Array:
 	for rb: Array in RIBS:
 		var w: float = float(rb[5])
 		box = box.merge(Rect2(Vector2(rb[0],rb[1]),Vector2.ZERO).expand(Vector2(rb[2],rb[3])).grow(w))
+	_make_terraces()
+	for tr: Dictionary in _ter: box = box.merge(tr.box)
 	_make_floors()
 	_bake_grade()
 	for f: Dictionary in _floors: box = box.merge(f.box)
@@ -553,6 +640,16 @@ static func in_lane(p: Vector2, margin: float) -> bool:
 		var t := (p-a).dot(ab)/ab.length_squared()
 		if t < 0.0 or t > 1.0: continue
 		if p.distance_to(a+ab*t) < 22.0+margin: return true
+	for ct: Array in CUTS:
+		var a := Vector2(ct[0],ct[1])
+		var b := Vector2(ct[2],ct[3])
+		var ab := b-a
+		var t := clampf((p-a).dot(ab)/ab.length_squared(),0.0,1.0)
+		if p.distance_to(a+ab*t) < float(ct[4])*1.3+margin: return true
+	# A shelf's way in from the meadow.
+	for tr: Array in TERRACES:
+		var sp: Array = tr[0]
+		if _off([sp[0],sp[1]],p) < float(tr[3])+margin: return true
 	return false
 
 ## The boulders: the fallen tower's pile and the scatter round every foot.
@@ -683,6 +780,10 @@ static func _col(s: Dictionary, x: float, z: float) -> Vector2:
 			rk = _at(s.up if k == nt-1 else tab,fk)
 			qk = dk/rk
 		if qk >= sf: continue
+		if k == nt-1:
+			# The top tier leans: taller on one side, never below half its height.
+			var tl: Vector2 = s.tilt
+			y1 = maxf(y1+tl.x*ux+tl.y*uz,y0+0.5*(y1-y0))
 		var v: float
 		var pk := 2.0
 		if qk > st:
@@ -906,7 +1007,148 @@ static func _grade_exact(x: float, z: float) -> float:
 ## The highest thing at (x, z): (item, height, part); item -1 off every one,
 ## -2 the low wall or a rib, a column's index, or a boulder (columns' count
 ## and up). Part as _col, 5 for a boulder, wall or rib.
+## A shelf's bench is item -3, part 3 (its edge's drop part 2, 1 where low).
 static func _top(x: float, z: float) -> Vector3:
+	var best := _top_rock(x,z)
+	var bench := -1.0
+	var drop := Vector2(-1.0,0.0)
+	var cap := INF
+	for k in _ter.size():
+		var v := _terrace(k,x,z)
+		cap = minf(cap,v.z)
+		if v.x < 0.0: continue
+		if v.y == 3.0: bench = maxf(bench,v.x)
+		elif v.x > drop.x: drop = Vector2(v.x,v.y)
+	# The bench cuts back whatever rock stood there, and the wall over it
+	# stands back in columns and ledges.
+	if best.y > cap: best.y = cap
+	if bench >= 0.0: best = Vector3(-3.0,bench,3.0)
+	elif drop.x > best.y: best = Vector3(-3.0,drop.x,drop.y)
+	if best.y > 0.0: best.y = minf(best.y,cut_cap(x,z))
+	return best
+
+## A wall cut fresh through the rock (a split's, a shelf's) breaks like the
+## towers' own faces: how high rock may stand u m in from the wall's foot
+## line, `along` m along it. Columns WALL_COL m wide (wandering), parted by
+## flat-backed slots WALL_SLOT m wide and WALL_GROOVE m deep (square, so a
+## rim breaks in blocks; a V groove's point drew as a thin tooth in the rim),
+## each column standing back its own way by up to WALL_STAND m (most far
+## back, a few forward); sheer
+## WALL_SHEER m per m for WALL_LEDGE m, then a ledge WALL_SHELF m deep.
+const WALL_COL := 7.0
+const WALL_GROOVE := 3.2
+const WALL_SLOT := 3.0
+## The slot's sides: m along over which it reaches its depth.
+const WALL_SLOT_EDGE := 0.6
+const WALL_STAND := 4.0
+const WALL_SHEER := 9.0
+const WALL_LEDGE := 18.0
+const WALL_SHELF := 3.5
+## The least it climbs per metre in, on average (for a quick reject).
+const WALL_MEAN := WALL_LEDGE/(WALL_LEDGE/WALL_SHEER+WALL_SHELF+WALL_GROOVE+WALL_STAND)
+
+static func _wall_cap(u: float, along: float, sd: float) -> float:
+	var f := along/WALL_COL+0.35*sin(along*0.09+sd)
+	var col := floorf(f+0.5)
+	# Metres along to the nearest slot (column edge); the slot is centred there.
+	var off := absf(f-col)*WALL_COL
+	var slot := WALL_GROOVE*clampf((WALL_SLOT*0.5+WALL_SLOT_EDGE-off)/WALL_SLOT_EDGE,0.0,1.0)
+	var c := floorf(f)
+	# Most columns stand well back; the few that stand forward read as large
+	# blocks.
+	var hb := 1.0-_hash(int(c),int(sd*13.0),17)
+	u -= slot+WALL_STAND*(1.0-hb*hb)
+	if u <= 0.0: return 0.0
+	var per := WALL_LEDGE/WALL_SHEER+WALL_SHELF
+	var k := floorf(u/per)
+	return k*WALL_LEDGE+minf((u-k*per)*WALL_SHEER,WALL_LEDGE)
+
+static func _make_terraces() -> void:
+	_ter.clear()
+	for row: Array in TERRACES:
+		var pts: Array = row[0]
+		var cum := PackedFloat32Array([0.0])
+		var box := Rect2(pts[0],Vector2.ZERO)
+		for k in range(1,pts.size()):
+			cum.append(cum[k-1]+(pts[k] as Vector2).distance_to(pts[k-1]))
+			box = box.expand(pts[k])
+		var grow: float = maxf(float(row[2]),float(row[3]))+TER_JAG+(row[1] as Array).max()/WALL_MEAN+WALL_GROOVE+WALL_STAND+2.0
+		_ter.append({"pts": pts, "hs": row[1], "cum": cum, "len": cum[cum.size()-1], "box": box.grow(grow),
+			"inner": float(row[2]), "outer": float(row[3]), "side": float(row[4]),
+			"shave": float(row[5]) if row.size() > 5 else 0.0})
+
+## A shelf's bench height (m over the meadow) at s m along it, eased.
+static func _ter_h(tr: Dictionary, s: float) -> float:
+	return (_ter_lin(tr,s-TER_EASE)+_ter_lin(tr,s)+_ter_lin(tr,s+TER_EASE))/3.0
+
+static func _ter_lin(tr: Dictionary, s: float) -> float:
+	var cum: PackedFloat32Array = tr.cum
+	var hs: Array = tr.hs
+	if s <= 0.0: return float(hs[0])
+	if s >= cum[cum.size()-1]: return float(hs[hs.size()-1])
+	var k := cum.bsearch(s)-1
+	return lerpf(float(hs[k]),float(hs[k+1]),(s-cum[k])/(cum[k+1]-cum[k]))
+
+## 0..1, the same over a joint block (every block its own draw).
+static func _jcell(x: float, z: float, id: int) -> float:
+	var n0: Vector2 = _normals[0]
+	var n1: Vector2 = _normals[1]
+	var p0: PackedFloat32Array = _planes[0]
+	var p1: PackedFloat32Array = _planes[1]
+	return _hash(p0.bsearch(x*n0.x+z*n0.y),p1.bsearch(x*n1.x+z*n1.y),id)
+
+## Shelf k at (x, z): (height, part, cap): part 3 on the bench, 2 down its
+## edge, 1 where that is low; height -1 off it; cap, how high the tower may
+## stand there (the wall over the bench; INF elsewhere).
+static func _terrace(k: int, x: float, z: float) -> Vector3:
+	var tr: Dictionary = _ter[k]
+	var p := Vector2(x,z)
+	if not (tr.box as Rect2).has_point(p): return Vector3(-1.0,0.0,INF)
+	var pts: Array = tr.pts
+	var cum: PackedFloat32Array = tr.cum
+	var best := INF
+	var s := 0.0
+	var side := 0.0
+	var ds := PackedFloat32Array()
+	var ss := PackedFloat32Array()
+	var n := pts.size()-1
+	for i in n:
+		var a: Vector2 = pts[i]
+		var ab: Vector2 = (pts[i+1] as Vector2)-a
+		var l2 := ab.length_squared()
+		var t := (p-a).dot(ab)/l2
+		# Past the line's ends it runs on straight; between, the bends' ends.
+		var tc := clampf(t,0.0 if i > 0 else -INF,1.0 if i < n-1 else INF)
+		var d := p.distance_to(a+ab*clampf(t,0.0,1.0))
+		ds.append(d)
+		ss.append(cum[i]+tc*sqrt(l2))
+		if d < best:
+			best = d
+			side = signf(ab.x*(p.y-a.y)-ab.y*(p.x-a.x))
+	# How far along: the near segments' blended, so the bench has no seam where
+	# the nearest segment changes on a bend's inside.
+	var wsum := 0.0
+	for i in n:
+		var w := exp((best-ds[i])/3.0)
+		if w < 0.01: continue
+		s += w*ss[i]
+		wsum += w
+	s /= wsum
+	var h := _ter_h(tr,clampf(s,0.0,float(tr.len)))
+	var inner := side == float(tr.side) and s > 0.0 and s < float(tr.len)
+	var hw: float = (float(tr.inner) if inner else float(tr.outer))+(_jcell(x,z,40+k)-0.5)*TER_JAG
+	if best <= hw: return Vector3(h,3.0,INF)
+	var u := best-hw
+	# Toward the rock: the wall over the bench; away: the bench's own face.
+	var cap := h+_wall_cap(u,s,7.0+k) if inner else INF
+	var v := h-_wall_cap(u,s,3.0+k)
+	# The open side of a bench carved into a face: no rock stands over its face.
+	if not inner and u < float(tr.shave): cap = maxf(v,0.0)
+	if v >= h: return Vector3(h,3.0,cap)
+	if v <= 0.0: return Vector3(-1.0,0.0,cap)
+	return Vector3(v,1.0 if v < TALUS_H else 2.0,cap)
+
+static func _top_rock(x: float, z: float) -> Vector3:
 	var cols := shapes()
 	if not _box.has_point(Vector2(x,z)): return Vector3(-1.0,0.0,0.0)
 	var best := Vector3(-1.0,0.0,0.0)
@@ -928,6 +1170,28 @@ static func _top(x: float, z: float) -> Vector3:
 			var v := _boulder(id-nc,x,z)
 			if v > best.y: best = Vector3(id,v,5.0)
 	return best
+
+## How high rock may stand at (x, z) under the splits (INF away from them):
+## 0 on a gap's floor, climbing its walls in columns and ledges.
+static func cut_cap(x: float, z: float) -> float:
+	var cap := INF
+	var p := Vector2(x,z)
+	for ct: Array in CUTS:
+		var a := Vector2(ct[0],ct[1])
+		var b := Vector2(ct[2],ct[3])
+		var ab := b-a
+		var ln := ab.length()
+		var t := clampf((p-a).dot(ab)/(ln*ln),0.0,1.0)
+		var d := p.distance_to(a+ab*t)
+		var half := float(ct[4])
+		if d > half*(1.0+CUT_WANDER)+cap/WALL_MEAN+WALL_GROOVE+WALL_STAND: continue
+		# Each wall wanders on its own, so the gap is never a straight slot.
+		var ph := float(ct[5])
+		var side := signf(ab.x*(p.y-a.y)-ab.y*(p.x-a.x))
+		var al := t*ln
+		var hw := half*(1.0+CUT_WANDER*(0.6*sin(al*0.07+ph+side*1.9)+0.4*sin(al*0.19+ph*2.3+side)))
+		cap = minf(cap,_wall_cap(d-hw,al,ph*7.0+side*3.0+20.0))
+	return cap
 
 ## Where a map's own forest keeps off (tree_plan.gd): the main lane, run on
 ## past both ends so its ways in stay open, and the slot; [from, to, half
@@ -954,6 +1218,20 @@ static func tree_keepouts() -> Array:
 		var l: Array = [a+(a-(sp[1] as Vector2)).normalized()*TREE_RUN_IN*0.5]+sp+[b+(b-(sp[sp.size()-2] as Vector2)).normalized()*TREE_RUN_IN*0.5]
 		for k in l.size()-1:
 			out.append([l[k],l[k+1],float(sk[1])+6.0])
+	# The shelves' lines, run on past both ends (benches and the way off).
+	for row: Array in TERRACES:
+		var sp: Array = row[0]
+		var a: Vector2 = sp[0]
+		var b: Vector2 = sp[sp.size()-1]
+		var l: Array = [a+(a-(sp[1] as Vector2)).normalized()*60.0]+sp+[b+(b-(sp[sp.size()-2] as Vector2)).normalized()*120.0]
+		for k in l.size()-1:
+			out.append([l[k],l[k+1],float(row[3])+10.0])
+	# The splits' floors, run on a little past both ends.
+	for ct: Array in CUTS:
+		var a := Vector2(ct[0],ct[1])
+		var b := Vector2(ct[2],ct[3])
+		var u := (b-a).normalized()*30.0
+		out.append([a-u,b+u,float(ct[4])+4.0])
 	return out
 
 ## The local box `rise` is 0 outside of.
@@ -1006,6 +1284,7 @@ static func is_rock(x: float, z: float) -> bool:
 static func grassy(x: float, z: float) -> bool:
 	var t := _top(x,z)
 	if t.y < 0.5: return false
+	if t.x == -3.0: return t.z == 3.0
 	if t.x == -2.0: return wall_rise(x,z) >= t.y
 	if t.x < 0.0 or int(t.x) >= _cols.size(): return false
 	if t.z == 3.0: return true
@@ -1102,7 +1381,7 @@ static func trees() -> Array:
 			tries += 1
 			var a := rng.randf()*TAU
 			var p := Vector2(row[0],row[1])+Vector2(tiers[o],tiers[o+1])+Vector2(cos(a)*float(row[7]),sin(a))*sqrt(rng.randf())*top_r*0.8
-			if not grassy(p.x,p.y) or is_rock(p.x,p.y): continue
+			if not grassy(p.x,p.y) or is_rock(p.x,p.y) or _top(p.x,p.y).x != float(i): continue
 			out.append({"at": Vector3(p.x,height(p.x,p.y),p.y), "tall": rng.randf_range(TREE_TALL.x,TREE_TALL.y)*rng.randf_range(0.5,0.85), "where": "top"})
 			placed += 1
 	# On the ledges, where soil gathers: a few small ones.
@@ -1210,8 +1489,15 @@ static func ground(x: float, z: float) -> Color:
 		# The apron: scree, thinning to grass tongues at its outer edge.
 		var sc := smoothstep(0.2,1.5,t.y)
 		var so := smoothstep(0.5,0.8,tongue(x,z))*(1.0-smoothstep(0.6,3.5,t.y))
-		return Color(0.0,sc*(1.0-so),so)
+		# A low face cut steep (a shelf's or ramp's edge, an apron the splits
+		# cut) is stone: scree on a wall draws as a pale cobbled block.
+		var lie := smoothstep(0.6,0.72,normal(x,z).y)
+		return Color(1.0-lie,sc*(1.0-so)*lie,so*lie)
 	var flat := smoothstep(SOIL_FLAT.x,SOIL_FLAT.y,normal(x,z).y)
+	if t.x == -3.0:
+		# A shelf: grass on its bench and ramp, stone down its edge.
+		var so := flat if part == 3 else 0.0
+		return Color(1.0-so,0.0,so)
 	if t.x == -2.0 or t.x >= _cols.size():
 		# A block, a rib or the low wall: stone, scree round its foot, grass
 		# on the low wall's flat crest.
