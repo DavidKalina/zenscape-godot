@@ -131,6 +131,25 @@ const CUTS := [
 ]
 const CUT_STEEP := 4.5
 const CUT_WANDER := 0.45
+## The shelves: grass benches on a tower's flank at several heights, each run
+## reached by a grass ramp from the meadow or the bench below, flown along
+## under the wall above and off the far end. Each [points (local, the line
+## flown), heights (m over the meadow at each point, eased over TER_EASE m
+## either way), inner half (m toward the rock: the bench cuts back into the
+## tower this far, so the wall above stands back), outer half (m), rock side
+## (+1 the rock on the line's left, -1 on its right)]. Past its edges a bench
+## drops TER_CLIFF m per metre; each edge steps in and out by up to TER_JAG m
+## joint block by joint block, so the wall above and the face below break
+## along the joints like the towers' own faces.
+const TERRACES := [
+	# G: round its south and west flanks from the G-H lane: a ramp to a bench
+	# at 15 m, a second ramp to one at 40 m, off its north end toward F.
+	[[Vector2(-208.0,-16.0),Vector2(-264.3,-36.5),Vector2(-283.5,-40.7),Vector2(-303.0,-39.9),Vector2(-321.7,-34.0),Vector2(-338.2,-23.5),Vector2(-351.4,-9.0),Vector2(-360.5,8.3),Vector2(-364.7,27.5),Vector2(-363.9,47.0),Vector2(-358.0,65.7),Vector2(-347.5,82.2),Vector2(-333.0,95.4),Vector2(-315.7,104.5),Vector2(-296.5,108.7),Vector2(-277.0,107.9),Vector2(-258.3,102.0)],
+	 [0.0,12.0,15.0,15.0,15.0,15.0,17.7,21.8,25.8,29.9,34.0,38.1,40.0,40.0,40.0,40.0,40.0],35.0,15.0,-1.0],
+]
+const TER_CLIFF := 4.0
+const TER_JAG := 8.0
+const TER_EASE := 14.0
 ## The faces stand in by this share of the footprint's reach (a plan cut by
 ## faces stands out past the footprint at its corners).
 const FIT := 0.85
@@ -282,6 +301,8 @@ static var _grid: Array = []
 static var _gw := 0
 static var _gh := 0
 static var _box := Rect2()
+## The shelves worked out: {pts, hs, cum (m along at each point), len, box}.
+static var _ter: Array = []
 ## The graded floors: {line, half, box, level (every FLOOR_STEP m)}.
 static var _floors: Array = []
 const FLOOR_STEP := 10.0
@@ -559,6 +580,8 @@ static func shapes() -> Array:
 	for rb: Array in RIBS:
 		var w: float = float(rb[5])
 		box = box.merge(Rect2(Vector2(rb[0],rb[1]),Vector2.ZERO).expand(Vector2(rb[2],rb[3])).grow(w))
+	_make_terraces()
+	for tr: Dictionary in _ter: box = box.merge(tr.box)
 	_make_floors()
 	_bake_grade()
 	for f: Dictionary in _floors: box = box.merge(f.box)
@@ -609,6 +632,10 @@ static func in_lane(p: Vector2, margin: float) -> bool:
 		var ab := b-a
 		var t := clampf((p-a).dot(ab)/ab.length_squared(),0.0,1.0)
 		if p.distance_to(a+ab*t) < float(ct[4])*1.3+margin: return true
+	# A shelf's way in from the meadow.
+	for tr: Array in TERRACES:
+		var sp: Array = tr[0]
+		if _off([sp[0],sp[1]],p) < float(tr[3])+margin: return true
 	return false
 
 ## The boulders: the fallen tower's pile and the scatter round every foot.
@@ -966,7 +993,98 @@ static func _grade_exact(x: float, z: float) -> float:
 ## The highest thing at (x, z): (item, height, part); item -1 off every one,
 ## -2 the low wall or a rib, a column's index, or a boulder (columns' count
 ## and up). Part as _col, 5 for a boulder, wall or rib.
+## A shelf's bench is item -3, part 3 (its edge's drop part 2, 1 where low).
 static func _top(x: float, z: float) -> Vector3:
+	var best := _top_rock(x,z)
+	for k in _ter.size():
+		var v := _terrace(k,x,z)
+		if v.x < 0.0: continue
+		if v.y == 3.0:
+			# The bench cuts back whatever rock stood there.
+			if best.x != -3.0 or best.z != 3.0 or v.x > best.y: best = Vector3(-3.0,v.x,3.0)
+		elif v.x > best.y and not (best.x == -3.0 and best.z == 3.0):
+			best = Vector3(-3.0,v.x,v.y)
+	if best.y > 0.0: best.y = minf(best.y,cut_cap(x,z))
+	return best
+
+static func _make_terraces() -> void:
+	_ter.clear()
+	for row: Array in TERRACES:
+		var pts: Array = row[0]
+		var cum := PackedFloat32Array([0.0])
+		var box := Rect2(pts[0],Vector2.ZERO)
+		for k in range(1,pts.size()):
+			cum.append(cum[k-1]+(pts[k] as Vector2).distance_to(pts[k-1]))
+			box = box.expand(pts[k])
+		var grow: float = maxf(float(row[2]),float(row[3]))+TER_JAG+(row[1] as Array).max()/TER_CLIFF+2.0
+		_ter.append({"pts": pts, "hs": row[1], "cum": cum, "len": cum[cum.size()-1], "box": box.grow(grow),
+			"inner": float(row[2]), "outer": float(row[3]), "side": float(row[4])})
+
+## A shelf's bench height (m over the meadow) at s m along it, eased.
+static func _ter_h(tr: Dictionary, s: float) -> float:
+	return (_ter_lin(tr,s-TER_EASE)+_ter_lin(tr,s)+_ter_lin(tr,s+TER_EASE))/3.0
+
+static func _ter_lin(tr: Dictionary, s: float) -> float:
+	var cum: PackedFloat32Array = tr.cum
+	var hs: Array = tr.hs
+	if s <= 0.0: return float(hs[0])
+	if s >= cum[cum.size()-1]: return float(hs[hs.size()-1])
+	var k := cum.bsearch(s)-1
+	return lerpf(float(hs[k]),float(hs[k+1]),(s-cum[k])/(cum[k+1]-cum[k]))
+
+## 0..1, the same over a joint block (every block its own draw).
+static func _jcell(x: float, z: float, id: int) -> float:
+	var n0: Vector2 = _normals[0]
+	var n1: Vector2 = _normals[1]
+	var p0: PackedFloat32Array = _planes[0]
+	var p1: PackedFloat32Array = _planes[1]
+	return _hash(p0.bsearch(x*n0.x+z*n0.y),p1.bsearch(x*n1.x+z*n1.y),id)
+
+## Shelf k at (x, z): (height, part): part 3 on the bench, 2 down its edge, 1
+## where that is low; height -1 off it.
+static func _terrace(k: int, x: float, z: float) -> Vector2:
+	var tr: Dictionary = _ter[k]
+	var p := Vector2(x,z)
+	if not (tr.box as Rect2).has_point(p): return Vector2(-1.0,0.0)
+	var pts: Array = tr.pts
+	var cum: PackedFloat32Array = tr.cum
+	var best := INF
+	var s := 0.0
+	var side := 0.0
+	var ds := PackedFloat32Array()
+	var ss := PackedFloat32Array()
+	var n := pts.size()-1
+	for i in n:
+		var a: Vector2 = pts[i]
+		var ab: Vector2 = (pts[i+1] as Vector2)-a
+		var l2 := ab.length_squared()
+		var t := (p-a).dot(ab)/l2
+		# Past the line's ends it runs on straight; between, the bends' ends.
+		var tc := clampf(t,0.0 if i > 0 else -INF,1.0 if i < n-1 else INF)
+		var d := p.distance_to(a+ab*clampf(t,0.0,1.0))
+		ds.append(d)
+		ss.append(cum[i]+tc*sqrt(l2))
+		if d < best:
+			best = d
+			side = signf(ab.x*(p.y-a.y)-ab.y*(p.x-a.x))
+	# How far along: the near segments' blended, so the bench has no seam where
+	# the nearest segment changes on a bend's inside.
+	var wsum := 0.0
+	for i in n:
+		var w := exp((best-ds[i])/3.0)
+		if w < 0.01: continue
+		s += w*ss[i]
+		wsum += w
+	s /= wsum
+	var h := _ter_h(tr,clampf(s,0.0,float(tr.len)))
+	var inner := side == float(tr.side) and s > 0.0 and s < float(tr.len)
+	var hw: float = (float(tr.inner) if inner else float(tr.outer))+(_jcell(x,z,40+k)-0.5)*TER_JAG
+	if best <= hw: return Vector2(h,3.0)
+	var v := h-(best-hw)*TER_CLIFF
+	if v <= 0.0: return Vector2(-1.0,0.0)
+	return Vector2(v,1.0 if v < TALUS_H else 2.0)
+
+static func _top_rock(x: float, z: float) -> Vector3:
 	var cols := shapes()
 	if not _box.has_point(Vector2(x,z)): return Vector3(-1.0,0.0,0.0)
 	var best := Vector3(-1.0,0.0,0.0)
@@ -987,7 +1105,6 @@ static func _top(x: float, z: float) -> Vector3:
 		else:
 			var v := _boulder(id-nc,x,z)
 			if v > best.y: best = Vector3(id,v,5.0)
-	if best.y > 0.0: best.y = minf(best.y,cut_cap(x,z))
 	return best
 
 ## How high rock may stand at (x, z) under the splits (INF away from them):
@@ -1037,6 +1154,14 @@ static func tree_keepouts() -> Array:
 		var l: Array = [a+(a-(sp[1] as Vector2)).normalized()*TREE_RUN_IN*0.5]+sp+[b+(b-(sp[sp.size()-2] as Vector2)).normalized()*TREE_RUN_IN*0.5]
 		for k in l.size()-1:
 			out.append([l[k],l[k+1],float(sk[1])+6.0])
+	# The shelves' lines, run on past both ends (benches and the way off).
+	for row: Array in TERRACES:
+		var sp: Array = row[0]
+		var a: Vector2 = sp[0]
+		var b: Vector2 = sp[sp.size()-1]
+		var l: Array = [a+(a-(sp[1] as Vector2)).normalized()*60.0]+sp+[b+(b-(sp[sp.size()-2] as Vector2)).normalized()*120.0]
+		for k in l.size()-1:
+			out.append([l[k],l[k+1],float(row[3])+10.0])
 	# The splits' floors, run on a little past both ends.
 	for ct: Array in CUTS:
 		var a := Vector2(ct[0],ct[1])
@@ -1095,6 +1220,7 @@ static func is_rock(x: float, z: float) -> bool:
 static func grassy(x: float, z: float) -> bool:
 	var t := _top(x,z)
 	if t.y < 0.5: return false
+	if t.x == -3.0: return t.z == 3.0
 	if t.x == -2.0: return wall_rise(x,z) >= t.y
 	if t.x < 0.0 or int(t.x) >= _cols.size(): return false
 	if t.z == 3.0: return true
@@ -1191,7 +1317,7 @@ static func trees() -> Array:
 			tries += 1
 			var a := rng.randf()*TAU
 			var p := Vector2(row[0],row[1])+Vector2(tiers[o],tiers[o+1])+Vector2(cos(a)*float(row[7]),sin(a))*sqrt(rng.randf())*top_r*0.8
-			if not grassy(p.x,p.y) or is_rock(p.x,p.y): continue
+			if not grassy(p.x,p.y) or is_rock(p.x,p.y) or _top(p.x,p.y).x != float(i): continue
 			out.append({"at": Vector3(p.x,height(p.x,p.y),p.y), "tall": rng.randf_range(TREE_TALL.x,TREE_TALL.y)*rng.randf_range(0.5,0.85), "where": "top"})
 			placed += 1
 	# On the ledges, where soil gathers: a few small ones.
@@ -1301,6 +1427,10 @@ static func ground(x: float, z: float) -> Color:
 		var so := smoothstep(0.5,0.8,tongue(x,z))*(1.0-smoothstep(0.6,3.5,t.y))
 		return Color(0.0,sc*(1.0-so),so)
 	var flat := smoothstep(SOIL_FLAT.x,SOIL_FLAT.y,normal(x,z).y)
+	if t.x == -3.0:
+		# A shelf: grass on its bench and ramp, stone down its edge.
+		var so := flat if part == 3 else 0.0
+		return Color(1.0-so,0.0,so)
 	if t.x == -2.0 or t.x >= _cols.size():
 		# A block, a rib or the low wall: stone, scree round its foot, grass
 		# on the low wall's flat crest.
