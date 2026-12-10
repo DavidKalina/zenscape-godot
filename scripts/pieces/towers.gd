@@ -149,10 +149,12 @@ const TERRACES := [
 	 [0.0,12.0,15.0,15.0,15.0,15.0,17.7,21.8,25.8,29.9,34.0,38.1,40.0,40.0,40.0,40.0,40.0],35.0,15.0,-1.0],
 	# The fin wall's face toward the close leg, south to north: a ramp from the
 	# meadow south of Q3, a bench at 18 m along Q3 and Q2, then rising rock to
-	# rock across the splits (each gap a hop): Q1 at 24, A at 31, P2 and P1
-	# at 34, off P1's north end over the close leg's bend.
+	# rock across the splits (each gap a hop): Q1 at 24, A at 31, then a
+	# step down to P2 and P1 at 18 (a held line sinks ~13 m crossing P2|A,
+	# so a climb onto P2 ran it into P2's wall), off P1's north end over the
+	# close leg's bend.
 	[[Vector2(80.0,-310.0),Vector2(90.0,-250.0),Vector2(96.0,-200.0),Vector2(96.0,-120.0),Vector2(96.0,-85.0),Vector2(96.0,-50.0),Vector2(96.0,-15.0),Vector2(96.0,20.0),Vector2(96.0,60.0),Vector2(96.0,95.0),Vector2(96.0,125.0)],
-	 [0.0,8.0,18.0,18.0,20.0,24.0,28.0,31.0,34.0,34.0,34.0],9.0,8.0,-1.0,14.0],
+	 [0.0,8.0,18.0,18.0,20.0,24.0,28.0,31.0,18.0,18.0,18.0],9.0,8.0,-1.0,14.0],
 	# B's face toward the main lane's south leg, south to north: a ramp from
 	# the meadow to a bench at 24 m on B's south half, across B's split (a
 	# hop) to 28 m on its north half, off the north end (short of the Q1|Q2
@@ -1030,17 +1032,18 @@ static func _top(x: float, z: float) -> Vector3:
 ## line, `along` m along it. Columns WALL_COL m wide (wandering), parted by
 ## flat-backed slots WALL_SLOT m wide and WALL_GROOVE m deep (square, so a
 ## rim breaks in blocks; a V groove's point drew as a thin tooth in the rim),
-## each column standing its own way out or in by up to WALL_STAND m; sheer
+## each column standing back its own way by up to WALL_STAND m (most far
+## back, a few forward); sheer
 ## WALL_SHEER m per m for WALL_LEDGE m, then a ledge WALL_SHELF m deep.
 const WALL_COL := 7.0
-const WALL_GROOVE := 1.8
-const WALL_SLOT := 2.4
+const WALL_GROOVE := 3.2
+const WALL_SLOT := 3.0
 ## The slot's sides: m along over which it reaches its depth.
 const WALL_SLOT_EDGE := 0.6
-const WALL_STAND := 2.2
-const WALL_SHEER := 7.0
+const WALL_STAND := 4.0
+const WALL_SHEER := 9.0
 const WALL_LEDGE := 18.0
-const WALL_SHELF := 2.5
+const WALL_SHELF := 3.5
 ## The least it climbs per metre in, on average (for a quick reject).
 const WALL_MEAN := WALL_LEDGE/(WALL_LEDGE/WALL_SHEER+WALL_SHELF+WALL_GROOVE+WALL_STAND)
 
@@ -1051,7 +1054,10 @@ static func _wall_cap(u: float, along: float, sd: float) -> float:
 	var off := absf(f-col)*WALL_COL
 	var slot := WALL_GROOVE*clampf((WALL_SLOT*0.5+WALL_SLOT_EDGE-off)/WALL_SLOT_EDGE,0.0,1.0)
 	var c := floorf(f)
-	u -= slot+WALL_STAND*_hash(int(c),int(sd*13.0),17)
+	# Most columns stand well back; the few that stand forward read as large
+	# blocks.
+	var hb := 1.0-_hash(int(c),int(sd*13.0),17)
+	u -= slot+WALL_STAND*(1.0-hb*hb)
 	if u <= 0.0: return 0.0
 	var per := WALL_LEDGE/WALL_SHEER+WALL_SHELF
 	var k := floorf(u/per)
