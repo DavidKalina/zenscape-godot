@@ -353,6 +353,9 @@ static func _hash(a: float, k: int) -> float:
 ## of its run) that catches the light; the ledges' heights wander along the
 ## range, so their lines dip and rise like the beds, not ruled.
 const LEDGE := 20.0
+## Within x m (along the range) of a gap's or the notch's edge the back slope
+## steps fully, easing to none by y m.
+const BACK_STEP_NEAR := Vector2(70.0, 170.0)
 const LEDGE_FLAT := 0.42
 static func ledges(fall: float, u: float, k: int) -> float:
 	var q := fall/LEDGE+0.35*sin(u*0.011+k*1.3)+0.15*sin(u*0.037+k)
@@ -437,6 +440,14 @@ static func slab(i: int, u: float, v: float, jd := 0.0) -> float:
 	# A joint nicks the crest and runs on down the back slope as a gully.
 	c -= jd*CREST_NICK
 	var back := c+d*_TAN_BACK
+	# Near a gap or the notch (where a line passes close), the back slope
+	# steps down in ledges (ledges(): steep rock, then a flat that carries
+	# grass), not one unbroken tilted sheet. Only cut back, never out.
+	if d < 0.0:
+		var near := maxf(1.0-smoothstep(BACK_STEP_NEAR.x,BACK_STEP_NEAR.y,into_segment(u)),1.0-smoothstep(BACK_STEP_NEAR.x,BACK_STEP_NEAR.y,absf(u-NOTCH_U)-NOTCH_FLAT))
+		if near > 0.0:
+			var fall := -d*_TAN_BACK
+			back = c-lerpf(fall,ledges(fall,u,7),near*smoothstep(4.0,14.0,fall))
 	if d < 0.0: back -= jd*GULLY*smoothstep(0.0,20.0,-d*_TAN_BACK)
 	# The face side steps down in benches to a scree apron; the joints' chutes
 	# cut it back (the walls deeply, the treads barely) below the crest.
@@ -517,12 +528,48 @@ static func boulders(u: float, v: float) -> float:
 
 ## The notch's cap at (u, v): the range is cut down to it. A V with a
 ## rounded bottom, its floor highest at v = NOTCH_V and falling away both ways
-## as a ravine down the back slope and the face's apron.
+## as a ravine down the back slope and the face's apron. Its walls are built
+## like the faces' (blocks(), ledges()): set back in jointed blocks along the
+## notch, broken into steps that catch the light, and stood back at one or
+## two broad ledges that carry grass. (As one V they were two smooth sheets
+## from the floor to the sky.) Every term only stands a wall back, so the
+## floor keeps its width and a line through it its clearance.
 static func notch_cap(u: float, v: float) -> float:
 	var nv := v-NOTCH_V
 	var bottom := NOTCH_FLOOR-maxf(-nv,0.0)*NOTCH_DROP_BACK-maxf(nv,0.0)*NOTCH_DROP_FACE
+	return bottom+notch_wall(u,v).x
+
+## How far (m local u) a notch wall stands back in blocks; the broad ledges:
+## [height over the floor, width] (local m); the steps' height and the share
+## of each step's run that is its flat.
+const NOTCH_SET := 12.0
+const NOTCH_LEDGES := [[20.0, 22.0], [50.0, 16.0]]
+const NOTCH_STEP := 15.0
+const NOTCH_STEP_FLAT := 0.45
+
+## A notch wall's height over the floor at (u, v) (x) and 1 on a broad
+## ledge's flat (y).
+static func notch_wall(u: float, v: float) -> Vector2:
+	var side := 0 if u < NOTCH_U else 1
 	var a := maxf(absf(u-NOTCH_U)-NOTCH_FLAT,0.0)
-	return bottom+(sqrt(a*a+NOTCH_ROUND*NOTCH_ROUND)-NOTCH_ROUND)*_TAN_NOTCH
+	# Jointed blocks along the notch: each stands back its own amount.
+	a = maxf(a-NOTCH_SET*(0.5+0.5*blocks(v,4+side)/BLOCK_OUT),0.0)
+	# The broad ledges: the wall above each stands back its width (their
+	# heights wander along the notch, a little differently each side).
+	var ledge := 0.0
+	for l: Array in NOTCH_LEDGES:
+		var hl := float(l[0])*(1.0+0.15*sin(v*0.023+side*2.1))
+		var al := sqrt(pow(hl/_TAN_NOTCH+NOTCH_ROUND,2.0)-NOTCH_ROUND*NOTCH_ROUND)
+		if a > al:
+			ledge = maxf(ledge,smoothstep(float(l[1]),float(l[1])-4.0,a-al)*smoothstep(0.5,3.0,a-al))
+			a = maxf(a-float(l[1]),al)
+	var w := (sqrt(a*a+NOTCH_ROUND*NOTCH_ROUND)-NOTCH_ROUND)*_TAN_NOTCH
+	# Steps: a steep riser, then a narrow level ledge; their heights wander.
+	var wob := 0.5+0.3*sin(v*0.017+side*1.7)+0.15*sin(v*0.051+side)
+	var q := w/NOTCH_STEP+wob
+	var n := floorf(q)
+	var st := maxf(NOTCH_STEP*(n+smoothstep(NOTCH_STEP_FLAT,1.0,q-n)-wob),0.0)
+	return Vector2(lerpf(w,st,smoothstep(3.0,10.0,w)),ledge)
 
 ## The range's height over the meadow at (u, v) and the slab that makes it
 ## (-2 the low ridge under them).
@@ -654,8 +701,9 @@ static func tint(x: float, z: float) -> float:
 	if r.x < 1.0: return 0.0
 	# The notch's walls: the slabs' stone, cut, down to its floor.
 	var cut := notch_cap(f.x,f.y)
-	var a := maxf(absf(f.x-NOTCH_U)-NOTCH_FLAT,0.0)
-	var wall := smoothstep(NOTCH_ROUND*0.5,NOTCH_ROUND*1.5,a)*smoothstep(cut-1.0,cut-0.2,r.x+FOOT)
+	var nw := notch_wall(f.x,f.y)
+	# (Not on the floor, nor on a broad ledge: those carry grass.)
+	var wall := smoothstep(0.5,2.0,nw.x)*(1.0-nw.y)*smoothstep(cut-1.0,cut-0.2,r.x+FOOT)
 	wall *= smoothstep(6.0,14.0,r.x)
 	if r.y < 0.0: return wall
 	var i := int(r.y)
