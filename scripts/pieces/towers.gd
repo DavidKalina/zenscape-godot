@@ -136,7 +136,9 @@ const CUT_WANDER := 0.45
 ## flown), heights (m over the meadow at each point, eased over TER_EASE m
 ## either way), inner half (m toward the rock: the bench cuts back into the
 ## tower this far, so the wall above stands back), outer half (m), rock side
-## (+1 the rock on the line's left, -1 on its right)]. Past its edges a bench
+## (+1 the rock on the line's left, -1 on its right), shave (optional, m: rock
+## on the open side within this far of the edge is cut down to the bench's
+## face, so a bench carved into a face leaves no lip)]. Past its edges a bench
 ## drops in columns and ledges (_wall_cap); each edge steps in and out by up to TER_JAG m
 ## joint block by joint block, so the wall above and the face below break
 ## along the joints like the towers' own faces.
@@ -145,6 +147,18 @@ const TERRACES := [
 	# at 15 m, a second ramp to one at 40 m, off its north end toward F.
 	[[Vector2(-208.0,-16.0),Vector2(-264.3,-36.5),Vector2(-283.5,-40.7),Vector2(-303.0,-39.9),Vector2(-321.7,-34.0),Vector2(-338.2,-23.5),Vector2(-351.4,-9.0),Vector2(-360.5,8.3),Vector2(-364.7,27.5),Vector2(-363.9,47.0),Vector2(-358.0,65.7),Vector2(-347.5,82.2),Vector2(-333.0,95.4),Vector2(-315.7,104.5),Vector2(-296.5,108.7),Vector2(-277.0,107.9),Vector2(-258.3,102.0)],
 	 [0.0,12.0,15.0,15.0,15.0,15.0,17.7,21.8,25.8,29.9,34.0,38.1,40.0,40.0,40.0,40.0,40.0],35.0,15.0,-1.0],
+	# The fin wall's face toward the close leg, south to north: a ramp from the
+	# meadow south of Q3, a bench at 18 m along Q3 and Q2, then rising rock to
+	# rock across the splits (each gap a hop): Q1 at 24, A at 31, P2 and P1
+	# at 34, off P1's north end over the close leg's bend.
+	[[Vector2(80.0,-310.0),Vector2(90.0,-250.0),Vector2(96.0,-200.0),Vector2(96.0,-120.0),Vector2(96.0,-85.0),Vector2(96.0,-50.0),Vector2(96.0,-15.0),Vector2(96.0,20.0),Vector2(96.0,60.0),Vector2(96.0,95.0),Vector2(96.0,125.0)],
+	 [0.0,8.0,18.0,18.0,20.0,24.0,28.0,31.0,34.0,34.0,34.0],9.0,8.0,-1.0,14.0],
+	# B's face toward the main lane's south leg, south to north: a ramp from
+	# the meadow to a bench at 24 m on B's south half, across B's split (a
+	# hop) to 28 m on its north half, off the north end (short of the Q1|Q2
+	# line, which passes north of B).
+	[[Vector2(2.0,-310.0),Vector2(-12.0,-270.0),Vector2(-24.0,-235.0),Vector2(-30.0,-205.0),Vector2(-30.0,-160.0),Vector2(-31.0,-125.0)],
+	 [0.0,9.0,17.0,24.0,26.0,28.0],10.0,10.0,1.0,14.0],
 ]
 const TER_JAG := 8.0
 const TER_EASE := 14.0
@@ -1048,7 +1062,8 @@ static func _make_terraces() -> void:
 			box = box.expand(pts[k])
 		var grow: float = maxf(float(row[2]),float(row[3]))+TER_JAG+(row[1] as Array).max()/WALL_MEAN+WALL_GROOVE+WALL_STAND+2.0
 		_ter.append({"pts": pts, "hs": row[1], "cum": cum, "len": cum[cum.size()-1], "box": box.grow(grow),
-			"inner": float(row[2]), "outer": float(row[3]), "side": float(row[4])})
+			"inner": float(row[2]), "outer": float(row[3]), "side": float(row[4]),
+			"shave": float(row[5]) if row.size() > 5 else 0.0})
 
 ## A shelf's bench height (m over the meadow) at s m along it, eased.
 static func _ter_h(tr: Dictionary, s: float) -> float:
@@ -1115,6 +1130,8 @@ static func _terrace(k: int, x: float, z: float) -> Vector3:
 	# Toward the rock: the wall over the bench; away: the bench's own face.
 	var cap := h+_wall_cap(u,s,7.0+k) if inner else INF
 	var v := h-_wall_cap(u,s,3.0+k)
+	# The open side of a bench carved into a face: no rock stands over its face.
+	if not inner and u < float(tr.shave): cap = maxf(v,0.0)
 	if v >= h: return Vector3(h,3.0,cap)
 	if v <= 0.0: return Vector3(-1.0,0.0,cap)
 	return Vector3(v,1.0 if v < TALUS_H else 2.0,cap)
