@@ -782,6 +782,10 @@ static func _scree(x: float, z: float, talus: float) -> float:
 	var patch := 0.5*sin(x*0.13+z*0.07)*sin(z*0.11-x*0.05)+0.3*sin(x*0.37+1.0)*sin(z*0.29)
 	return smoothstep(1.0,TALUS_ROCK,talus-TONGUE*0.7*_tongue(x,z)+4.0*patch)
 
+## The slope (the ground's normal y) soil eases out between: none below
+## x, full from y.
+const SOIL_STEEP := Vector2(0.8,0.88)
+
 ## The piece's ground in a map: Color(granite, scree, soil, 0). Bare granite
 ## on the domes, scree on the talus and the gully's cone, soil (grass) on
 ## the ledges, the gully's floor, the top's pocket and its gentle drifts; the
@@ -791,6 +795,11 @@ static func ground(x: float, z: float) -> Color:
 	var st := tint_of(p)
 	var sc := _scree(x,z,p.w)
 	var so := maxf(soil(x,z),_top_soil(x,z))
+	# Soil only where the rock is gentle enough to hold it: on the gully's
+	# steep floor and the face's walls it drew as grass paint smeared down
+	# the slope (the ground's paint is projected from above), half bare at
+	# the shader's steepness cut.
+	if so > 0.0: so *= smoothstep(SOIL_STEEP.x,SOIL_STEEP.y,normal(x,z).y)
 	var b := boulder(x,z)
 	if b > 1.0:
 		st = maxf(st,smoothstep(1.0,2.5,b))
@@ -815,24 +824,40 @@ static func lift(x: float, z: float) -> float:
 
 ## The bay dug under the face's south half (m down), so the water runs along
 ## the whole face: from the talus's outer foot (DIG_U from the face's line,
-## eased in) out past the reach's east edge, over the face's south half
+## eased in) out to DIG_EAST, over the face's south half
 ## (DIG_Z: eased in, full, full, eased out, local z). The Lake aqueduct's
 ## land end (AQUEDUCT_KEEP: local x, z, kept radius, eased over) keeps its
-## ground, an islet. DIG_D is deep enough to take the map's shore meadow
+## ground, a low islet. DIG_D is deep enough to take the map's shore meadow
 ## there (-14 to -35 m) under the lake's -40.
 const DIG_D := 44.0
 const DIG_U := Vector2(35.0,120.0)
 const DIG_Z := Vector4(-150.0,-60.0,250.0,340.0)
-const AQUEDUCT_KEEP := Vector4(438.0,123.0,22.0,60.0)
+const AQUEDUCT_KEEP := Vector4(432.0,131.0,22.0,60.0)
+## The islet's top dug this far (m): a low islet a few metres over the water
+## (the map's ground there is -18), with banks the grass holds, not a knob.
+const AQUEDUCT_ISLET_DIG := 13.0
+## The bay's east end (local x): full to DIG_EAST.x, eased out by DIG_EAST.y
+## (wandering by DIG_EAST_WANDER), so it meets the map's lake and south shore
+## in a slope, not a wall on the reach's edge; it takes the map's shoal by
+## the aqueduct's arch under the water.
+const DIG_EAST := Vector2(560.0,680.0)
+const DIG_EAST_WANDER := 22.0
 static func dig(x: float, z: float) -> float:
 	if z <= DIG_Z.x or z >= DIG_Z.w: return 0.0
+	var xe := x+DIG_EAST_WANDER*sin(z*0.027+0.6)*sin(z*0.011+1.9)
+	if xe >= DIG_EAST.y: return 0.0
 	var u := x-face_x(clampf(z,-480.0,300.0))
 	if u <= DIG_U.x: return 0.0
 	var w := smoothstep(DIG_U.x,DIG_U.y,u)*smoothstep(DIG_Z.x,DIG_Z.y,z)*smoothstep(DIG_Z.w,DIG_Z.z,z)
 	# The shore line wanders, not ruled along the face.
 	w *= 1.0-0.25*smoothstep(0.3,1.0,sin(z*0.041+1.2)*sin(z*0.017))*(1.0-smoothstep(DIG_U.y,DIG_U.y+40.0,u))
-	var d := Vector2(x-AQUEDUCT_KEEP.x,z-AQUEDUCT_KEEP.y).length()
-	w *= smoothstep(AQUEDUCT_KEEP.z,AQUEDUCT_KEEP.z+AQUEDUCT_KEEP.w,d)
+	# The islet's outline wanders (not a ruled circle), tucked in on the side
+	# toward the arch the branch flies through.
+	var o := Vector2(x-AQUEDUCT_KEEP.x,z-AQUEDUCT_KEEP.y)
+	var a := o.angle()
+	var d := o.length()/(1.0+0.12*sin(a*3.0+1.0)+0.07*sin(a*5.0+2.3))
+	w *= lerpf(AQUEDUCT_ISLET_DIG/DIG_D,1.0,smoothstep(AQUEDUCT_KEEP.z,AQUEDUCT_KEEP.z+AQUEDUCT_KEEP.w,d))
+	w *= smoothstep(DIG_EAST.y,DIG_EAST.x,xe)
 	return DIG_D*w
 
 ## --- The map's ground levelled (land_pieces.gd `level`; the Nahanni row only) ---
@@ -859,8 +884,43 @@ const LEVEL_SWELL := 2.0
 ## The map's mounds in the lake by the aqueduct branch (its shallows' bar
 ## and boulders), taken under the water: local x, z, full radius, eased
 ## over, the world height.
-const LEVEL_SPOTS := [[501.0,4.0,30.0,24.0,-47.0],[514.0,36.0,30.0,24.0,-47.0],[557.7,61.2,16.0,18.0,-47.0],
-	[554.4,-66.0,16.0,18.0,-47.0]]
+## None now: the bay's dig reaches them (DIG_EAST).
+const LEVEL_SPOTS := []
+
+## The strand under the face leg: the leg runs over the talus's outer toe
+## (the bay's dig eases in there), so a strip of shallow water is drawn under
+## it to STRAND_Y, the talus rising out of it on the face's side. Knots: local
+## x, z (the leg's line); full STRAND_HALF local m either side, eased out over
+## STRAND_BLEND (narrow, so the talus still stands beside), and in and out
+## over STRAND_ENDS at the ends, where it meets the beach and the bay.
+const STRAND := [Vector2(284.0,-290.0),Vector2(275.0,-210.0),Vector2(266.0,-130.0),Vector2(258.0,-50.0),
+	Vector2(270.0,15.0),Vector2(288.0,80.0),Vector2(298.0,150.0),Vector2(305.0,215.0),Vector2(308.0,260.0)]
+const STRAND_Y := -41.2
+const STRAND_HALF := 13.0
+const STRAND_BLEND := 22.0
+const STRAND_ENDS := 50.0
+
+## The nearest point of a polyline (Vector2 or Vector3 knots, xz in x, y) to
+## p: Vector4(distance, run along it to there, its whole run, share along that
+## segment) and the segment's index in `seg`.
+static func _near(line: Array, p: Vector2, seg: Array) -> Vector4:
+	var d := INF
+	var at := 0.0
+	var run := 0.0
+	var share := 0.0
+	for k in line.size()-1:
+		var a2 := Vector2(line[k].x,line[k].y)
+		var ab := Vector2(line[k+1].x,line[k+1].y)-a2
+		var l := ab.length()
+		var t := clampf((p-a2).dot(ab)/(l*l),0.0,1.0)
+		var dd := p.distance_to(a2+ab*t)
+		if dd < d:
+			d = dd
+			at = run+t*l
+			share = t
+			seg[0] = k
+		run += l
+	return Vector4(d,at,run,share)
 
 static func level(x: float, z: float) -> Vector2:
 	var p := Vector2(x,z)
@@ -868,28 +928,20 @@ static func level(x: float, z: float) -> Vector2:
 	for s: Array in LEVEL_SPOTS:
 		var w := 1.0-smoothstep(float(s[2]),float(s[2])+float(s[3]),p.distance_to(Vector2(s[0],s[1])))
 		if w > best.x: best = Vector2(w,float(s[4]))
-	var d := INF
-	var at := 0.0
-	var tgt := 0.0
-	var run := 0.0
-	for k in LEVEL_LINE.size()-1:
-		var a: Vector3 = LEVEL_LINE[k]
-		var b: Vector3 = LEVEL_LINE[k+1]
-		var a2 := Vector2(a.x,a.y)
-		var ab := Vector2(b.x,b.y)-a2
-		var l := ab.length()
-		var t := clampf((p-a2).dot(ab)/(l*l),0.0,1.0)
-		var dd := p.distance_to(a2+ab*t)
-		if dd < d:
-			d = dd
-			at = run+t*l
-			tgt = lerpf(a.z,b.z,t)
-		run += l
-	var blend := LEVEL_BLEND*(1.0+0.35*sin(at*0.019+1.1)*sin(at*0.051+1.3))
-	var w := (1.0-smoothstep(LEVEL_HALF,LEVEL_HALF+blend,d))*smoothstep(0.0,LEVEL_ENDS,at)*smoothstep(0.0,LEVEL_ENDS,run-at)
+	var seg := [0]
+	var n := _near(LEVEL_LINE,p,seg)
+	var a: Vector3 = LEVEL_LINE[seg[0]]
+	var b: Vector3 = LEVEL_LINE[seg[0]+1]
+	var tgt := lerpf(a.z,b.z,n.w)
+	var blend := LEVEL_BLEND*(1.0+0.35*sin(n.y*0.019+1.1)*sin(n.y*0.051+1.3))
+	var w := (1.0-smoothstep(LEVEL_HALF,LEVEL_HALF+blend,n.x))*smoothstep(0.0,LEVEL_ENDS,n.y)*smoothstep(0.0,LEVEL_ENDS,n.z-n.y)
 	if w > best.x:
 		tgt += LEVEL_SWELL*4.0*w*(1.0-w)*sin(x*0.047+2.0*sin(z*0.031))*sin(z*0.053+1.7*sin(x*0.029))
 		best = Vector2(w,tgt)
+	n = _near(STRAND,p,seg)
+	var sb := STRAND_BLEND*(1.0+0.3*sin(n.y*0.043+0.7))
+	w = (1.0-smoothstep(STRAND_HALF,STRAND_HALF+sb,n.x))*smoothstep(0.0,STRAND_ENDS,n.y)*smoothstep(0.0,STRAND_ENDS,n.z-n.y)
+	if w > best.x: best = Vector2(w,STRAND_Y)
 	return best
 
 static func level_reach() -> Array:
@@ -899,20 +951,24 @@ static func level_reach() -> Array:
 		lo = lo.min(Vector2(v.x,v.y))
 		hi = hi.max(Vector2(v.x,v.y))
 	var m := LEVEL_HALF+LEVEL_BLEND*1.35
-	var out: Array = [Rect2(lo-Vector2(m,m),hi-lo+Vector2(m,m)*2.0)]
+	var box := Rect2(lo-Vector2(m,m),hi-lo+Vector2(m,m)*2.0)
+	# The strand in the same grid (two grids over one point would both pull).
+	m = STRAND_HALF+STRAND_BLEND*1.3
+	for v: Vector2 in STRAND: box = box.merge(Rect2(v-Vector2(m,m),Vector2(m,m)*2.0))
+	var out: Array = [box]
 	lo = Vector2(INF,INF)
 	hi = -lo
 	for s: Array in LEVEL_SPOTS:
 		var r := float(s[2])+float(s[3])
 		lo = lo.min(Vector2(s[0],s[1])-Vector2(r,r))
 		hi = hi.max(Vector2(s[0],s[1])+Vector2(r,r))
-	out.append(Rect2(lo,hi-lo))
+	if not LEVEL_SPOTS.is_empty(): out.append(Rect2(lo,hi-lo))
 	return out
 
 ## The local box `rise` is 0 outside of (east far enough for the dig).
 static func reach() -> Rect2:
 	var x0 := SHOULDER.x-SHOULDER_RUN*1.1
-	var x1 := TOP.x+FACE_OFF+260.0
+	var x1 := maxf(TOP.x+FACE_OFF+260.0,DIG_EAST.y+DIG_EAST_WANDER)
 	var z0 := TOP.y-NORTH_RUN*1.15-40.0
 	var z1 := TOP.y+SOUTH_RUN*1.1+60.0
 	return Rect2(x0,z0,x1-x0,z1-z0)
