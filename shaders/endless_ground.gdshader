@@ -636,6 +636,10 @@ varying vec4 land_shape;
 // and z its scree (CUSTOM0.zw there, not a flow), each times x; the stone's
 // colour is the vertex colour there.
 varying vec3 piece_paint;
+// A piece's beds' offset (m) there: its bed level is the height less this
+// (CUSTOM1.y, the river's width, none on a piece). 0 lays the beds level; a
+// piece whose beds dip (land_pieces.gd from its `bed_offset`) tilts them.
+varying float piece_bed;
 
 void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -648,6 +652,8 @@ void vertex() {
 	river_flow = (CUSTOM0.zw * 2.0 - 1.0) * 4.0;
 	float piece_on = smoothstep(1400.0, 1900.0, CUSTOM1.x);
 	piece_paint = vec3(piece_on, CUSTOM0.z * piece_on, CUSTOM0.w * piece_on);
+	piece_bed = piece_on > 0.5 ? CUSTOM1.y : 0.0;
+	if (piece_on > 0.5) river.y = 0.0;
 	river_flow *= 1.0 - piece_on;
 	river_frame = river_live > 0.5 ? CUSTOM2 : vec4(0.0);
 	land_shape = CUSTOM3;
@@ -1792,15 +1798,16 @@ void fragment() {
 		float mott = er_tnoise(p / 4.5 + vec3(3.0, 9.0, 1.0));
 		float fleck = er_tnoise(p / 0.45 + vec3(1.0, 2.0, 7.0));
 		granite *= (0.9 + 0.2 * mott) * mix(1.0, 0.85 + 0.3 * fleck, near_g);
-		// A warm stone is bedded: thin layers by height, each its own tone,
-		// their seams dark, warped gently so they are not ruled lines (the
-		// piece's own bands, its `shade`, carry the beds' tilt).
+		// A warm stone is bedded: thin layers by its bed level (the height less
+		// the piece's bed offset, piece_bed, so they dip with its slabs), each
+		// its own tone, their seams dark, warped gently so they are not ruled
+		// lines.
 		if (warm_k > 0.01) {
 			float bw = (er_vnoise(p / 37.0 + vec3(2.0, 7.0, 5.0)) - 0.5) * 3.0 + (er_vnoise(p / 9.0 + vec3(6.0, 3.0, 1.0)) - 0.5) * 0.35;
 			float beds = 0.0;
 			for (int k = 0; k < 2; k++) {
 				float th = PIECE_BEDS[k];
-				float lq = p.y / th + bw * (k == 0 ? 1.0 : 0.4) + float(k) * 0.37;
+				float lq = (p.y - piece_bed) / th + bw * (k == 0 ? 1.0 : 0.4) + float(k) * 0.37;
 				float li = floor(lq);
 				float lf = lq - li;
 				float see = 1.0 - smoothstep(0.15, 0.6, fpk / th);
