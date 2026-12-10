@@ -1028,11 +1028,15 @@ static func _top(x: float, z: float) -> Vector3:
 ## A wall cut fresh through the rock (a split's, a shelf's) breaks like the
 ## towers' own faces: how high rock may stand u m in from the wall's foot
 ## line, `along` m along it. Columns WALL_COL m wide (wandering), parted by
-## grooves WALL_GROOVE m deep and each standing its own way out or in by up
-## to WALL_STAND m; sheer WALL_SHEER m per m for WALL_LEDGE m, then a ledge
-## WALL_SHELF m deep.
+## flat-backed slots WALL_SLOT m wide and WALL_GROOVE m deep (square, so a
+## rim breaks in blocks; a V groove's point drew as a thin tooth in the rim),
+## each column standing its own way out or in by up to WALL_STAND m; sheer
+## WALL_SHEER m per m for WALL_LEDGE m, then a ledge WALL_SHELF m deep.
 const WALL_COL := 7.0
 const WALL_GROOVE := 1.8
+const WALL_SLOT := 2.4
+## The slot's sides: m along over which it reaches its depth.
+const WALL_SLOT_EDGE := 0.6
 const WALL_STAND := 2.2
 const WALL_SHEER := 7.0
 const WALL_LEDGE := 18.0
@@ -1042,10 +1046,12 @@ const WALL_MEAN := WALL_LEDGE/(WALL_LEDGE/WALL_SHEER+WALL_SHELF+WALL_GROOVE+WALL
 
 static func _wall_cap(u: float, along: float, sd: float) -> float:
 	var f := along/WALL_COL+0.35*sin(along*0.09+sd)
-	var col := floorf(f)
-	var fr := f-col
-	var e := 2.0*fr-1.0
-	u -= WALL_GROOVE*e*e+WALL_STAND*_hash(int(col),int(sd*13.0),17)
+	var col := floorf(f+0.5)
+	# Metres along to the nearest slot (column edge); the slot is centred there.
+	var off := absf(f-col)*WALL_COL
+	var slot := WALL_GROOVE*clampf((WALL_SLOT*0.5+WALL_SLOT_EDGE-off)/WALL_SLOT_EDGE,0.0,1.0)
+	var c := floorf(f)
+	u -= slot+WALL_STAND*_hash(int(c),int(sd*13.0),17)
 	if u <= 0.0: return 0.0
 	var per := WALL_LEDGE/WALL_SHEER+WALL_SHELF
 	var k := floorf(u/per)
