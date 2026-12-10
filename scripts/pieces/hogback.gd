@@ -110,10 +110,11 @@ const BENCH_WOBBLE := 12.0
 const CREST_BACK := 45.0
 const CREST_BACK_TALL := 0.4
 const CREST_TALL := 110.0
-## The short side of a crest (down into a gap) breaks in steps this tall (m).
-## (22 m steps on a fall this steep came out a few metres wide each: from
-## the meadow a comb of thin teeth along the crest. Now a few broad breaks.)
-const END_STEP := 48.0
+## The short side of a crest (down into a gap) breaks in steps about this
+## long (m along the range), each a flat END_FLAT of its run, then a riser.
+const END_RUN := 30.0
+const END_FLAT := 0.62
+const END_TOE := 0.6
 ## The beds' gentle warp along the range (m): the bands are not ruled lines.
 const BED_WARP := 5.0
 ## The apron under the bare face (scree and grass), at APRON_DEG degrees.
@@ -301,15 +302,19 @@ static func stairs(c: float, u: float, d: float, e: float, talus: float) -> floa
 	var last_front := 1.0e9
 	var last_h := 0.0
 	var last_min := 0.0
+	# Every bench stays in the chain however low its ramp brings it (its
+	# tread just flattens out under 6 m), so the walls above keep their
+	# setbacks where a ramp runs out. (Dropped under 0.5 m, the mid bench
+	# and the crest's wall jumped out across the low one at a gap's edge:
+	# a sheet up to 40 m tall once the short side reached the gap tall.)
 	for k in BENCHES.size():
 		var b: Array = BENCHES[k]
 		var h := minf(float(b[0]),float(b[2])*c)
 		if float(b[3]) > 0.0: h = minf(h,maxf(e-float(b[4]),0.0)*float(b[3]))
-		if h <= 0.5: continue
 		var front := float(b[1])+BENCH_WOBBLE*(sin(u*0.023+k*2.1)+0.5*sin(u*0.061+k*0.7))
 		if k > 0: front += blocks(u,k)
 		front = minf(front,last_front-last_min-maxf(h-last_h,0.0)/_TAN_FACE)
-		var s := h+(front-d)*TREAD
+		var s := h+(front-d)*TREAD*smoothstep(0.0,6.0,h)
 		if d >= front:
 			if k == 0: s = h-(d-front)*_TAN_APRON*(1.0-talus)
 			else: s = h-ledges((d-front)*_TAN_FACE,u,k)
@@ -318,7 +323,7 @@ static func stairs(c: float, u: float, d: float, e: float, talus: float) -> floa
 		last_h = h
 		last_min = float(TREAD_MIN[k])
 	var wall := -CREST_BACK-CREST_BACK_TALL*maxf(c-CREST_TALL,0.0)+blocks(u,BENCHES.size())
-	if last_h > 0.0: wall = minf(wall,last_front-last_min-(c-last_h)/_TAN_FACE)
+	wall = minf(wall,last_front-last_min-maxf(c-last_h,0.0)/_TAN_FACE)
 	var top := c+(wall-d)*_TAN_FACE
 	if d > wall: top = c-ledges((d-wall)*_TAN_FACE,u,BENCHES.size())
 	return maxf(best,top)
@@ -386,15 +391,29 @@ static func crest(i: int, u: float, shift := 0.0) -> float:
 	if long_side:
 		var tail := float(row[7])
 		h = float(row[2])*(tail+(1.0-tail)*t*(1.0+k*(1.0-t)))
-		var cut := minf(s,1.0-s)*float(row[1])*_TAN_END
+		# Measured to the long side's own end only. (minf(s, 1-s) also cut it
+		# toward the short side's far end: on a slab whose point stands near
+		# that end the long side was lopped to below the point just short of
+		# it, and the short side stood up past it as a thin blade, a cliff
+		# up to 20 m running down both slopes; with the ends' wobble across
+		# the range a row of thin spikes on the skyline.)
+		var cut := (s if s < p else 1.0-s)*float(row[1])*_TAN_END
 		# A smooth min (4 m): the broken edge a little round.
 		var g := clampf(0.5+0.5*(cut-h)/4.0,0.0,1.0)
 		h = lerpf(cut,h,g)-4.0*g*(1.0-g)
 	else:
+		# Broken in steps, not one smooth cone: broad flats, steep risers,
+		# stepped along the range (a whole number of END_RUN-ish steps from
+		# the point to the end, the last riser down to a toe at the ground,
+		# END_TOE of a step long, so a gap keeps its width). (Stepped
+		# by height, a fall this steep gave flats a few metres wide: from the
+		# meadow a comb of thin teeth down the short side.)
+		var run := (1.0-p if s >= p else p)*float(row[1])
+		var steps := maxf(roundf(run/END_RUN),1.0)
+		var x := (1.0-t)*(steps+END_TOE)
+		var n := floorf(x)
+		t = 1.0-minf((n+smoothstep(END_FLAT,1.0,x-n))/steps,1.0)
 		h = float(row[2])*t*(1.0+SHORT_FULL*(1.0-t))
-		# Broken in steps, not one smooth cone: short flats, steep risers.
-		var q := h/END_STEP
-		h = END_STEP*(floor(q)+smoothstep(0.55,1.0,q-floor(q)))
 	# Ragged: a little unevenness along the crest, not at the ends.
 	h *= 1.0+RAGGED*t*(sin(u*0.043+i*1.7)+0.6*sin(u*0.117+i*2.3)+0.35*sin(u*0.31+i))
 	# A slow swell and sag: the crest steps up and down along the slab.
@@ -510,7 +529,9 @@ static func _range(u: float, v: float) -> Vector2:
 	var jd := -1.0
 	for i in SLABS.size():
 		var row: Array = SLABS[i]
-		if u <= float(row[0]) or u >= float(row[0])+float(row[1]): continue
+		# (The ends' wobble, ENDS, carries a slab up to 1.3 ENDS past its row's
+		# ends: cut there it stood as a sheet a metre thick.)
+		if u <= float(row[0])-1.3*ENDS or u >= float(row[0])+float(row[1])+1.3*ENDS: continue
 		if jd < 0.0: jd = joint(u,v)
 		var h := slab(i,u,v,jd)
 		if h > best:
