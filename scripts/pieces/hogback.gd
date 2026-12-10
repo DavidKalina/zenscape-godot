@@ -102,12 +102,18 @@ const BENCHES := [[28.0, 105.0, 0.42, 0.2, 0.0], [75.0, 45.0, 0.55, 0.0, 0.0], [
 ## wall above the top bench is cut back (the crest drops a little), and more
 ## (share) for every metre a crest stands over CREST_TALL m.
 const TREAD := 0.12
+## Each bench's least tread width (m across, local; the map shrinks across
+## to 0.47), low to high: the low one wide enough for a level line 12 m
+## from the wall behind it.
+const TREAD_MIN := [62.0, 46.0, 40.0]
 const BENCH_WOBBLE := 12.0
 const CREST_BACK := 45.0
 const CREST_BACK_TALL := 0.4
 const CREST_TALL := 110.0
 ## The short side of a crest (down into a gap) breaks in steps this tall (m).
-const END_STEP := 22.0
+## (22 m steps on a fall this steep came out a few metres wide each: from
+## the meadow a comb of thin teeth along the crest. Now a few broad breaks.)
+const END_STEP := 48.0
 ## The beds' gentle warp along the range (m): the bands are not ruled lines.
 const BED_WARP := 5.0
 ## The apron under the bare face (scree and grass), at APRON_DEG degrees.
@@ -288,17 +294,61 @@ static func into_segment(u: float) -> float:
 ## each bench's tread and the wall (or, under the lowest, the scree apron)
 ## below its front edge. The highest of these at d.
 static func stairs(c: float, u: float, d: float, e: float, talus: float) -> float:
-	var best := c+(-CREST_BACK-CREST_BACK_TALL*maxf(c-CREST_TALL,0.0)-d)*_TAN_FACE
+	var best := -1000.0
+	# Each tread keeps at least its TREAD_MIN width: the bench above (and the
+	# crest's wall over the top one) steps back to leave it (where the fronts'
+	# wobbles pinch, or a ramp brings a tread down under a tall point).
+	var last_front := 1.0e9
+	var last_h := 0.0
+	var last_min := 0.0
 	for k in BENCHES.size():
 		var b: Array = BENCHES[k]
 		var h := minf(float(b[0]),float(b[2])*c)
 		if float(b[3]) > 0.0: h = minf(h,maxf(e-float(b[4]),0.0)*float(b[3]))
 		if h <= 0.5: continue
 		var front := float(b[1])+BENCH_WOBBLE*(sin(u*0.023+k*2.1)+0.5*sin(u*0.061+k*0.7))
-		var drop := _TAN_APRON*(1.0-talus) if k == 0 else _TAN_FACE
-		var s := h+(front-d)*(TREAD if d < front else drop)
+		if k > 0: front += blocks(u,k)
+		front = minf(front,last_front-last_min-maxf(h-last_h,0.0)/_TAN_FACE)
+		var s := h+(front-d)*TREAD
+		if d >= front:
+			if k == 0: s = h-(d-front)*_TAN_APRON*(1.0-talus)
+			else: s = h-ledges((d-front)*_TAN_FACE,u,k)
 		best = maxf(best,s)
-	return best
+		last_front = front
+		last_h = h
+		last_min = float(TREAD_MIN[k])
+	var wall := -CREST_BACK-CREST_BACK_TALL*maxf(c-CREST_TALL,0.0)+blocks(u,BENCHES.size())
+	if last_h > 0.0: wall = minf(wall,last_front-last_min-(c-last_h)/_TAN_FACE)
+	var top := c+(wall-d)*_TAN_FACE
+	if d > wall: top = c-ledges((d-wall)*_TAN_FACE,u,BENCHES.size())
+	return maxf(best,top)
+
+## The walls' jointed blocks: how far (m) a riser's foot stands out or back
+## at u, in blocks BLOCK_W m long (each riser k its own), squared off at the
+## joints between, so a wall reads as blocks, not a smooth swell.
+const BLOCK_W := 30.0
+const BLOCK_OUT := 9.0
+static func blocks(u: float, k: int) -> float:
+	var w := BLOCK_W*(0.8+0.15*k)
+	var x := (u+k*37.0)/w
+	var cell := floorf(x)
+	var t := smoothstep(1.0-2.5/w,1.0,x-cell)
+	return BLOCK_OUT*lerpf(_hash(cell,k),_hash(cell+1.0,k),t)
+
+static func _hash(a: float, k: int) -> float:
+	var r := sin(a*12.9898+k*78.233)*43758.5453
+	return (r-floorf(r))*2.0-1.0
+
+## The walls' bedding ledges: a riser's drop `fall` (m below its tread) broken
+## into LEDGE m steps, each a steep wall then a narrow level ledge (LEDGE_FLAT
+## of its run) that catches the light; the ledges' heights wander along the
+## range, so their lines dip and rise like the beds, not ruled.
+const LEDGE := 20.0
+const LEDGE_FLAT := 0.42
+static func ledges(fall: float, u: float, k: int) -> float:
+	var q := fall/LEDGE+0.35*sin(u*0.011+k*1.3)+0.15*sin(u*0.037+k)
+	var n := floorf(q)
+	return maxf(LEDGE*(n+smoothstep(0.0,1.0-LEDGE_FLAT,q-n)-0.35*sin(u*0.011+k*1.3)-0.15*sin(u*0.037+k)),0.0)
 
 ## The spine's z at x (the bow), and its slope dz/dx.
 static func spine_z(x: float) -> float:
@@ -344,7 +394,7 @@ static func crest(i: int, u: float, shift := 0.0) -> float:
 		h = float(row[2])*t*(1.0+SHORT_FULL*(1.0-t))
 		# Broken in steps, not one smooth cone: short flats, steep risers.
 		var q := h/END_STEP
-		h = END_STEP*(floor(q)+smoothstep(0.45,1.0,q-floor(q)))
+		h = END_STEP*(floor(q)+smoothstep(0.55,1.0,q-floor(q)))
 	# Ragged: a little unevenness along the crest, not at the ends.
 	h *= 1.0+RAGGED*t*(sin(u*0.043+i*1.7)+0.6*sin(u*0.117+i*2.3)+0.35*sin(u*0.31+i))
 	# A slow swell and sag: the crest steps up and down along the slab.
