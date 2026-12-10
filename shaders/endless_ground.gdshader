@@ -250,6 +250,8 @@ const float PIECE_EASE = 2.0;
 // warm sun (granite reads grey-white, not tan).
 const float PIECE_TINT = 0.2;
 const vec3 PIECE_COOL = vec3(0.88, 0.97, 1.12);
+// How much of the sun's turn in hue (zs_sun_lean) a piece's stone holds off.
+const float PIECE_HOLD = 0.45;
 // Warm stone: from and to its red's lead over its blue (a share of its red,
 // linear), and the colour's share it keeps.
 const vec3 PIECE_WARM = vec3(0.18, 0.30, 0.6);
@@ -1774,6 +1776,11 @@ void fragment() {
 		// and no cool lean: the hogback's sandstone-warm beds.)
 		float warm_k = smoothstep(PIECE_WARM.x, PIECE_WARM.y, (tint_c.r - tint_c.b) / max(tint_c.r, 0.01));
 		vec3 granite = mix(vec3(tl), tint_c, mix(PIECE_TINT, PIECE_WARM.z, warm_k)) * mix(PIECE_COOL, vec3(1.0), warm_k) * PIECE_ALBEDO;
+		// (Under a low warm sun its sunlit side holds part of its own colour,
+		// its brightness kept, so evening light warms it, not dyes it orange;
+		// its shade keeps the sky's cool.)
+		vec3 hold = pow(max(zs_sun_lean, vec3(1e-3)), vec3(-PIECE_HOLD));
+		granite *= mix(vec3(1.0), hold / max(luma(hold), 1e-3), clamp(zs_light_follow, 0.0, 1.0) * smoothstep(0.0, 0.35, dot(n, normalize(zs_sun_direction))));
 		// Grain: feldspar flecks and a mottle, faded where a pixel covers them.
 		float fpk = max(fp, fp3);
 		float near_g = 1.0 - smoothstep(0.1, 0.4, fpk);
