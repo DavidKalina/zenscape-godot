@@ -1,8 +1,8 @@
 extends Node3D
-## Ghost lines (--ghost-lines, off by default): chase a recorded line and
+## Ghost lines (on by default, --ghost-lines=0 turns them off): chase a recorded line and
 ## score a percent match, offline. A test of whether chasing a line is fun.
 ##
-## - Setting a line. `fly_keep_line` (Y, the pad's d-pad down) starts a line
+## - Setting a line. `fly_keep_line` (Y, the pad's d-pad up) starts a line
 ##   where the plane is, in the air or on the ground; from then the flight is
 ##   taped (RATE rows a second: position, heading, pitch, bank, spin, speed,
 ##   engine and the figure's drawn size). Parking (stood still on the ground
@@ -199,7 +199,7 @@ var _guest_armed := true
 
 static func wanted() -> bool:
 	var args := LaunchArgs.user_args()
-	return "--ghost-lines" in args or "--ghost-lines=1" in args
+	return not ("--ghost-lines=0" in args)
 
 func setup(g: Node) -> void:
 	name = "GhostLines"
@@ -216,7 +216,7 @@ func setup(g: Node) -> void:
 		key.physical_keycode = KEY_Y
 		InputMap.action_add_event(&"fly_keep_line",key)
 		var pad := InputEventJoypadButton.new()
-		pad.button_index = JOY_BUTTON_DPAD_DOWN
+		pad.button_index = JOY_BUTTON_DPAD_UP
 		InputMap.action_add_event(&"fly_keep_line",pad)
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -1022,7 +1022,7 @@ static func title_of(l: Dictionary) -> String:
 # A ghost waiting on the ground: land and stop within OFFER_R of it and the
 # HUD offers its line (title, length, best) with one prompt. Enter (the pad's
 # A, both free while stopped: Space and RT roll, Shift and LT back up, Y and
-# the d-pad down tape a line) accepts: a short fade, the player is set down
+# the d-pad up tape a line) accepts: a short fade, the player is set down
 # beside it as a Lines-page pick does (`_bring`), and both take off when the
 # throttle opens. Rolling away hides it; stopping near again shows it. Never
 # while an overlay (pause, shop, logbook, photo, map, a find) is up, the

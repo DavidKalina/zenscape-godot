@@ -3,7 +3,7 @@
 # pointed down its length (the ridge: scripts/endless/world/profiles/nahanni.gd
 # `FINS`). Double-click, or from a terminal
 #   ./run-nahanni-ridge.command
-#   ./run-nahanni-ridge.command --weight=heavy
+#   ./run-nahanni-ridge.command --pace=brisk
 # Extra arguments are the game's launch flags (a later --at= / --alt= /
 # --heading= wins). Runs tools/play.py like run-endless-flight.command.
 set -u

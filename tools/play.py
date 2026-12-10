@@ -2,7 +2,7 @@
 """Play the game (or a study) in a window, on the Mac or Windows.
 
   python tools/play.py                                 # endless flight
-  python tools/play.py -- --weight=heavy               # with launch flags
+  python tools/play.py -- --pace=brisk               # with launch flags
   python tools/play.py studies/flight_study.tscn -- --pack=lines
   python tools/play.py --editor                        # the Godot editor on the project
 

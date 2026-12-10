@@ -363,7 +363,7 @@ var balloons: Node3D
 var traffic: Node
 ## The rival race (scripts/endless/rival_race.gd), or null with no traffic.
 var race: Node
-## Ghost lines (--ghost-lines; scripts/endless/ghost_lines.gd), or null.
+## Ghost lines (on unless --ghost-lines=0; scripts/endless/ghost_lines.gd), or null.
 var ghost_lines: Node
 ## Others flying past that the grass, trees, water and birds react to for the
 ## look only (scripts/endless/passers.gd; the ghost line's ghost puts itself).
@@ -437,9 +437,10 @@ var _region_id := ""
 var _region_shown := -100000
 ## The caption shows for REGION_HOLD ms, then fades over REGION_FADE.
 const REGION_HOLD := 3500
-## The plane's weight preset (scripts/flight_weight.gd; `--weight=`, else
-## medium), cycled with V or the pad's d-pad up (`fly_weight`); the note
-## that names it, held WEIGHT_HOLD ms and faded over WEIGHT_FADE ms.
+## The plane's weight preset (scripts/flight_weight.gd): always medium for
+## the player. `--weight=` stays a dev-only flag (tools/movie.py replays a
+## tape's weight with it). The note (score, pace) is held WEIGHT_HOLD ms
+## and faded over WEIGHT_FADE ms.
 var weight := FlightWeight.flag(FlightWeight.DEFAULT)
 var _weight_note: Label
 var _weight_shown := -100000
@@ -1161,7 +1162,7 @@ func _build_ui() -> void:
 	_hint.offset_left = 16.0
 	_hint.add_theme_color_override("font_outline_color",Color(0,0,0,0.8))
 	_hint.add_theme_constant_override("outline_size",4)
-	_hint.text = "A D bank  ·  W S pitch  ·  mouse steers  ·  Space boost  ·  Shift brake  ·  Z roll (full meter: surge roll)  ·  Q E knife edge  ·  F flaps  ·  J logbook  ·  M map  ·  O photo  ·  R up again  ·  B surge  ·  Tab (hold) race a plane  ·  V weight  ·  P pace  ·  C clouds  ·  G grass  ·  H score  ·  F1 numbers  ·  F2 3D scale  ·  F3 graphics"
+	_hint.text = "A D bank  ·  W S pitch  ·  mouse steers  ·  Space boost  ·  Shift brake  ·  Z roll (full meter: surge roll)  ·  Q E knife edge  ·  F flaps  ·  J logbook  ·  M map  ·  O photo  ·  R up again  ·  B surge  ·  Tab (hold) race a plane  ·  P pace  ·  C clouds  ·  G grass  ·  H score  ·  F1 numbers  ·  F2 3D scale  ·  F3 graphics"
 	layer.add_child(_hint)
 	_hint.visible = GameSettings.hud_hints()
 	_stop_cue = Label.new()
@@ -1867,17 +1868,6 @@ func _feel_sink(events: Dictionary) -> void:
 		_sink_felt = true
 		events["sink"] = {"k":clampf((aoa-SINK_AOA)/0.25,0.0,1.0)}
 
-## The next weight preset (V, the pad's d-pad up), mid-flight, named on
-## screen.
-func _next_weight() -> void:
-	weight = FlightWeight.next(weight)
-	plane.use_weight(weight)
-	chase.use_weight(FlightWeight.knobs(weight))
-	hand_landing.land_most = FlightContact.LAND_MOST if plane.weighted else INF
-	if not plane.weighted: near.reset()
-	_weight_note.text = "Weight: %s" % weight
-	_weight_shown = Time.get_ticks_msec()
-
 ## H: the near misses' HUD in the tag by the plane or at the top, kept.
 func _next_near_layout() -> void:
 	if not _near_hud.has_method("set_tag"): return
@@ -2190,7 +2180,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		else: _roll_asked = -1.0 if float(plane.bank) < -0.05 else 1.0
 	elif Pad.pressed(event,&"fly_land"): _land_key()
-	elif Pad.pressed(event,&"fly_weight"): _next_weight()
 	elif Pad.pressed(event,&"fly_pace"): _next_pace()
 	elif Pad.pressed(event,&"map"): map_page.open_map()
 	elif event.is_action_pressed(&"fly_roll") and not event.is_echo(): roll_button()
@@ -2201,7 +2190,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F2: _next_scale()
 			KEY_F3: _next_preset()
 			KEY_R: respawn()
-			KEY_V: _next_weight()
 			KEY_P: _next_pace()
 			KEY_T:
 				if look != null: look.next_hour()
