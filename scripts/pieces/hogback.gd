@@ -6,6 +6,10 @@ extends RefCounted
 ## so the skyline is a row of uneven teeth. Two ways through: a gap at ground
 ## level between two slabs, and a notch cut through a saddle half-way up.
 ##
+## The range is broken into four unequal segments by three grass-floored
+## gaps at the meadow's level (GAPS): the widest flown level, the narrowest
+## (the east one) a tight line between two broken ends.
+##
 ## Centred on its own origin; the range runs along x (west -x, east +x),
 ## bowed in plan so its ends swing toward the face side. Pure functions of
 ## local (x, z) and the constants below; studies/piece_hogback.gd builds and
@@ -22,14 +26,24 @@ extends RefCounted
 ##  crest's height at the long side's end, a share of the point's; the slab
 ##  is broken off there in a steep end, mostly hidden in its neighbour)]
 const SLABS := [
+	# West segment (-905..-350).
 	[-905.0, 320.0, 128.0, 0.72, -20.0, 0.30, 0.60, 0.15],
 	[-710.0, 360.0, 192.0, 0.84, 24.0, 0.12, 0.50, 0.40],
+	# Middle segment (-130..300), the notch through it.
 	[-130.0, 325.0, 150.0, 0.22, -16.0, 0.45, 0.66, 0.45],
-	[20.0, 300.0, 200.0, 0.64, 30.0, 0.25, 0.60, 0.50],
-	[160.0, 385.0, 170.0, 0.56, -28.0, 0.30, 0.56, 0.60],
-	[440.0, 300.0, 145.0, 0.66, 14.0, 0.40, 0.62, 0.40],
-	[610.0, 310.0, 122.0, 0.42, -4.0, 0.15, 0.72, 0.18],
+	[20.0, 280.0, 200.0, 0.66, 30.0, 0.25, 0.60, 0.50],
+	# East segment (430..720).
+	[430.0, 215.0, 168.0, 0.42, -22.0, 0.30, 0.56, 0.45],
+	[540.0, 180.0, 138.0, 0.72, 16.0, 0.40, 0.62, 0.40],
+	# The end butte (820..925).
+	[820.0, 105.0, 98.0, 0.48, -6.0, 0.35, 0.70, 0.55],
 ]
+## The plan's wander: how far (m) a slab's crest line swings toward the face
+## and back along its length, so the row is not ruled straight.
+const WANDER := 16.0
+## The crest's slow swell and sag along a slab (share of its height), so the
+## skyline steps up and down rather than running level to the point.
+const SWELL := 0.1
 ## How full the short side of every crest is, from the point down to the
 ## slab's end (below 0 a hollow curve: a sharp point, a long low tail).
 const SHORT_FULL := -0.1
@@ -45,7 +59,7 @@ const FACE_DEG := 71.0
 const CREST_ROUND := 5.0
 const FOOT := 5.0
 ## The crest's raggedness: how far (share of a slab's height) it wanders.
-const RAGGED := 0.025
+const RAGGED := 0.045
 ## The joints: cracks straight across the range that every slab shares (water
 ## runs down them). Each cuts a chute back into the face, nicks the crest and
 ## runs on as a shallow gully down the back slope. One row each: [u at the
@@ -88,8 +102,22 @@ const APRON_DEG := 38.0
 ## ends. BASE_WAVE: how much its height wanders (share).
 const BASE_H := 52.0
 const BASE_WAVE := 0.3
-## The ground gap: between these two u (m), nothing stands.
-const GAP := Vector2(-350.0,-130.0)
+## The gaps: between each pair of u (m), nothing stands; the floor is the
+## meadow. West to east: about 103, 61 and 47 m wide in the Nahanni row.
+const GAPS := [Vector2(-350.0,-130.0),Vector2(300.0,430.0),Vector2(720.0,820.0)]
+## How far (m) the low ridge, the ribs and the boulders stay out of a gap.
+const GAP_EASE := 50.0
+
+## 1 in a gap's floor (with `pad` m more each side), easing to 0 out of it
+## over `fade` m.
+static func in_gap(u: float, pad := 0.0, fade := 0.0) -> float:
+	var g := 0.0
+	for a: Vector2 in GAPS:
+		if fade <= 0.0:
+			if u > a.x-pad and u < a.y+pad: return 1.0
+			continue
+		g = maxf(g,smoothstep(a.x-pad-fade,a.x-pad,u)*smoothstep(a.y+pad+fade,a.y+pad,u))
+	return g
 ## How far (m) out from the spine the range can reach, toward the back and
 ## toward the face (the box `rise` is 0 outside).
 const REACH_BACK := 370.0
@@ -146,8 +174,8 @@ const SLOPE_OPEN := 0.12
 const RIBS := [
 	[-660.0, 130.0, 24.0, 265.0, 0.7], [-520.0, 76.0, 14.0, 292.0, 0.35],
 	[-60.0, 110.0, 29.0, 274.0, 0.62], [112.0, 58.0, 11.0, 308.0, 0.3],
-	[318.0, 165.0, 32.0, 259.0, 0.72], [553.0, 96.0, 19.0, 298.0, 0.45],
-	[694.0, 64.0, 11.0, 276.0, 0.3],
+	[440.0, 105.0, 30.0, 262.0, 0.62], [560.0, 100.0, 19.0, 298.0, 0.45],
+	[180.0, 90.0, 22.0, 262.0, 0.55], [836.0, 58.0, 11.0, 276.0, 0.3],
 ]
 ## The bench: a strip of open grass along the faces' foot, between v BENCH.x
 ## and BENCH.y (m), out of the ribs' and the boulders' way and kept free of
@@ -246,6 +274,10 @@ static func frame(x: float, z: float) -> Vector2:
 	var s := spine_slope(x)
 	return Vector2(x,(z-spine_z(x))/sqrt(1.0+s*s))
 
+## Slab i's crest line at u: its stagger (v, m) plus the plan's wander.
+static func stagger(i: int, u: float) -> float:
+	return float(SLABS[i][4])+WANDER*(sin(u*0.0105+i*1.37)+0.45*sin(u*0.027+i*2.9))
+
 ## Slab i's crest height at u (0 off its ends); `shift` moves the ends (m).
 static func crest(i: int, u: float, shift := 0.0) -> float:
 	var row: Array = SLABS[i]
@@ -272,12 +304,14 @@ static func crest(i: int, u: float, shift := 0.0) -> float:
 		h = float(row[2])*t*(1.0+SHORT_FULL*(1.0-t))
 	# Ragged: a little unevenness along the crest, not at the ends.
 	h *= 1.0+RAGGED*t*(sin(u*0.043+i*1.7)+0.6*sin(u*0.117+i*2.3)+0.35*sin(u*0.31+i))
+	# A slow swell and sag: the crest steps up and down along the slab.
+	h *= 1.0+SWELL*minf(t*2.0,1.0)*(sin(u*0.019+i*2.3)+0.5*sin(u*0.0071+i*0.9))
 	return h
 
 ## Slab i's height over the meadow at (u, v), before the notch and fillet
 ## (negative off it); `jd` the joints' depth there (joint()).
 static func slab(i: int, u: float, v: float, jd := 0.0) -> float:
-	var d := v-float(SLABS[i][4])
+	var d := v-stagger(i,u)
 	# The ends broken unevenly: each bed (by its depth d across the range)
 	# reaches a little further or stops a little short.
 	var c := crest(i,u,ENDS*(sin(d*0.083+i*1.9)+0.5*sin(d*0.21+i)))
@@ -291,7 +325,7 @@ static func slab(i: int, u: float, v: float, jd := 0.0) -> float:
 		# The joints' chutes below the crest; the hard beds' ledges (the face
 		# above each steps back); an apron of scree at the foot.
 		face -= jd*_TAN_FACE*smoothstep(0.0,FLUTE_DOWN,d*_TAN_FACE)
-		var top := face_top(i,c)
+		var top := face_top(i,u,c)
 		if face > top: face -= _ledges(bed_level(face,u,v))-_ledges(bed_level(top,u,v))
 		var foot := (c-top)/_TAN_FACE
 		face = maxf(face,top-(d-foot)*_TAN_APRON*(1.0-TALUS*minf(jd/12.0,1.0)))
@@ -302,7 +336,7 @@ static func slab(i: int, u: float, v: float, jd := 0.0) -> float:
 ## The low ridge under the slabs at (u, v): its height (negative off it).
 static func base(u: float, v: float) -> float:
 	var e := smoothstep(-HALF+10.0,-HALF+150.0,u)*smoothstep(HALF+5.0,HALF-130.0,u)
-	e *= 1.0-smoothstep(GAP.x-50.0,GAP.x,u)*smoothstep(GAP.y+50.0,GAP.y,u)
+	e *= 1.0-in_gap(u,0.0,GAP_EASE)
 	# None round the notch, so its walls show as rock down to its floor.
 	e *= smoothstep(NOTCH_BASE*0.4,NOTCH_BASE,absf(u-NOTCH_U))
 	if e <= 0.0: return -1.0
@@ -312,17 +346,16 @@ static func base(u: float, v: float) -> float:
 ## Where slab i's bare face (crest height c) ends and its apron begins: at
 ## the shared bed FACE_BED where the face meets it, so every slab's face
 ## stands on the same tilted bed; but at least its thickness share of c.
-static func face_top(i: int, c: float) -> float:
-	var row: Array = SLABS[i]
-	var vf := (c+float(row[4])*_TAN_FACE-FACE_BED)/_LEDGE_RUN
-	return minf(FACE_BED+vf*_TAN_BACK,c*(1.0-float(row[6])))
+static func face_top(i: int, u: float, c: float) -> float:
+	var vf := (c+stagger(i,u)*_TAN_FACE-FACE_BED)/_LEDGE_RUN
+	return minf(FACE_BED+vf*_TAN_BACK,c*(1.0-float(SLABS[i][6])))
 
 ## The low ribs in front at (u, v): their height (0 off them).
 static func ribs(u: float, v: float) -> float:
 	var best := 0.0
 	for r: Array in RIBS:
 		var s := (u-float(r[0]))/float(r[1])
-		if s <= 0.0 or s >= 1.0: continue
+		if s <= 0.0 or s >= 1.0 or in_gap(u,15.0) > 0.0: continue
 		var d := v-float(r[3])
 		if d > 20.0 or d < -60.0: continue
 		var p := float(r[4])
@@ -345,7 +378,7 @@ static func boulders(u: float, v: float) -> float:
 		var made := 0
 		while made < BOULDERS:
 			var bu := rng.randf_range(-HALF+30.0,HALF-10.0)
-			if bu > GAP.x-25.0 and bu < GAP.y+25.0: continue
+			if in_gap(bu,25.0) > 0.0: continue
 			var k := rng.randf()
 			var bv := BOULDER_V+BOULDER_RUN*k*k
 			if bv > BENCH.x-10.0 and bv < BENCH.y+10.0: continue
@@ -431,8 +464,10 @@ const BACK_LANE := -290.0
 
 static func tree_keepouts() -> Array:
 	var out: Array = []
-	var gx := gap_middle().x
-	out.append([Vector2(gx,spine_z(gx)+BACK_LANE-LANE_RUN),Vector2(gx,spine_z(gx)+REACH_FACE+LANE_RUN),LANE_HALF])
+	for a: Vector2 in GAPS:
+		var gx := (a.x+a.y)*0.5
+		var gh := minf(LANE_HALF,(a.y-a.x)*0.5+30.0)
+		out.append([Vector2(gx,spine_z(gx)+BACK_LANE-LANE_RUN),Vector2(gx,spine_z(gx)+REACH_FACE+LANE_RUN),gh])
 	# The notch, the higher line, narrower.
 	out.append([Vector2(NOTCH_U,spine_z(NOTCH_U)+BACK_LANE-LANE_RUN),Vector2(NOTCH_U,spine_z(NOTCH_U)+REACH_FACE+LANE_RUN),LANE_HALF*0.7])
 	for v: float in [(BENCH.x+BENCH.y)*0.5,BACK_LANE]:
@@ -498,8 +533,8 @@ static func tint(x: float, z: float) -> float:
 	wall *= smoothstep(6.0,14.0,r.x)
 	if r.y < 0.0: return wall
 	var i := int(r.y)
-	var d := f.y-float(SLABS[i][4])
-	var top := face_top(i,crest(i,f.x))-FOOT
+	var d := f.y-stagger(i,f.x)
+	var top := face_top(i,f.x,crest(i,f.x))-FOOT
 	return maxf(wall,smoothstep(-3.0,4.0,d)*smoothstep(top-4.0,top+6.0,r.x))
 
 ## In a map: soil on the stone at (x, z) (0..1), where grass grows: the
@@ -537,8 +572,8 @@ static func scree(x: float, z: float) -> float:
 	var top := 0.0
 	var i := int(r.y)
 	if i >= 0:
-		if f.y < float(SLABS[i][4]): return 0.0
-		top = face_top(i,crest(i,u))-FOOT
+		if f.y < stagger(i,u): return 0.0
+		top = face_top(i,u,crest(i,u))-FOOT
 	else:
 		top = BASE_H
 	if top <= 1.0: return 0.0
@@ -578,10 +613,9 @@ static func ground(x: float, z: float) -> Color:
 
 ## The ground gap's middle (x, z) and the notch's (x, z, floor y), for the
 ## study's start and checks.
-static func gap_middle() -> Vector2:
-	var a: Array = SLABS[1]
-	var b: Array = SLABS[2]
-	var x := (float(a[0])+float(a[1])+float(b[0]))*0.5
+static func gap_middle(k := 0) -> Vector2:
+	var a: Vector2 = GAPS[k]
+	var x := (a.x+a.y)*0.5
 	return Vector2(x,spine_z(x))
 
 static func notch_middle() -> Vector3:
@@ -593,7 +627,6 @@ static func trees() -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = TREE_SEED
 	var out: Array = []
-	var gap_x := gap_middle().x
 	var want := {"face": TREES_FACE, "back": TREES_BACK, "slope": TREES_SLOPE}
 	for where: String in want:
 		var placed := 0
@@ -633,7 +666,7 @@ static func trees() -> Array:
 			# None behind the notch, so it shows as a cut; none in the ground
 			# gap's lane.
 			if z < spine_z(x) and absf(x-NOTCH_U) < NOTCH_W*0.5+NOTCH_CLEAR: continue
-			if absf(x-gap_x) < 45.0 and absf(z-spine_z(x)) < 450.0: continue
+			if in_gap(x,10.0) > 0.0 and absf(z-spine_z(x)) < 450.0: continue
 			# None on the skim lanes: the bench and the back slopes' foot.
 			var lv := z-spine_z(x)
 			if (lv > BENCH.x-20.0 and lv < BENCH.y+20.0) or absf(lv-BACK_LANE) < 40.0: continue
