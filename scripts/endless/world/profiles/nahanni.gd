@@ -185,13 +185,14 @@ func _init() -> void:
 		{"piece":preload("res://scripts/pieces/towers.gd"),"at":Vector2(630,1010),"heading":180,"scale":1.0,"across":1.0,"along":1.0,"tall":1.0},
 		# The hogback: a small range on the central meadow's flat between the
 		# north and east river arms, striking about east-west, steep faces north
-		# over a grass bench, back slopes down to the meadow south. Its ground
-		# gap (about (441, -615)) is meadow at the land's level; the skim line
-		# runs along the north foot, through the gap and back along the south,
-		# a branch on along the bench round the east end. Set 50 m south of
-		# where it first stood so the cracked chamber (cracked_walls.gd
-		# start-north, (431, -740)) stands on the meadow out past the bench,
-		# not on the line in front of the gap.
+		# over grass benches, back slopes down to the meadow south. Three
+		# gaps at the meadow's level cut it in four: A (about (441, -615), the
+		# widest), B ((159, -592)) and C ((-32, -602), the tight one). The
+		# benches ramp up out of each gap along the faces; the notch (about
+		# (290, -600)) lets out onto the low one. Set 50 m south of where it
+		# first stood; the cracked chamber (cracked_walls.gd start-north,
+		# (431, -740)) stands straight out north of gap A, so that gap's
+		# tree-free lane bends east on its way out past it.
 		{"piece":preload("res://scripts/pieces/hogback.gd"),"at":Vector2(330,-600),"heading":174.3,"scale":0.55,"tall":1.25,"across":0.85,"along":1.0},
 		# (A granite dome stood on the east lake's west shore, dome.gd; taken
 		# out of the map in round 8. studies/piece_dome.tscn still shows it.)
