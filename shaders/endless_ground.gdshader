@@ -252,6 +252,9 @@ const float PIECE_TINT = 0.2;
 const vec3 PIECE_COOL = vec3(0.88, 0.97, 1.12);
 // How much of the sun's turn in hue (zs_sun_lean) a piece's stone holds off.
 const float PIECE_HOLD = 0.45;
+// Cool stone: from and to its blue's lead over its red (a share of its blue,
+// linear), and how much of the sun's own hue its sunlit side holds off.
+const vec3 PIECE_COLD = vec3(0.08, 0.18, 0.4);
 // Warm stone: from and to its red's lead over its blue (a share of its red,
 // linear), and the colour's share it keeps.
 const vec3 PIECE_WARM = vec3(0.18, 0.30, 0.6);
@@ -1791,6 +1794,12 @@ void fragment() {
 		// its brightness kept, so evening light warms it, not dyes it orange;
 		// its shade keeps the sky's cool.)
 		vec3 hold = pow(max(zs_sun_lean, vec3(1e-3)), vec3(-PIECE_HOLD));
+		// A cool stone, its blue well over its red (the dome's granite), holds
+		// off PIECE_COLD.z of the sun's own hue, not only its turn from the
+		// reference morning: the morning key is orange (red three times its
+		// blue), and its sunlit face read tan. Warm light on grey-white.
+		float cold_k = smoothstep(PIECE_COLD.x, PIECE_COLD.y, (tint_c.b - tint_c.r) / max(tint_c.b, 0.01));
+		hold = mix(hold, pow(max(zs_sun_hue, vec3(1e-3)), vec3(-PIECE_COLD.z)), cold_k);
 		granite *= mix(vec3(1.0), hold / max(luma(hold), 1e-3), clamp(zs_light_follow, 0.0, 1.0) * smoothstep(0.0, 0.35, dot(n, normalize(zs_sun_direction))));
 		// Grain: feldspar flecks and a mottle, faded where a pixel covers them.
 		float fpk = max(fp, fp3);
