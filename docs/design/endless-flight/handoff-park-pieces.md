@@ -177,3 +177,52 @@ Every line is meant to be flown at 5 to 20 m over grass, sand or water
   back along the heading.
 - Not started: lakes, the forest temple kit, composing the pieces into a
   story.
+
+## Round 7 (merge fbfb4ef9 and the bed offset commit after it)
+
+### Built
+
+- Towers: five fins (86 to 122 m) in line with tower A give about 270 m of
+  wall 14 to 19 m off the close leg (z 890 to 1160 on x 564). A TOWERS
+  column 17 (`face`, degrees) gives a fin one pair of unturned faces. The
+  west cross turns north before the river and loops round tower E back into
+  the slot ((459,870), up x 379 to z 620, round (459,540), (539,620)). `WAYS`
+  keeps trees off the run-ons; nearest tree to any line 26 m.
+- Dome: the bay's dig runs on east and eases out (`DIG_EAST`), so the arch
+  branch is over open water; the aqueduct's west landing is a low islet
+  (`AQUEDUCT_ISLET_DIG`); `STRAND` levels a strip of shallow water under the
+  face leg; soil eases out on steep ground (`SOIL_STEEP`). Circuit: rock
+  under the line 2%, least clearance 9.1 m, 0 crashes.
+- Paint: no height shear on a piece's grass (the swirls on the hogback); a
+  cool stone holds off 0.4 of the sun's colour on its sunlit side
+  (`PIECE_COLD`: the dome reads grey in morning sun); a piece's
+  `bed_offset(x,z)` goes to the shader in CUSTOM1.y so thin layers dip with
+  the beds (the hogback).
+- Height queries: `LandPieces.lift()` and one box round all pieces
+  (`box_all`), called inline from `land_field.gd`. A query inside a piece
+  costs 0.7 to 0.9 µs (was 1.4 to 1.7); heights byte-identical on 11,400
+  points.
+
+### Open after round 7
+
+- Frame cost: not proven within 0.1 ms. About 50 height calls a frame on a
+  low pass, not 250. The likely remaining gap is unmeasured: inside a
+  piece's box the native land, grass and tree builders are off, so those
+  chunks build in GDScript on worker threads. The fix described: give the
+  native land field the baked rise (1 m) and level (4 m) grids.
+- Shaded scree stones read navy close up; cause not found (ruled out: haze,
+  reflections, sky fill, rim light, the scree's cool tint). Attempt in
+  `zenscape-park-stamp/scratch/task4_attempt.diff`.
+- Dome: large soft blurred shapes on the face close up; slate-blue with
+  bright streaks in evening shade; a flat bar at the waterline at the
+  strand's north end; the soil fix and the islet are not confirmed by a
+  close still; 2% rock left on the south foot and in the back valley.
+- Towers: fins Q1 to Q3 are in tower B's shadow in the morning; the new
+  faces are plain close up (96 outline bins per fin); the close leg crosses
+  a pond of the map's at (550..580, 920..940); the final layout was not
+  flown as one run after P1 and P2 moved.
+- Hogback: the tilt shows on the slab ends; the long faces stay near level.
+  `bed_offset` is one script call per piece vertex at chunk build; its cost
+  is not measured.
+- Evening light and the towers/hogback after the cool-stone change: checked
+  on the dome only.
