@@ -99,7 +99,7 @@ const WEST_LINE := 1
 const FLOWER_FIELDS := []
 ## Hill country (--hills) leaves the land round the pass as it was: none of it
 ## within [x, z] [2] m, all of it past [3] m (the spawn's first km down the valley).
-const HILLS_KEEP := [-200.0,3600.0,800.0,1400.0]
+const HILLS_KEEP := [-200.0,3600.0,700.0,1100.0]
 ## A curve's points stand this far apart (m); GORGE_STEP on a span to or
 ## from a gorge's row (a wall over 1), so its bends and slot stay round.
 const STEP := 80.0
@@ -151,7 +151,7 @@ func _init() -> void:
 	# the ring, and the pass and the run down from the spawn, as they were.
 	if "--hills" in preload("res://scripts/launch_args.gd").user_args():
 		land["vale_hills"] = 1.0
-		land["vale_hills_keep"] = PackedFloat32Array(HILLS_KEEP)
+		land["vale_hills_keep"] = _hills_keep()
 	# The woods a little thinner, and up the slopes to a tree line moved up with the land.
 	flora["forest"] = 0.35
 	# Copses and lone trees out on the valley floors and the meadows
@@ -226,6 +226,27 @@ static func _scarp_rows(scarps: Array) -> PackedFloat32Array:
 	for c: Dictionary in scarps:
 		var at: Vector2 = c.at
 		out.append_array([at.x,at.y,float(c.heading),float(c.half),float(c.tall),float(c.front),float(c.back)])
+	return out
+
+## Hill country's keeps (LandField `vale_hills_keep` rows): the pass
+## (HILLS_KEEP), and the land under each megalith (its clear + HILLS_SITE m) and
+## along each isle ruin's line (circles every 120 m), as it was: they were laid
+## out on it.
+const HILLS_SITE := Vector2(30.0,200.0)
+static func _hills_keep() -> PackedFloat32Array:
+	var out := PackedFloat32Array(HILLS_KEEP)
+	for row: Array in preload("res://scripts/endless/world/nahanni/placed.gd").SITES:
+		var p: Dictionary = row[6]
+		if row[1] == "megalith":
+			var c := float(p.get("clear",60.0))
+			out.append_array([float(row[3]),float(row[4]),c+HILLS_SITE.x,c+HILLS_SITE.y])
+		elif row[1] == "isle_ruin" and p.has("line"):
+			var a := Vector2(p.line[0][0],p.line[0][1])
+			var b := Vector2(p.line[-1][0],p.line[-1][1])
+			var n := maxi(int(ceil(a.distance_to(b)/120.0)),1)
+			for i in n+1:
+				var q := a.lerp(b,float(i)/n)
+				out.append_array([q.x,q.y,60.0+HILLS_SITE.x,60.0+HILLS_SITE.y])
 	return out
 
 ## `line` as a Catmull-Rom curve with a point every STEP m: LandField's `vale`

@@ -149,7 +149,7 @@ public:
 	// HILLS_LIFT, HILLS_SQUASH, HILLS_RIM; `vale_lift` its `_vale_lift`, `rim_add` its `_rim_add`.
 	double VALE_HILLS = 0.0;
 	std::vector<float> vale_hills_keep;
-	static constexpr double HILLS_LIFT_X = 60.0, HILLS_LIFT_Y = 140.0, HILLS_SQUASH_X = 40.0, HILLS_SQUASH_Y = 0.4, HILLS_RIM_X = 0.02, HILLS_RIM_Y = 0.3;
+	static constexpr double HILLS_LIFT_X = 50.0, HILLS_LIFT_Y = 140.0, HILLS_SQUASH_X = 40.0, HILLS_SQUASH_Y = 0.35, HILLS_RIM_X = 0.02, HILLS_RIM_Y = 0.3, HILLS_FIN_CLEAR = 80.0;
 	double vale_lift = 0.0, rim_add = 0.0;
 	std::vector<float> vale_fins;
 	// Each fin's world box (x0, z0, x1, z1) and heading (cos, sin) (fin_boxes).
@@ -685,9 +685,11 @@ private:
 	// land_field.gd `_hills_k`: how much of hill country a point takes.
 	double hills_k(double x, double z, double rim_p) const {
 		double k = minf(VALE_HILLS, 1.0) * (1.0 - smoothstep(HILLS_RIM_X, HILLS_RIM_Y, rim_p));
-		if (k > 0.0 && vale_hills_keep.size() >= 4) {
-			const double dx = x - double(vale_hills_keep[0]), dz = z - double(vale_hills_keep[1]);
-			k *= smoothstep(double(vale_hills_keep[2]), double(vale_hills_keep[3]), std::sqrt(dx * dx + dz * dz));
+		for (size_t o = 0; k > 0.0 && o + 4 <= vale_hills_keep.size(); o += 4) {
+			const double dx = x - double(vale_hills_keep[o]), dz = z - double(vale_hills_keep[o + 1]);
+			const double r_out = double(vale_hills_keep[o + 3]);
+			if (std::abs(dx) >= r_out || std::abs(dz) >= r_out) continue;
+			k *= smoothstep(double(vale_hills_keep[o + 2]), r_out, std::sqrt(dx * dx + dz * dz));
 		}
 		return k;
 	}
@@ -695,20 +697,23 @@ private:
 	// land_field.gd `_hills_roll`: swells and round hills, off the rivers, shores, gorges, wedge and fins.
 	double hills_roll(double x, double z, double vx) const {
 		const double ar = absf(vale_r);
-		double w = smoothstep(VALE_RIVER + 30.0, VALE_RIVER + 220.0, ar) * smoothstep(6.0, 40.0, vx) * (1.0 - vale_gorge) * (1.0 - smoothstep(0.0, 10.0, vale_wedge));
+		double w = smoothstep(VALE_RIVER + 20.0, VALE_RIVER + 100.0, ar) * smoothstep(2.0, 12.0, vx) * (1.0 - vale_gorge) * (1.0 - smoothstep(0.0, 10.0, vale_wedge));
 		if (w <= 0.0) return 0.0;
 		const int64_t nb = int64_t(fin_box.size()) / 4;
 		for (int64_t fb = 0; fb < nb; ++fb) {
 			const double *b = fin_box.data() + fb * 4;
 			const double d = minf(minf(x - double(float(b[0])), double(float(b[2])) - x), minf(z - double(float(b[1])), double(float(b[3])) - z));
-			if (d > -KNOLL_FIN_CLEAR) w *= smoothstep(0.0, KNOLL_FIN_CLEAR, -d);
+			if (d > -HILLS_FIN_CLEAR) w *= smoothstep(0.0, HILLS_FIN_CLEAR, -d);
 		}
 		if (w <= 0.0) return 0.0;
-		const double side = 0.5 + 0.5 * smoothstep(150.0, 600.0, ar);
+		const double side = 0.75 + 0.25 * smoothstep(100.0, 400.0, ar);
 		const double n1 = nz(n_valley_wide, x * 1.8 + 3137.0, z * 1.8 - 911.0);
 		const double n2 = nz(n_valley_wide, x * 3.3 - 1777.0, z * 3.3 + 2459.0);
 		const double n3 = nz(n_valley_wide, x * 1.2 + 619.0, z * 1.2 + 4219.0);
-		return w * side * (16.0 * n1 + 8.0 * n2 + 8.0 + 46.0 * smoothstep(0.18, 0.72, n3));
+		const double n4 = nz(n_valley_wide, x * 5.1 + 2203.0, z * 5.1 - 3301.0);
+		double r = 34.0 * n1 + 22.0 * n2 + 8.0 * n4 + 12.0 + 60.0 * smoothstep(0.15, 0.7, n3);
+		if (r < 0.0) r *= smoothstep(6.0, 40.0, vx);
+		return w * side * r;
 	}
 
 	V2 vale_at(double x, double z) {

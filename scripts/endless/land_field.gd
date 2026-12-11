@@ -1742,12 +1742,14 @@ class GDField extends RefCounted:
 	## HILLS_LIFT.x m to at most HILLS_LIFT.y m more, the ranges' height over
 	## HILLS_SQUASH.x m kept at HILLS_SQUASH.y), and a roll laid over it all
 	## (`_hills_roll`), none of it on the rim (HILLS_RIM, its climb's share) nor
-	## near `vale_hills_keep` [x, z, r_in, r_out] (m: none inside r_in, all past r_out).
+	## near `vale_hills_keep`, rows of [x, z, r_in, r_out] (m: none inside r_in, all past r_out).
 	var r_vale_hills := 0.0
 	var r_vale_hills_keep := PackedFloat32Array()
-	const HILLS_LIFT := Vector2(60.0,140.0)
-	const HILLS_SQUASH := Vector2(40.0,0.4)
+	const HILLS_LIFT := Vector2(50.0,140.0)
+	const HILLS_SQUASH := Vector2(40.0,0.35)
 	const HILLS_RIM := Vector2(0.02,0.3)
+	## The roll keeps this far (m) off the fins' boxes (less than the knolls do).
+	const HILLS_FIN_CLEAR := 80.0
 	## The valleys' lift (m over the floor) at the last `_vale`, blended as its height is.
 	var _vale_lift := 0.0
 	## The rim's height in the land at the last `_broad` (m).
@@ -2435,10 +2437,13 @@ class GDField extends RefCounted:
 	## the rim (its climb's share `rim_p`, HILLS_RIM) nor by `r_vale_hills_keep`.
 	func _hills_k(x: float, z: float, rim_p: float) -> float:
 		var k := minf(r_vale_hills,1.0)*(1.0-smoothstep(HILLS_RIM.x,HILLS_RIM.y,rim_p))
-		if k > 0.0 and r_vale_hills_keep.size() >= 4:
-			var dx := x-float(r_vale_hills_keep[0])
-			var dz := z-float(r_vale_hills_keep[1])
-			k *= smoothstep(float(r_vale_hills_keep[2]),float(r_vale_hills_keep[3]),sqrt(dx*dx+dz*dz))
+		for o in range(0,r_vale_hills_keep.size()-3,4):
+			if k <= 0.0: break
+			var dx := x-float(r_vale_hills_keep[o])
+			var dz := z-float(r_vale_hills_keep[o+1])
+			var r_out := float(r_vale_hills_keep[o+3])
+			if absf(dx) >= r_out or absf(dz) >= r_out: continue
+			k *= smoothstep(float(r_vale_hills_keep[o+2]),r_out,sqrt(dx*dx+dz*dz))
 		return k
 
 	## Hill country's roll (m) at a point whose land stands `vx` m over the sea
@@ -2447,18 +2452,22 @@ class GDField extends RefCounted:
 	## among the fins, more toward a valley's sides.
 	func _hills_roll(x: float, z: float, vx: float) -> float:
 		var ar := absf(_vale_r)
-		var w := smoothstep(r_vale_river+30.0,r_vale_river+220.0,ar)*smoothstep(6.0,40.0,vx)*(1.0-_vale_gorge)*(1.0-smoothstep(0.0,10.0,_vale_wedge))
+		var w := smoothstep(r_vale_river+20.0,r_vale_river+100.0,ar)*smoothstep(2.0,12.0,vx)*(1.0-_vale_gorge)*(1.0-smoothstep(0.0,10.0,_vale_wedge))
 		if w <= 0.0: return 0.0
 		for fb in _fin_box.size()/4:
 			var o := fb*4
 			var d := minf(minf(x-_fin_box[o],_fin_box[o+2]-x),minf(z-_fin_box[o+1],_fin_box[o+3]-z))
-			if d > -KNOLL_FIN_CLEAR: w *= smoothstep(0.0,KNOLL_FIN_CLEAR,-d)
+			if d > -HILLS_FIN_CLEAR: w *= smoothstep(0.0,HILLS_FIN_CLEAR,-d)
 		if w <= 0.0: return 0.0
-		var side := 0.5+0.5*smoothstep(150.0,600.0,ar)
+		var side := 0.75+0.25*smoothstep(100.0,400.0,ar)
 		var n1 := _valley_wide.get_noise_2d(x*1.8+3137.0,z*1.8-911.0)
 		var n2 := _valley_wide.get_noise_2d(x*3.3-1777.0,z*3.3+2459.0)
 		var n3 := _valley_wide.get_noise_2d(x*1.2+619.0,z*1.2+4219.0)
-		return w*side*(16.0*n1+8.0*n2+8.0+46.0*smoothstep(0.18,0.72,n3))
+		var n4 := _valley_wide.get_noise_2d(x*5.1+2203.0,z*5.1-3301.0)
+		var r := 34.0*n1+22.0*n2+8.0*n4+12.0+60.0*smoothstep(0.15,0.7,n3)
+		# (Its hollows only where the land has room over the water: no new ponds.)
+		if r < 0.0: r *= smoothstep(6.0,40.0,vx)
+		return w*side*r
 
 	## The falls' shift (m) on line `line`'s land at a point `way` m along it
 	## and `off` m off it (`r_vale_falls`).
