@@ -370,7 +370,7 @@ static func recipe_defaults() -> Dictionary:
 ## 8: fins with a waterfall, knolls in cells, scarps, the rim's relief.
 ## 9: blocks and scars (vale_blocks). 10: gorges (a vale row's wall over 1)
 ## and falls down a line (vale_falls).
-const NATIVE_VERSION := 11
+const NATIVE_VERSION := 12
 const V3_KEYS := ["ridge_crisp","notch","notch_scale","notch_width","terrace","terrace_step","terrace_flat","terrace_scale","terrace_band",
 	"mesa","mesa_tall","mesa_scale","mesa_level","mesa_edge","mesa_steps","mesa_gap","mesa_keep","mesa_mask_scale","mesa_band"]
 ## The recipe's sharp forms (gable crests, notches, terraces, mesas): their
@@ -708,6 +708,8 @@ static func _stock(k: Dictionary) -> bool:
 ## (vale_scarps) and the rim's relief (rim_relief), 9 blocks and scars
 ## (vale_blocks), 10 gorges (a vale row's wall over 1) and falls (vale_falls).
 static func _need(k: Dictionary) -> int:
+	# Hill country (version 12).
+	if float(k.get("vale_hills",0.0)) > 0.0: return 12
 	# A fin's notch made ground (version 11).
 	var fins: PackedFloat32Array = k.get("vale_fins",PackedFloat32Array())
 	for i in fins.size()/GDField.VALE_FIN_ROW:
@@ -1735,6 +1737,21 @@ class GDField extends RefCounted:
 	var r_vale_foot := 0.0
 	var r_vale_talus := 0.0
 	var r_vale_hummock := 0.0
+	## Hill country (recipe `vale_hills`, 0 off .. 1; Nahanni's --hills): the
+	## land off the floors let down (the valleys' climb eased off past
+	## HILLS_LIFT.x m to at most HILLS_LIFT.y m more, the ranges' height over
+	## HILLS_SQUASH.x m kept at HILLS_SQUASH.y), and a roll laid over it all
+	## (`_hills_roll`), none of it on the rim (HILLS_RIM, its climb's share) nor
+	## near `vale_hills_keep` [x, z, r_in, r_out] (m: none inside r_in, all past r_out).
+	var r_vale_hills := 0.0
+	var r_vale_hills_keep := PackedFloat32Array()
+	const HILLS_LIFT := Vector2(60.0,140.0)
+	const HILLS_SQUASH := Vector2(40.0,0.4)
+	const HILLS_RIM := Vector2(0.02,0.3)
+	## The valleys' lift (m over the floor) at the last `_vale`, blended as its height is.
+	var _vale_lift := 0.0
+	## The rim's height in the land at the last `_broad` (m).
+	var _rim_add := 0.0
 	## Rock fins standing on the land (recipe `vale_fins`): rows of VALE_FIN_ROW
 	## floats [x, z, heading (degrees clockwise from -z), length, base width,
 	## top width, height (m), bend (m: its spine's swing each way), face (-1 sheer
@@ -2032,6 +2049,8 @@ class GDField extends RefCounted:
 		r_vale_foot = float(k.get("vale_foot",r_vale_foot))
 		r_vale_talus = float(k.get("vale_talus",r_vale_talus))
 		r_vale_hummock = float(k.get("vale_hummock",r_vale_hummock))
+		r_vale_hills = float(k.get("vale_hills",r_vale_hills))
+		r_vale_hills_keep = k.get("vale_hills_keep",r_vale_hills_keep)
 		r_vale_fins = k.get("vale_fins",PackedFloat32Array())
 		_fin_boxes()
 		r_vale_scarps = k.get("vale_scarps",PackedFloat32Array())
@@ -2243,6 +2262,7 @@ class GDField extends RefCounted:
 		_vale_r = INF
 		_vale_busy = 0.0
 		_vale_gorge = 0.0
+		_vale_lift = 0.0
 		# The walls' line broken (`r_vale_relief`): pushed out in buttresses, cut
 		# back in sharp gullies (a ridged noise turned over), read once, and only
 		# where a wall's foot is near enough for it to matter.
@@ -2285,6 +2305,7 @@ class GDField extends RefCounted:
 					line_g = clampf(maxf(lerpf(float(r_vale[p+5]),float(r_vale[q+5]),t),lerpf(float(r_vale[p+6]),float(r_vale[q+6]),t))-1.0,0.0,1.0)
 			var sum_w := 0.0
 			var sum_v := 0.0
+			var sum_l := 0.0
 			var sum_rock := 0.0
 			# (The line's own nearest: its way there and the distance off it, for its falls.)
 			var line_dc := INF
@@ -2352,23 +2373,28 @@ class GDField extends RefCounted:
 					var past := maxf(maxf(-t_raw,t_raw-1.0),0.0)*sqrt(ex*ex+ez*ez)
 					wt *= lerpf(1.0,exp(-past/GORGE_END),gb)*exp(-off*(1.0/(VALE_BLEND*(1.0-GORGE_BLEND*gb))-1.0/VALE_BLEND))
 				sum_w += wt
-				sum_v += wt*(lerpf(float(r_vale[p+2]),float(r_vale[q+2]),t)+r_vale_slope*s*s/(s+r_vale_ease)+tall*r_vale_wall*smoothstep(0.0,run,sw))
+				var lift := r_vale_slope*s*s/(s+r_vale_ease)
+				sum_v += wt*(lerpf(float(r_vale[p+2]),float(r_vale[q+2]),t)+lift+tall*r_vale_wall*smoothstep(0.0,run,sw))
+				sum_l += wt*lift
 				sum_rock += wt*minf(wall,1.0)*smoothstep(0.0,run*0.3,sw)*(1.0-smoothstep(run,run*2.0,sw))
 			la = lb+1
 			if sum_w <= 0.0: continue
 			# A line ends: fold it into the rest.
 			var cur := sum_v/sum_w
 			var cur_rock := sum_rock/sum_w
+			var cur_l := sum_l/sum_w
 			# Its falls: the land by it lifted behind and let down in front, so
 			# the line's fall over that run drops at once.
 			if not r_vale_falls.is_empty(): cur += _vale_fall(line,line_way,line_r)
 			if best == INF:
 				best = cur
 				best_rock = cur_rock
+				_vale_lift = cur_l
 			else:
 				var m := clampf(0.5+0.5*(best-cur)/VALE_JOIN,0.0,1.0)
 				best = lerpf(best,cur,m)-VALE_JOIN*m*(1.0-m)
 				best_rock = lerpf(best_rock,cur_rock,m)
+				_vale_lift = lerpf(_vale_lift,cur_l,m)
 		# The wedges: each a tongue of land rising from its tail along its line
 		# to its tip, cliffs down its sides and off the tip.
 		var wedge := 0.0
@@ -2404,6 +2430,35 @@ class GDField extends RefCounted:
 		_vale_rock = best_rock
 		_vale_wedge = wedge
 		return Vector2(best,best_s)
+
+	## How much of hill country (`r_vale_hills`) a point takes, 0..1: none up
+	## the rim (its climb's share `rim_p`, HILLS_RIM) nor by `r_vale_hills_keep`.
+	func _hills_k(x: float, z: float, rim_p: float) -> float:
+		var k := minf(r_vale_hills,1.0)*(1.0-smoothstep(HILLS_RIM.x,HILLS_RIM.y,rim_p))
+		if k > 0.0 and r_vale_hills_keep.size() >= 4:
+			var dx := x-float(r_vale_hills_keep[0])
+			var dz := z-float(r_vale_hills_keep[1])
+			k *= smoothstep(float(r_vale_hills_keep[2]),float(r_vale_hills_keep[3]),sqrt(dx*dx+dz*dz))
+		return k
+
+	## Hill country's roll (m) at a point whose land stands `vx` m over the sea
+	## (after the last `_vale`): long swells and, every so often, a round hill;
+	## none on a river and its banks, a lake's shore, a gorge, the wedge or
+	## among the fins, more toward a valley's sides.
+	func _hills_roll(x: float, z: float, vx: float) -> float:
+		var ar := absf(_vale_r)
+		var w := smoothstep(r_vale_river+30.0,r_vale_river+220.0,ar)*smoothstep(6.0,40.0,vx)*(1.0-_vale_gorge)*(1.0-smoothstep(0.0,10.0,_vale_wedge))
+		if w <= 0.0: return 0.0
+		for fb in _fin_box.size()/4:
+			var o := fb*4
+			var d := minf(minf(x-_fin_box[o],_fin_box[o+2]-x),minf(z-_fin_box[o+1],_fin_box[o+3]-z))
+			if d > -KNOLL_FIN_CLEAR: w *= smoothstep(0.0,KNOLL_FIN_CLEAR,-d)
+		if w <= 0.0: return 0.0
+		var side := 0.5+0.5*smoothstep(150.0,600.0,ar)
+		var n1 := _valley_wide.get_noise_2d(x*1.8+3137.0,z*1.8-911.0)
+		var n2 := _valley_wide.get_noise_2d(x*3.3-1777.0,z*3.3+2459.0)
+		var n3 := _valley_wide.get_noise_2d(x*1.2+619.0,z*1.2+4219.0)
+		return w*side*(16.0*n1+8.0*n2+8.0+46.0*smoothstep(0.18,0.72,n3))
 
 	## The falls' shift (m) on line `line`'s land at a point `way` m along it
 	## and `off` m off it (`r_vale_falls`).
@@ -2940,6 +2995,7 @@ class GDField extends RefCounted:
 		# climbs (`rim_p`), their rivers ending there.
 		var rim_p := 0.0
 		_foot_push = 0.0
+		_rim_add = 0.0
 		if r_rim_tall > 0.0:
 			var rim := _rim(x,z)
 			if rim.y > 0.0:
@@ -2967,6 +3023,7 @@ class GDField extends RefCounted:
 						var run := smoothstep(-VALE_TALUS_RUN*fan,VALE_RIM*0.15,foot)*(1.0-smoothstep(VALE_RIM*0.3,VALE_RIM,foot))
 						h += r_vale_talus*fan*run*run*dry*rim.y
 				rim_p = rim.y
+				_rim_add = rim.x*open
 				h += rim.x*open
 				mountain = maxf(mountain,rim.y)
 				meadow *= 1.0-smoothstep(0.0,0.2,rim.y)
@@ -3135,7 +3192,18 @@ class GDField extends RefCounted:
 				_river_bank = RIVER_BANK
 				_river_gorge = _vale_gorge
 				last_river_flow = _vale_dir*VALE_RIVER_FLOW
-			h = vale.x+h*keep+_vale_wedge
+			var vx: float = vale.x
+			var hills_w := _hills_k(x,z,rim_p) if r_vale_hills > 0.0 else 0.0
+			if hills_w > 0.0:
+				# Hill country: the climb off the floors eased off, the ranges let down.
+				if _vale_lift > HILLS_LIFT.x:
+					var over := _vale_lift-HILLS_LIFT.x
+					vx -= hills_w*(over-HILLS_LIFT.y*(1.0-exp(-over/HILLS_LIFT.y)))
+				var hn := h-_rim_add
+				if hn > HILLS_SQUASH.x: h -= hills_w*(hn-HILLS_SQUASH.x)*(1.0-HILLS_SQUASH.y)
+				mountain *= 1.0-hills_w*(1.0-HILLS_SQUASH.y)
+			h = vx+h*keep+_vale_wedge
+			if hills_w > 0.0: h += hills_w*_hills_roll(x,z,vx)
 			if r_vale_knoll > 0.0 and _vale_busy > 0.0 and vale.y < 60.0:
 				# Knolls on a busy floor, off the river, in groups; trees take them.
 				var kw := minf(_vale_busy*2.5,1.0)*smoothstep(40.0,110.0,absf(_vale_r))*(1.0-smoothstep(0.0,60.0,vale.y))

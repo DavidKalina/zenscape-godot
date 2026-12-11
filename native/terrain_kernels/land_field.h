@@ -145,6 +145,12 @@ public:
 	// (m, 0 off) and `r_vale_fins` (rows of 12: x, z, heading, length, base width,
 	// top width, height, bend, face, notch at, notch half-width, notch floor).
 	double VALE_RELIEF = 0.0, VALE_FOOT = 0.0, VALE_TALUS = 0.0, VALE_HUMMOCK = 0.0;
+	// land_field.gd `r_vale_hills` and `r_vale_hills_keep` (hill country, version 12),
+	// HILLS_LIFT, HILLS_SQUASH, HILLS_RIM; `vale_lift` its `_vale_lift`, `rim_add` its `_rim_add`.
+	double VALE_HILLS = 0.0;
+	std::vector<float> vale_hills_keep;
+	static constexpr double HILLS_LIFT_X = 60.0, HILLS_LIFT_Y = 140.0, HILLS_SQUASH_X = 40.0, HILLS_SQUASH_Y = 0.4, HILLS_RIM_X = 0.02, HILLS_RIM_Y = 0.3;
+	double vale_lift = 0.0, rim_add = 0.0;
 	std::vector<float> vale_fins;
 	// Each fin's world box (x0, z0, x1, z1) and heading (cos, sin) (fin_boxes).
 	std::vector<double> fin_box, fin_cs;
@@ -676,6 +682,35 @@ private:
 		return shift;
 	}
 
+	// land_field.gd `_hills_k`: how much of hill country a point takes.
+	double hills_k(double x, double z, double rim_p) const {
+		double k = minf(VALE_HILLS, 1.0) * (1.0 - smoothstep(HILLS_RIM_X, HILLS_RIM_Y, rim_p));
+		if (k > 0.0 && vale_hills_keep.size() >= 4) {
+			const double dx = x - double(vale_hills_keep[0]), dz = z - double(vale_hills_keep[1]);
+			k *= smoothstep(double(vale_hills_keep[2]), double(vale_hills_keep[3]), std::sqrt(dx * dx + dz * dz));
+		}
+		return k;
+	}
+
+	// land_field.gd `_hills_roll`: swells and round hills, off the rivers, shores, gorges, wedge and fins.
+	double hills_roll(double x, double z, double vx) const {
+		const double ar = absf(vale_r);
+		double w = smoothstep(VALE_RIVER + 30.0, VALE_RIVER + 220.0, ar) * smoothstep(6.0, 40.0, vx) * (1.0 - vale_gorge) * (1.0 - smoothstep(0.0, 10.0, vale_wedge));
+		if (w <= 0.0) return 0.0;
+		const int64_t nb = int64_t(fin_box.size()) / 4;
+		for (int64_t fb = 0; fb < nb; ++fb) {
+			const double *b = fin_box.data() + fb * 4;
+			const double d = minf(minf(x - double(float(b[0])), double(float(b[2])) - x), minf(z - double(float(b[1])), double(float(b[3])) - z));
+			if (d > -KNOLL_FIN_CLEAR) w *= smoothstep(0.0, KNOLL_FIN_CLEAR, -d);
+		}
+		if (w <= 0.0) return 0.0;
+		const double side = 0.5 + 0.5 * smoothstep(150.0, 600.0, ar);
+		const double n1 = nz(n_valley_wide, x * 1.8 + 3137.0, z * 1.8 - 911.0);
+		const double n2 = nz(n_valley_wide, x * 3.3 - 1777.0, z * 3.3 + 2459.0);
+		const double n3 = nz(n_valley_wide, x * 1.2 + 619.0, z * 1.2 + 4219.0);
+		return w * side * (16.0 * n1 + 8.0 * n2 + 8.0 + 46.0 * smoothstep(0.18, 0.72, n3));
+	}
+
 	V2 vale_at(double x, double z) {
 		if (x == vale_memo_x && z == vale_memo_z) return vale_memo;
 		const double JOIN = 40.0, WALL_RUN = 55.0, SPUR_EVERY = 420.0, EDGE = 24.0, WEDGE_APRON = 90.0;
@@ -689,6 +724,7 @@ private:
 		vale_r = INF;
 		vale_busy = 0.0;
 		vale_gorge = 0.0;
+		vale_lift = 0.0;
 		vale_line_i = 0;
 		vale_way = 0.0;
 		// The point's shortlist (every segment off the grid).
@@ -738,7 +774,7 @@ private:
 					line_g = clampf(maxf(lerpf(double(vale[p + 5]), double(vale[q + 5]), t), lerpf(double(vale[p + 6]), double(vale[q + 6]), t)) - 1.0, 0.0, 1.0);
 				}
 			}
-			double sum_w = 0.0, sum_v = 0.0, sum_rock = 0.0;
+			double sum_w = 0.0, sum_v = 0.0, sum_rock = 0.0, sum_l = 0.0;
 			// (The line's own nearest: its way there and the distance off it, for its falls.)
 			double line_dc = INF, line_way = 0.0, line_r = 0.0;
 			for (int64_t k = la; k < lb; ++k) {
@@ -803,7 +839,9 @@ private:
 					wt *= lerpf(1.0, std::exp(-past / GORGE_END), gb) * std::exp(-off * (1.0 / (BLEND * (1.0 - GORGE_BLEND * gb)) - 1.0 / BLEND));
 				}
 				sum_w += wt;
-				sum_v += wt * (lerpf(double(vale[p + 2]), double(vale[q + 2]), t) + VALE_SLOPE * s * s / (s + VALE_EASE) + tall * VALE_WALL * smoothstep(0.0, run, sw));
+				const double lift = VALE_SLOPE * s * s / (s + VALE_EASE);
+				sum_v += wt * (lerpf(double(vale[p + 2]), double(vale[q + 2]), t) + lift + tall * VALE_WALL * smoothstep(0.0, run, sw));
+				sum_l += wt * lift;
 				sum_rock += wt * minf(wall, 1.0) * smoothstep(0.0, run * 0.3, sw) * (1.0 - smoothstep(run, run * 2.0, sw));
 			}
 			la = lb;
@@ -812,14 +850,17 @@ private:
 			// it lifted behind and let down in front).
 			double cur = sum_v / sum_w;
 			const double cur_rock = sum_rock / sum_w;
+			const double cur_l = sum_l / sum_w;
 			if (!vale_falls.empty()) cur += vale_fall(line, line_way, line_r);
 			if (best == INF) {
 				best = cur;
 				best_rock = cur_rock;
+				vale_lift = cur_l;
 			} else {
 				const double m = clampf(0.5 + 0.5 * (best - cur) / JOIN, 0.0, 1.0);
 				best = lerpf(best, cur, m) - JOIN * m * (1.0 - m);
 				best_rock = lerpf(best_rock, cur_rock, m);
+				vale_lift = lerpf(vale_lift, cur_l, m);
 			}
 		}
 		double wedge = 0.0;
@@ -1295,6 +1336,7 @@ private:
 		}
 		double rim_p = 0.0;
 		foot_push = 0.0;
+		rim_add = 0.0;
 		if (RIM_TALL > 0.0) {
 			const V2 r = rim(x, z);
 			if (r.y > 0.0) {
@@ -1321,6 +1363,7 @@ private:
 					}
 				}
 				rim_p = r.y;
+				rim_add = double(r.x) * open;
 				h += double(r.x) * open;
 				mountain = maxf(mountain, r.y);
 				meadow *= 1.0 - smoothstep(0.0, 0.2, r.y);
@@ -1457,7 +1500,20 @@ private:
 				river_gorge = vale_gorge;
 				last_river_flow = V2::of(float(vale_dx * 2.6), float(vale_dz * 2.6));
 			}
-			h = double(va.x) + h * keep + vale_wedge;
+			double vx = double(va.x);
+			const double hills_w = VALE_HILLS > 0.0 ? hills_k(x, z, rim_p) : 0.0;
+			if (hills_w > 0.0) {
+				// Hill country: the climb off the floors eased off, the ranges let down.
+				if (vale_lift > HILLS_LIFT_X) {
+					const double over = vale_lift - HILLS_LIFT_X;
+					vx -= hills_w * (over - HILLS_LIFT_Y * (1.0 - std::exp(-over / HILLS_LIFT_Y)));
+				}
+				const double hn = h - rim_add;
+				if (hn > HILLS_SQUASH_X) h -= hills_w * (hn - HILLS_SQUASH_X) * (1.0 - HILLS_SQUASH_Y);
+				mountain *= 1.0 - hills_w * (1.0 - HILLS_SQUASH_Y);
+			}
+			h = vx + h * keep + vale_wedge;
+			if (hills_w > 0.0) h += hills_w * hills_roll(x, z, vx);
 			if (VALE_KNOLL > 0.0 && vale_busy > 0.0 && double(va.y) < 60.0) {
 				// Knolls on a busy floor, off the river, in groups (land_field.gd `_knolls`).
 				double kw = minf(vale_busy * 2.5, 1.0) * smoothstep(40.0, 110.0, absf(vale_r)) * (1.0 - smoothstep(0.0, 60.0, double(va.y)));

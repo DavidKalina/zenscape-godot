@@ -97,6 +97,9 @@ const WEST_LINE := 1
 ## None placed: the two east valley fields (magenta at the mouth, poppy on the
 ## reach above the lake) were flown and taken out.
 const FLOWER_FIELDS := []
+## Hill country (--hills) leaves the land round the pass as it was: none of it
+## within [x, z] [2] m, all of it past [3] m (the spawn's first km down the valley).
+const HILLS_KEEP := [-200.0,3600.0,800.0,1400.0]
 ## A curve's points stand this far apart (m); GORGE_STEP on a span to or
 ## from a gorge's row (a wall over 1), so its bends and slot stay round.
 const STEP := 80.0
@@ -142,6 +145,13 @@ func _init() -> void:
 	if gorge:
 		var way := _way_near(_curve(west),Gorge.fall_at())
 		land["vale_falls"] = PackedFloat32Array([WEST_LINE,way,Gorge.FALL_DROP,50.0,50.0])
+	# Hill country (--hills; LandField `vale_hills`): the west and south-east
+	# uplands let down under the grass line into rolling high meadow, the
+	# floors given swells and round hills (none on the rivers and lakes);
+	# the ring, and the pass and the run down from the spawn, as they were.
+	if "--hills" in preload("res://scripts/launch_args.gd").user_args():
+		land["vale_hills"] = 1.0
+		land["vale_hills_keep"] = PackedFloat32Array(HILLS_KEEP)
 	# The woods a little thinner, and up the slopes to a tree line moved up with the land.
 	flora["forest"] = 0.35
 	# Copses and lone trees out on the valley floors and the meadows
