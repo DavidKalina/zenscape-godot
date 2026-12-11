@@ -563,12 +563,7 @@ var _isles: RefCounted = null
 ## The world profile's greybox pieces (land_pieces.gd), or null where it lists
 ## none: a stamp like the isles, over everything else.
 const LandPieces = preload("res://scripts/endless/land_pieces.gd")
-var _pieces: LandPieces = null
-## The box round them all (LandPieces.box_all): the height query's one test.
-var _pb0 := INF
-var _pb1 := INF
-var _pb2 := -INF
-var _pb3 := -INF
+var _pieces: RefCounted = null
 ## The world's edge line (centre x, z, half side, corner radius), or half 0.
 var _edge := Vector4.ZERO
 ## The region it rings, in a world of regions.
@@ -601,12 +596,7 @@ func _init(land_seed := 0, profile: RefCounted = null) -> void:
 	_massif = null if k.get("old_land",false) or not bool(world.layer("peak",true)) else PeakMassif.make(land_seed,Callable(_impl,"height"))
 	ice_tunnel = PeakTunnel.make(_massif)
 	_isles = null if k.get("old_land",false) else CoastIsles.make(land_seed,String(world.id))
-	_pieces = null if k.get("old_land",false) else LandPieces.make(world) as LandPieces
-	if _pieces != null:
-		_pb0 = _pieces.box_all[0]
-		_pb1 = _pieces.box_all[1]
-		_pb2 = _pieces.box_all[2]
-		_pb3 = _pieces.box_all[3]
+	_pieces = null if k.get("old_land",false) else LandPieces.make(world)
 	_set_edge(k)
 	if _blend:
 		for r: int in world.regions.size():
@@ -847,10 +837,9 @@ func sample(x: float, z: float) -> Vector2:
 ## Vector2(height, meadow) `got` with the world's pieces on it at (x, z); where
 ## they lift it they count as the massif's land for the rivers (`_m_on`).
 func _piece(got: Vector2, x: float, z: float) -> Vector2:
-	if _pieces == null or x < _pb0 or x > _pb2 or z < _pb1 or z > _pb3: return got
-	var l := _pieces.lift(got.x,x,z)
-	got.x += l
-	if absf(l) > LandPieces.LIFTED:
+	if _pieces == null or not _pieces.reaches(x,z): return got
+	got = _pieces.apply(got,x,z)
+	if absf(float(_pieces.last_lift)) > LandPieces.LIFTED:
 		_m_on = true
 		_p_on = false
 	return got
@@ -1261,7 +1250,7 @@ func shape(x: float, z: float) -> Dictionary:
 ## `shape`'s dictionary `s` with the world's pieces on it at (x, z): no river
 ## where one lifts the land.
 func _piece_shape(s: Dictionary, x: float, z: float) -> Dictionary:
-	if _pieces == null or x < _pb0 or x > _pb2 or z < _pb1 or z > _pb3 or not _pieces.reaches(x,z): return s
+	if _pieces == null or not _pieces.reaches(x,z): return s
 	var keep_m := _m_on
 	var keep_p := _p_on
 	var got := _piece(Vector2(float(s.height),float(s.meadow)),x,z)
@@ -1314,7 +1303,7 @@ func _peak_shape(s: Dictionary, x: float, z: float) -> Dictionary:
 ## The river's water level (world y) where a point is on a river's water,
 ## else NAN.
 func river_y(x: float, z: float) -> float:
-	if _pieces != null and x >= _pb0 and x <= _pb2 and z >= _pb1 and z <= _pb3 and absf(_pieces.rise(x,z)) > LandPieces.LIFTED: return NAN
+	if _pieces != null and _pieces.reaches(x,z) and absf(float(_pieces.rise(x,z))) > LandPieces.LIFTED: return NAN
 	if _isles != null and _isles.reaches(x,z):
 		sample(x,z)
 		if _m_on and not _p_on: return NAN
@@ -1348,7 +1337,7 @@ func height(x: float, z: float) -> float:
 	if ponds > 0.0 or halls > 0.0 or tunnels > 0.0 or splits > 0.0 or _curtain_near(x,z): return sample(x,z).x
 	if _massif != null and _massif.reaches(x,z): return sample(x,z).x
 	if _isles != null and _isles.reaches(x,z): return sample(x,z).x
-	if _pieces != null and x >= _pb0 and x <= _pb2 and z >= _pb1 and z <= _pb3 and _pieces.reaches(x,z): return sample(x,z).x
+	if _pieces != null and _pieces.reaches(x,z): return sample(x,z).x
 	return _impl.height(x,z)
 
 ## The snow line over the sea for this land (round one's under --old-land).

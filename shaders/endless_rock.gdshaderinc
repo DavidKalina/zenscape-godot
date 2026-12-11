@@ -268,9 +268,7 @@ vec3 er_relief(vec3 p, vec3 n, float fp, vec3 rnd, out float cav) {
 vec3 er_rock_shaped(vec3 p, vec3 n, float fp, vec3 sun, vec3 mossy, vec2 carved, vec4 shape, float ease, float far, inout vec3 bumped, out vec3 glow) {
 	glow = vec3(0.0);
 	float near = 1.0 - far;
-	// (An ease over 1 also lays the facets' planes down: at 2 none.)
-	float aa = min(ease, 1.0);
-	float unplane = 1.0 - clamp(ease - 1.0, 0.0, 1.0);
+	float aa = ease;
 	float sz = rock_size;
 	vec3 q = p / sz;
 	float fq = fp / sz;
@@ -300,7 +298,7 @@ vec3 er_rock_shaped(vec3 p, vec3 n, float fp, vec3 sun, vec3 mossy, vec2 carved,
 		// Flat planes that follow the form (the normal snapped), each tilted a
 		// little more by its own random cell, then smaller planes up close.
 		float steep = smoothstep(0.97, 0.55, n.y);
-		facet_k = rock_facets * (0.7 + 0.3 * steep) * near * unplane;
+		facet_k = rock_facets * (0.7 + 0.3 * steep) * near;
 		vec3 np = er_planes(n, p / sz, 9.0, 6.0, mix(0.05 + fq * 0.004, 0.5, aa), plane_id);
 		cell_c = er_cells(vec3(q.x, q.y * 1.3, q.z) / 70.0 + vec3(1.0, 8.0, 2.0), rnd_c);
 		np = er_tilt(np, rnd_c, 0.34 * rock_bump * (1.0 - 0.5 * plane_calm));

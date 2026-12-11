@@ -173,34 +173,6 @@ func _init() -> void:
 	spawn = {"at":Vector2(-80.0,4000.0),"alt":70.0,"heading":0.0}
 	# (The fin ridge and the scarp stood here as greybox pieces,
 	# scripts/endless/land_pieces.gd; they are rows of FINS and SCARPS now.)
-	# The pieces stamped on the ground (scripts/endless/land_pieces.gd), a row each.
-	pieces = [
-		# The granite towers in the meadow east of the river, turned round:
-		# the main lane's straight leg runs north at world x 650 from z 990 to
-		# 310 on the flat meadow, its bend down by the river near (525, 1470)
-		# where the pilot turns in, leaving onto the meadow near (650, 10). Its
-		# floors are graded level across against the map's ground
-		# (towers_site.gd, made for this row). Rock 289 m or more from the
-		# Avenue, the Ring and the Cathedral.
-		{"piece":preload("res://scripts/pieces/towers.gd"),"at":Vector2(630,1010),"heading":180,"scale":1.0,"across":1.0,"along":1.0,"tall":1.0},
-		# The hogback: a small range on the central meadow's flat between the
-		# north and east river arms, striking about east-west, steep faces north
-		# over a grass bench, back slopes down to the meadow south. Its ground
-		# gap (about (441, -615)) is meadow at the land's level; the skim line
-		# runs along the north foot, through the gap and back along the south,
-		# a branch on along the bench round the east end. Set 50 m south of
-		# where it first stood so the cracked chamber (cracked_walls.gd
-		# start-north, (431, -740)) stands on the meadow out past the bench,
-		# not on the line in front of the gap.
-		{"piece":preload("res://scripts/pieces/hogback.gd"),"at":Vector2(330,-600),"heading":174.3,"scale":0.55,"tall":1.25,"across":0.85,"along":1.0},
-		# The granite dome on the east lake's west shore, north of the outlet:
-		# its sheer face along the shore looking east-south-east over the water,
-		# its talus running down to the waterline, its back and shoulder on the
-		# valley side behind. Narrowed (across, along) and set 70 m south so a
-		# low line runs round it: the north side clear of the hills' toe, a
-		# grass valley between it and the shoulder (dome.gd SKIM_LINE).
-		{"piece":preload("res://scripts/pieces/dome.gd"),"at":Vector2(2063.0,-2995.0),"heading":20.0,"scale":1.0,"tall":1.0,"across":0.88,"along":0.82},
-	]
 
 ## FINS as LandField's `vale_fins` rows (16 floats each).
 static func _fin_rows(fins: Array) -> PackedFloat32Array:

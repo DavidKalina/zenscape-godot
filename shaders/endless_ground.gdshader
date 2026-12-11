@@ -237,40 +237,6 @@ const float PEAK_BEDS = 3.0;
 // this only keeps a wall at arm's length from breaking into triangle shards;
 // it was 50-120 m before that pass.)
 const vec2 ROCK_EASE = vec2(25.0, 70.0);
-// A world piece's stone (land_pieces.gd): its colour (the vertex's) kept as
-// a tint, at half its saturation, scaled to PIECE_ALBEDO times its luma; the
-// map's rock paint's brightness over it squeezed (x of it kept) into
-// PIECE_LIT (the painted light and the sun both lit it: the sunlit stone
-// blew out); PIECE_EASE of the paint's snapped steps eased (the shards on
-// coarse chunks). Its edge's noise sizes (m): two pushes and the patches.
-const float PIECE_ALBEDO = 0.62;
-const vec3 PIECE_LIT = vec3(0.6, 0.6, 1.18);
-const float PIECE_EASE = 2.0;
-// The tint's share of its colour's saturation, and a cool lean against the
-// warm sun (granite reads grey-white, not tan).
-const float PIECE_TINT = 0.2;
-const vec3 PIECE_COOL = vec3(0.88, 0.97, 1.12);
-// How much of the sun's turn in hue (zs_sun_lean) a piece's stone holds off.
-const float PIECE_HOLD = 0.45;
-// Cool stone: from and to its blue's lead over its red (a share of its blue,
-// linear), and how much of the sun's own hue its sunlit side holds off.
-const vec3 PIECE_COLD = vec3(0.08, 0.18, 0.4);
-// Warm stone: from and to its red's lead over its blue (a share of its red,
-// linear), and the colour's share it keeps.
-const vec3 PIECE_WARM = vec3(0.18, 0.30, 0.6);
-// A warm stone's beds: two thicknesses (m) and the seams' darkening.
-const vec3 PIECE_BEDS = vec3(4.2, 1.3, 0.2);
-const vec3 PIECE_EDGE = vec3(13.0, 3.5, 6.0);
-// A piece's ground steeper than this (the normal's y) is always rock, its
-// talus where it paints neither stone nor scree; flatter, its paint decides.
-const float PIECE_BARE_UP = 0.66;
-// Its scree's stones (m, three sizes).
-const vec3 PIECE_SCREE = vec3(3.2, 1.3, 0.5);
-// The share of each size's cells that hold a stone.
-const vec3 PIECE_SCREE_FILL = vec3(0.5, 0.65, 0.8);
-// The grit's brightness, the stones' (shares of the stone's), and the
-// shadow at a stone's foot.
-const vec3 PIECE_SCREE_GRIT = vec3(0.62, 0.86, 0.45);
 const float PEAK_SHEAR = 200.0;
 const float PEAK_FLOOR_STONES = 0.7;
 const float PEAK_FLOOR_PALE = 1.5;
@@ -634,15 +600,6 @@ varying vec4 river_frame;
 // The land's shape (land_stream _shape, CUSTOM3): how proud (over 0.5) or
 // sunk each vertex stands at 4, 14 and 40 m; a 1 where it was made.
 varying vec4 land_shape;
-// A world piece's own ground (land_pieces.gd `apply_chunk`): x where a piece
-// lifted the land (its mark in the river's distance, CUSTOM1.x), y its stone
-// and z its scree (CUSTOM0.zw there, not a flow), each times x; the stone's
-// colour is the vertex colour there.
-varying vec3 piece_paint;
-// A piece's beds' offset (m) there: its bed level is the height less this
-// (CUSTOM1.y, the river's width, none on a piece). 0 lays the beds level; a
-// piece whose beds dip (land_pieces.gd from its `bed_offset`) tilts them.
-varying float piece_bed;
 
 void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -653,11 +610,6 @@ void vertex() {
 	dry_low = 1.0 - smoothstep(sea_y - 300.0, sea_y - 200.0, CUSTOM1.z);
 	river = CUSTOM1.xyz;
 	river_flow = (CUSTOM0.zw * 2.0 - 1.0) * 4.0;
-	float piece_on = smoothstep(1400.0, 1900.0, CUSTOM1.x);
-	piece_paint = vec3(piece_on, CUSTOM0.z * piece_on, CUSTOM0.w * piece_on);
-	piece_bed = piece_on > 0.5 ? CUSTOM1.y : 0.0;
-	if (piece_on > 0.5) river.y = 0.0;
-	river_flow *= 1.0 - piece_on;
 	river_frame = river_live > 0.5 ? CUSTOM2 : vec4(0.0);
 	land_shape = CUSTOM3;
 	// The river's water drawn flat at its level: the grid's bed under it
@@ -1173,11 +1125,6 @@ void fragment() {
 	// shear starts at the rock line: the turf keeps its plan, the rock and its
 	// edge keep the shear as it was.
 	shear *= 1.0 - pk.x * smoothstep(rock_up - 0.03, rock_up + 0.01, n.y);
-	// The same on a piece's turf (grass up to PIECE_BARE_UP, steeper than the
-	// map's rule): a hogback's back slope stands 100 m and more over the sea,
-	// so the shear swung the turf's noise metres at a time as the normal
-	// turned, in swirled contour rings. Its turf keeps its plan too.
-	shear *= 1.0 - piece_paint.x * smoothstep(PIECE_BARE_UP - 0.03, PIECE_BARE_UP + 0.01, n.y);
 	vec2 gxz = p.xz + shear * vec2(sheared_y * 0.8, sheared_y * 0.55);
 	fp = max(fp, fp3 * shear);
 	float over = max(p.y - sea_y, DRY_LOW_OVER * dry_low);
@@ -1265,29 +1212,6 @@ void fragment() {
 	}
 	// (The rock's own faces, before the high ground's broken rock: the summit
 	// caps keep off them.)
-	// A piece's stone and scree are rock whatever their slope (a ragged edge).
-	// Its edge is broken (PIECE_EDGE): the paint pushed by noise at two sizes,
-	// turf running up in tongues where the stone lies back, and stone patches
-	// running out over the lifted ground near it.
-	// Its steep ground that it paints neither stone nor scree (a foot's
-	// talus) is its scree too, where the map's slope rule makes rock.
-	float piece_rock = 0.0;
-	float piece_talus = 0.0;
-	if (piece_paint.x > 0.002) {
-		float pv = max(piece_paint.y, piece_paint.z) / piece_paint.x;
-		float rag = (er_vnoise(p / PIECE_EDGE.x + vec3(2.0, 5.0, 1.0)) - 0.5) * 0.7 + (er_vnoise(p / PIECE_EDGE.y + vec3(7.0, 1.0, 3.0)) - 0.5) * 0.35;
-		float tongue = smoothstep(0.30, 0.22, er_vnoise(vec3(gxz.x / 7.0, p.y / 14.0, gxz.y / 22.0) + vec3(3.0))) * smoothstep(0.7, 0.85, n.y);
-		piece_rock = smoothstep(0.40, 0.50, pv + rag - tongue * 0.9);
-		piece_rock = max(piece_rock, smoothstep(0.70, 0.76, er_vnoise(p / PIECE_EDGE.z + vec3(11.0, 4.0, 8.0))) * smoothstep(0.0, 0.25, pv + 0.08) * (1.0 - smoothstep(0.9, 0.97, n.y)));
-		// (The piece's paint decides its rock: its unpainted ground is grass up
-		// to PIECE_BARE_UP, steeper than the map's rule, so a grassy back slope
-		// stays grass; steeper than that it is rock, its talus where unpainted.)
-		float bare = smoothstep(PIECE_BARE_UP + 0.04, PIECE_BARE_UP - 0.05, n.y);
-		piece_talus = bare * (1.0 - smoothstep(0.2, 0.5, pv)) * piece_paint.x;
-		// (Its ragged edge leaves no turf on ground that steep.)
-		piece_rock = max(max(piece_rock, bare) * piece_paint.x, piece_talus);
-		rocky = max(rocky * (1.0 - piece_paint.x), piece_rock);
-	}
 	float rock_face = rocky;
 	// More rock breaking through the high ground.
 	rocky = max(rocky, smoothstep(0.88, 0.80, n.y + rock_edge) * alpine * (old_rock ? 1.0 : 0.6));
@@ -1767,7 +1691,7 @@ void fragment() {
 		// (A chunk baked only for the summits' snow has alpha under 0.9: no shape for the rock.)
 		vec4 rock_shape_in = land_shape;
 		if (land_shape.a < 0.9) rock_shape_in.a = 0.0;
-		rock = er_rock_shaped(bed_p, n, fp3, zs_sun_direction, moss_grass * 0.85, land_carve, rock_shape_in, max(1.0 - smoothstep(ROCK_EASE.x, ROCK_EASE.y, distance(p, CAMERA_POSITION_WORLD)), PIECE_EASE * piece_rock), simple, lit_n, rock_glow);
+		rock = er_rock_shaped(bed_p, n, fp3, zs_sun_direction, moss_grass * 0.85, land_carve, rock_shape_in, 1.0 - smoothstep(ROCK_EASE.x, ROCK_EASE.y, distance(p, CAMERA_POSITION_WORLD)), simple, lit_n, rock_glow);
 		// Its bounce glow at the sky fill's strength (ER_REF_FILL its luma at
 		// the reference light), so it eases with the fill.
 		float fill_level = clamp(luma(zs_hemi_sky) * zs_hemi_energy / ER_REF_FILL, 0.25, 2.0);
@@ -1775,142 +1699,6 @@ void fragment() {
 		lit_n = normalize(mix(n, lit_n, rocky * (1.0 - pk_scree)));
 	}
 	rock = hued(rock, rock_hue) * rock_tint * pow(PEAK_BASALT_TINT, vec3(pk_dark));
-	if (piece_rock > 0.002) {
-		// A piece's stone: its own colour (the vertex's) as a tint over grey-
-		// white granite, lit by the map's rock paint (its beds, grain and
-		// painted light) as a squeezed brightness, with its own grain; its
-		// scree the same stone broken into blocks with dark gaps between.
-		vec3 base = hued(mix(ROCK, ROCK_PALE, 0.4), rock_hue) * rock_tint;
-		float lit = clamp(mix(1.0, luma(rock) / max(luma(base), 0.01), PIECE_LIT.x), PIECE_LIT.y, PIECE_LIT.z);
-		float tl = max(luma(land_colour.rgb), 0.02);
-		// (Where it paints no stone the vertex keeps the map's colour: grey.)
-		vec3 tint_c = piece_paint.y + piece_paint.z > 0.002 ? land_colour.rgb : vec3(0.57);
-		tl = max(luma(tint_c), 0.02);
-		// (A warm stone, its red well over its blue, keeps more of its colour
-		// and no cool lean: the hogback's sandstone-warm beds.)
-		float warm_k = smoothstep(PIECE_WARM.x, PIECE_WARM.y, (tint_c.r - tint_c.b) / max(tint_c.r, 0.01));
-		vec3 granite = mix(vec3(tl), tint_c, mix(PIECE_TINT, PIECE_WARM.z, warm_k)) * mix(PIECE_COOL, vec3(1.0), warm_k) * PIECE_ALBEDO;
-		// (Under a low warm sun its sunlit side holds part of its own colour,
-		// its brightness kept, so evening light warms it, not dyes it orange;
-		// its shade keeps the sky's cool.)
-		vec3 hold = pow(max(zs_sun_lean, vec3(1e-3)), vec3(-PIECE_HOLD));
-		// A cool stone, its blue well over its red (the dome's granite), holds
-		// off PIECE_COLD.z of the sun's own hue, not only its turn from the
-		// reference morning: the morning key is orange (red three times its
-		// blue), and its sunlit face read tan. Warm light on grey-white.
-		float cold_k = smoothstep(PIECE_COLD.x, PIECE_COLD.y, (tint_c.b - tint_c.r) / max(tint_c.b, 0.01));
-		hold = mix(hold, pow(max(zs_sun_hue, vec3(1e-3)), vec3(-PIECE_COLD.z)), cold_k);
-		granite *= mix(vec3(1.0), hold / max(luma(hold), 1e-3), clamp(zs_light_follow, 0.0, 1.0) * smoothstep(0.0, 0.35, dot(n, normalize(zs_sun_direction))));
-		// Grain: feldspar flecks and a mottle, faded where a pixel covers them.
-		float fpk = max(fp, fp3);
-		float near_g = 1.0 - smoothstep(0.1, 0.4, fpk);
-		float mott = er_tnoise(p / 4.5 + vec3(3.0, 9.0, 1.0));
-		float fleck = er_tnoise(p / 0.45 + vec3(1.0, 2.0, 7.0));
-		granite *= (0.9 + 0.2 * mott) * mix(1.0, 0.85 + 0.3 * fleck, near_g);
-		// A warm stone is bedded: thin layers by its bed level (the height less
-		// the piece's bed offset, piece_bed, so they dip with its slabs), each
-		// its own tone, their seams dark, warped gently so they are not ruled
-		// lines.
-		if (warm_k > 0.01) {
-			float bw = (er_vnoise(p / 37.0 + vec3(2.0, 7.0, 5.0)) - 0.5) * 3.0 + (er_vnoise(p / 9.0 + vec3(6.0, 3.0, 1.0)) - 0.5) * 0.35;
-			float beds = 0.0;
-			for (int k = 0; k < 2; k++) {
-				float th = PIECE_BEDS[k];
-				float lq = (p.y - piece_bed) / th + bw * (k == 0 ? 1.0 : 0.4) + float(k) * 0.37;
-				float li = floor(lq);
-				float lf = lq - li;
-				float see = 1.0 - smoothstep(0.15, 0.6, fpk / th);
-				float tone = zs_noise_exact_hash(ivec2(int(li), 41 + k * 7)) - 0.5;
-				// (Not every seam shows: the thin ones about half.)
-				float seam = (1.0 - smoothstep(0.0, 0.05 + fpk / th, lf)) * step(k == 0 ? 0.15 : 0.5, zs_noise_exact_hash(ivec2(int(li), 77 + k * 5)));
-				beds += (tone * (k == 0 ? 0.32 : 0.2) - seam * PIECE_BEDS.z) * see;
-			}
-			granite *= 1.0 + beds * warm_k;
-		}
-		vec3 stone = granite * lit;
-		// Scree: fallen broken rock. Separate angular stones at three sizes
-		// (PIECE_SCREE), not every cell holding one and each its own size,
-		// turn, tone and tilt, over a darker grit with a shadow at each
-		// stone's foot; far off, the stones' and grit's mean.
-		vec3 scree_c = stone;
-		float pz = piece_paint.y + piece_paint.z > 0.002 ? piece_paint.z / (piece_paint.y + piece_paint.z) : 1.0;
-		pz = max(pz, piece_talus / max(piece_rock, 0.001));
-		if (pz > 0.01) {
-			// (Laid on the plane the ground faces most: the sheared gxz swirls
-			// in contours where the normal turns on a high slope.)
-			vec3 an = abs(n);
-			vec2 sp = an.y > max(an.x, an.z) * 0.9 ? p.xz : (an.x > an.z ? p.zy : p.xy);
-			// A gentle warp, so no row of cells lines up.
-			sp += vec2(er_vnoise(p / 3.1 + vec3(5.0, 1.0, 2.0)), er_vnoise(p / 3.1 + vec3(1.0, 8.0, 4.0))) * 0.9;
-			float grit_see = 1.0 - smoothstep(0.03, 0.15, fpk);
-			float grit = (0.8 + 0.25 * er_tnoise(p / 0.7 + vec3(4.0, 2.0, 9.0))) * mix(1.0, 0.8 + 0.4 * er_tnoise(p / 0.17), grit_see);
-			vec3 base_c = granite * mix(1.0, lit, 0.5) * PIECE_SCREE_GRIT.x * grit;
-			vec3 stones_c = base_c;
-			float cover = 0.0;
-			float shadow = 0.0;
-			vec2 tone_tilt = vec2(0.0);
-			float far_cover = 0.0;
-			// The sun in the stones' plane.
-			vec3 sun_l = normalize(zs_sun_direction);
-			vec2 sun_sp = an.y > max(an.x, an.z) * 0.9 ? sun_l.xz : (an.x > an.z ? sun_l.zy : sun_l.xy);
-			sun_sp /= max(length(sun_sp), 0.2);
-			float far_tone = 0.0;
-			for (int k = 0; k < 3; k++) {
-				float sz = PIECE_SCREE[k];
-				float fill = PIECE_SCREE_FILL[k];
-				vec2 q = sp / sz + vec2(float(k) * 17.0, float(k) * 5.0);
-				vec2 qi = floor(q);
-				vec2 qf = q - qi;
-				float best = 8.0;
-				ivec2 bi = ivec2(0);
-				vec2 bo = vec2(0.0);
-				for (int cj = -1; cj <= 1; cj++) {
-					for (int cx = -1; cx <= 1; cx++) {
-						ivec2 c = ivec2(qi) + ivec2(cx, cj);
-						float hk = zs_noise_exact_hash(c + ivec2(k * 13, 3));
-						if (hk > fill) continue;
-						vec2 r = vec2(float(cx), float(cj)) + vec2(zs_noise_exact_hash(c + ivec2(k * 7, 1)), zs_noise_exact_hash(c + ivec2(k * 7 + 2, 5))) * 0.7 + 0.15 - qf;
-						// Its own size, turn and squash: an angular block.
-						float rad = mix(0.28, 0.7, zs_noise_exact_hash(c + ivec2(k * 11, 9)));
-						float a = zs_noise_exact_hash(c + ivec2(k * 5, 13)) * 6.283;
-						vec2 rr = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * r;
-						rr.x *= mix(0.75, 1.35, zs_noise_exact_hash(c + ivec2(k * 3, 17)));
-						float d = mix(length(rr), max(abs(rr.x), abs(rr.y)) * 1.15, 0.65) / rad;
-						if (d < best) { best = d; bi = c; bo = -r / rad; }
-					}
-				}
-				float see = 1.0 - smoothstep(0.06, 0.25, fpk / sz);
-				float aa = 0.08 + min(fpk / sz, 0.5) * 3.0;
-				float on = 1.0 - smoothstep(1.0 - aa, 1.0, best);
-				float h = zs_noise_exact_hash(bi + ivec2(k * 31, 7));
-				float h2 = zs_noise_exact_hash(bi + ivec2(k * 31 + 3, 11));
-				vec3 sc_k = granite * mix(1.0, lit, 0.6) * (PIECE_SCREE_GRIT.y + 0.55 * (h - 0.5)) * mix(1.0, 0.92 + 0.16 * h2, see);
-				// The stone's face: lit on its sun side, darker on the far side
-				// and at its rim; its shadow on the grit beyond it.
-				float toward = dot(bo, sun_sp);
-				sc_k *= mix(1.0, (1.0 + 0.3 * toward) * (1.05 - 0.2 * smoothstep(0.6, 1.0, best)), see);
-				on *= see;
-				stones_c = mix(stones_c, sc_k, on);
-				cover = max(cover, on);
-				shadow = max(shadow, (1.0 - smoothstep(1.0, 1.6, best)) * smoothstep(0.1, -0.5, toward) * (1.0 - on) * see);
-				tone_tilt += (vec2(h, h2) - 0.5) * on * 0.6;
-				// (The far mean: how much of the ground each size covers.)
-				far_cover += fill * 0.45 * (1.0 - see);
-				far_tone += (h - 0.5) * 0.3 * (1.0 - see);
-			}
-			stones_c *= 1.0 - PIECE_SCREE_GRIT.z * shadow * (1.0 - cover);
-			// Far: the blend of stone and grit the stones would make.
-			vec3 far_c = mix(base_c, granite * mix(1.0, lit, 0.6) * PIECE_SCREE_GRIT.y, clamp(far_cover, 0.0, 0.8)) * (1.0 + far_tone);
-			float near_k = 1.0 - smoothstep(0.1, 0.5, fpk / PIECE_SCREE.x);
-			scree_c = mix(far_c, stones_c, near_k);
-			lit_n = normalize(lit_n + vec3(tone_tilt.x, 0.0, tone_tilt.y) * 0.9 * pz * piece_rock);
-		}
-		vec3 own = mix(stone, scree_c, pz);
-		float own_k = clamp(piece_rock / max(rocky, 0.001), 0.0, 1.0);
-		rock = mix(rock, own, own_k);
-		// The map rock's bounce glow is its tan paint's: grey here.
-		rock_glow = mix(rock_glow, vec3(luma(rock_glow)) * PIECE_COOL, own_k);
-	}
 
 	vec3 sand = SAND * (1.0 + fine * 0.25 + mid * 0.2);
 	vec2 sand_tilt = vec2(0.0);

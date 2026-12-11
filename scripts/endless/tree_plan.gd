@@ -396,8 +396,6 @@ func _arches_near(field: RefCounted, x0: float, z0: float, x1: float, z1: float)
 	if seed == 1: out.append_array(preload("res://scripts/endless/way_towers.gd").tree_keepouts(x0,z0,x1,z1))
 	# The placed sites' clear footprints (placed_list.gd).
 	out.append_array(preload("res://scripts/endless/placed_list.gd").tree_keepouts(field.get("world"),x0-pad,z0-pad,x1+pad,z1+pad,ARCH_CLEAR))
-	# The land pieces' flown lanes (a piece script's `tree_keepouts()`).
-	if field.has_method("pieces"): out.append_array(_piece_keepouts(field.pieces(),x0-pad,z0-pad,x1+pad,z1+pad))
 	var rocks := _rock_flags()
 	var any_rocks: bool = RockPlan.any(rocks,false)
 	if float(arches.density) <= 0.0 and not any_rocks: return out
@@ -462,32 +460,6 @@ static func _rock_flags() -> Dictionary:
 	var got := _rocks
 	_arch_lock.unlock()
 	return got
-
-## The land pieces' (land_pieces.gd) lanes near a world rectangle as arch
-## keep-outs: a piece script's static `tree_keepouts()` lists its lanes in its
-## own frame, [from: Vector2, to: Vector2, half width (m)] each; every lane is
-## cut into pieces of at most LANE_PIECE m (an arch is read within 400 m), and
-## the arch's approach keeps its ends open too.
-const LANE_PIECE := 150.0
-func _piece_keepouts(pcs: RefCounted, x0: float, z0: float, x1: float, z1: float) -> Array:
-	var out: Array = []
-	if pcs == null: return out
-	for i in int(pcs.count()):
-		var s: Script = pcs.script_of(i)
-		if not s.has_method("tree_keepouts"): continue
-		for lane: Array in s.tree_keepouts():
-			var a: Vector2 = pcs.to_world(i,lane[0])
-			var b: Vector2 = pcs.to_world(i,lane[1])
-			var ab := b-a
-			var n := maxi(1,ceili(ab.length()/LANE_PIECE))
-			var d := ab.normalized()
-			var half := float(lane[2])*float(pcs.scale_of(i))-ARCH_CLEAR
-			for k in n:
-				var m := a+ab*((k+0.5)/n)
-				if m.x < x0-LANE_PIECE or m.x > x1+LANE_PIECE or m.y < z0-LANE_PIECE or m.y > z1+LANE_PIECE: continue
-				# (Each box runs on by its half width: at a bend the boxes overlap.)
-				out.append([m,d.y,d.x,maxf(half,1.0),ab.length()*0.5/n+maxf(half,1.0)])
-	return out
 
 ## The arches near a world rectangle (`_arches_near`) as six floats each,
 ## [x, z, cos, sin, half span, half depth]: for the native plan (ZenScapeTrees).
@@ -557,10 +529,6 @@ func area(field: RefCounted, x0: float, z0: float, size: float) -> PackedFloat32
 	var j0 := floori(z0/SLOT)-border
 	var n := int(size/SLOT)+border*2+2
 	var near_arches := _arches_near(field,x0,z0,x0+size,z0+size)
-	# The world's pieces (land_pieces.gd): none on their bare stone, and their
-	# own trees put in first.
-	var ps: RefCounted = field.pieces() if field.has_method("pieces") else null
-	if ps != null and not ps.meets(x0-SLOT*border,z0-SLOT*border,x0+size+SLOT*border,z0+size+SLOT*border): ps = null
 	# The lattice's land: shapes at the slot middles, for the mask and the
 	# up (from the neighbours' heights).
 	var shapes: Array = []
@@ -587,7 +555,6 @@ func area(field: RefCounted, x0: float, z0: float, size: float) -> PackedFloat32
 			if s.has("peak"): continue
 			var px := (si+_hash01(si,sj,2))*SLOT
 			var pz := (sj+_hash01(si,sj,3))*SLOT
-			if ps != null and ps.bare(px,pz): continue
 			var m := mask(field,px,pz,s,up)
 			var kind := -1
 			if roll < m.x*TAKE_DENSE: kind = DENSE
@@ -603,15 +570,6 @@ func area(field: RefCounted, x0: float, z0: float, size: float) -> PackedFloat32
 			var spread := gap_dense if kind == DENSE else GAP_GROVE
 			var g := gap*(GAP_LONE if kind == LONE else lerpf(spread.x,spread.y,_hash01(si,sj,7)))
 			cand.append([px,pz,_hash01(si,sj,8),(dims[v] as Vector3).x*sc*wd*SPACE_AT,g,kind,si,sj,v,sc,wd])
-	if ps != null:
-		for t: Vector3 in ps.trees_in((i0+1)*SLOT,(j0+1)*SLOT,(i0+n-1)*SLOT,(j0+n-1)*SLOT):
-			var si := floori(t.x/SLOT)
-			var sj := floori(t.y/SLOT)
-			var v := _variant(_hash01(si,sj,4))
-			var d: Vector3 = dims[v]
-			var sc := t.z/d.y if t.z > 0.0 and d.y > 0.0 else lerpf(SIZE_GROVE.x,SIZE_GROVE.y,_hash01(si,sj,5))
-			var wd := lerpf(WIDE_DENSE.x,WIDE_DENSE.y,_hash01(si,sj,6))
-			cand.append([t.x,t.y,2.0,d.x*sc*wd*SPACE_AT,0.0,GROVE,si,sj,v,sc,wd])
 	# The thinning, in rank order (highest first) over the cell and its
 	# border: a candidate stands unless one already standing is nearer than
 	# their two crowns' reach and the wider gap of the two. The border is
@@ -687,9 +645,6 @@ func far_cell(field: RefCounted, cx: int, cz: int) -> Dictionary:
 	var x0 := cx*FAR_CELL
 	var z0 := cz*FAR_CELL
 	var near_arches := _arches_near(field,x0,z0,x0+FAR_CELL,z0+FAR_CELL)
-	# The world's pieces (land_pieces.gd): none on their bare stone.
-	var ps: RefCounted = field.pieces() if field.has_method("pieces") else null
-	if ps != null and not ps.meets(x0,z0,x0+FAR_CELL,z0+FAR_CELL): ps = null
 	var hs := PackedFloat32Array()
 	hs.resize(n*n)
 	var shapes: Array = []
@@ -725,7 +680,6 @@ func far_cell(field: RefCounted, cx: int, cz: int) -> Dictionary:
 			if roll >= want: continue
 			var kind := DENSE if roll < m.x*per.x*FAR_KEEP.x else (GROVE if roll < m.x*per.x*FAR_KEEP.x+m.y*c*per.y*FAR_KEEP.y else LONE)
 			if _by_arch(near_arches,px,pz): continue
-			if ps != null and ps.bare(px,pz): continue
 			var size := SIZE_DENSE if kind == DENSE else (SIZE_GROVE if kind == GROVE else SIZE_LONE)
 			var sc := lerpf(size.x,size.y,_hash01(si,sj,15))
 			var grow := FAR_GROW if kind != LONE else Vector2.ONE
