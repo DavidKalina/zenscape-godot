@@ -103,3 +103,53 @@ None known; the feature is behind its flag. The suite was not run.
 A way for a driver to read what a crash hit (`what` is kept nowhere a
 driver can reach). Throwaway drivers are in `scratch/` (git-ignored):
 `erupt_proof.gd`, `erupt_fly.gd`, `erupt_look.gd`, `ring_look.gd`.
+
+## Round 2 (spec change 2): Nahanni's stone, composed ruins
+
+Play: `python tools/play.py -- --world=nahanni --eruptions`. Force one ruin
+with `--erupt-recipe=cathedral|viaduct|court|gatehouse` (the round 1 temple
+recipes `gate|colonnade|aqueduct|ring|nave` are out of the default table and
+still forcible).
+
+Built:
+- Isle-kit pieces in the eruptions (`kit: &"isle"`), drawn by `IsleKit.piece`
+  as the placed Nahanni ruins are; collision from each piece's hulls as boxes
+  (`scripts/endless/eruptions/isle_boxes.gd`).
+- Four recipes, each with several seeded plans: `cathedral` (3-6 bays, tower
+  at any corner or fallen, transept stub or aisle wall), `viaduct` (two-tier
+  and single spans across the approach, a fallen gap, tower or gatehouse at
+  one end, an arm along z), `court` (55-71 m, corner tower, stepped wall,
+  arch or breach each end, arcade bay, toppled wall), `gatehouse` (45 m
+  portal, stepped curtain turning off one side, lancet or tower stub or
+  toppled walls on the other, sometimes an inner gate).
+- Shared code: groups stand on their slope with uphill burial capped; sites
+  refuse water over the whole circle a ruin can turn through and slopes per
+  group at two yaws; a ruin wakes only to a heading it can stand at, and may
+  wake up to 25 degrees off or flipped; a heading whose opening hides under a
+  bank is refused; 32 tries per cell; the 8 s gap between wakes holds only
+  for ruins under 200 m apart (3 s otherwise); trees are knocked along each
+  flown line; one dust plume and clod are made at load.
+
+Checks seen: smoke with and without `--eruptions` PASS. Headless stick
+flights with no crash: cathedral nave 0/+-3 m, court wide line 0/+-3 m,
+viaduct wide arch 0/+-3 m and the fallen gap (from the side away from the
+Great Ring), viaduct upper tier, gatehouse gate 0/+-3 m, window, lancet
+0/+-1.5 m. 240 s headless proof flight: 3.3-4.3 wakes/min over three runs,
+frame median 5.1 ms, p99 12.8 ms, worst ruin work 4.7 ms. Rendered first
+wake 0.75 ms of ruin work, worst rise frame 0.96 ms.
+
+Open:
+- One proof-flight crash into a court's gothic arch head after a late 16
+  degree turn, cause not proved (`scratch/erupt_proof.gd --secs=240
+  --ruin_floor=1` logs it; `BANK_CLEAR`/`BANK_DIVE` are the knobs).
+- A viaduct site's natural approach runs through the placed Great Ring.
+- Burial is about 3.4-4 m at the median (target 2.5 m): single wall pieces
+  14-20 m long have no plinth. Tower bases and the court's low arcade were
+  seen at 4.4-5.1 m.
+- Not seen rendered: the stepped cathedral and court walls, the narrower
+  cathedral front tier, the court's 0.8 m slot by the tower, gatehouse plans
+  with toppled walls or an angled curtain. From above the gatehouse still
+  reads as a long thin wall.
+- The viaduct's upper tier (7 m slot, 30 m up) was flown by autopilot only.
+- Headless drivers that reopen the scene with `--eruptions` exit with code
+  3221225477 at quit, after their checks print.
