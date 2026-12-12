@@ -7,7 +7,8 @@ extends RefCounted
 ##   GS, one or two tiers or low; on side s the curtain's first wall in two
 ##   tiers), or by one tower, on the curtain's side (the curtain springing from
 ##   it) or on the other (the curtain springing from the portal). Maybe a
-##   second, inner portal 34-40 m behind the first on the same line.
+##   second, inner portal 34-40 m behind the first on the same line, a low side
+##   wall on the curtain's side joining the two.
 ## - The curtain on side s: one or two walls (Nahanni's G) out along x, one of
 ##   them the window wall; then lower walls (the aisle walls' WG) turning back
 ##   along +z behind the gate, forward along -z toward the plane, a dog-leg
@@ -20,20 +21,21 @@ extends RefCounted
 ##   its flank.
 ##
 ## Lines through it (the plane comes from -z):
-## - the gate, wide: x 0, 18.7 m clear between the door's jambs up to 24 m
-##   (the door narrows above); through the inner portal too;
+## - the gate, wide: x 0, 17 m clear between the door's jambs up to 21.8 m
+##   (the door narrows above; the portal 45 m tall); through the inner portal too;
 ## - the window, tight: through the curtain's window wall at x = window.x,
 ##   13.6 m clear 2.5 to 8 m up, narrowing to 10.4 m by 11 m up;
-## - the lancet, tightest (when there is one): 10.8 m clear 5 to 10 m up.
+## - the lancet, tightest (when there is one): 14.4 m clear 6.7 to 13.4 m up.
 ## The plan's box is 90-150 m across x: the curtain makes it wide.
 
-## The gate's grow (the door 8.5 kit units clear as boxes: 18.7 m), the
+## The gate's grow (the door 8.5 kit units clear as boxes: 17 m; at 2.2 the
+## 50 m portal towered over the 18 m curtain), the
 ## curtain's (Nahanni's), its lower far stretch's, the towers', the lancet's.
-const GS := 2.2
+const GS := 2.0
 const G := 1.6
 const WG := G*0.825
 const TG := 2.0
-const LG := 1.8
+const LG := 2.4
 ## The door's middle in the portal's kit x (its jambs' boxes at 1.95..10.45).
 const DOOR_C := 6.2
 ## A wall piece's slot along its run (kit units), a tier's height.
@@ -60,7 +62,7 @@ static func plan(rng: RandomNumberGenerator) -> Dictionary:
 	# The gate: the portal, the door on the line.
 	var gate := Basis.from_scale(Vector3.ONE*GS)
 	pieces.append(_p(&"gwall_portal_a",gate,Vector3(-DOOR_C*GS,0.0,0.0),0.0,false,&"gate"))
-	openings.append({"at":Vector3(0.0,12.0,0.0),"size":Vector2(18.0,22.0)})
+	openings.append({"at":Vector3(0.0,11.0,0.0),"size":Vector2(16.4,20.0)})
 	# How far the stone reaches from the line on each side, as it grows (m).
 	var edge := {s:_edge(s),-s:_edge(-s)}
 	var tower := {}
@@ -122,16 +124,20 @@ static func plan(rng: RandomNumberGenerator) -> Dictionary:
 		# Turn the corner: the run stands just past the curtain's end, across its thickness.
 		at += Vector3(s*2.3*WG,0.0,-zd*2.3*G)
 		dir = Vector3(0.0,0.0,zd)
-		if rng.randf() < 0.6:
-			_run(pieces,low[rng.randi_range(0,2)],at,dir,WG,o)
-			at += dir*SLOT*WG
-			o += 0.3
-	elif turn_to == "dogleg":
-		# A return along z just past the curtain's end, then on out along x from its far end.
-		var zdir := Vector3(0.0,0.0,dz)
-		_run(pieces,[&"gwall_plain_b",&"gwall_edge_t_a"][rng.randi_range(0,1)],at+Vector3(s*2.3*WG,0.0,-dz*2.3*G),zdir,WG,o)
-		at += Vector3(s*4.6*WG,0.0,dz*(SLOT*WG-2.3*G-2.3*WG))
+		_run(pieces,low[rng.randi_range(0,2)],at,dir,WG,o)
+		at += dir*SLOT*WG
 		o += 0.3
+	elif turn_to == "dogleg":
+		# A return along z just past the curtain's end (one or two walls: seen from
+		# above a one-wall jog read as a straight line), then on out along x.
+		var zdir := Vector3(0.0,0.0,dz)
+		var nr := rng.randi_range(1,2)
+		var rz := at+Vector3(s*2.3*WG,0.0,-dz*2.3*G)
+		for i in nr:
+			_run(pieces,[&"gwall_plain_b",&"gwall_edge_t_a",&"gwall_plain_t_a"][rng.randi_range(0,2) if i == 0 else 2],rz,zdir,WG,o)
+			rz += zdir*SLOT*WG
+			o += 0.3
+		at += Vector3(s*4.6*WG,0.0,dz*(nr*SLOT*WG-2.3*G-2.3*WG))
 	else:
 		var a := rng.randf_range(0.6,0.95)
 		dir = Vector3(s*cos(a),0.0,dz*sin(a))
@@ -170,11 +176,13 @@ static func plan(rng: RandomNumberGenerator) -> Dictionary:
 	else:
 		# A lancet wall a little off the gate's line past the flank, across the way,
 		# a buttress at its outer end.
-		var lx := -s*(e_o+rng.randf_range(3.0,6.0)+5.5*LG)
-		var lz := rng.randf_range(-12.0,12.0)
+		# Close by the flank (6 m off and 12 m out of line it read as a stray piece).
+		var lx := -s*(e_o+rng.randf_range(1.0,3.0)+5.5*LG)
+		var lz := rng.randf_range(-7.0,7.0)
 		pieces.append(_p(&"gothic_lancet_wall_a",Basis.from_scale(Vector3.ONE*LG),Vector3(lx-LANCET_C*LG,0.0,lz),0.7,false,&"lancet"))
 		lancet = Vector3(lx,0.0,lz)
-		openings.append({"at":Vector3(lx,7.5,lz),"size":Vector2(9.0,5.0)})
+		# 6 kit units clear 2.8 to 5.6 up: 14.4 m, 6.7 to 13.4 m at 2.4.
+		openings.append({"at":Vector3(lx,4.2*LG,lz),"size":Vector2(5.0*LG,2.8*LG)})
 		pieces.append(_p(&"gothic_buttress_a",Basis(Vector3.UP,PI*0.5).scaled(Vector3.ONE*LG),Vector3(lx-s*6.6*LG,0.0,lz+0.75*LG),1.0,false,&"lancet"))
 
 	# The inner gate behind, on the same line; maybe a low stub on side -s.
@@ -182,6 +190,14 @@ static func plan(rng: RandomNumberGenerator) -> Dictionary:
 	if inner:
 		inner_z = rng.randf_range(34.0,40.0)
 		pieces.append(_p(&"gwall_portal_a",gate,Vector3(-DOOR_C*GS,0.0,inner_z),1.6,false,&"inner"))
+		# A low side wall from the gate back toward it on the curtain's side, so the two
+		# portals read as one gatehouse with a passage, not an arch standing alone.
+		# On the portal's edge: its inner face 9.5 m off the line (the door's half 8.5).
+		var z0 := 2.25*GS+0.4 if tower.get("side",0.0) != s else TOWER_HALF+0.4
+		var zd := Vector3(0.0,0.0,1.0)
+		# A full-length low wall (a ragged one read from above as a short spur).
+		if SLOT*WG < inner_z-2.25*GS-0.4-z0:
+			_run(pieces,&"gwall_plain_t_a",Vector3(s*_edge(s),0.0,z0),zd,WG,1.3,0.0,&"inner")
 		if other == "fallen" and rng.randf() < 0.6:
 			_run(pieces,&"gwall_edge_t_a",Vector3(-s*_edge(-s),0.0,inner_z),od,GS,1.9,0.0,&"inner")
 
