@@ -35,6 +35,12 @@ const FRONT_IN := 10.0
 ## The aisle wall's middle (its inner face 27 m out); the aisle line.
 const AISLE_WALL := 30.0
 const AISLE_X := 20.2
+## A front's top tier ends this far out (|x|), 0.5 m inside the aisle wall's
+## inner face: past the shared code's 0.3 m reach for "rests on", so the
+## front, the aisle wall pieces and the bays each stand on their own ground
+## and step down a slope (a top tier touching them tied them into one group
+## 45-63 m long).
+const TIER_OUT := 26.5
 ## A tower piece's half width at G (the base 4.4 kit units).
 const TOWER_HALF := 4.4*G
 ## The stack's pitch (7.5 kit units) and the belfry's height.
@@ -52,7 +58,7 @@ static func plan(rng: RandomNumberGenerator) -> Dictionary:
 	var half: float = n*P*0.5
 	var sa := -1.0 if rng.randf() < 0.5 else 1.0 # the aisle's side
 	var sb := -sa
-	var front: float = half+2.3*G+0.3 # the fronts' wall line (z, +-)
+	var front: float = half+2.3*G+0.5 # the fronts' wall line (z, +-); its top tier 0.5 m clear of the end bays
 	var cut := rng.randf() < 0.35 # the far front gone
 	var b_mode: String = ["transept","transept","broken","gone"][rng.randi_range(0,3)]
 	var t_corner := -1.0 if rng.randf() < 0.6 else 1.0 # near (-1) or far
@@ -160,9 +166,12 @@ static func _p(id: StringName, b: Basis, at: Vector3, order: float, ground := fa
 	return p
 
 ## A front piece on `side`, from FRONT_IN out (its x runs outward), at z, y up.
+## A top tier (y over 0) stops at TIER_OUT, short of the aisle wall's inner
+## face, so it rests on its own wall only (see TIER_OUT).
 static func _stub(pieces: Array, id: StringName, side: float, z: float, order: float, y := 0.0) -> void:
-	var x0 := -FRONT_IN-FRONT_LEN if side < 0.0 else FRONT_IN
-	pieces.append(_p(id,Basis.from_scale(Vector3.ONE*G),Vector3(x0,y,z),order,false,&"front%d%d" % [int(side),int(signf(z))]))
+	var k := 1.0 if y <= 0.0 else (TIER_OUT-FRONT_IN)/FRONT_LEN
+	var x0 := -FRONT_IN-FRONT_LEN*k if side < 0.0 else FRONT_IN
+	pieces.append(_p(id,Basis.from_scale(Vector3(G*k,G,G)),Vector3(x0,y,z),order,false,&"front%d%d" % [int(side),int(signf(z))]))
 
 ## A front's side stub: two tiers, one low piece, or none.
 static func _side_stub(rng: RandomNumberGenerator, pieces: Array, side: float, z: float, order: float) -> void:
