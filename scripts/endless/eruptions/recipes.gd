@@ -94,6 +94,7 @@ extends RefCounted
 const RECIPES := [
 	[&"cathedral",preload("res://scripts/endless/eruptions/cathedral.gd"),1.0],
 	[&"viaduct",preload("res://scripts/endless/eruptions/viaduct.gd"),2.0],
+	[&"court",preload("res://scripts/endless/eruptions/court.gd"),2.0],
 ]
 const TEMPLE := [
 	[&"gate",preload("res://scripts/endless/eruptions/gate.gd"),0.6],
