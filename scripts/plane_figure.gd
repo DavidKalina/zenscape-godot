@@ -503,8 +503,8 @@ func update(delta: float, glide: RefCounted, _dive: float, ground: Callable, lan
 	var roll := _roll(glide)
 	transform = pose(at,float(glide.heading),float(glide.pitch),roll)
 	# The control surfaces follow how fast it rolls and pitches.
-	var roll_rate := (roll-_last_roll)/delta if delta > 0.0 else 0.0
-	var pitch_rate := (float(glide.pitch)-_last_pitch)/delta if delta > 0.0 else 0.0
+	var roll_rate := _step_of(roll-_last_roll)/delta if delta > 0.0 else 0.0
+	var pitch_rate := _step_of(float(glide.pitch)-_last_pitch)/delta if delta > 0.0 else 0.0
 	var running: Variant = glide.get("engine")
 	if delta > 0.0:
 		var rolled := clampf(roll_rate*AILERON,-DEFLECT,DEFLECT)
@@ -514,7 +514,7 @@ func update(delta: float, glide: RefCounted, _dive: float, ground: Callable, lan
 			var hand := -1.0 if s == 0 else 1.0
 			_aileron_at[s] = lerpf(_aileron_at[s],rolled*hand,k)
 		_elevator_at = lerpf(_elevator_at,pitched,k)
-		var turned := wrapf(float(glide.heading)-_last_heading,-PI,PI)/delta
+		var turned := _step_of(wrapf(float(glide.heading)-_last_heading,-PI,PI))/delta
 		_rudder_at = lerpf(_rudder_at,clampf(-turned*RUDDER,-RUDDER_MOST,RUDDER_MOST),k)
 	_last_roll = roll
 	_last_pitch = float(glide.pitch)
@@ -643,6 +643,12 @@ func park(placed: Transform3D) -> void:
 	_vapour.visible = false
 
 ## The whole roll it is drawn at: the bank and, on a plane, the barrel roll.
+## One frame's change of an angle for the control surfaces: a jump of over
+## a quarter turn is the same attitude written another way (a loop's pitch
+## wrapping at TAU, an Immelmann's swap, `--loops`), not a move: 0.
+static func _step_of(d: float) -> float:
+	return 0.0 if absf(d) > PI*0.5 else d
+
 func _roll(glide: RefCounted) -> float:
 	var spin: Variant = glide.get("spin")
 	return float(glide.bank)+(float(spin) if spin != null else 0.0)

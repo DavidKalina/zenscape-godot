@@ -321,7 +321,9 @@ func plane_at() -> Vector2:
 
 func _heading() -> float:
 	var plane: RefCounted = game.get("plane")
-	return float(plane.heading) if plane != null else 0.0
+	if plane == null: return 0.0
+	# Over the top of a loop (`--loops`) the nose points back along the heading.
+	return float(plane.heading)+(PI if cos(float(plane.pitch)) < 0.0 else 0.0)
 
 ## The mapped box: the picture's, else a box of the same size round the start.
 func box() -> Rect2:
