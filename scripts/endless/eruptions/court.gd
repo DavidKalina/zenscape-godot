@@ -53,6 +53,10 @@ const WALL_LEN := 12.6*G
 const WALL_HALF := 2.3*G
 const EDGE_LEN := 10.7*WG
 const EDGE_HALF := 2.3*WG
+## How far a wall's top tier stops short of each end (m): past the shared
+## code's 0.3 m reach for "rests on", so the tier rests on its own wall only
+## and the tower and each wall stretch stand on their own ground (they step).
+const TIER_TRIM := 0.6
 ## The lines: wide (half width, floor, ceiling) and tight (half width, floor,
 ## ceiling), m over the base.
 const WIDE_HALF := 7.5
@@ -98,8 +102,10 @@ static func plan(rng: RandomNumberGenerator) -> Dictionary:
 	xs = maxf(xs,BREACH+WALL_HALF+4.0)
 	# The tight line's x on the low side: clear of both gates, the bay clear of its own.
 	var arc_gate_half: float = {"near":near_half[lo],"far":far_half[lo],"mid":BREACH}[arc_mode]
-	var xt := maxf(maxf(BREACH+BAY_HALF,maxf(near_half[lo],far_half[lo])+TIGHT_HALF+0.6),arc_gate_half+0.3+BAY_HALF)
-	var xo := xt+BAY_HALF+EDGE_HALF+0.4 # the low side's outer wall line
+	# (0.5 m off its gate: its top tier past the 0.3 m "rests on" reach, so the
+	# bay and the gate's arch stand on their own ground.)
+	var xt := maxf(maxf(BREACH+BAY_HALF,maxf(near_half[lo],far_half[lo])+TIGHT_HALF+0.6),arc_gate_half+0.5+BAY_HALF)
+	var xo := xt+BAY_HALF+EDGE_HALF+0.6 # the low side's outer wall line (the bay's top tier clear of it)
 	var d := (xs+xo)*0.5
 	if long: d *= rng.randf_range(1.1,1.2)
 	d = clampf(d,24.0,34.0)
@@ -148,7 +154,9 @@ static func plan(rng: RandomNumberGenerator) -> Dictionary:
 		var r := rng.randf()
 		if k == 0:
 			_along(pieces,[&"gwall_plain_a",&"gwall_plain_b",&"gwall_plain_c"][rng.randi_range(0,2)],tx,zs,G,oz,0.0,&"wall_t")
-			_along(pieces,[&"gwall_plain_t_a",&"gwall_window_t_a"][rng.randi_range(0,1)],tx,zs,G,oz+0.4,11.25*G,&"wall_t")
+			# Its top tier a little short at both ends (TIER_TRIM), so it rests on its
+			# own wall only: the tower and the next stretch stand on their own ground.
+			_along(pieces,[&"gwall_plain_t_a",&"gwall_window_t_a"][rng.randi_range(0,1)],tx,zs,G,oz+0.4,11.25*G,&"wall_t",TIER_TRIM/WALL_LEN)
 		elif k == 1 and r < 0.6:
 			_along(pieces,[&"gwall_window_a",&"gwall_plain_b",&"gwall_plain_c"][rng.randi_range(0,2)],tx,zs,G,oz)
 		elif k == 2 and r < 0.45:
@@ -278,8 +286,10 @@ static func _arch(rng: RandomNumberGenerator, pieces: Array, z: float, order: fl
 	pieces.append(_p(id,Basis.from_scale(Vector3.ONE*SA),Vector3(-ARCH_MID*SA,0.0,z),order))
 
 ## A wall piece running along +z from z, its middle at x, y up.
-static func _along(pieces: Array, id: StringName, x: float, z: float, g: float, order: float, y := 0.0, group: Variant = null) -> void:
-	pieces.append(_p(id,Basis(Vector3.UP,-PI*0.5).scaled(Vector3.ONE*g),Vector3(x,y,z),order,false,group))
+## `trim`: the share of its length left off each end (a top tier kept clear of its neighbours).
+static func _along(pieces: Array, id: StringName, x: float, z: float, g: float, order: float, y := 0.0, group: Variant = null, trim := 0.0) -> void:
+	var len := 12.6*g
+	pieces.append(_p(id,Basis(Vector3.UP,-PI*0.5).scaled(Vector3(g,g,g*(1.0-2.0*trim))),Vector3(x,y,z+len*trim),order,false,group))
 
 ## A wall piece running out across x on `side` from x_in, at z.
 static func _across(pieces: Array, id: StringName, side: float, x_in: float, z: float, g: float, order: float) -> void:
