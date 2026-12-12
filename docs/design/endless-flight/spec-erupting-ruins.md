@@ -141,3 +141,38 @@ is stood in, what a ghost line sees, any tool the harness lacked.
   in `scripts/hall_rise_plan.gd:60`). The files are gone from the working
   tree. Borrow its staggering and easing only if it saves time.
 - Don't write pitch or taste language into code or docs.
+
+## Spec change 2 (user flew round 1: "good start", two asks)
+
+This overrides the sections above where they differ.
+
+**1. The Nahanni valley's stone.** Every erupting ruin is built from the
+same baked kit as the ruins placed in the Nahanni valley (the isle kit:
+`scripts/isle_kit.gd`, pieces such as `cath_bay_*`, `gwall_*`,
+`cath_tower_*`, as used by `scripts/endless/kinds/gorge_ruin.gd` and
+`isle_ruin.gd` for `scripts/endless/world/nahanni/placed.gd`), with its
+darker colour and its overgrowth, drawn through the same materials and
+any overgrowth pass those placed ruins get, so an erupted ruin beside a
+placed one reads as the same stone. The pale temple-kit recipes leave the
+default table (keep the files; `--erupt-recipe=NAME` may still force
+them). The shared code gains isle-kit pieces: a `kit` key on a piece,
+collision from the isle kit's hulls, moving with the piece like the rest.
+
+**2. More interesting layouts.** Rows and rings of like pieces are out as
+the typical ruin. A ruin is a composed place in the manner of Nahanni's
+cathedral and gorge ruins: several different parts set against each other
+(a tower beside a broken nave, a wall with window arches running off to a
+gatehouse, a court with one corner standing, a bridge span between two
+stubs), uneven heights, an asymmetric plan, and more than one line
+through it at different heights and difficulties (an easy wide pass, a
+tighter window or arch, something to bank round). Start from how the
+placed Nahanni ruins are composed and vary them; do not start from a
+grid. Each recipe has several seeded plans that differ in shape, not only
+in length and which bays are broken.
+
+**How it is built.** Trunk first: isle-kit support in
+`scripts/endless/eruptions.gd`, plus one recipe on it (`cathedral`, a
+seeded variation of the Nahanni cathedral) as the example, seen rendered
+beside a placed Nahanni ruin. Then lanes, one new isle-kit recipe each in
+its own file, in parallel. Then a look pass on the mix and a proof
+flight. The wake rate target stays 4 to 6 a minute.
