@@ -232,7 +232,14 @@ func _site_step(cell: Vector2i) -> Variant:
 		w.fit = {}
 		if fit.base != null:
 			return _settle(cell,{"pos":Vector3(fit.x,float(fit.base),fit.z),"yaw":fit.yaw,"plan":plan})
-	if (w.fit as Dictionary).is_empty() and int(w.left) <= 0: return _settle(cell,{})
+	if (w.fit as Dictionary).is_empty() and int(w.left) <= 0:
+		# No spot fits this recipe: the cell draws one more (the bigger ones
+		# need flatter ground, so a steep cell often ends with a smaller one).
+		if bool(w.get("again",false)) or not _force.is_empty(): return _settle(cell,{})
+		var again := _plan(rng)
+		var m := float(again.reach)+GAP*0.5
+		if CELL-2.0*m <= 0.0: return _settle(cell,{})
+		_work[cell] = {"rng":rng,"plan":again,"flip":rng.randf() < 0.5,"margin":m,"room":CELL-2.0*m,"left":TRIES,"again":true}
 	return null
 
 func _settle(cell: Vector2i, site: Dictionary) -> Dictionary:

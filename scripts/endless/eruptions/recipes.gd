@@ -43,11 +43,11 @@ extends RefCounted
 ## one by weight.
 
 const RECIPES := [
-	[&"gate",preload("res://scripts/endless/eruptions/gate.gd"),1.0],
+	[&"gate",preload("res://scripts/endless/eruptions/gate.gd"),0.6],
 	[&"colonnade",preload("res://scripts/endless/eruptions/colonnade.gd"),2.0],
-	[&"aqueduct",preload("res://scripts/endless/eruptions/aqueduct.gd"),2.0],
+	[&"aqueduct",preload("res://scripts/endless/eruptions/aqueduct.gd"),3.5],
 	[&"ring",preload("res://scripts/endless/eruptions/ring.gd"),2.0],
-	[&"nave",preload("res://scripts/endless/eruptions/nave.gd"),2.0],
+	[&"nave",preload("res://scripts/endless/eruptions/nave.gd"),3.0],
 ]
 
 ## A recipe's name picked by weight.
