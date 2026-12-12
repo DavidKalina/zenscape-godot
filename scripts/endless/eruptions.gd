@@ -699,7 +699,9 @@ func _wake_step(delta: float) -> void:
 					built = true
 					var out := {}
 					var gl := _lows(gate.site,float(gate.site.yaw)+PI*lows.size(),out)
-					lows[lows.size()] = {"lows":gl,"ok":float(out.over) <= WAKE_SLACK}
+					var ok: bool = float(out.over) <= WAKE_SLACK and float(out.bank) <= 0.0
+					if float(out.over) <= WAKE_SLACK and not ok: refused[&"wake_bank"] = int(refused.get(&"wake_bank",0))+1
+					lows[lows.size()] = {"lows":gl,"ok":ok}
 					gate.lows = lows
 				elif _clock-_last_wake >= _gap_to(gate) and _wants_wake(gate,p):
 					_last_wake = _clock
@@ -848,7 +850,9 @@ func _dust_some(gate: Dictionary) -> void:
 ## side is buried no more than BURY_MOST, but never so far that its downhill
 ## foot shows more than its plinth (less PLINTH_KEEP).
 ## `out.over`: the most any (non-ground) group's ground rises past rise_most, m.
-func _lows(site: Dictionary, yaw: float, out := {}) -> Array:
+## `out.bank`: the most the land in front of the main opening, flown along `hl`
+## (the flight in the ruin's frame), stands over its approach (`bank`), m.
+func _lows(site: Dictionary, yaw: float, out := {}, hl := Vector2(0.0,1.0)) -> Array:
 	var lows: Array = []
 	var over := -INF
 	for g: Dictionary in site.plan.groups:
@@ -861,7 +865,41 @@ func _lows(site: Dictionary, yaw: float, out := {}) -> Array:
 		lows.append(stand_on(glo,ghi,g.box))
 		if not g.ground: over = maxf(over,ghi-glo-rise_most(g.box))
 	out.over = over
+	var lo := INF
+	for glo: float in lows: lo = minf(lo,glo)
+	out.bank = bank(game.field,site,yaw,lo-SINK,hl)
 	return lows
+
+## The land before the main opening must leave a way down into it: at s m
+## before it (BANK_STEP to BANK_LOOK) along the flight, no higher than the
+## opening's top less BANK_CLEAR plus s * tan(BANK_DIVE). A ruin standing in a
+## hollow past a steep bank would hide its opening under the bank's lip (a
+## court on a slope, woken from uphill, was flown into over its gate's head).
+const BANK_LOOK := 80.0
+const BANK_STEP := 8.0
+const BANK_CLEAR := 2.0
+const BANK_DIVE := deg_to_rad(15.0)
+
+## How far the land before the main opening stands over that way down (over 0:
+## refused), at `yaw` with the base at `base`; -INF with no opening.
+static func bank(field: RefCounted, site: Dictionary, yaw: float, base: float, hl: Vector2) -> float:
+	var ops: Array = site.plan.get("openings",[])
+	if ops.is_empty() or hl.length() < 0.1: return -INF
+	var op: Dictionary = ops[0]
+	var at: Vector3 = op.at
+	var top := base+at.y+float((op.size as Vector2).y)*0.5-BANK_CLEAR
+	var d := hl.normalized()
+	var c := cos(yaw)
+	var sn := sin(yaw)
+	var most := -INF
+	var s := BANK_STEP
+	while s <= BANK_LOOK+0.01:
+		var l := Vector2(at.x,at.z)-d*s
+		var wx: float = site.pos.x+l.x*c+l.y*sn
+		var wz: float = site.pos.z-l.x*sn+l.y*c
+		most = maxf(most,float(field.height(wx,wz))-(top+s*tan(BANK_DIVE)))
+		s += BANK_STEP
+	return most
 
 ## A ruin wakes only to a yaw its groups can stand at (the ground under each
 ## rising no more than rise_most plus this, m). The search for one (yaw_tries,
@@ -951,7 +989,7 @@ func _stand_yaw(gate: Dictionary, vh: Vector2) -> float:
 		var y: float = tries[c.k]
 		c.k = int(c.k)+1
 		var u := Time.get_ticks_usec()
-		var r := _stands_at(gate,y)
+		var r := _stands_at(gate,y,vh)
 		_took(&"wake_search",u)
 		if bool(r.ok):
 			c.yaw = y
@@ -963,7 +1001,7 @@ func _stand_yaw(gate: Dictionary, vh: Vector2) -> float:
 
 ## Whether `gate` can stand at `yaw`: {ok, lows (each group's ground), cost
 ## (a ground test ran)}.
-func _stands_at(gate: Dictionary, yaw: float) -> Dictionary:
+func _stands_at(gate: Dictionary, yaw: float, vh := Vector2.ZERO) -> Dictionary:
 	if not bool(gate.site.plan.turn):
 		# A ruin that only flips: its two ends worked out while it slept.
 		var end := 0 if absf(wrapf(yaw-float(gate.site.yaw),-PI,PI)) < 0.1 else 1
@@ -971,9 +1009,12 @@ func _stands_at(gate: Dictionary, yaw: float) -> Dictionary:
 		if both.has(end): return {"ok":both[end].ok,"lows":both[end].lows,"cost":false}
 	var u := Time.get_ticks_usec()
 	var out := {}
-	var lows := _lows(gate.site,yaw,out)
+	var hl := _local(vh.normalized(),yaw) if vh.length() > 0.1 else Vector2(0.0,1.0)
+	var lows := _lows(gate.site,yaw,out,hl)
 	_took(&"wake_try",u)
-	return {"ok":float(out.over) <= WAKE_SLACK,"lows":lows,"cost":true}
+	var ok: bool = float(out.over) <= WAKE_SLACK and float(out.bank) <= 0.0
+	if float(out.over) <= WAKE_SLACK and not ok: refused[&"wake_bank"] = int(refused.get(&"wake_bank",0))+1
+	return {"ok":ok,"lows":lows,"cost":true}
 
 ## Most a group's uphill side is buried (its base under the ground), m.
 const BURY_MOST := 2.5
