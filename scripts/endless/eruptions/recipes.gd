@@ -93,6 +93,7 @@ extends RefCounted
 ## --erupt-recipe=NAME, never picked.
 const RECIPES := [
 	[&"cathedral",preload("res://scripts/endless/eruptions/cathedral.gd"),1.0],
+	[&"gatehouse",preload("res://scripts/endless/eruptions/gatehouse.gd"),2.0],
 ]
 const TEMPLE := [
 	[&"gate",preload("res://scripts/endless/eruptions/gate.gd"),0.6],
