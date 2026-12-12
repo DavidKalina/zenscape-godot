@@ -114,6 +114,7 @@ func step(_delta: float) -> void:
 		var temple := TempleKit.warm(1000)
 		var isle := IsleKit.warm(1000)
 		_warm = IsleBoxes.ready() and temple and isle
+		if _warm: _warm_dust()
 		return
 	_wake_step(_delta)
 	_site_work(SITE_BUDGET)
@@ -1014,8 +1015,13 @@ func _burst(gate: Dictionary, piece: Dictionary, at: Vector3, k: float) -> void:
 		var r := size*0.5
 		var q := at+Vector3(cos(a)*r,0.0,sin(a)*r)
 		q.y = game.field.height(q.x,q.z)+0.4
+		var u := Time.get_ticks_usec()
 		BodyDust.plume(self,q,puff*(0.55+0.35*k))
-	if k >= 1.0: _throw_grit(gate,at,size,10)
+		_took(&"burst_plume",u)
+	if k >= 1.0:
+		var u := Time.get_ticks_usec()
+		_throw_grit(gate,at,size,10)
+		_took(&"burst_grit",u)
 
 ## A piece's footprint size across, m.
 static func _size(piece: Dictionary) -> float:
@@ -1029,8 +1035,7 @@ const BodyDust = preload("res://scripts/breaks/body_dust.gd")
 const GRIT_G := 18.0
 static var _grit_mesh: Mesh = null
 
-## `n` clods thrown up and out from `at`, falling back into the ground.
-func _throw_grit(gate: Dictionary, at: Vector3, size: float, n: int) -> void:
+static func _grit() -> Mesh:
 	if _grit_mesh == null:
 		_grit_mesh = GritMesh.lump(7,0.45,1)
 		var m := StandardMaterial3D.new()
@@ -1039,9 +1044,32 @@ func _throw_grit(gate: Dictionary, at: Vector3, size: float, n: int) -> void:
 		m.emission_enabled = true
 		m.emission = Color(0.16,0.13,0.10)
 		_grit_mesh.surface_set_material(0,m)
+	return _grit_mesh
+
+## The first plume and clod a run makes cost 10-15 ms of script time in a
+## window (the renderer readying their materials), so one of each is made at
+## the warm, small and deep under the ground ahead of the camera: drawn (in
+## the view, behind the ground) but never seen.
+func _warm_dust() -> void:
+	var u := Time.get_ticks_usec()
+	var cam: Camera3D = game.camera
+	var at: Vector3 = game.plane.position
+	if cam != null and is_instance_valid(cam): at = cam.global_position-cam.global_transform.basis.z*60.0
+	at.y = minf(at.y,float(game.field.height(at.x,at.z)))-25.0
+	BodyDust.plume(self,at,0.5)
+	var mi := MeshInstance3D.new()
+	mi.mesh = _grit()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	mi.global_position = at
+	get_tree().create_timer(1.0).timeout.connect(mi.queue_free)
+	_took(&"warm_dust",u)
+
+## `n` clods thrown up and out from `at`, falling back into the ground.
+func _throw_grit(gate: Dictionary, at: Vector3, size: float, n: int) -> void:
 	for j in n:
 		var mi := MeshInstance3D.new()
-		mi.mesh = _grit_mesh
+		mi.mesh = _grit()
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var a := randf()*TAU
 		var out := Vector3(cos(a),0.0,sin(a))
