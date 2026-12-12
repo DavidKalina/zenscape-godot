@@ -33,8 +33,8 @@ const TRIES := 12
 ## Least gap between two ruins' reaches, m. A site keeps its reach plus half
 ## this inside its own cell, so two sites never overlap whatever they turn to.
 const GAP := 16.0
-## Most the ground may rise across one group's footprint (pieces that rest on
-## each other and share a base), m.
+## Cheap out: most the ground may fall across the ruin's width, m (each
+## group's own limit is rise_most, _fit_more).
 const STEEP := 6.0
 ## Most it may rise across a whole ruin (its groups step with the ground), m.
 const RISE_MOST := 30.0
@@ -401,6 +401,9 @@ func _fit_start(x: float, z: float, yaw: float, plan: Dictionary) -> Dictionary:
 
 ## Groups a step on a spot being tried.
 const GROUPS_PER_STEP := 3
+## Rise past rise_most a group may have at the site's own yaws, m (the
+## wake allows WAKE_SLACK at the yaw it really takes).
+const FIT_SLACK := 2.0
 
 func _fit_more(fit: Dictionary, plan: Dictionary) -> void:
 	var groups: Array = plan.groups
@@ -413,10 +416,25 @@ func _fit_more(fit: Dictionary, plan: Dictionary) -> void:
 			var h: float = game.field.height(p.x,p.z)
 			glo = minf(glo,h)
 			ghi = maxf(ghi,h)
-		if not g.ground and ghi-glo > STEEP:
+		fit.lo = minf(fit.lo,glo)
+		if g.ground: continue
+		# Each group must stand without burying its uphill side past BURY_MOST
+		# (stand_on), at the site yaw and, for a ruin that turns to any
+		# approach, across it too (on even slopes the other yaws lie between).
+		var most := rise_most(g.box)+FIT_SLACK
+		if ghi-glo > most:
 			fit.base = _refuse(&"steep")
 			return
-		fit.lo = minf(fit.lo,glo)
+		if bool(plan.turn):
+			glo = INF
+			ghi = -INF
+			for p: Vector3 in _grid(at,float(fit.yaw)+PI*0.5,g.box,1.0):
+				var h: float = game.field.height(p.x,p.z)
+				glo = minf(glo,h)
+				ghi = maxf(ghi,h)
+			if ghi-glo > most:
+				fit.base = _refuse(&"steep_across")
+				return
 	fit.gi = gi+GROUPS_PER_STEP
 	if int(fit.gi) < groups.size(): return
 	# Water last (the dearest read): the footprint's corners, middle and edges.
@@ -709,7 +727,8 @@ func _wants_wake(gate: Dictionary, p: Vector3) -> bool:
 	var box: AABB = site.plan.box
 	if not _ray_hits(pl,hl,Vector2(box.position.x,box.position.z)-Vector2.ONE*LANE,Vector2(box.end.x,box.end.z)+Vector2.ONE*LANE): return false
 	var spare := slack(site.plan,pl,hl,speed)-LEAD
-	return spare >= 0.0 and spare <= WINDOW
+	if spare < 0.0 or spare > WINDOW: return false
+	return _stands_at(gate,yaw)
 
 ## Whether the ray from `o` along `d` meets the box lo..hi (2D slabs).
 static func _ray_hits(o: Vector2, d: Vector2, lo: Vector2, hi: Vector2) -> bool:
@@ -739,8 +758,9 @@ func _wake(gate: Dictionary) -> void:
 	# Each group (pieces resting on each other) on the lowest ground under it;
 	# the root on the lowest of those.
 	var ug := Time.get_ticks_usec()
-	var end := 0 if absf(wrapf(yaw-float(site.yaw),-PI,PI)) < 0.1 else 1
-	var lows: Array = (gate.lows as Dictionary)[end] if (gate.get("lows",{}) as Dictionary).has(end) else _lows(site,yaw)
+	# The grounds _stands_at worked out for this yaw (just before, the same frame).
+	var c: Dictionary = gate.get("try",{})
+	var lows: Array = c.lows if not c.is_empty() and absf(wrapf(yaw-float(c.yaw),-PI,PI)) < 0.01 else _lows(site,yaw)
 	var lo := INF
 	for glo: float in lows: lo = minf(lo,glo)
 	_took(&"wake_ground",ug)
@@ -802,14 +822,68 @@ func _dust_some(gate: Dictionary) -> void:
 		BodyDust.plume(self,Vector3(q.x,game.field.height(q.x,q.z)+0.5,q.z),float(gate.dust_size))
 
 
-## The lowest ground under each of a ruin's groups at `yaw`.
-func _lows(site: Dictionary, yaw: float) -> Array:
+## The ground each of a ruin's groups stands on at `yaw` (its base is SINK
+## under it): the lowest ground under it, raised on a slope until its uphill
+## side is buried no more than BURY_MOST, but never so far that its downhill
+## foot shows more than its plinth (less PLINTH_KEEP).
+## `out.over`: the most any (non-ground) group's ground rises past rise_most, m.
+func _lows(site: Dictionary, yaw: float, out := {}) -> Array:
 	var lows: Array = []
+	var over := -INF
 	for g: Dictionary in site.plan.groups:
 		var glo := INF
-		for q: Vector3 in _grid(site.pos,yaw,g.box,0.5): glo = minf(glo,game.field.height(q.x,q.z))
-		lows.append(glo)
+		var ghi := -INF
+		for q: Vector3 in _grid(site.pos,yaw,g.box,0.5):
+			var h: float = game.field.height(q.x,q.z)
+			glo = minf(glo,h)
+			ghi = maxf(ghi,h)
+		lows.append(stand_on(glo,ghi,g.box))
+		if not g.ground: over = maxf(over,ghi-glo-rise_most(g.box))
+	out.over = over
 	return lows
+
+## A ruin wakes only to a yaw its groups can stand at (the ground under each
+## rising no more than rise_most plus this, m); from another approach it stays
+## asleep. The yaw tried is kept until the approach turns YAW_AGAIN rad.
+const WAKE_SLACK := 2.0
+const YAW_AGAIN := 0.15
+
+## Whether `gate` can stand at `yaw`; its grounds there kept in gate.try for the wake.
+func _stands_at(gate: Dictionary, yaw: float) -> bool:
+	var c: Dictionary = gate.get("try",{})
+	if not bool(gate.site.plan.turn):
+		# A ruin that only flips: its two ends worked out while it slept.
+		var end := 0 if absf(wrapf(yaw-float(gate.site.yaw),-PI,PI)) < 0.1 else 1
+		var both: Dictionary = gate.get("lows",{})
+		if both.has(end):
+			gate.try = both[end]
+			if not bool(gate.try.ok): refused[&"wake_slope"] = int(refused.get(&"wake_slope",0))+1
+			return bool(gate.try.ok)
+	if c.is_empty() or absf(wrapf(yaw-float(c.yaw),-PI,PI)) > YAW_AGAIN:
+		var u := Time.get_ticks_usec()
+		var out := {}
+		var lows := _lows(gate.site,yaw,out)
+		c = {"yaw":yaw,"lows":lows,"ok":float(out.over) <= WAKE_SLACK}
+		gate.try = c
+		if not c.ok: refused[&"wake_slope"] = int(refused.get(&"wake_slope",0))+1
+		_took(&"wake_try",u)
+	return bool(c.ok)
+
+## Most a group's uphill side is buried (its base under the ground), m.
+const BURY_MOST := 2.5
+## Plinth kept under the ground at a group's downhill foot, m.
+const PLINTH_KEEP := 0.3
+
+## The ground height a group stands on (base SINK under it), the ground under
+## it running glo..ghi; `box` is its solids in the ruin's frame (y under 0: its plinth).
+static func stand_on(glo: float, ghi: float, box: AABB) -> float:
+	var plinth := maxf(-box.position.y-PLINTH_KEEP,0.0)
+	return maxf(glo,minf(ghi-BURY_MOST+SINK,glo+SINK+plinth))
+
+## The most the ground may rise across a group before a piece is buried past
+## BURY_MOST or its downhill foot shows past its plinth, m.
+static func rise_most(box: AABB) -> float:
+	return BURY_MOST+maxf(-box.position.y-PLINTH_KEEP,0.0)
 
 ## A piece `off` m from its rest, its record and body with it.
 func _set_off(gate: Dictionary, piece: Dictionary, off: float) -> void:
