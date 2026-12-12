@@ -1,4 +1,4 @@
-﻿extends RefCounted
+extends RefCounted
 ## The nave recipe (scripts/endless/eruptions/recipes.gd has the interface): a
 ## roofless hall flown down its length (+z). Two side walls of 3 to 5 bays
 ## (sanctuary walls: whole, holed, arcaded, burst, stumps or gone), a pier at
@@ -151,7 +151,7 @@ static func plan(rng: RandomNumberGenerator) -> Dictionary:
 		if not free: continue
 		outside.append([at,r])
 		pieces.append(_piece(f[0],Transform3D(b.scaled(Vector3.ONE*s),at),(at.z-z0)/bay+0.2,true))
-	return {"pieces":pieces,"openings":openings,"variant":bays*10+(1 if tall else 0)}
+	return {"pieces":pieces,"openings":openings,"variant":bays*10+(1 if tall else 0),"turn":true,"skew":0.0}
 
 static func _piece(id: StringName, xf: Transform3D, order: float, ground: bool) -> Dictionary:
 	var p := {"id":id,"xf":xf,"order":order}

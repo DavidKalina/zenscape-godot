@@ -390,13 +390,14 @@ func _fit_more(fit: Dictionary, plan: Dictionary) -> void:
 			return
 	fit.base = float(fit.lo)-SINK
 
-## World points over `box` (the ruin's frame) grown `pad` m, about every 12 m.
-static func _grid(at: Vector3, yaw: float, box: AABB, pad: float) -> Array:
+## World points over `box` (the ruin's frame) grown `pad` m, about every
+## `every` m (at most `most` a side).
+static func _grid(at: Vector3, yaw: float, box: AABB, pad: float, every := 12.0, most := 14) -> Array:
 	var out: Array = []
 	var c := cos(yaw)
 	var s := sin(yaw)
-	var nx := clampi(ceili((box.size.x+2.0*pad)/12.0)+1,2,14)
-	var nz := clampi(ceili((box.size.z+2.0*pad)/12.0)+1,2,14)
+	var nx := clampi(ceili((box.size.x+2.0*pad)/every)+1,2,most)
+	var nz := clampi(ceili((box.size.z+2.0*pad)/every)+1,2,most)
 	for i in nx:
 		for j in nz:
 			var lx := lerpf(box.position.x-pad,box.end.x+pad,i/float(nx-1))
@@ -679,12 +680,20 @@ func _wake(gate: Dictionary) -> void:
 	gate.yaw = yaw
 	wakes.append({"pos":site.pos,"recipe":plan.recipe,"yaw":yaw,"t":_clock})
 	# Trees in its footprint go a few points a frame, during the tremble.
-	if game.trees != null: gate.trees = _grid(site.pos,yaw,plan.all,6.0)
+	# Points every 4 m: a tree is knocked only where a point falls in its crown's
+	# cone (a few metres across), so the old 12 m grid left most standing.
+	if game.trees != null: gate.trees = _grid(site.pos,yaw,plan.all,8.0,4.0,48)
 	var d := _flat(game.plane.position,site.pos)
 	game.feel_hit(SHAKE*clampf(1.0-d/SHAKE_FAR,0.0,1.0),0.0)
-	# First dust round the footprint.
-	for q: Vector3 in _footprint(site.pos,yaw,plan.box,2.0).slice(0,15,3):
-		BodyDust.plume(self,Vector3(q.x,game.field.height(q.x,q.z)+0.5,q.z),3.0)
+	# First dust along the whole footprint, sized with the ruin, so the ground
+	# reads as breaking from the chase camera 300 m out.
+	var all: AABB = plan.all
+	var dust := clampf(sqrt(all.size.x*all.size.z)*0.16,6.0,14.0)
+	var pts := _grid(site.pos,yaw,all,2.0,dust*1.6,8)
+	var every := maxi(1,ceili(pts.size()/12.0))
+	for k in range(0,pts.size(),every):
+		var q: Vector3 = pts[k]
+		BodyDust.plume(self,Vector3(q.x,game.field.height(q.x,q.z)+0.5,q.z),dust)
 
 
 ## The lowest ground under each of a ruin's groups at `yaw`.
@@ -742,7 +751,7 @@ func _rise(gate: Dictionary, delta: float) -> void:
 			if u >= 1.0+SETTLE/RISE:
 				piece.phase = 2
 				_set_off(gate,piece,0.0)
-				BodyDust.plume(self,at+Vector3(0.0,0.3,0.0),_size(piece)*0.8)
+				BodyDust.plume(self,at+Vector3(0.0,0.3,0.0),clampf(maxf(_size(piece),float(piece.top)*0.3),4.0,11.0)*0.8)
 	if moved: GroundNative.bump_loose()
 	if done:
 		gate.state = &"standing"
@@ -750,13 +759,16 @@ func _rise(gate: Dictionary, delta: float) -> void:
 ## Dust round a piece's foot (`k` 1 a breach, less a trail).
 func _burst(gate: Dictionary, piece: Dictionary, at: Vector3, k: float) -> void:
 	var size := _size(piece)
+	# Tall pieces throw more: the puff grows with the piece's height too, so a
+	# 30 m column's breach reads from 150 to 300 m, a low stump's stays small.
+	var puff := clampf(maxf(size,float(piece.top)*0.35),4.0,13.0)
 	var n := 3 if k >= 1.0 else 1
 	for j in n:
 		var a := randf()*TAU
 		var r := size*0.5
 		var q := at+Vector3(cos(a)*r,0.0,sin(a)*r)
 		q.y = game.field.height(q.x,q.z)+0.4
-		BodyDust.plume(self,q,size*(0.55+0.35*k))
+		BodyDust.plume(self,q,puff*(0.55+0.35*k))
 	if k >= 1.0: _throw_grit(gate,at,size,10)
 
 ## A piece's footprint size across, m.

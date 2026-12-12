@@ -24,7 +24,7 @@ const JAMB := 3.7
 ## Room kept between a line's flown width and any stone, m, each side.
 const MARGIN := 2.0
 ## Diameter (column centres), m.
-const DIAMETER := Vector2(44.0,60.0)
+const DIAMETER := Vector2(50.0,60.0)
 ## Flown width of the approach doors and of the cross doors, m.
 const NEAR_W := Vector2(16.0,19.0)
 const CROSS_W := Vector2(12.0,16.0)
@@ -42,7 +42,7 @@ const FREE_PAD := 3.0
 
 static func plan(rng: RandomNumberGenerator) -> Dictionary:
 	var r := rng.randf_range(DIAMETER.x,DIAMETER.y)*0.5
-	var s := clampf(lerpf(0.55,0.75,(r-22.0)/8.0)+rng.randf_range(-0.04,0.04),0.55,0.78)
+	var s := clampf(lerpf(0.62,0.8,(r-25.0)/5.0)+rng.randf_range(-0.04,0.04),0.6,0.84)
 	var phi := PI*0.5+rng.randf_range(-CROSS_SKEW,CROSS_SKEW)
 	var w_near := rng.randf_range(NEAR_W.x,NEAR_W.y)
 	var w_cross := rng.randf_range(CROSS_W.x,CROSS_W.y)
@@ -78,7 +78,7 @@ static func plan(rng: RandomNumberGenerator) -> Dictionary:
 			for k in m: ups.append({"t":(start+end)*0.5 if m == 1 else start+span*k/(m-1),"bays":[]})
 			continue
 		var bay := minf(beta,span/n)
-		var free_n := mini(floori((span-n*bay)/gamma),2)
+		var free_n := mini(floori((span-n*bay)/gamma),3)
 		var lead := rng.randi_range(0,free_n)
 		var t := start+(span-n*bay-free_n*gamma)*rng.randf_range(0.3,0.7)
 		for k in lead:
@@ -186,7 +186,7 @@ static func plan(rng: RandomNumberGenerator) -> Dictionary:
 			var c := r*cos(float(door[1]))
 			openings.append({"at":Vector3(c*sin(t),FLOOR+(top-FLOOR)*0.5,-c*cos(t)),"size":Vector2(w,top-FLOOR),
 				"axis":line.u,"line":li,"end":&"entry" if k == 0 else &"exit"})
-	return {"pieces":pieces,"openings":openings,"variant":variant,"diameter":r*2.0,"scale":s}
+	return {"pieces":pieces,"openings":openings,"variant":variant,"diameter":r*2.0,"scale":s,"turn":true,"skew":0.0}
 
 ## A rise order by angle: 0 at the near door, WAVE at the far one, both sides at once.
 static func _order(t: float) -> float:

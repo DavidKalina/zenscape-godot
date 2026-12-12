@@ -35,9 +35,9 @@ static func plan(rng: RandomNumberGenerator) -> Dictionary:
 	var lintel_bay: Array[bool] = []
 	var z := 0.0
 	while true:
-		var grouped := rng.randf() < 0.55
-		var n := rng.randi_range(1,2) if grouped else 1
-		var step := BAY*s if grouped else rng.randf_range(21.0,29.0)*s
+		var grouped := rng.randf() < 0.7
+		var n := rng.randi_range(1,3) if grouped else 1
+		var step := BAY*s if grouped else rng.randf_range(20.0,25.0)*s
 		if z+step*n > want and z >= 60.0-2.0*CAP*s: break
 		if z+step*n > 120.0-2.0*CAP*s: break
 		for k in n:
@@ -64,7 +64,7 @@ static func plan(rng: RandomNumberGenerator) -> Dictionary:
 		whole.resize(zs.size())
 		whole.fill(false)
 		for i in lintel_bay.size():
-			var k := lintel_bay[i] and rng.randf() < 0.75
+			var k := lintel_bay[i] and rng.randf() < 0.85
 			keep.append(k)
 			if k:
 				whole[i] = true
@@ -98,12 +98,12 @@ static func plan(rng: RandomNumberGenerator) -> Dictionary:
 				continue
 			var r := rng.randf()
 			# The ends wear more than the middle.
-			if i == 0 or i >= last: r = r*0.6+0.4
-			if r < 0.38:
+			if i == 0 or i >= last: r = r*0.7+0.3
+			if r < 0.5:
 				pieces.append({"id":&"column","xf":Transform3D(turn*col_b,Vector3(x,0.0,zi)),"order":order,"ground":true})
-			elif r < 0.62:
+			elif r < 0.72:
 				pieces.append({"id":&"column_broken","xf":Transform3D(turn*col_b,Vector3(x,0.0,zi)),"order":order,"ground":true})
-			elif r < 0.82:
+			elif r < 0.86:
 				pieces.append({"id":&"street_stump","xf":Transform3D(turn*col_b,Vector3(x,0.0,zi)),"order":order,"ground":true})
 			else:
 				# Fallen outward: its stump stands, its drums lie away from the aisle.
