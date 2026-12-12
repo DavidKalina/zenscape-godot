@@ -25,18 +25,19 @@ extends RefCounted
 ## Nahanni's grow for the walls and the tower; the low walls' (0.825 of it).
 const G := 1.6
 const WG := G*0.825
-## The great gothic arch's grow: 18.9 m clear from 3 to 17 m up.
-const SA := 2.7
+## The great gothic arch's grow: 15.4 m clear from 2.5 to 13.9 m up, some
+## 30 m tall (at 2.7 it stood 36 m over 18 m walls and set the court 63-88 m).
+const SA := 2.2
 ## Where its opening's middle sits from its origin (kit units at kit y 1..6.3).
 const ARCH_MID := 0.16
-## The round arch (arcade_low_a) at the far side: 18.5 m clear to 22 m up.
-const SF := 1.95
+## The round arch (arcade_low_a) at the far side: 15.6 m clear to 18.6 m up.
+const SF := 1.65
 ## The arcade bay's grow: its arch 12.3 m wide, 0.7 to 9 m up.
 const SC := 1.3
 ## Half widths across x of the gates (m): arches, the round arch, the breach.
 const ARCH_HALF := 7.34*SA+0.45
 const ROUND_HALF := 6.76*SF
-const BREACH := 10.3
+const BREACH := 8.6
 ## The rose gable's grow, its half width.
 const SG := 1.15
 const GABLE_HALF := 8.56*SG
@@ -54,10 +55,16 @@ const EDGE_LEN := 10.7*WG
 const EDGE_HALF := 2.3*WG
 ## The lines: wide (half width, floor, ceiling) and tight (half width, floor,
 ## ceiling), m over the base.
-const WIDE_HALF := 9.0
-const WIDE := Vector2(3.0,17.0)
+const WIDE_HALF := 7.5
+const WIDE := Vector2(3.0,13.5)
 const TIGHT_HALF := 5.5
 const TIGHT := Vector2(2.5,9.0)
+## Fallen stone's grows: a pier 15.4 m long, a column 10.9 m; both 3.3 m high.
+const FALL_PIER := 2.2
+const FALL_COL := 0.7
+## A toppled wall (gwall_edge_t_a at WG lying flat): how far it reaches in
+## from the wall line (its 8.5 kit height), how high it lies (its thickness).
+const TOPPLE_REACH := 8.5*WG
 ## The rise: the wave's length in order steps, near to far.
 const WAVE := 3.0
 
@@ -94,8 +101,8 @@ static func plan(rng: RandomNumberGenerator) -> Dictionary:
 	var xt := maxf(maxf(BREACH+BAY_HALF,maxf(near_half[lo],far_half[lo])+TIGHT_HALF+0.6),arc_gate_half+0.3+BAY_HALF)
 	var xo := xt+BAY_HALF+EDGE_HALF+0.4 # the low side's outer wall line
 	var d := (xs+xo)*0.5
-	if long: d *= rng.randf_range(1.3,1.45)
-	d = clampf(d,26.0,44.0)
+	if long: d *= rng.randf_range(1.1,1.2)
+	d = clampf(d,24.0,34.0)
 	var span := 2.0*d
 	var order := func(z: float) -> float: return clampf((z+d)/span,0.0,1.0)*WAVE
 
@@ -131,17 +138,25 @@ static func plan(rng: RandomNumberGenerator) -> Dictionary:
 	var room := span-TOWER_HALF-4.0
 	var k := 0
 	var run := 0.0
+	# Fallen stone's footprints on the floor (Rect2, x by z), kept apart.
+	var placed: Array = []
+	var toppled := false
 	while run+WALL_LEN*0.6 < room and k < 3:
 		var len := WALL_LEN if k < 2 else EDGE_LEN
 		var zs := z0-cz*run-(len if cz > 0.0 else 0.0) # the piece's -z end
 		var oz: float = order.call(zs+len*0.5)
+		var r := rng.randf()
 		if k == 0:
 			_along(pieces,[&"gwall_plain_a",&"gwall_plain_b",&"gwall_plain_c"][rng.randi_range(0,2)],tx,zs,G,oz,0.0,&"wall_t")
 			_along(pieces,[&"gwall_plain_t_a",&"gwall_window_t_a"][rng.randi_range(0,1)],tx,zs,G,oz+0.4,11.25*G,&"wall_t")
-		elif k == 1:
-			if rng.randf() < 0.8: _along(pieces,[&"gwall_window_a",&"gwall_plain_b",&"gwall_plain_c"][rng.randi_range(0,2)],tx,zs,G,oz)
-		else:
-			if rng.randf() < 0.6: _along(pieces,&"gwall_edge_t_a",tx,zs,WG,oz)
+		elif k == 1 and r < 0.6:
+			_along(pieces,[&"gwall_window_a",&"gwall_plain_b",&"gwall_plain_c"][rng.randi_range(0,2)],tx,zs,G,oz)
+		elif k == 2 and r < 0.45:
+			_along(pieces,&"gwall_edge_t_a",tx,zs,WG,oz)
+		elif not toppled and (k == 1 or r < 0.8) and xs-1.0-TOPPLE_REACH >= WIDE_HALF+0.8:
+			# The wall's next stretch toppled flat into the court where it broke.
+			toppled = true
+			placed.append(_topple(pieces,st,xs,zs+(len-EDGE_LEN)*0.5,oz+0.3))
 		run += len
 		k += 1
 	# The tower's other wall, along its gate's side: the flank by a breach.
@@ -174,50 +189,53 @@ static func plan(rng: RandomNumberGenerator) -> Dictionary:
 				_along(pieces,id,lo*xo,zb+(3.8*WG if rag else 0.0),WG,order.call(zb+len*0.5))
 			zb += len+rng.randf_range(2.0,8.0)
 
-	# Fallen stone on the court's floor, kept out of the tight line; low enough
-	# (under the wide line's floor) to lie across the wide one.
+	# Fallen stone on the court's floor, big enough to show over the grass (3.3
+	# m), so off both lines: piers and columns lying roughly along the court,
+	# in the bands between the lines and the walls.
 	var n_fall := rng.randi_range(3,5)
-	var placed: Array = []
+	var lo_band := Vector2(WIDE_HALF+0.8,xt-TIGHT_HALF-0.8) # |x| on the low side
+	var st_band := Vector2(WIDE_HALF+0.8,xs-WALL_HALF-0.5) # |x| on the tower side
+	var bay_r := Rect2(ax-BAY_HALF-0.8,za-2.5*SC-0.8,2.0*BAY_HALF+1.6,5.0*SC+1.6)
+	var tower_r := Rect2(tx-TOWER_HALF-0.8,tz-TOWER_HALF-0.8,2.0*TOWER_HALF+1.6,2.0*TOWER_HALF+1.6)
+	var got := 0
 	var tries := 0
-	while placed.size() < n_fall and tries < 60:
+	while got < n_fall and tries < 80:
 		tries += 1
 		var kind := rng.randi_range(0,2)
 		var id: StringName
-		var sc := G
-		var r := 0.0
+		var sc := FALL_PIER
+		var xr := Vector2(-3.02,3.98) # local x (length) and z (width) extents, kit units
+		var zr := Vector2(-0.72,0.79)
 		var yoff := 0.0
-		match kind:
-			0:
-				id = &"gothic_fallen_pier_a"
-				r = 3.8*G
-			1:
-				id = [&"span_col25_a",&"span_col25_snap_a"][rng.randi_range(0,1)]
-				sc = 0.5
-				r = 8.0*sc
-				yoff = 2.4*sc
-			_:
-				id = &"gothic_floor_a"
-				r = 2.2*G*1.42
-		var px := lerpf(lo*(xo-EDGE_HALF-1.0),st*(xs-WALL_HALF-1.0),rng.randf())
-		# Clear of the gates' piers and the near and far walls.
-		var pz := rng.randf_range(-d+7.0+r,d-7.0-r)
-		var ok := true
-		# Clear of the tight line and the arcade bay, the tower and the walls.
-		if absf(px-ax) < TIGHT_HALF+r+0.8: ok = false
-		if absf(pz-za) < 3.0+r and absf(px-ax) < BAY_HALF+r: ok = false
-		if absf(px-tx) < TOWER_HALF+r+0.5 and absf(pz-tz) < TOWER_HALF+r+0.5: ok = false
-		if lo*px > xo-EDGE_HALF-r-0.5 or st*px > xs-WALL_HALF-r-0.5: ok = false
-		for q: Vector3 in placed:
-			if Vector2(q.x-px,q.y-pz).length() < q.z+r+1.0: ok = false
-		if not ok: continue
-		placed.append(Vector3(px,pz,r))
-		var yaw := rng.randf_range(-PI,PI)
-		var lean := Basis(Vector3.UP,yaw)
-		if kind == 2: lean = lean*Basis(Vector3.RIGHT,rng.randf_range(-0.12,0.12))
-		# Its middle on the spot (a column's length runs along its x from 0).
+		if kind == 0:
+			id = &"gothic_fallen_pier_a"
+		else:
+			id = [&"span_col25_a",&"span_col25_snap_a"][rng.randi_range(0,1)]
+			sc = FALL_COL
+			xr = Vector2(-7.75,7.75)
+			zr = Vector2(-2.36,2.36)
+			yoff = 2.36*sc
+		var side := st if rng.randf() < 0.5 else lo
+		var band: Vector2 = st_band if side == st else lo_band
+		# Roughly along the court (its length along z), a little askew.
+		var yaw := PI*0.5*(1.0 if rng.randf() < 0.5 else -1.0)+rng.randf_range(-0.4,0.4)
+		var px := side*rng.randf_range(band.x,band.y)
+		var pz := rng.randf_range(-d+5.0,d-5.0)
 		var at := Vector3(px,yoff,pz)
-		if kind == 1: at -= lean*Vector3(7.85*sc,0.0,0.0)
-		pieces.append(_p(id,lean.scaled(Vector3.ONE*sc),at,order.call(pz)+0.6,true))
+		var rc := _rect(xr*sc,zr*sc,yaw,at)
+		# Its x span on its side, as |x| (inner, outer).
+		var inner := rc.position.x if side > 0.0 else -rc.end.x
+		var outer := rc.end.x if side > 0.0 else -rc.position.x
+		var ok := inner >= band.x and outer <= band.y
+		ok = ok and rc.position.y > -d+5.5 and rc.end.y < d-5.5 and not rc.intersects(tower_r) and not rc.intersects(bay_r)
+		for q: Rect2 in placed:
+			if q.grow(1.0).intersects(rc): ok = false
+		if not ok: continue
+		placed.append(rc)
+		got += 1
+		# A column's length runs along its x from 0: its middle on the spot.
+		if kind != 0: at -=Basis(Vector3.UP,yaw)*Vector3(7.75*sc,0.0,0.0)
+		pieces.append(_p(id,Basis(Vector3.UP,yaw).scaled(Vector3.ONE*sc),at,order.call(pz)+0.6,true))
 
 	var variant: int = ["arch","gable"].find(near_mode)*100000+["arch","round","breach"].find(far_mode)*10000+(1 if cz > 0.0 else 0)*1000+["near","mid","far"].find(arc_mode)*100+(10 if long else 0)+(1 if lo_wall else 0)
 	return {"pieces":pieces,"openings":openings,"variant":variant,"turn":true,"skew":0.0,
@@ -230,6 +248,29 @@ static func _p(id: StringName, b: Basis, at: Vector3, order: float, ground := fa
 	if ground: p.ground = true
 	if group != null: p.group = group
 	return p
+
+## The xz footprint (x by z) of local extents xr (x) and zr (z) turned by yaw at `at`.
+static func _rect(xr: Vector2, zr: Vector2, yaw: float, at: Vector3) -> Rect2:
+	var b := Basis(Vector3.UP,yaw)
+	var r := Rect2()
+	var first := true
+	for lx: float in [xr.x,xr.y]:
+		for lz: float in [zr.x,zr.y]:
+			var w := at+b*Vector3(lx,0.0,lz)
+			var p := Vector2(w.x,w.z)
+			if first: r = Rect2(p,Vector2.ZERO)
+			else: r = r.expand(p)
+			first = false
+	return r
+
+## A low wall stretch toppled flat into the court from the tower side's wall
+## line (side st, |x| xs), running along +z from z: its top toward the
+## middle, its thickness up. Loose debris. Returns its footprint.
+static func _topple(pieces: Array, st: float, xs: float, z: float, order: float) -> Rect2:
+	var b := Basis(Vector3.UP,-PI*0.5)*Basis(Vector3.RIGHT,st*PI*0.5)
+	var x0 := st*(xs-1.0)
+	pieces.append(_p(&"gwall_edge_t_a",b.scaled(Vector3.ONE*WG),Vector3(x0,2.3*WG-0.4,z),order,true))
+	return Rect2(minf(x0,x0-st*TOPPLE_REACH),z,TOPPLE_REACH,10.5*WG)
 
 ## A great gothic arch across the wide line at z, its opening's middle on x 0.
 static func _arch(rng: RandomNumberGenerator, pieces: Array, z: float, order: float) -> void:
