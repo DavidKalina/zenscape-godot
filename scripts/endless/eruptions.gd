@@ -29,7 +29,7 @@ const CELL := 260.0
 ## Share of cells that hold a site.
 const SITE_CHANCE := 0.95
 ## Spots tried in a cell before it holds none.
-const TRIES := 12
+const TRIES := 32
 ## Least gap between two ruins' reaches, m. A site keeps its reach plus half
 ## this inside its own cell, so two sites never overlap whatever they turn to.
 const GAP := 16.0
@@ -604,6 +604,9 @@ const WAKE_OVER_SITE := 90.0
 const LANE := 90.0
 ## The least time between two wakes, s (a ruin that misses its window for it stays asleep).
 const WAKE_GAP := 8.0
+## Between ruins at least WAKE_APART m apart the gap is only WAKE_GAP_APART s.
+const WAKE_APART := 200.0
+const WAKE_GAP_APART := 3.0
 ## Points round a woken ruin whose trees are knocked, per frame.
 const TREES_PER_FRAME := 12
 ## The rise ends at least LEAD s before the plane arrives; it wakes no
@@ -669,6 +672,14 @@ static func _local(w: Vector2, yaw: float) -> Vector2:
 ## Game seconds since start, and at the last wake.
 var _clock := 0.0
 var _last_wake := -INF
+var _last_wake_at := Vector3.INF
+
+## The gap kept before `gate` may wake: WAKE_GAP after a ruin near it, only
+## WAKE_GAP_APART after one WAKE_APART m or more away. (A ruin beside the line
+## woke first and its 8 s gap kept the one flown straight at asleep.)
+func _gap_to(gate: Dictionary) -> float:
+	if _last_wake_at == Vector3.INF: return 0.0
+	return WAKE_GAP_APART if _flat(_last_wake_at,gate.site.pos) >= WAKE_APART else WAKE_GAP
 
 func _wake_step(delta: float) -> void:
 	_clock += delta
@@ -686,10 +697,13 @@ func _wake_step(delta: float) -> void:
 				if not built and not bool(gate.site.plan.turn) and lows.size() < 2:
 					# A ruin that only flips: its grounds for both ends, one a frame, ahead of the wake.
 					built = true
-					lows[lows.size()] = _lows(gate.site,float(gate.site.yaw)+PI*lows.size())
+					var out := {}
+					var gl := _lows(gate.site,float(gate.site.yaw)+PI*lows.size(),out)
+					lows[lows.size()] = {"lows":gl,"ok":float(out.over) <= WAKE_SLACK}
 					gate.lows = lows
-				elif _clock-_last_wake >= WAKE_GAP and _wants_wake(gate,p):
+				elif _clock-_last_wake >= _gap_to(gate) and _wants_wake(gate,p):
 					_last_wake = _clock
+					_last_wake_at = gate.site.pos
 					var u := Time.get_ticks_usec()
 					_wake(gate)
 					_took(&"wake",u)
@@ -718,18 +732,21 @@ func _wants_wake(gate: Dictionary, p: Vector3) -> bool:
 	var to := Vector2(sp.x-p.x,sp.z-p.z)
 	# Cheap outs first: behind, or too far to matter yet.
 	if vh.dot(to) <= 0.0 and to.length() > float(site.plan.reach): return false
-	if to.length()-float(site.plan.reach) > speed*(span_plan(site.plan)+LEAD+WINDOW): return false
+	# (SEARCH_AHEAD s more, so the yaw search below is done before the window opens.)
+	if to.length()-float(site.plan.reach) > speed*(span_plan(site.plan)+LEAD+WINDOW+SEARCH_AHEAD): return false
+	# Nowhere near the flight's line.
+	if absf(to.cross(vh/speed)) > float(site.plan.reach)+LANE: return false
 	if game.hand_landing != null and game.hand_landing.on_ground(): return false
 	if p.y-maxf(game.field.height(p.x,p.z),sp.y) > WAKE_AGL or p.y-sp.y > WAKE_OVER_SITE: return false
-	var yaw := wake_yaw(site,vh)
+	var yaw := _stand_yaw(gate,vh)
+	if is_nan(yaw): return false
 	var pl := _local(-to,yaw)
 	var hl := _local(vh/speed,yaw)
 	# The flight's line passes within LANE of the main footprint, ahead.
 	var box: AABB = site.plan.box
 	if not _ray_hits(pl,hl,Vector2(box.position.x,box.position.z)-Vector2.ONE*LANE,Vector2(box.end.x,box.end.z)+Vector2.ONE*LANE): return false
 	var spare := slack(site.plan,pl,hl,speed)-LEAD
-	if spare < 0.0 or spare > WINDOW: return false
-	return _stands_at(gate,yaw)
+	return spare >= 0.0 and spare <= WINDOW
 
 ## Whether the ray from `o` along `d` meets the box lo..hi (2D slabs).
 static func _ray_hits(o: Vector2, d: Vector2, lo: Vector2, hi: Vector2) -> bool:
@@ -753,15 +770,14 @@ static func span_plan(plan: Dictionary) -> float:
 ## Turns the gate to the approach, sets each piece's rest on the ground, and starts the tremble.
 func _wake(gate: Dictionary) -> void:
 	var site: Dictionary = gate.site
-	var v: Vector3 = game.plane.velocity
-	var yaw := wake_yaw(site,Vector2(v.x,v.z))
 	var plan: Dictionary = site.plan
 	# Each group (pieces resting on each other) on the lowest ground under it;
 	# the root on the lowest of those.
 	var ug := Time.get_ticks_usec()
-	# The grounds _stands_at worked out for this yaw (just before, the same frame).
-	var c: Dictionary = gate.get("try",{})
-	var lows: Array = c.lows if not c.is_empty() and absf(wrapf(yaw-float(c.yaw),-PI,PI)) < 0.01 else _lows(site,yaw)
+	# The yaw _stand_yaw found for this approach and its grounds there.
+	var c: Dictionary = gate.try
+	var yaw := float(c.yaw)
+	var lows: Array = c.lows
 	var lo := INF
 	for glo: float in lows: lo = minf(lo,glo)
 	_took(&"wake_ground",ug)
@@ -792,11 +808,15 @@ func _wake(gate: Dictionary) -> void:
 	gate.state = &"rising"
 	gate.t = 0.0
 	gate.yaw = yaw
-	wakes.append({"pos":site.pos,"recipe":plan.recipe,"yaw":yaw,"t":_clock})
+	wakes.append({"pos":site.pos,"recipe":plan.recipe,"yaw":yaw,"t":_clock,"try":int(c.k)-1,"face":float(c.face)})
 	# Trees in its footprint go a few points a frame, during the tremble.
 	# Points every 4 m: a tree is knocked only where a point falls in its crown's
 	# cone (a few metres across), so the old 12 m grid left most standing.
-	if game.trees != null: gate.trees = _grid(site.pos,yaw,plan.all,8.0,4.0,48)
+	if game.trees != null:
+		var tp := _grid(site.pos,yaw,plan.all,8.0,4.0,48)
+		# Then each opening's flown line (knocked first: popped from the back).
+		tp.append_array(_line_points(site.pos,yaw,plan))
+		gate.trees = tp
 	var d := _flat(game.plane.position,site.pos)
 	game.feel_hit(SHAKE*clampf(1.0-d/SHAKE_FAR,0.0,1.0),0.0)
 	# First dust along the whole footprint, sized with the ruin, so the ground
@@ -844,31 +864,116 @@ func _lows(site: Dictionary, yaw: float, out := {}) -> Array:
 	return lows
 
 ## A ruin wakes only to a yaw its groups can stand at (the ground under each
-## rising no more than rise_most plus this, m); from another approach it stays
-## asleep. The yaw tried is kept until the approach turns YAW_AGAIN rad.
+## rising no more than rise_most plus this, m). The search for one (yaw_tries,
+## one ground test a frame) is kept until the approach turns YAW_AGAIN rad.
 const WAKE_SLACK := 2.0
 const YAW_AGAIN := 0.15
+## When the approach's own yaw can't stand, a turning ruin may wake up to
+## WAKE_TURN_MOST off the heading (tried every WAKE_TURN_STEP, nearest first),
+## if the skewed line through its main opening still keeps the opening's half
+## width less SKEW_DRIFT m clear of every stone at the opening's height
+## (line_clear); then it may flip end for end.
+const WAKE_TURN_MOST := deg_to_rad(25.0)
+const WAKE_TURN_STEP := deg_to_rad(5.0)
+const SKEW_DRIFT := 3.0
+## Seconds of flight before the wake window the search starts.
+const SEARCH_AHEAD := 1.0
 
-## Whether `gate` can stand at `yaw`; its grounds there kept in gate.try for the wake.
-func _stands_at(gate: Dictionary, yaw: float) -> bool:
+## The yaws a ruin may wake to for a plane flying along `vh`, best first:
+## wake_yaw's; for a turning ruin, others within WAKE_TURN_MOST of the heading
+## whose line still clears (nearest first); then end for end (its wave then
+## starts at the far end, which slack allows for).
+static func yaw_tries(site: Dictionary, vh: Vector2) -> Array:
+	var y0 := wake_yaw(site,vh)
+	var out: Array = [y0]
+	var plan: Dictionary = site.plan
+	if bool(plan.turn) and not (plan.get("openings",[]) as Array).is_empty():
+		var face := atan2(vh.x,vh.y)
+		var k := 1
+		while k*WAKE_TURN_STEP <= WAKE_TURN_MOST+1e-4:
+			for sgn: float in [1.0,-1.0]:
+				var y := y0+sgn*k*WAKE_TURN_STEP
+				if absf(wrapf(y-face,-PI,PI)) > WAKE_TURN_MOST+1e-4: continue
+				if line_clear(plan,_local(vh.normalized(),y)): out.append(y)
+			k += 1
+	out.append(y0+PI)
+	return out
+
+## Whether the line through the main opening's middle along `hl` (the flight
+## in the ruin's frame) keeps its half width less SKEW_DRIFT clear of every
+## main stone at the opening's height.
+static func line_clear(plan: Dictionary, hl: Vector2) -> bool:
+	var op: Dictionary = plan.openings[0]
+	var at: Vector3 = op.at
+	var h := float((op.size as Vector2).x)*0.5-SKEW_DRIFT
+	if absf(hl.y) < 0.2: return false
+	var t := hl.x/hl.y
+	for w: AABB in line_boxes(plan):
+		var xa := at.x+(w.position.z-at.z)*t
+		var xb := at.x+(w.end.z-at.z)*t
+		if w.end.x > minf(xa,xb)-h and w.position.x < maxf(xa,xb)+h: return false
+	return true
+
+## The main stones (boxes in the ruin's frame) at the main opening's height,
+## within 30 m across of its line. Cached in the plan.
+static func line_boxes(plan: Dictionary) -> Array:
+	if plan.has("line_boxes"): return plan.line_boxes
+	var out: Array = []
+	var op: Dictionary = plan.openings[0]
+	var at: Vector3 = op.at
+	var sz: Vector2 = op.size
+	for p: Dictionary in plan.pieces:
+		if p.get("ground",false): continue
+		var xf: Transform3D = p.xf
+		for b: AABB in kit_boxes(p):
+			var w: AABB = xf*b
+			if w.end.y < at.y-sz.y*0.5 or w.position.y > at.y+sz.y*0.5: continue
+			if w.end.x < at.x-30.0 or w.position.x > at.x+30.0: continue
+			out.append(w)
+	plan.line_boxes = out
+	return out
+
+## The yaw `gate` wakes to for a flight along `vh`, NAN while the search runs
+## or when no yaw it may take stands. Keeps the search and the grounds found in
+## gate.try ({face, tries, k, yaw, lows}) for the wake.
+func _stand_yaw(gate: Dictionary, vh: Vector2) -> float:
+	var face := atan2(vh.x,vh.y)
 	var c: Dictionary = gate.get("try",{})
+	if c.is_empty() or absf(wrapf(face-float(c.face),-PI,PI)) > YAW_AGAIN:
+		var u := Time.get_ticks_usec()
+		c = {"face":face,"tries":yaw_tries(gate.site,vh),"k":0,"yaw":NAN,"lows":[]}
+		gate.try = c
+		_took(&"wake_tries",u)
+		# (The first one, with the plan's line boxes, is its own frame.)
+		return NAN
+	var tries: Array = c.tries
+	while is_nan(float(c.yaw)) and int(c.k) < tries.size():
+		var y: float = tries[c.k]
+		c.k = int(c.k)+1
+		var u := Time.get_ticks_usec()
+		var r := _stands_at(gate,y)
+		_took(&"wake_search",u)
+		if bool(r.ok):
+			c.yaw = y
+			c.lows = r.lows
+			if int(c.k) > 1: refused[&"wake_alt"] = int(refused.get(&"wake_alt",0))+1
+		else: refused[&"wake_slope"] = int(refused.get(&"wake_slope",0))+1
+		if bool(r.cost): break
+	return float(c.yaw)
+
+## Whether `gate` can stand at `yaw`: {ok, lows (each group's ground), cost
+## (a ground test ran)}.
+func _stands_at(gate: Dictionary, yaw: float) -> Dictionary:
 	if not bool(gate.site.plan.turn):
 		# A ruin that only flips: its two ends worked out while it slept.
 		var end := 0 if absf(wrapf(yaw-float(gate.site.yaw),-PI,PI)) < 0.1 else 1
 		var both: Dictionary = gate.get("lows",{})
-		if both.has(end):
-			gate.try = both[end]
-			if not bool(gate.try.ok): refused[&"wake_slope"] = int(refused.get(&"wake_slope",0))+1
-			return bool(gate.try.ok)
-	if c.is_empty() or absf(wrapf(yaw-float(c.yaw),-PI,PI)) > YAW_AGAIN:
-		var u := Time.get_ticks_usec()
-		var out := {}
-		var lows := _lows(gate.site,yaw,out)
-		c = {"yaw":yaw,"lows":lows,"ok":float(out.over) <= WAKE_SLACK}
-		gate.try = c
-		if not c.ok: refused[&"wake_slope"] = int(refused.get(&"wake_slope",0))+1
-		_took(&"wake_try",u)
-	return bool(c.ok)
+		if both.has(end): return {"ok":both[end].ok,"lows":both[end].lows,"cost":false}
+	var u := Time.get_ticks_usec()
+	var out := {}
+	var lows := _lows(gate.site,yaw,out)
+	_took(&"wake_try",u)
+	return {"ok":float(out.over) <= WAKE_SLACK,"lows":lows,"cost":true}
 
 ## Most a group's uphill side is buried (its base under the ground), m.
 const BURY_MOST := 2.5
@@ -1094,10 +1199,40 @@ func _grit_step(gate: Dictionary, delta: float) -> void:
 ## Knocks the trees standing at the next few of a woken ruin's footprint
 ## points (gate.trees, set at the wake, so only ruins that rise clear any).
 func _knock_some(gate: Dictionary) -> void:
+	var u := Time.get_ticks_usec()
 	var trees: Node3D = game.trees
 	var left: Array = gate.trees
 	for k in mini(TREES_PER_FRAME,left.size()):
 		var q: Vector3 = left.pop_back()
 		var h: float = game.field.height(q.x,q.z)
-		var t: Dictionary = trees.tree_in(Vector3(q.x,h+3.0,q.z),true)
+		# 1 m up, the flight's cone raised KNOCK_ABOVE: a point near a crown's
+		# edge (its low skirt) still finds the tree.
+		var t: Dictionary = trees.tree_in(Vector3(q.x,h+1.0,q.z),true,KNOCK_ABOVE)
 		if not t.is_empty(): trees.knock(t)
+	_took(&"knock",u)
+
+const KNOCK_ABOVE := 3.0
+## The flown lines' corridors cleared of trees: each opening's width plus
+## LINE_WING m a side, from LINE_PAST m before the ruin to LINE_PAST past it.
+const LINE_WING := 2.8
+const LINE_PAST := 40.0
+
+## World points every 4 m along each opening's flown line at `yaw`, outside
+## the footprint grid's (plan.all grown 8 m) z, which that grid covers.
+static func _line_points(at: Vector3, yaw: float, plan: Dictionary) -> Array:
+	var out: Array = []
+	var all: AABB = plan.all
+	var c := cos(yaw)
+	var s := sin(yaw)
+	for op: Dictionary in plan.get("openings",[]):
+		var o: Vector3 = op.at
+		var half := float((op.size as Vector2).x)*0.5+LINE_WING
+		var nx := maxi(2,ceili(2.0*half/4.0)+1)
+		var z := all.position.z-LINE_PAST
+		while z <= all.end.z+LINE_PAST:
+			if z < all.position.z-8.0 or z > all.end.z+8.0:
+				for i in nx:
+					var lx := lerpf(o.x-half,o.x+half,i/float(nx-1))
+					out.append(Vector3(at.x+lx*c+z*s,0.0,at.z-lx*s+z*c))
+			z += 4.0
+	return out
