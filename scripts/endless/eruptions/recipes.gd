@@ -47,6 +47,7 @@ const RECIPES := [
 	[&"colonnade",preload("res://scripts/endless/eruptions/colonnade.gd"),2.0],
 	[&"aqueduct",preload("res://scripts/endless/eruptions/aqueduct.gd"),2.0],
 	[&"ring",preload("res://scripts/endless/eruptions/ring.gd"),2.0],
+	[&"nave",preload("res://scripts/endless/eruptions/nave.gd"),2.0],
 ]
 
 ## A recipe's name picked by weight.
