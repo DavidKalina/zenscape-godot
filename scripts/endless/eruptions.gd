@@ -420,14 +420,51 @@ func _fit_more(fit: Dictionary, plan: Dictionary) -> void:
 	fit.gi = gi+GROUPS_PER_STEP
 	if int(fit.gi) < groups.size(): return
 	# Water last (the dearest read): the footprint's corners, middle and edges.
-	var foot: Array = fit.foot
-	var hs: Array = fit.hs
-	for k in foot.size():
-		var p: Vector3 = foot[k]
-		if game.water_at(Vector3(p.x,hs[k],p.z),hs[k]) > float(hs[k])-0.5:
+	if not fit.has("wet"):
+		var foot: Array = fit.foot
+		var hs: Array = fit.hs
+		for k in foot.size():
+			var p: Vector3 = foot[k]
+			if game.water_at(Vector3(p.x,hs[k],p.z),hs[k]) > float(hs[k])-0.5:
+				fit.base = _refuse(&"wet")
+				return
+		fit.wet = _wet_points(at,float(fit.yaw),plan)
+		fit.wi = 0
+		return
+	# Then every piece's ground, WET_EVERY m apart, at any yaw it may wake at
+	# (a river between the 5 x 3 footprint points stood a tower in it).
+	var pts: Array = fit.wet
+	var wi: int = fit.wi
+	for p: Vector3 in pts.slice(wi,wi+WET_PER_STEP):
+		var h: float = game.field.height(p.x,p.z)
+		if game.water_at(Vector3(p.x,h,p.z),h) > h-0.5:
 			fit.base = _refuse(&"wet")
 			return
+	fit.wi = wi+WET_PER_STEP
+	if int(fit.wi) < pts.size(): return
 	fit.base = float(fit.lo)-SINK
+
+## Water points: about WET_EVERY m apart over every piece (plan.all) at `yaw`
+## and turned end for end; a plan that turns to the approach, over the disc
+## its pieces sweep.
+const WET_EVERY := 8.0
+const WET_PER_STEP := 40
+static func _wet_points(at: Vector3, yaw: float, plan: Dictionary) -> Array:
+	var all: AABB = plan.all
+	if not bool(plan.turn):
+		return _grid(at,yaw,all,2.0,WET_EVERY,40)+_grid(at,yaw+PI,all,2.0,WET_EVERY,40)
+	var r := 0.0
+	for k in 8:
+		var e := all.get_endpoint(k)
+		r = maxf(r,Vector2(e.x,e.z).length())
+	r += 2.0
+	var out: Array = []
+	var n := ceili(r/WET_EVERY)
+	for i in range(-n,n+1):
+		for j in range(-n,n+1):
+			var o := Vector2(i,j)*WET_EVERY
+			if o.length() <= r: out.append(Vector3(at.x+o.x,0.0,at.z+o.y))
+	return out
 
 ## World points over `box` (the ruin's frame) grown `pad` m, about every
 ## `every` m (at most `most` a side).
@@ -638,12 +675,18 @@ func _wake_step(delta: float) -> void:
 					_wake(gate)
 					_took(&"wake",u)
 			&"rising":
+				var u := Time.get_ticks_usec()
 				_rise(gate,delta)
+				_took(&"rise",u)
 			&"sinking":
 				var u := Time.get_ticks_usec()
 				_sink(gate,delta)
 				_took(&"sink",u)
 		_grit_step(gate,delta)
+		if not (gate.get("dust",[]) as Array).is_empty():
+			var ud := Time.get_ticks_usec()
+			_dust_some(gate)
+			_took(&"dust_frame",ud)
 		if not (gate.get("trees",[]) as Array).is_empty(): _knock_some(gate)
 
 func _wants_wake(gate: Dictionary, p: Vector3) -> bool:
@@ -711,6 +754,7 @@ func _wake(gate: Dictionary) -> void:
 			rest.y += float(lows[gi])-lo
 			(gate.pieces[i] as Dictionary).rest = rest
 		gi += 1
+	var up := Time.get_ticks_usec()
 	for piece: Dictionary in gate.pieces:
 		piece.start = done_at(plan,float(piece.plan.get("order",0.0)))-RISE-SETTLE
 		piece.phase = 0
@@ -719,7 +763,11 @@ func _wake(gate: Dictionary) -> void:
 		rec.sin = sin(yaw)
 		_set_off(gate,piece,-float(piece.depth))
 		game.arches.loose.append(rec)
+	_took(&"wake_pieces",up)
+	up = Time.get_ticks_usec()
 	GroundNative.bump_loose()
+	_took(&"wake_bump",up)
+	up = Time.get_ticks_usec()
 	gate.state = &"rising"
 	gate.t = 0.0
 	gate.yaw = yaw
@@ -736,9 +784,22 @@ func _wake(gate: Dictionary) -> void:
 	var dust := clampf(sqrt(all.size.x*all.size.z)*0.16,6.0,14.0)
 	var pts := _grid(site.pos,yaw,all,2.0,dust*1.6,8)
 	var every := maxi(1,ceili(pts.size()/12.0))
-	for k in range(0,pts.size(),every):
-		var q: Vector3 = pts[k]
-		BodyDust.plume(self,Vector3(q.x,game.field.height(q.x,q.z)+0.5,q.z),dust)
+	# Made DUST_PER_FRAME a frame from here (later frames 0.23 ms rendered).
+	var queue: Array = []
+	for k in range(0,pts.size(),every): queue.append(pts[k])
+	gate.dust = queue
+	gate.dust_size = dust
+	_dust_some(gate)
+	_took(&"wake_dust",up)
+
+## Plumes a frame from a woken ruin's first dust.
+const DUST_PER_FRAME := 3
+
+func _dust_some(gate: Dictionary) -> void:
+	var queue: Array = gate.dust
+	for i in mini(DUST_PER_FRAME,queue.size()):
+		var q: Vector3 = queue.pop_back()
+		BodyDust.plume(self,Vector3(q.x,game.field.height(q.x,q.z)+0.5,q.z),float(gate.dust_size))
 
 
 ## The lowest ground under each of a ruin's groups at `yaw`.
