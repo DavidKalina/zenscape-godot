@@ -62,6 +62,54 @@ rounds if this one feels good.
    gate. This round only has to not break them: say in the handoff what a
    replayed line sees, and leave making it exact for later.
 
+## Spec change 1 (user flew the standing gates: "too rare", "too simple")
+
+This overrides the lines above where they differ.
+
+**More of them.** Flying low and fast across open ground, a ruin should
+wake ahead about every 10 to 15 seconds, not once in a few minutes. Shrink
+the cell (start near 400 m; work it out from the plane's cruise speed),
+raise the share of cells that hold a site, and try more spots per cell.
+Sites keep a minimum spacing so two ruins never overlap, and the alive cap
+rises to match (measure the build frame; pool or stagger the builds so
+waking one never hitches). Report sites per square km on Nahanni's open
+ground before and after.
+
+**Bigger, composed ruins.** A lone arch is the smallest ruin, not the
+typical one. A ruin is a composed set piece of many kit pieces, longer than
+it is wide, readable from above, with more than one thing to do in it.
+Recipes, each in its own file under `scripts/endless/eruptions/` behind one
+small shared interface (a recipe returns its pieces: kit id, local
+transform, rise order, and its fly-through openings with their sizes):
+
+- `gate`: what exists, kept as the rare small one.
+- `colonnade`: a run of 60 to 120 m, two rows of columns with lintels on
+  some bays, some columns broken or fallen; fly down the aisle or slalom
+  the columns.
+- `aqueduct`: a line of 4 to 8 arches, 80 to 160 m, some bays collapsed;
+  thread any arch or run alongside.
+- `ring`: a henge-like ring of uprights with lintels, 40 to 60 m across,
+  open enough to cross through the middle on more than one line.
+- `nave`: a roofless hall fragment in the manner of Nahanni's cathedral
+  (find how that one is composed and reuse its pieces): two walls or
+  arcades and an end arch, flown down its length.
+
+Seeded variation in every recipe: length, which bays are broken, scale,
+fallen blocks beside it. The site hash picks the recipe, weighted toward
+the larger ones. A site's slope test uses its recipe's footprint; long
+recipes lay their axis along the contour, and pieces step their bases with
+the ground so nothing floats or buries.
+
+**Rise order.** A long ruin erupts as a wave along its length, starting at
+the end nearest the plane, so it unrolls ahead of the flight.
+
+**How it is built.** Recipes are lanes: once the rise and the shared
+interface are committed on the loop branch, each new recipe (colonnade,
+aqueduct, ring, nave) is one agent in its own worktree branched from the
+loop branch, `lane/erupt-<recipe>`, one new file each plus one added line
+in the recipe table, ending its commit with Notes for merge. The trunk
+after the merge: density, leaving, the proof flight, the handoff.
+
 ## Proof
 
 - `python tools/smoke.py studies/endless_flight.tscn -- --no-title --world=nahanni --eruptions` passes, and the same without `--eruptions`.
