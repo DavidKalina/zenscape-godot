@@ -2,7 +2,7 @@ extends Node3D
 ## Erupting ruins (--eruptions, docs/design/endless-flight/spec-erupting-ruins.md):
 ## the land cut into CELL m cells, each hashed with the world seed to at most
 ## one ruin site and its recipe (scripts/endless/eruptions/recipes.gd), so a
-## spot always grows the same ruin. A ruin (called a gate here) is built from the temple kit's baked pieces (scripts/temple_kit.gd), each
+## spot always grows the same ruin. A ruin (called a gate here) is built from a baked kit's pieces (a piece's `kit`: the isle kit, scripts/isle_kit.gd, as Nahanni's placed ruins draw it, or the temple kit, scripts/temple_kit.gd), each
 ## piece in its own holder (so it can move on its own), with a box body on the
 ## arches' layer for the clearance rays and a loose record in `game.arches`
 ## for the flight's solid.
@@ -18,6 +18,8 @@ extends Node3D
 ## freed; its cell may build and wake it again later.
 
 const TempleKit = preload("res://scripts/temple_kit.gd")
+const IsleKit = preload("res://scripts/isle_kit.gd")
+const IsleBoxes = preload("res://scripts/endless/eruptions/isle_boxes.gd")
 const BoxSolid = preload("res://scripts/endless/box_solid.gd")
 const PlacedList = preload("res://scripts/endless/placed_list.gd")
 const Recipes = preload("res://scripts/endless/eruptions/recipes.gd")
@@ -57,6 +59,8 @@ const SCAN_EVERY := 0.25
 const SITE_BUDGET := 1200
 ## Pieces made per frame while a ruin is built asleep.
 const BUILD_PER_FRAME := 4
+## ... and no more once a frame's building has taken this long (usec).
+const BUILD_USEC := 2500
 ## A ruin reaching past this (m) keeps its site yaw, along the contour, and
 ## only flips end for end to the approach; a smaller one turns to face it.
 const TURN_REACH := 30.0
@@ -99,13 +103,17 @@ func setup(g: Node3D, s: int) -> void:
 		if name.contains("/"):
 			_force = [StringName(name.get_file().get_basename()),load(name),1.0]
 		else:
-			for r: Array in Recipes.RECIPES:
+			for r: Array in Recipes.RECIPES+Recipes.TEMPLE:
 				if r[0] == StringName(name): _force = r
 		if _force.is_empty(): push_warning("eruptions: no recipe %s" % name)
 
 func step(_delta: float) -> void:
 	if not _warm:
-		_warm = TempleKit.warm(2000)
+		# Both kits' meshes and materials (a few a frame) and the isle
+		# pieces' boxes (on workers), all before the first site is planned.
+		var temple := TempleKit.warm(1000)
+		var isle := IsleKit.warm(1000)
+		_warm = IsleBoxes.ready() and temple and isle
 		return
 	_wake_step(_delta)
 	_site_work(SITE_BUDGET)
@@ -344,11 +352,24 @@ static func _box_of(pieces: Array, extras := false) -> AABB:
 	var first := true
 	for p: Dictionary in pieces:
 		if p.get("ground",false) and not extras: continue
-		for b: AABB in TempleKit.boxes(p.id):
+		for b: AABB in kit_boxes(p):
 			var w: AABB = (p.xf as Transform3D)*b
 			out = w if first else out.merge(w)
 			first = false
 	return out
+
+## A piece's collision boxes in its kit's units and frame: the temple kit's
+## (<id>.boxes.json) or the isle kit's hulls joined into boxes (isle_boxes.gd).
+static func kit_boxes(p: Dictionary) -> Array[AABB]:
+	if p.get("kit",&"temple") == &"isle": return IsleBoxes.boxes(p.id)
+	return TempleKit.boxes(p.id)
+
+## A piece's model in its kit's units: the isle kit's as Nahanni's placed
+## ruins draw it (IsleKit.piece: the baked stone in Nahanni's fill and tint,
+## its ivy, near and far meshes), else the temple kit's.
+static func kit_piece(p: Dictionary) -> Node3D:
+	if p.get("kit",&"temple") == &"isle": return IsleKit.piece(p.id)
+	return TempleKit.piece(p.id)
 
 ## The base height for a ruin at (x, z), or null when the spot won't do:
 ## wet, near a placed site, rising more than RISE_MOST across the ruin, or
@@ -459,19 +480,21 @@ func _build_more(gate: Dictionary) -> void:
 	var all: Array = (gate.site as Dictionary).plan.pieces
 	var n: int = (gate.pieces as Array).size()
 	for p: Dictionary in all.slice(n,n+BUILD_PER_FRAME):
+		# An isle piece's solid is dearer (more boxes): past BUILD_USEC the rest wait.
+		if Time.get_ticks_usec()-u > BUILD_USEC: break
 		var xf: Transform3D = p.xf
 		var holder := Node3D.new()
 		holder.name = "%s%d" % [p.id,n]
 		holder.visible = false
 		root.add_child(holder)
-		var model := TempleKit.piece(p.id)
+		var model := kit_piece(p)
 		model.transform = Transform3D(xf.basis,Vector3.ZERO)
 		holder.add_child(model)
 		var boxes: Array = []
 		var reach := 0.0
 		var top := 0.0
 		var foot := AABB()
-		for b: AABB in TempleKit.boxes(p.id):
+		for b: AABB in kit_boxes(p):
 			var w: AABB = Transform3D(xf.basis,Vector3.ZERO)*b
 			foot = w if boxes.is_empty() else foot.merge(w)
 			boxes.append(w)
