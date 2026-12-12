@@ -13,6 +13,9 @@ extends Node3D
 ## tremble and dust, then the pieces rising one after another out of the
 ## ground in the recipe's order (a long ruin as a wave from its near end),
 ## a little over and settling, each solid and seen from when its top breaks the ground.
+## Once far behind and off screen it sinks back the same way, quicker (the
+## last risen first), each piece unseen and not solid once under, and is
+## freed; its cell may build and wake it again later.
 
 const TempleKit = preload("res://scripts/temple_kit.gd")
 const BoxSolid = preload("res://scripts/endless/box_solid.gd")
@@ -37,9 +40,12 @@ const RISE_MOST := 30.0
 const PLACED_PAD := 80.0
 ## Ruins are built asleep up to STAND_AT m ahead of the plane, within
 ## CORRIDOR m (past their reach) of its line; an asleep one goes once behind
-## or twice that far off the line, a woken one FREE_BEHIND m behind, any past FREE_AT.
+## or twice that far off the line or past FREE_AT. A woken one sinks back
+## into the ground once off screen and SINK_BEHIND m behind (or FREE_BEHIND m
+## off any way), or past FREE_AT seen or not, and is freed when under.
 const STAND_AT := 900.0
 const CORRIDOR := 220.0
+const SINK_BEHIND := 250.0
 const FREE_BEHIND := 700.0
 const FREE_AT := 1500.0
 ## Most ruins built at once.
@@ -116,12 +122,17 @@ func step(_delta: float) -> void:
 		var to := Vector2(site.pos.x-at.x,site.pos.z-at.z)
 		var reach := float(site.plan.reach)
 		var along := fwd.dot(to)
-		var go := to.length() > FREE_AT
+		var go := false
 		if gate.state in [&"building",&"asleep"]:
 			# Asleep: gone once behind or well out of the corridor.
-			go = go or along < -reach-50.0 or absf(fwd.cross(to)) > 2.0*CORRIDOR+reach
-		else:
-			go = go or along < -FREE_BEHIND
+			go = to.length() > FREE_AT or along < -reach-50.0 or absf(fwd.cross(to)) > 2.0*CORRIDOR+reach
+		elif gate.state == &"standing":
+			# Woken: sinks once far behind and off screen (or very far), then is freed.
+			var d := to.length()-reach
+			if d > FREE_AT or (_off_screen(gate) and (along < -SINK_BEHIND-reach or d > FREE_BEHIND)):
+				_sink_start(gate)
+		elif gate.state == &"sunk":
+			go = true
 		if go:
 			_free(gate)
 			gates.remove_at(i)
@@ -598,6 +609,10 @@ func _wake_step(delta: float) -> void:
 					_took(&"wake",u)
 			&"rising":
 				_rise(gate,delta)
+			&"sinking":
+				var u := Time.get_ticks_usec()
+				_sink(gate,delta)
+				_took(&"sink",u)
 		_grit_step(gate,delta)
 		if not (gate.get("trees",[]) as Array).is_empty(): _knock_some(gate)
 
@@ -755,6 +770,72 @@ func _rise(gate: Dictionary, delta: float) -> void:
 	if moved: GroundNative.bump_loose()
 	if done:
 		gate.state = &"standing"
+
+# --- Leaving --------------------------------------------------------------------
+
+## A piece's sink from its rest to under the ground, s (the rise is RISE).
+const SINK_TIME := 0.8
+## Between one piece's sink and the next's (last risen first), s.
+const SINK_STAGGER := 0.12
+
+## Whether none of the ruin's stone is in the camera's view.
+func _off_screen(gate: Dictionary) -> bool:
+	var cam: Camera3D = game.camera
+	if cam == null or not is_instance_valid(cam): return true
+	var root: Node3D = gate.root
+	var box: AABB = root.global_transform*((gate.site as Dictionary).plan.all as AABB)
+	for pl: Plane in cam.get_frustum():
+		var out := true
+		for k in 8:
+			if not pl.is_point_over(box.get_endpoint(k)):
+				out = false
+				break
+		if out: return true
+	return false
+
+## Starts a standing ruin sinking back: the rise in reverse, quicker, last
+## risen first. It finishes whatever the plane does, and is freed when under
+## (its cell may grow and wake it again later).
+func _sink_start(gate: Dictionary) -> void:
+	var plan: Dictionary = (gate.site as Dictionary).plan
+	var hi := -INF
+	for p: Dictionary in plan.pieces: hi = maxf(hi,float(p.get("order",0.0)))
+	var first := first_order(plan)
+	for piece: Dictionary in gate.pieces:
+		# Orders squeezed into at most ~1.5 s of stagger however long the wave was.
+		var k := (hi-float(piece.plan.get("order",0.0)))/maxf(hi-first,1.0)
+		piece.start = k*minf((hi-first)*SINK_STAGGER,1.5)
+		piece.phase = 0
+	gate.state = &"sinking"
+	gate.t = 0.0
+
+func _sink(gate: Dictionary, delta: float) -> void:
+	gate.t = float(gate.t)+delta
+	var t: float = gate.t
+	var root: Node3D = gate.root
+	var moved := false
+	var done := true
+	for piece: Dictionary in gate.pieces:
+		if int(piece.phase) == 2: continue
+		done = false
+		var u := (t-float(piece.start))/SINK_TIME
+		if u < 0.0: continue
+		var off := -float(piece.depth)*minf(u*u,1.0)
+		if int(piece.phase) == 0:
+			# A little dust where it goes down.
+			piece.phase = 1
+			var at: Vector3 = root.transform*(piece.rest as Vector3)
+			BodyDust.plume(self,Vector3(at.x,game.field.height(at.x,at.z)+0.4,at.z),clampf(maxf(_size(piece),float(piece.top)*0.25),3.0,9.0)*0.6)
+		_set_off(gate,piece,off)
+		moved = true
+		if off+float(piece.top) < -0.5 or u >= 1.0:
+			# Under: unseen, not solid, out of the flight's solids.
+			piece.phase = 2
+			(piece.holder as Node3D).visible = false
+			(piece.body as StaticBody3D).collision_layer = 0
+			game.arches.loose.erase(piece.record)
+	if moved: GroundNative.bump_loose()
+	if done: gate.state = &"sunk"
 
 ## Dust round a piece's foot (`k` 1 a breach, less a trail).
 func _burst(gate: Dictionary, piece: Dictionary, at: Vector3, k: float) -> void:
