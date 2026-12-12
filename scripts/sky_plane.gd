@@ -278,6 +278,11 @@ const LOOP_FALL_TO := -0.5
 var loops_on: bool = "--loops" in preload("res://scripts/launch_args.gd").user_args()
 var loop_mode := LOOP_NONE
 var loop_heading := 0.0
+## Loops and Immelmanns flown to the end (counted on completion, for the
+## line's moves: scripts/endless/line_moves.gd), and the speed it went in at.
+var loops_flown := 0
+var immelmanns_flown := 0
+var loop_entry_speed := 0.0
 var _loop_pitch := 0.0
 ## Near the land (weighted, FlightWeight `low_spans`): how deep into the low
 ## zone this step flew, 0 over it to 1 at LOW_FULL spans (the square root of
@@ -660,6 +665,7 @@ func step(delta: float, input: Dictionary, ground: Callable, air := Callable()) 
 			and not approach and deep <= 0.0:
 		loop_mode = LOOP_OVER
 		loop_heading = heading
+		loop_entry_speed = speed
 	if loop_mode == LOOP_NONE: pitch = clampf(pitch,PITCH_LIMIT.x,nose_top)
 	_loop_pitch = pitch
 	# Speed: the engine pulls it to the throttle's speed; the climb and the
@@ -864,6 +870,7 @@ func _loop_step(delta: float, steer: float) -> void:
 		if t >= 1.0:
 			spin = 0.0
 			loop_mode = LOOP_NONE
+			immelmanns_flown += 1
 		return
 	var stalled := speed < LOOP_STALL*boost_speed()
 	if loop_mode == LOOP_FALL:
@@ -887,6 +894,7 @@ func _loop_step(delta: float, steer: float) -> void:
 		pitch -= TAU
 		_path_p -= TAU
 		loop_mode = LOOP_NONE
+		loops_flown += 1
 
 ## The Immelmann's turn-about: the same attitude written upright-relative
 ## (from_euler(p,h,-r) == from_euler(PI-p,h+PI,-(r+PI))), the weighted path
