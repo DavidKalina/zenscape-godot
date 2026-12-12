@@ -275,6 +275,10 @@ const LOOP_STALL := 0.4
 const LOOP_TOP := 0.8*PI
 const LOOP_FALL_RATE := 2.0
 const LOOP_FALL_TO := -0.5
+## A loop rises about this many seconds of its entry speed (70-88 m from
+## 57 m/s, flown); one whose top would pass the ceiling (`ceiling_y`, the
+## preset's `top_y()`) is refused at the start: the nose stops at the limit.
+const LOOP_ROOM := 1.75
 var loops_on: bool = "--loops" in preload("res://scripts/launch_args.gd").user_args()
 var loop_mode := LOOP_NONE
 var loop_heading := 0.0
@@ -662,7 +666,7 @@ func step(delta: float, input: Dictionary, ground: Callable, air := Callable()) 
 	# Held back at the top fast enough, with the whole limit to fly in: over.
 	if loops_on and loop_mode == LOOP_NONE and steer > LOOP_STEER and pitch >= nose_top-0.02 \
 			and nose_top >= PITCH_LIMIT.y-0.01 and speed >= LOOP_GATE*boost_speed() \
-			and not approach and deep <= 0.0:
+			and not approach and deep <= 0.0 and position.y+LOOP_ROOM*speed <= minf(ceiling_y,tops):
 		loop_mode = LOOP_OVER
 		loop_heading = heading
 		loop_entry_speed = speed
