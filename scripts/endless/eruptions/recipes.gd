@@ -14,18 +14,30 @@ extends RefCounted
 ##     order: float         its rise step: it starts TREMBLE + order*STAGGER s
 ##                          after the wake (0 first; fractions fine). A long
 ##                          ruin's wave: order grows with z.
-##     ground: bool         (optional) its base on the ground under it, not on
-##                          the shared base (the main pieces' lowest ground);
-##                          xf.origin.y is then over that ground
+##     ground: bool         (optional) loose debris: stands alone on the ground
+##                          under it (never rests on or carries another
+##                          piece), left out of box and the slope test
 ##   }
 ##   openings: Array of {at: Vector3 (the opening's middle), size: Vector2
 ##                          (width across x, height)}: where to fly through
 ##   variant: int           (optional) which of its shapes, for reading runs
+##   turn: bool             (optional) whether it turns to face the plane when
+##                          it wakes; default: only if it reaches 30 m or less.
+##                          A ruin that doesn't keeps its z along the contour
+##                          and only flips end for end to the approach.
+##   skew: float            (optional) when it turns, the most (rad) its z is
+##                          left off the plane's heading; default 10 deg; 0
+##                          lands the flown line on its axis
+## A piece may also carry group (optional, any value): the pieces with the
+## same group share the lowest ground under them all.
 ##
-## The shared code adds: box (the non-ground pieces' footprint, for the
-## slope test), reach (the farthest any piece gets from the origin across
-## the ground) and recipe (its name). A piece's collision is its kit boxes
-## (<id>.boxes.json), moved with it.
+## The shared code adds: box (the non-ground pieces' footprint), all, foots,
+## groups, reach (the farthest any piece gets from the origin across the
+## ground), turn and recipe (its name). Every piece stands on the ground
+## under it; a piece whose underside is over 1 m up rests on the lower pieces
+## under it (a lintel on its columns), and those share the lowest ground
+## under them. A piece's collision is its kit boxes (<id>.boxes.json), moved
+## with it.
 ##
 ## The table: one line per recipe, [name, script, weight]. The site hash picks
 ## one by weight.

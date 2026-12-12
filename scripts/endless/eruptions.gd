@@ -19,25 +19,43 @@ const BoxSolid = preload("res://scripts/endless/box_solid.gd")
 const PlacedList = preload("res://scripts/endless/placed_list.gd")
 const Recipes = preload("res://scripts/endless/eruptions/recipes.gd")
 
-## A site cell's side, m.
-const CELL := 1200.0
+## A site cell's side, m (about 5 s of low boosted flight).
+const CELL := 260.0
 ## Share of cells that hold a site.
-const SITE_CHANCE := 0.7
+const SITE_CHANCE := 0.95
 ## Spots tried in a cell before it holds none.
-const TRIES := 8
-## Most the ground may rise across a gate's footprint, m.
+const TRIES := 12
+## Least gap between two ruins' reaches, m. A site keeps its reach plus half
+## this inside its own cell, so two sites never overlap whatever they turn to.
+const GAP := 16.0
+## Most the ground may rise across one group's footprint (pieces that rest on
+## each other and share a base), m.
 const STEEP := 6.0
+## Most it may rise across a whole ruin (its groups step with the ground), m.
+const RISE_MOST := 30.0
 ## Keep-out from a placed site's clear, m past the gate's own reach.
 const PLACED_PAD := 80.0
-## Gates stand within STAND_AT m of the plane and go past FREE_AT.
-const STAND_AT := 1800.0
-const FREE_AT := 2400.0
-## Most gates standing at once.
-const MOST := 4
+## Ruins are built asleep up to STAND_AT m ahead of the plane, within
+## CORRIDOR m (past their reach) of its line; an asleep one goes once behind
+## or twice that far off the line, a woken one FREE_BEHIND m behind, any past FREE_AT.
+const STAND_AT := 900.0
+const CORRIDOR := 220.0
+const FREE_BEHIND := 700.0
+const FREE_AT := 1500.0
+## Most ruins built at once.
+const MOST := 16
 ## Seconds between scans for sites.
 const SCAN_EVERY := 0.25
-## Trees in a gate's footprint are knocked out of the way within this, m.
-const CLEAR_TREES_AT := 900.0
+## Time a frame may spend working out new cells' sites, usec (a spot tried
+## is about 15 to 100 ground reads of 15 to 30 usec; one may run over).
+const SITE_BUDGET := 1200
+## Pieces made per frame while a ruin is built asleep.
+const BUILD_PER_FRAME := 4
+## A ruin reaching past this (m) keeps its site yaw, along the contour, and
+## only flips end for end to the approach; a smaller one turns to face it.
+const TURN_REACH := 30.0
+## A piece whose underside is this high over the base rests on others, m.
+const RIDE := 1.0
 ## How deep a base sinks under the lowest ground under it, m.
 const SINK := 0.4
 
@@ -45,13 +63,22 @@ var game: Node3D
 var world_seed := 1
 ## Cell -> its site ({} when it has none).
 var _sites := {}
+## Cells whose sites are being worked out, a spot a step: cell -> {rng, plan, ...}.
+var _work := {}
 ## Gates standing: {cell, site, root, pieces: [{holder, record}]}.
 var gates: Array = []
 var _scan := 0.0
-## Why spots were refused: {placed, wet, steep} -> count (a tuning read).
+## Why spots were refused: {placed, wet, steep, big} -> count (a tuning read).
 var refused := {}
 ## The kit loaded ahead of need (TempleKit.warm, a few pieces a frame).
 var _warm := false
+## Each wake: {pos, recipe, yaw, msec} (a tuning read).
+var wakes: Array = []
+## The most a step took, usec, by what it did: build, wake, scan (a tuning read).
+var worst := {}
+## --erupt-recipe=NAME (a RECIPES name, or a recipe script's res:// path):
+## every site grows that recipe.
+static var _force: Array = []
 
 static func wanted() -> bool:
 	return "--eruptions" in preload("res://scripts/launch_args.gd").user_args()
@@ -59,37 +86,79 @@ static func wanted() -> bool:
 func setup(g: Node3D, s: int) -> void:
 	game = g
 	world_seed = s
+	_force = []
+	for a: String in preload("res://scripts/launch_args.gd").user_args():
+		if not a.begins_with("--erupt-recipe="): continue
+		var name := a.get_slice("=",1)
+		if name.contains("/"):
+			_force = [StringName(name.get_file().get_basename()),load(name),1.0]
+		else:
+			for r: Array in Recipes.RECIPES:
+				if r[0] == StringName(name): _force = r
+		if _force.is_empty(): push_warning("eruptions: no recipe %s" % name)
 
 func step(_delta: float) -> void:
 	if not _warm:
 		_warm = TempleKit.warm(2000)
 		return
 	_wake_step(_delta)
+	_site_work(SITE_BUDGET)
 	_scan -= _delta
 	if _scan > 0.0: return
 	_scan = SCAN_EVERY
+	var u := Time.get_ticks_usec()
 	var at: Vector3 = game.plane.position
+	var v: Vector3 = game.plane.velocity
+	var fwd := Vector2(v.x,v.z).normalized()
 	for i in range(gates.size()-1,-1,-1):
 		var gate: Dictionary = gates[i]
-		var d := _flat(at,(gate.site as Dictionary).pos)
-		if d > FREE_AT:
+		var site: Dictionary = gate.site
+		var to := Vector2(site.pos.x-at.x,site.pos.z-at.z)
+		var reach := float(site.plan.reach)
+		var along := fwd.dot(to)
+		var go := to.length() > FREE_AT
+		if gate.state in [&"building",&"asleep"]:
+			# Asleep: gone once behind or well out of the corridor.
+			go = go or along < -reach-50.0 or absf(fwd.cross(to)) > 2.0*CORRIDOR+reach
+		else:
+			go = go or along < -FREE_BEHIND
+		if go:
 			_free(gate)
 			gates.remove_at(i)
-		elif d < CLEAR_TREES_AT and not gate.cleared:
-			gate.cleared = _clear_trees(gate.site)
 	var c := Vector2i(floori(at.x/CELL),floori(at.z/CELL))
 	var near: Array = []
-	for dz in range(-2,3):
-		for dx in range(-2,3):
-			var cell := c+Vector2i(dx,dz)
-			var site := site_of(cell)
-			if site.is_empty(): continue
-			var d := _flat(at,site.pos)
-			if d < STAND_AT and not _standing(cell): near.append([d,cell,site])
+	for o: Vector2i in _rings():
+		var cell := c+o
+		# Cells still being worked out (_site_work) wait.
+		if not _sites.has(cell): continue
+		var site: Dictionary = _sites[cell]
+		if site.is_empty(): continue
+		var to := Vector2(site.pos.x-at.x,site.pos.z-at.z)
+		var reach := float(site.plan.reach)
+		var along := fwd.dot(to)
+		# Only what the flight could wake soon: ahead, in a corridor round its line.
+		if along < -reach or along > STAND_AT or absf(fwd.cross(to)) > CORRIDOR+reach: continue
+		if _standing(cell): continue
+		near.append([along,cell,site])
 	near.sort_custom(func(a: Array,b: Array) -> bool: return float(a[0]) < float(b[0]))
-	# One build per scan keeps a frame's work to one gate.
+	# One new ruin per scan; its pieces are made a few a frame.
 	if not near.is_empty() and gates.size() < MOST:
 		gates.append(_build(near[0][1],near[0][2]))
+	_took(&"scan",u)
+
+static var _ring_cells: Array = []
+
+## Cell offsets within STAND_AT, nearest first.
+static func _rings() -> Array:
+	if _ring_cells.is_empty():
+		var r := ceili(STAND_AT/CELL)
+		for dz in range(-r,r+1):
+			for dx in range(-r,r+1): _ring_cells.append(Vector2i(dx,dz))
+		_ring_cells.sort_custom(func(a: Vector2i,b: Vector2i) -> bool: return a.length_squared() < b.length_squared())
+	return _ring_cells
+
+func _took(what: StringName, since: int) -> void:
+	worst[what] = maxi(int(worst.get(what,0)),Time.get_ticks_usec()-since)
 
 static func _flat(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x-b.x,a.z-b.z).length()
@@ -103,37 +172,153 @@ func _standing(cell: Vector2i) -> bool:
 
 ## The site in `cell`, or {}: {pos (base on the ground), yaw, plan}.
 func site_of(cell: Vector2i) -> Dictionary:
+	while true:
+		var got: Variant = _site_step(cell)
+		if got != null: return got
+	return {}
+
+## One step at `cell`'s site (its plan, or one spot tried): the site ({}
+## for none) once settled, else null. The game takes these a few a frame
+## (_site_work); the rng draws are the same either way.
+func _site_step(cell: Vector2i) -> Variant:
 	if _sites.has(cell): return _sites[cell]
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([world_seed,cell.x,cell.y,"erupt"])
-	var out := {}
-	if rng.randf() < SITE_CHANCE:
+	var w: Dictionary = _work.get(cell,{})
+	if w.is_empty():
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([world_seed,cell.x,cell.y,"erupt"])
+		if rng.randf() >= SITE_CHANCE: return _settle(cell,{})
 		var plan := _plan(rng)
+		var flip := rng.randf() < 0.5
+		# The site stays its reach plus half the gap inside its cell, so no
+		# two sites overlap without looking at the neighbours.
+		var margin := float(plan.reach)+GAP*0.5
+		var room := CELL-2.0*margin
+		if room <= 0.0:
+			_refuse(&"big")
+			return _settle(cell,{})
+		_work[cell] = {"rng":rng,"plan":plan,"flip":flip,"margin":margin,"room":room,"left":TRIES}
+		return null
+	var rng: RandomNumberGenerator = w.rng
+	var plan: Dictionary = w.plan
+	var fit: Dictionary = w.get("fit",{})
+	if fit.is_empty():
+		# A new spot: its slope and footprint now, its groups the next steps.
+		w.left = int(w.left)-1
+		var x := cell.x*CELL+float(w.margin)+rng.randf()*float(w.room)
+		var z := cell.y*CELL+float(w.margin)+rng.randf()*float(w.room)
 		var yaw := rng.randf()*TAU
-		for t in TRIES:
-			var x := (cell.x+rng.randf_range(0.1,0.9))*CELL
-			var z := (cell.y+rng.randf_range(0.1,0.9))*CELL
-			var base: Variant = _fits(x,z,yaw,plan)
-			if base == null: continue
-			out = {"pos":Vector3(x,float(base),z),"yaw":yaw,"plan":plan}
-			break
-	_sites[cell] = out
-	return out
+		var g := _gradient(x,z,plan)
+		# Cheap out: the ground falls more than STEEP across the ruin's width.
+		if g.length()*(plan.box as AABB).size.x > STEEP:
+			_refuse(&"steep")
+		else:
+			if g.length() > 0.02: yaw = atan2(-g.y,g.x)+(PI if w.flip else 0.0)
+			fit = _fit_start(x,z,yaw,plan)
+	else:
+		_fit_more(fit,plan)
+	w.fit = fit
+	if not fit.is_empty() and fit.has("base"):
+		w.fit = {}
+		if fit.base != null:
+			return _settle(cell,{"pos":Vector3(fit.x,float(fit.base),fit.z),"yaw":fit.yaw,"plan":plan})
+	if (w.fit as Dictionary).is_empty() and int(w.left) <= 0: return _settle(cell,{})
+	return null
+
+func _settle(cell: Vector2i, site: Dictionary) -> Dictionary:
+	_work.erase(cell)
+	_sites[cell] = site
+	return site
+
+## Site steps for the unsettled cells nearest the plane, until `budget` usec go.
+func _site_work(budget: int) -> void:
+	var u := Time.get_ticks_usec()
+	var at: Vector3 = game.plane.position
+	var c := Vector2i(floori(at.x/CELL),floori(at.z/CELL))
+	if c == _all_settled: return
+	for o: Vector2i in _rings():
+		var cell := c+o
+		while not _sites.has(cell):
+			var s := Time.get_ticks_usec()
+			_site_step(cell)
+			_took(&"site_step",s)
+			if Time.get_ticks_usec()-s > 2000: worst[&"site_steps_over_2ms"] = int(worst.get(&"site_steps_over_2ms",0))+1
+			if Time.get_ticks_usec()-u > budget:
+				_took(&"sites",u)
+				return
+	_all_settled = c
+	_took(&"sites",u)
+
+## The plane's cell when every cell round it last had its site.
+var _all_settled := Vector2i(1 << 30,0)
+
+## The ground's slope (x, z) at (x, z), read across the ruin's width. The
+## yaw laying its z along the contour is atan2(-g.z, g.x) (+z is
+## (sin yaw, cos yaw), across the slope).
+func _gradient(x: float, z: float, plan: Dictionary) -> Vector2:
+	var l := clampf((plan.box as AABB).size.x*0.5,6.0,40.0)
+	var gx: float = (game.field.height(x+l,z)-game.field.height(x-l,z))/(2.0*l)
+	var gz: float = (game.field.height(x,z+l)-game.field.height(x,z-l))/(2.0*l)
+	return Vector2(gx,gz)
 
 ## A ruin's plan from the recipe table (scripts/endless/eruptions/recipes.gd
 ## has the interface), with the shared fields added: box (the main pieces'
-## footprint), reach, recipe.
+## footprint), all (every piece's), foots (each piece's), groups, reach,
+## turn, recipe.
 static func _plan(rng: RandomNumberGenerator) -> Dictionary:
 	var r: Array = Recipes.pick(rng)
+	if not _force.is_empty(): r = _force
 	var plan: Dictionary = (r[1] as Script).call(&"plan",rng)
 	var pieces: Array = plan.pieces
 	var all := _box_of(pieces,true)
 	var reach := 0.0
 	for k in 8: reach = maxf(reach,Vector2(all.get_endpoint(k).x,all.get_endpoint(k).z).length())
 	plan.box = _box_of(pieces)
+	if plan.box.size == Vector3.ZERO: plan.box = all
+	plan.all = all
 	plan.reach = reach
 	plan.recipe = r[0]
+	if not plan.has("turn"): plan.turn = reach <= TURN_REACH
+	var foots: Array = []
+	for p: Dictionary in pieces: foots.append(_box_of([p],true))
+	plan.foots = foots
+	plan.groups = _groups(pieces,foots)
 	return plan
+
+## The pieces that share a base: a piece whose underside is RIDE m over the
+## base rests on the lower pieces under it (a lintel on its columns), and
+## those all go together. Ground pieces stand alone. Each {ids, box, ground}.
+static func _groups(pieces: Array, foots: Array) -> Array:
+	var n := pieces.size()
+	var up: Array = range(n)
+	var find := func(i: int) -> int:
+		while int(up[i]) != i: i = up[i]
+		return i
+	for i in n:
+		if pieces[i].get("ground",false): continue
+		var fi: AABB = foots[i]
+		if fi.position.y < RIDE: continue
+		for j in n:
+			if j == i or pieces[j].get("ground",false): continue
+			var fj: AABB = foots[j]
+			if fj.position.y > fi.position.y-0.5: continue
+			if fi.position.x > fj.end.x+0.3 or fj.position.x > fi.end.x+0.3: continue
+			if fi.position.z > fj.end.z+0.3 or fj.position.z > fi.end.z+0.3: continue
+			up[find.call(i)] = find.call(j)
+	# A recipe's own groups (optional `group` key): those share a base too.
+	var named := {}
+	for i in n:
+		if not pieces[i].has("group"): continue
+		var key: Variant = pieces[i].group
+		if named.has(key): up[find.call(i)] = find.call(int(named[key]))
+		else: named[key] = i
+	var by := {}
+	for i in n:
+		var k: int = find.call(i)
+		if not by.has(k): by[k] = {"ids":[],"box":foots[i],"ground":bool(pieces[i].get("ground",false))}
+		var g: Dictionary = by[k]
+		(g.ids as Array).append(i)
+		g.box = (g.box as AABB).merge(foots[i])
+	return by.values()
 
 ## The pieces' solids merged in the gate's frame (the main ones only unless `extras`).
 static func _box_of(pieces: Array, extras := false) -> AABB:
@@ -147,20 +332,77 @@ static func _box_of(pieces: Array, extras := false) -> AABB:
 			first = false
 	return out
 
-## The base height for a gate at (x, z), or null when the spot won't do:
-## steep, wet, or near a placed site.
-func _fits(x: float, z: float, yaw: float, plan: Dictionary) -> Variant:
-	if not PlacedList.clear_of(game.world,x,z,float(plan.reach)+PLACED_PAD): return _refuse(&"placed")
-	var box: AABB = plan.box
+## The base height for a ruin at (x, z), or null when the spot won't do:
+## wet, near a placed site, rising more than RISE_MOST across the ruin, or
+## more than STEEP across one group (its pieces step with the ground).
+## Done over a few steps: _fit_start reads the whole footprint, then each
+## _fit_more a few groups and, last, the water. The result is the fit's
+## `base` key: the base height, or null.
+func _fit_start(x: float, z: float, yaw: float, plan: Dictionary) -> Dictionary:
+	var fit := {"x":x,"z":z,"yaw":yaw,"gi":0}
+	if not PlacedList.clear_of(game.world,x,z,float(plan.reach)+PLACED_PAD):
+		fit.base = _refuse(&"placed")
+		return fit
 	var lo := INF
 	var hi := -INF
-	for p: Vector3 in _footprint(Vector3(x,0.0,z),yaw,box,4.0):
+	var foot := _footprint(Vector3(x,0.0,z),yaw,plan.box,4.0)
+	var hs: Array = []
+	for p: Vector3 in foot:
 		var h: float = game.field.height(p.x,p.z)
-		if game.water_at(Vector3(p.x,h,p.z),h) > h-0.5: return _refuse(&"wet")
+		hs.append(h)
 		lo = minf(lo,h)
 		hi = maxf(hi,h)
-	if hi-lo > STEEP: return _refuse(&"steep")
-	return lo-SINK
+	if hi-lo > RISE_MOST:
+		fit.base = _refuse(&"steep")
+		return fit
+	fit.lo = lo
+	fit.foot = foot
+	fit.hs = hs
+	return fit
+
+## Groups a step on a spot being tried.
+const GROUPS_PER_STEP := 3
+
+func _fit_more(fit: Dictionary, plan: Dictionary) -> void:
+	var groups: Array = plan.groups
+	var at := Vector3(fit.x,0.0,fit.z)
+	var gi: int = fit.gi
+	for g: Dictionary in groups.slice(gi,gi+GROUPS_PER_STEP):
+		var glo := INF
+		var ghi := -INF
+		for p: Vector3 in _grid(at,fit.yaw,g.box,1.0):
+			var h: float = game.field.height(p.x,p.z)
+			glo = minf(glo,h)
+			ghi = maxf(ghi,h)
+		if not g.ground and ghi-glo > STEEP:
+			fit.base = _refuse(&"steep")
+			return
+		fit.lo = minf(fit.lo,glo)
+	fit.gi = gi+GROUPS_PER_STEP
+	if int(fit.gi) < groups.size(): return
+	# Water last (the dearest read): the footprint's corners, middle and edges.
+	var foot: Array = fit.foot
+	var hs: Array = fit.hs
+	for k in foot.size():
+		var p: Vector3 = foot[k]
+		if game.water_at(Vector3(p.x,hs[k],p.z),hs[k]) > float(hs[k])-0.5:
+			fit.base = _refuse(&"wet")
+			return
+	fit.base = float(fit.lo)-SINK
+
+## World points over `box` (the ruin's frame) grown `pad` m, about every 12 m.
+static func _grid(at: Vector3, yaw: float, box: AABB, pad: float) -> Array:
+	var out: Array = []
+	var c := cos(yaw)
+	var s := sin(yaw)
+	var nx := clampi(ceili((box.size.x+2.0*pad)/12.0)+1,2,14)
+	var nz := clampi(ceili((box.size.z+2.0*pad)/12.0)+1,2,14)
+	for i in nx:
+		for j in nz:
+			var lx := lerpf(box.position.x-pad,box.end.x+pad,i/float(nx-1))
+			var lz := lerpf(box.position.z-pad,box.end.z+pad,j/float(nz-1))
+			out.append(Vector3(at.x+lx*c+lz*s,0.0,at.z-lx*s+lz*c))
+	return out
 
 func _refuse(why: StringName) -> Variant:
 	refused[why] = int(refused.get(why,0))+1
@@ -180,17 +422,24 @@ static func _footprint(at: Vector3, yaw: float, box: AABB, pad: float) -> Array:
 
 # --- Gates ------------------------------------------------------------------
 
-## A gate built asleep: its pieces made (hidden, bodies off, no records) so
-## the wake costs no loading; it is placed and turned when it wakes.
+## A gate to be built asleep: its pieces are made BUILD_PER_FRAME a frame
+## (hidden, bodies off, no records) so the wake costs no loading; it is
+## placed and turned when it wakes.
 func _build(cell: Vector2i, site: Dictionary) -> Dictionary:
 	var root := Node3D.new()
 	root.name = "Gate%d_%d" % [cell.x,cell.y]
 	add_child(root)
 	root.transform = Transform3D(Basis(Vector3.UP,float(site.yaw)),site.pos)
-	var gate := {"cell":cell,"site":site,"root":root,"pieces":[],"cleared":false,"state":&"asleep","t":0.0,"grit":[]}
-	var plan: Dictionary = site.plan
-	var n := 0
-	for p: Dictionary in plan.pieces:
+	return {"cell":cell,"site":site,"root":root,"pieces":[],"state":&"building","t":0.0,"grit":[]}
+
+## The next few pieces of a gate being built; asleep once all are made.
+func _build_more(gate: Dictionary) -> void:
+	var u := Time.get_ticks_usec()
+	var cell: Vector2i = gate.cell
+	var root: Node3D = gate.root
+	var all: Array = (gate.site as Dictionary).plan.pieces
+	var n: int = (gate.pieces as Array).size()
+	for p: Dictionary in all.slice(n,n+BUILD_PER_FRAME):
 		var xf: Transform3D = p.xf
 		var holder := Node3D.new()
 		holder.name = "%s%d" % [p.id,n]
@@ -227,12 +476,15 @@ func _build(cell: Vector2i, site: Dictionary) -> Dictionary:
 		(gate.pieces as Array).append({"holder":holder,"body":body,"record":record,"plan":p,
 			"top":top,"foot":foot,"rest":xf.origin,"depth":top+1.0,"start":0.0,"phase":0,"puff":0.0})
 		n += 1
-	return gate
+	if n >= all.size(): gate.state = &"asleep"
+	_took(&"build",u)
 
 func _free(gate: Dictionary) -> void:
 	for g: Dictionary in gate.grit: (g.node as Node).queue_free()
-	for p: Dictionary in gate.pieces: game.arches.loose.erase(p.record)
-	GroundNative.bump_loose()
+	# Records are only in the flight's solids from the wake on.
+	if not gate.state in [&"building",&"asleep"]:
+		for p: Dictionary in gate.pieces: game.arches.loose.erase(p.record)
+		GroundNative.bump_loose()
 	if is_instance_valid(gate.root): (gate.root as Node).queue_free()
 
 # --- The wake -----------------------------------------------------------------
@@ -250,9 +502,12 @@ const OVER := 0.6
 ## Wakes only below this over the ground, m, and no higher than this over the site's base.
 const WAKE_AGL := 70.0
 const WAKE_OVER_SITE := 90.0
-## The heading must point within this of the site, rad, and pass within LANE m of it.
-const WAKE_CONE := deg_to_rad(22.0)
-const LANE := 30.0
+## The flight's line ahead must pass within LANE m of the ruin's main footprint.
+const LANE := 90.0
+## The least time between two wakes, s (a ruin that misses its window for it stays asleep).
+const WAKE_GAP := 8.0
+## Points round a woken ruin whose trees are knocked, per frame.
+const TREES_PER_FRAME := 12
 ## The rise ends at least LEAD s before the plane arrives; it wakes no
 ## earlier than WINDOW s past that.
 const LEAD := 2.0
@@ -281,25 +536,69 @@ static func span(gate: Dictionary) -> float:
 	return done_at((gate.site as Dictionary).plan,hi)
 
 ## The least time the plane would have at any piece after it settles, s, if
-## the ruin woke now: each piece reached at (d + its z)/speed, the ruin's -z
-## toward the plane.
-static func slack(plan: Dictionary, d: float, speed: float) -> float:
+## the ruin woke now: the plane at `pl` heading `hl` (unit), both in the
+## ruin's frame (x, z), and each piece reached when the plane comes level
+## with its near edge.
+static func slack(plan: Dictionary, pl: Vector2, hl: Vector2, speed: float) -> float:
 	var out := INF
-	for p: Dictionary in plan.pieces:
-		var z := (p.xf as Transform3D).origin.z
-		out = minf(out,(d+z)/speed-done_at(plan,float(p.get("order",0.0))))
+	var pieces: Array = plan.pieces
+	for i in pieces.size():
+		var f: AABB = plan.foots[i]
+		var c := Vector2(f.get_center().x,f.get_center().z)
+		var r := Vector2(f.size.x,f.size.z).length()*0.5
+		out = minf(out,((c-pl).dot(hl)-r)/speed-done_at(plan,float(pieces[i].get("order",0.0))))
 	return out
 
+## The yaw a ruin wakes to for a plane flying along `vh`: its +z with the
+## flight. A small ruin turns to it (left SKEW off its site yaw's line); one
+## with turn false keeps its site yaw along the contour and only flips end for
+## end, so its wave still starts at the end nearest the plane.
+static func wake_yaw(site: Dictionary, vh: Vector2) -> float:
+	var face := atan2(vh.x,vh.y)
+	var s := float(site.yaw)
+	if absf(wrapf(s-face,-PI,PI)) > PI*0.5: s += PI
+	if not bool(site.plan.turn): return s
+	var most := float(site.plan.get("skew",SKEW))
+	return face+clampf(wrapf(s-face,-PI,PI),-most,most)
+
+## `w` (world x, z, relative to the ruin) in the ruin's frame at `yaw`.
+static func _local(w: Vector2, yaw: float) -> Vector2:
+	var c := cos(yaw)
+	var s := sin(yaw)
+	return Vector2(w.x*c-w.y*s,w.x*s+w.y*c)
+
 ## The wake test and the risings, every frame.
+## Game seconds since start, and at the last wake.
+var _clock := 0.0
+var _last_wake := -INF
+
 func _wake_step(delta: float) -> void:
+	_clock += delta
 	var p: Vector3 = game.plane.position
+	var built := false
 	for gate: Dictionary in gates:
 		match gate.state:
+			&"building":
+				# One gate's pieces a frame.
+				if not built:
+					built = true
+					_build_more(gate)
 			&"asleep":
-				if _wants_wake(gate,p): _wake(gate)
+				var lows: Dictionary = gate.get("lows",{})
+				if not built and not bool(gate.site.plan.turn) and lows.size() < 2:
+					# A ruin that only flips: its grounds for both ends, one a frame, ahead of the wake.
+					built = true
+					lows[lows.size()] = _lows(gate.site,float(gate.site.yaw)+PI*lows.size())
+					gate.lows = lows
+				elif _clock-_last_wake >= WAKE_GAP and _wants_wake(gate,p):
+					_last_wake = _clock
+					var u := Time.get_ticks_usec()
+					_wake(gate)
+					_took(&"wake",u)
 			&"rising":
 				_rise(gate,delta)
 		_grit_step(gate,delta)
+		if not (gate.get("trees",[]) as Array).is_empty(): _knock_some(gate)
 
 func _wants_wake(gate: Dictionary, p: Vector3) -> bool:
 	var site: Dictionary = gate.site
@@ -307,39 +606,66 @@ func _wants_wake(gate: Dictionary, p: Vector3) -> bool:
 	var vh := Vector2(v.x,v.z)
 	var speed := vh.length()
 	if speed < WAKE_SPEED: return false
-	if game.hand_landing != null and game.hand_landing.on_ground(): return false
 	var sp: Vector3 = site.pos
-	if p.y-maxf(game.field.height(p.x,p.z),sp.y) > WAKE_AGL or p.y-sp.y > WAKE_OVER_SITE: return false
 	var to := Vector2(sp.x-p.x,sp.z-p.z)
-	var d := to.length()
-	var spare := slack(site.plan,d,speed)-LEAD
-	if spare < 0.0 or spare > WINDOW: return false
-	if absf(vh.angle_to(to)) > WAKE_CONE: return false
-	if absf(vh.normalized().cross(to)) > LANE: return false
-	return true
+	# Cheap outs first: behind, or too far to matter yet.
+	if vh.dot(to) <= 0.0 and to.length() > float(site.plan.reach): return false
+	if to.length()-float(site.plan.reach) > speed*(span_plan(site.plan)+LEAD+WINDOW): return false
+	if game.hand_landing != null and game.hand_landing.on_ground(): return false
+	if p.y-maxf(game.field.height(p.x,p.z),sp.y) > WAKE_AGL or p.y-sp.y > WAKE_OVER_SITE: return false
+	var yaw := wake_yaw(site,vh)
+	var pl := _local(-to,yaw)
+	var hl := _local(vh/speed,yaw)
+	# The flight's line passes within LANE of the main footprint, ahead.
+	var box: AABB = site.plan.box
+	if not _ray_hits(pl,hl,Vector2(box.position.x,box.position.z)-Vector2.ONE*LANE,Vector2(box.end.x,box.end.z)+Vector2.ONE*LANE): return false
+	var spare := slack(site.plan,pl,hl,speed)-LEAD
+	return spare >= 0.0 and spare <= WINDOW
+
+## Whether the ray from `o` along `d` meets the box lo..hi (2D slabs).
+static func _ray_hits(o: Vector2, d: Vector2, lo: Vector2, hi: Vector2) -> bool:
+	var t0 := 0.0
+	var t1 := INF
+	for k in 2:
+		if absf(d[k]) < 1e-6:
+			if o[k] < lo[k] or o[k] > hi[k]: return false
+			continue
+		var a := (lo[k]-o[k])/d[k]
+		var b := (hi[k]-o[k])/d[k]
+		t0 = maxf(t0,minf(a,b))
+		t1 = minf(t1,maxf(a,b))
+	return t0 <= t1
+
+static func span_plan(plan: Dictionary) -> float:
+	var hi := -INF
+	for p: Dictionary in plan.pieces: hi = maxf(hi,float(p.get("order",0.0)))
+	return done_at(plan,hi)
 
 ## Turns the gate to the approach, sets each piece's rest on the ground, and starts the tremble.
 func _wake(gate: Dictionary) -> void:
 	var site: Dictionary = gate.site
 	var v: Vector3 = game.plane.velocity
-	var face := atan2(v.x,v.z)
-	var s := float(site.yaw)
-	if absf(wrapf(s-face,-PI,PI)) > PI*0.5: s += PI
-	var yaw := face+clampf(wrapf(s-face,-PI,PI),-SKEW,SKEW)
+	var yaw := wake_yaw(site,Vector2(v.x,v.z))
 	var plan: Dictionary = site.plan
-	# The main pieces share the lowest ground under the turned footprint.
+	# Each group (pieces resting on each other) on the lowest ground under it;
+	# the root on the lowest of those.
+	var ug := Time.get_ticks_usec()
+	var end := 0 if absf(wrapf(yaw-float(site.yaw),-PI,PI)) < 0.1 else 1
+	var lows: Array = (gate.lows as Dictionary)[end] if (gate.get("lows",{}) as Dictionary).has(end) else _lows(site,yaw)
 	var lo := INF
-	for q: Vector3 in _footprint(site.pos,yaw,plan.box,4.0): lo = minf(lo,game.field.height(q.x,q.z))
+	for glo: float in lows: lo = minf(lo,glo)
+	_took(&"wake_ground",ug)
 	var base := lo-SINK
 	var root: Node3D = gate.root
 	root.transform = Transform3D(Basis(Vector3.UP,yaw),Vector3(site.pos.x,base,site.pos.z))
+	var gi := 0
+	for g: Dictionary in plan.groups:
+		for i: int in g.ids:
+			var rest: Vector3 = (plan.pieces[i] as Dictionary).xf.origin
+			rest.y += float(lows[gi])-lo
+			(gate.pieces[i] as Dictionary).rest = rest
+		gi += 1
 	for piece: Dictionary in gate.pieces:
-		var rest: Vector3 = (piece.plan as Dictionary).xf.origin
-		if piece.plan.get("ground",false):
-			var plo := INF
-			for q: Vector3 in _footprint(root.transform*rest,yaw,piece.foot,0.0): plo = minf(plo,game.field.height(q.x,q.z))
-			rest.y += plo-SINK-base
-		piece.rest = rest
 		piece.start = done_at(plan,float(piece.plan.get("order",0.0)))-RISE-SETTLE
 		piece.phase = 0
 		var rec: Dictionary = piece.record
@@ -351,12 +677,24 @@ func _wake(gate: Dictionary) -> void:
 	gate.state = &"rising"
 	gate.t = 0.0
 	gate.yaw = yaw
+	wakes.append({"pos":site.pos,"recipe":plan.recipe,"yaw":yaw,"t":_clock})
+	# Trees in its footprint go a few points a frame, during the tremble.
+	if game.trees != null: gate.trees = _grid(site.pos,yaw,plan.all,6.0)
 	var d := _flat(game.plane.position,site.pos)
 	game.feel_hit(SHAKE*clampf(1.0-d/SHAKE_FAR,0.0,1.0),0.0)
 	# First dust round the footprint.
 	for q: Vector3 in _footprint(site.pos,yaw,plan.box,2.0).slice(0,15,3):
 		BodyDust.plume(self,Vector3(q.x,game.field.height(q.x,q.z)+0.5,q.z),3.0)
 
+
+## The lowest ground under each of a ruin's groups at `yaw`.
+func _lows(site: Dictionary, yaw: float) -> Array:
+	var lows: Array = []
+	for g: Dictionary in site.plan.groups:
+		var glo := INF
+		for q: Vector3 in _grid(site.pos,yaw,g.box,0.5): glo = minf(glo,game.field.height(q.x,q.z))
+		lows.append(glo)
+	return lows
 
 ## A piece `off` m from its rest, its record and body with it.
 func _set_off(gate: Dictionary, piece: Dictionary, off: float) -> void:
@@ -467,15 +805,13 @@ func _grit_step(gate: Dictionary, delta: float) -> void:
 			mi.queue_free()
 			grit.remove_at(i)
 
-## Knocks the trees standing in a gate's footprint; true once the trees
-## there are loaded (a footprint with none counts).
-func _clear_trees(site: Dictionary) -> bool:
+## Knocks the trees standing at the next few of a woken ruin's footprint
+## points (gate.trees, set at the wake, so only ruins that rise clear any).
+func _knock_some(gate: Dictionary) -> void:
 	var trees: Node3D = game.trees
-	if trees == null: return true
-	var plan: Dictionary = site.plan
-	var all := _box_of(plan.pieces,true)
-	for q: Vector3 in _footprint(site.pos,site.yaw,all,6.0):
+	var left: Array = gate.trees
+	for k in mini(TREES_PER_FRAME,left.size()):
+		var q: Vector3 = left.pop_back()
 		var h: float = game.field.height(q.x,q.z)
 		var t: Dictionary = trees.tree_in(Vector3(q.x,h+3.0,q.z),true)
 		if not t.is_empty(): trees.knock(t)
-	return _flat(game.plane.position,site.pos) < CLEAR_TREES_AT*0.5
