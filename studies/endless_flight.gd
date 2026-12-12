@@ -178,6 +178,8 @@ const PlaceLines = preload("res://scripts/endless/place_lines.gd")
 const Finds = preload("res://scripts/endless/finds.gd")
 const BurrowerFlight = preload("res://scripts/endless/burrower_flight.gd")
 const Whale = preload("res://scripts/endless/whale.gd")
+## Erupting ruin gates (scripts/endless/eruptions.gd; --eruptions on).
+const Eruptions = preload("res://scripts/endless/eruptions.gd")
 const SurgeSmash = preload("res://scripts/endless/surge_smash.gd")
 const GoldenTrees = preload("res://scripts/endless/golden_trees.gd")
 const Parry = preload("res://scripts/endless/parry.gd")
@@ -374,6 +376,7 @@ var shops: Node
 var coast: Node3D
 ## The whale of the open sea, a rare moment (scripts/endless/whale.gd).
 var whale: Node3D
+var eruptions: Node3D
 ## Beat routes: starters in the land, the pan, one beat at a time (beat_routes.gd).
 var beats: Node
 ## The place lines (scripts/endless/place_lines.gd); null unless --lines=1.
@@ -977,6 +980,11 @@ func _ready() -> void:
 		whale.name = "Whale"
 		add_child(whale)
 		whale.setup(self,seed)
+	if Eruptions.wanted():
+		eruptions = Eruptions.new()
+		eruptions.name = "Eruptions"
+		add_child(eruptions)
+		eruptions.setup(self,seed)
 	# The ground queries' broad phase over the arches, rocks and stair (scripts/endless/ground_native.gd).
 	ground_native = GroundNative.new()
 	ground_native.setup(arches,rocks,towers,stair,ice)
@@ -1662,6 +1670,8 @@ func tick(delta: float) -> void:
 	FrameLog.mark(&"coast")
 	if whale != null: whale.step(delta,self)
 	FrameLog.mark(&"whale")
+	if eruptions != null: eruptions.step(delta)
+	FrameLog.mark(&"eruptions")
 	if way != null: way.step(camera.global_position)
 	FrameLog.mark(&"way")
 	if grass != null:
