@@ -680,10 +680,19 @@ func _pose_at(at: float) -> void:
 	var b := line.rows[int(p[0])+1] as PackedFloat32Array
 	var f := float(p[1])
 	pose.position = Vector3(a[1],a[2],a[3]).lerp(Vector3(b[1],b[2],b[3]),f)
-	pose.heading = lerp_angle(a[4],b[4],f)
-	pose.pitch = lerp_angle(a[5],b[5],f)
+	# An Immelmann (--loops) writes the same attitude the other way round
+	# (pitch PI-p, heading +PI, a half turn of spin): read b a's way.
+	var bh := b[4]
+	var bp := b[5]
+	var bs := b[7]
+	if absf(angle_difference(a[5],bp)) > PI*0.5:
+		bh += PI
+		bp = PI-bp
+		bs += PI
+	pose.heading = lerp_angle(a[4],bh,f)
+	pose.pitch = lerp_angle(a[5],bp,f)
 	pose.bank = lerp_angle(a[6],b[6],f)
-	pose.spin = lerp_angle(a[7],b[7],f)
+	pose.spin = lerp_angle(a[7],bs,f)
 	pose.speed = lerpf(a[8],b[8],f)
 	pose.engine = lerpf(a[9],b[9],f) if state != "parked" or a[11] < 0.5 else 0.0
 	pose.size = lerpf(a[10],b[10],f)

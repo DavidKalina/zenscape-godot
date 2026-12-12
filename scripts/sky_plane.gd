@@ -243,10 +243,21 @@ var soft := 0.0
 ## keeps coming over: `pitch` runs on past PI/2, through PI (inverted, the
 ## top) to TAU, where it wraps to 0, level on `loop_heading`. Out of speed
 ## before the top it falls out: the nose drops, upright, to LOOP_FALL_TO.
-## `loop_mode`: LOOP_NONE, LOOP_OVER (in a loop) or LOOP_FALL.
+## Let go near the top (IMMEL_FROM..IMMEL_TO over) it is an Immelmann: the
+## pose is written the other way round (pitch PI-p, heading +PI, a half
+## turn of `spin`: the same attitude) and the half turn eases out over
+## IMMEL_TIME s, rolling it upright on the opposite heading.
+## `loop_mode`: LOOP_NONE, LOOP_OVER (in a loop), LOOP_FALL or LOOP_ROLL
+## (an Immelmann's roll-out).
 const LOOP_NONE := 0
 const LOOP_OVER := 1
 const LOOP_FALL := 2
+const LOOP_ROLL := 3
+const IMMEL_FROM := 0.8*PI
+const IMMEL_TO := 1.2*PI
+const IMMEL_TIME := 0.7
+var _immel_t := 0.0
+var _immel_dir := 1.0
 const LOOP_GATE := 0.8
 const LOOP_STEER := 0.6
 const LOOP_LET_GO := 0.3
@@ -845,6 +856,15 @@ func _roll_spring(goal: float, delta: float) -> void:
 ## out); falling, the nose drops upright to LOOP_FALL_TO, or back under the
 ## limit with the speed kept.
 func _loop_step(delta: float, steer: float) -> void:
+	if loop_mode == LOOP_ROLL:
+		_immel_t += delta
+		var t := clampf(_immel_t/IMMEL_TIME,0.0,1.0)
+		spin = _immel_dir*PI*(1.0-smoothstep(0.0,1.0,t))
+		pitch = lerpf(pitch,0.0,_ease(EASE_LEVEL,delta))
+		if t >= 1.0:
+			spin = 0.0
+			loop_mode = LOOP_NONE
+		return
 	var stalled := speed < LOOP_STALL*boost_speed()
 	if loop_mode == LOOP_FALL:
 		pitch -= LOOP_FALL_RATE*delta
@@ -858,6 +878,9 @@ func _loop_step(delta: float, steer: float) -> void:
 		if pitch < PI*0.5:
 			loop_mode = LOOP_FALL
 			return
+		if pitch >= IMMEL_FROM and pitch <= IMMEL_TO:
+			_start_immelmann()
+			return
 		rate = maxf(_pitch_rate,LOOP_CARRY*PITCH_SPEED)
 	pitch += rate*delta
 	if pitch >= TAU:
@@ -865,8 +888,26 @@ func _loop_step(delta: float, steer: float) -> void:
 		_path_p -= TAU
 		loop_mode = LOOP_NONE
 
+## The Immelmann's turn-about: the same attitude written upright-relative
+## (from_euler(p,h,-r) == from_euler(PI-p,h+PI,-(r+PI))), the weighted path
+## with it, then LOOP_ROLL eases the half turn of spin out, rolling the way
+## the wings lean (right if level).
+func _start_immelmann() -> void:
+	pitch = PI-pitch
+	heading += PI
+	if not is_nan(_path_h):
+		_path_h += PI
+		_path_p = PI-_path_p
+	rolling = false
+	_immel_dir = -1.0 if bank < -0.05 else 1.0
+	spin = _immel_dir*PI
+	_immel_t = 0.0
+	loop_heading = heading
+	loop_mode = LOOP_ROLL
+
 ## Out of the loop, the pitch back within a turn of level.
 func _end_loop() -> void:
+	if loop_mode == LOOP_ROLL: spin = 0.0
 	var was := pitch
 	pitch = wrapf(pitch,-PI,PI)
 	_path_p += pitch-was
