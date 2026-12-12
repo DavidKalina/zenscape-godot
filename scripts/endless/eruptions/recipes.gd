@@ -32,6 +32,7 @@ extends RefCounted
 
 const RECIPES := [
 	[&"gate",preload("res://scripts/endless/eruptions/gate.gd"),1.0],
+	[&"colonnade",preload("res://scripts/endless/eruptions/colonnade.gd"),2.0],
 ]
 
 ## A recipe's name picked by weight.
