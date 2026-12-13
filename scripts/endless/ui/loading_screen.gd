@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## The loading screen: the title's dark veil with the game's name where the
-## title draws it and a tagline under it, and lower right one small biplane
+## title draws it and a tagline under it, a mountain ridge made left to right
+## along the foot as the work goes, and over its low end one small biplane
 ## seen nose-on, banking, bobbing and now and then rolling, so a frame that is
 ## drawn always shows the game alive.
 ##
@@ -12,9 +13,10 @@ extends CanvasLayer
 ## the frames have settled (`_settled`), not on a timer; SETTLE_CAP s after the
 ## world stands it goes regardless and says so.
 ##
-## It still takes the work's progress and step labels (`loaded`, `building`,
-## `settle`) and counts the pipelines compiled, for its leave line; it draws
-## none of them.
+## The ridge is the work it can count: the load's own progress
+## (ResourceLoader), then the build's steps done; settling stands it whole.
+## The step labels and pipelines compiled are kept for its leave line, not
+## drawn.
 
 const Kit = preload("res://scripts/endless/ui/ui_kit.gd")
 
@@ -36,6 +38,8 @@ const TAGLINE := "A wilderness you can fly"
 ## The plane's clock steps at most this much a frame, s; a roll lasts ROLL_TIME s.
 const FLY_STEP := 1.0/20.0
 const ROLL_TIME := 1.7
+## The ridge the progress makes: (along, height) in 0..1, low under the plane.
+const RIDGE: Array[Vector2] = [Vector2(0.0,0.04),Vector2(0.05,0.16),Vector2(0.1,0.3),Vector2(0.14,0.23),Vector2(0.2,0.47),Vector2(0.25,0.39),Vector2(0.31,0.7),Vector2(0.35,0.57),Vector2(0.39,0.65),Vector2(0.45,0.37),Vector2(0.52,0.55),Vector2(0.58,1.0),Vector2(0.62,0.8),Vector2(0.66,0.87),Vector2(0.72,0.48),Vector2(0.78,0.6),Vector2(0.84,0.34),Vector2(0.9,0.24),Vector2(0.95,0.13),Vector2(1.0,0.04)]
 
 ## The one standing, if any.
 static var current: Node = null
@@ -46,8 +50,10 @@ static var used := false
 var phase := "load"
 var label := "Loading"
 var detail := ""
-## Still taken from the boot and the build steps, no longer drawn.
+## The work's share done (the boot's load, then the build's steps), and the
+## ridge's shown share gliding after it.
 var progress := 0.0
+var _shown := 0.0
 var _age := 0.0
 ## The plane's clock (s) and its next roll's start on it.
 var _fly := 0.0
@@ -135,6 +141,7 @@ func _process(delta: float) -> void:
 	var ms := (now-_last_us)/1000.0 if _last_us > 0 else 0.0
 	_last_us = now
 	_advance_fly(ms/1000.0)
+	_shown = lerpf(_shown,progress,1.0-exp(-minf(ms/1000.0,0.25)*3.0)) if progress >= _shown else progress
 	if _settling and not _leaving:
 		_settle_age += minf(delta,0.1)
 		var c := _compiles()
@@ -176,7 +183,36 @@ func _draw_view() -> void:
 	var a := _fade
 	v.draw_rect(Rect2(Vector2.ZERO,size),Color(VEIL_COL,a))
 	_draw_name(v,s,a)
-	_draw_plane(v,size-Vector2(150.0,128.0)*s,s,a)
+	_draw_ridge(v,size,s,a)
+	_draw_plane(v,size-Vector2(150.0,196.0)*s,s,a)
+
+## The progress as a mountain range made left to right along the foot of the
+## screen: one fixed ridge line, the made part in cream over a faint fill, the
+## rest a ghost, a gilt point where it is being made.
+func _draw_ridge(v: Control, size: Vector2, s: float, a: float) -> void:
+	var x0 := 72.0*s
+	var x1 := size.x-72.0*s
+	var base := size.y-56.0*s
+	var hgt := 96.0*s
+	var pts := PackedVector2Array()
+	for p: Vector2 in RIDGE:
+		pts.append(Vector2(lerpf(x0,x1,p.x),base-hgt*p.y))
+	v.draw_polyline(pts,Color(Kit.CREAM,0.07*a),1.5*s,true)
+	var f := clampf(_shown,0.0,1.0)
+	if f <= 0.0: return
+	var xr := lerpf(x0,x1,f)
+	var made := PackedVector2Array([pts[0]])
+	for i in range(1,pts.size()):
+		var p0 := pts[i-1]
+		var p1 := pts[i]
+		var tip := p1 if p1.x <= xr else p0.lerp(p1,(xr-p0.x)/maxf(p1.x-p0.x,0.001))
+		# The fill under each piece: a quad down to the ground, always convex.
+		v.draw_colored_polygon(PackedVector2Array([p0,tip,Vector2(tip.x,base),Vector2(p0.x,base)]),Color(Kit.CREAM,0.06*a))
+		made.append(tip)
+		if p1.x > xr: break
+	v.draw_line(Vector2(x0,base),Vector2(xr,base),Color(Kit.CREAM,0.3*a),1.0*s,true)
+	v.draw_polyline(made,Color(Kit.CREAM,0.85*a),1.5*s,true)
+	if f < 1.0: v.draw_circle(made[made.size()-1],2.5*s,Color(Kit.GOLD,0.9*a),true,-1.0,true)
 
 ## The clock the plane flies on: real time, each step clamped, so a long
 ## frame while the world builds doesn't throw the plane round.
