@@ -57,6 +57,9 @@ var _compiled_total := 0
 var _born_ms := 0
 var _times := {}
 var _view: Control
+## Callables that hold the screen up while any returns true (boot_steps.gd: the
+## sea's and clouds' first maps still on their workers).
+var holds: Array[Callable] = []
 
 ## The screen, made on the root if none stands.
 static func ensure(tree: SceneTree) -> Node:
@@ -131,7 +134,7 @@ func _process(delta: float) -> void:
 		_compiled = c
 		_compiled_total += fresh
 		detail = "shaders · %d" % _compiled_total if _compiled_total > 0 else "shaders"
-		_calm = _calm+1 if fresh == 0 and ms < SETTLE_MS else 0
+		_calm = _calm+1 if fresh == 0 and ms < SETTLE_MS and not _held() else 0
 		var waited := (Time.get_ticks_msec()-_born_ms)/1000.0
 		if _calm >= SETTLE_FRAMES and _settle_age >= SETTLE_MIN: _leave("settled")
 		elif _settle_age >= SETTLE_CAP: _leave("cap of %.0f s reached" % SETTLE_CAP)
@@ -141,6 +144,11 @@ func _process(delta: float) -> void:
 			queue_free()
 			return
 	_view.queue_redraw()
+
+func _held() -> bool:
+	for h: Callable in holds:
+		if h.is_valid() and h.call(): return true
+	return false
 
 func _leave(why: String) -> void:
 	_leaving = true
@@ -160,25 +168,75 @@ func _draw_view() -> void:
 	var a := _fade
 	v.draw_rect(Rect2(Vector2.ZERO,size),Color(VEIL_COL,a))
 	_draw_name(v,s,a)
-	# The slip where the title's comes: 204 wide, its foot 78 over the bottom.
+	# Lower right: a small slip saying what is being made, over its track, and
+	# over it the little plane bobbing past a mountain and a drifting cloud,
+	# the sign the game is alive (it moves every frame that is drawn).
 	var arrival := Kit.slip_in(_age)
 	var sa := arrival.y*a
-	var h := 92.0*s
-	var slip := Rect2(72.0*s-arrival.x*s,size.y-78.0*s-h,204.0*s,h)
+	var h := 74.0*s
+	var w := 196.0*s
+	var slip := Rect2(size.x-72.0*s-w+arrival.x*s,size.y-64.0*s-h,w,h)
+	_draw_scene(v,Rect2(slip.position.x,slip.position.y-118.0*s,w,104.0*s),s,a)
 	Kit.slip(v,slip,s,sa,Kit.GRAIN_A,true)
 	var x := slip.position.x+Kit.LABEL_X*s
-	Kit.text(v,Kit.NUM,label,Vector2(x,slip.position.y+28.0*s),17.0,s,0.02,Kit.INK,0.0,sa)
-	Kit.text(v,Kit.MED,detail,Vector2(x,slip.position.y+50.0*s),13.0,s,0.04,Kit.DIM,0.0,sa)
-	# The track: ink up to what is done, the rest faint; the tick runs on.
-	var track_y := slip.position.y+70.0*s
-	var x1 := Kit.slip_edge(slip,s,track_y)-26.0*s
+	Kit.text(v,Kit.NUM,label,Vector2(x,slip.position.y+26.0*s),15.0,s,0.02,Kit.INK,0.0,sa)
+	Kit.text(v,Kit.MED,detail,Vector2(x,slip.position.y+45.0*s),12.0,s,0.04,Kit.DIM,0.0,sa)
+	# The track: ink up to what is done, the rest faint.
+	var track_y := slip.position.y+60.0*s
+	var x1 := Kit.slip_edge(slip,s,track_y)-24.0*s
 	Kit.hair(v,Vector2(x,track_y),x1,s,Color(Kit.TRACK,Kit.TRACK.a*sa),2.0)
 	var fill := x+(x1-x)*clampf(_shown,0.0,1.0)
 	Kit.hair(v,Vector2(x,track_y),fill,s,Color(Kit.INK,sa),2.0)
-	# The tick sweeps the whole track and back, eased at its ends.
-	var t := 0.5-0.5*cos(_age*TAU/1.6)
-	var tx := lerpf(x,x1-5.0*s,t)
-	Kit.slant(v,Rect2(tx,track_y-7.0*s,4.0*s,14.0*s),Color(Kit.TICK,sa))
+
+## The little picture over the slip, in box `r`: a mountain's outline, a cloud
+## drifting by, and a plane in side view bobbing on the air, flat shapes in
+## the title's cream and gilt.
+func _draw_scene(v: Control, r: Rect2, s: float, a: float) -> void:
+	var base := r.position.y+r.size.y
+	# The mountain: two peaks' outline and a faint fill, the ground line under.
+	var m := PackedVector2Array()
+	for p: Vector2 in [Vector2(0.0,1.0),Vector2(0.22,0.52),Vector2(0.31,0.62),Vector2(0.47,0.28),Vector2(0.58,0.44),Vector2(0.66,0.38),Vector2(0.86,1.0)]:
+		m.append(Vector2(r.position.x+r.size.x*(0.08+0.84*p.x),base-r.size.y*0.62*(1.0-p.y)))
+	v.draw_colored_polygon(m,Color(Kit.CREAM,0.06*a))
+	v.draw_polyline(m,Color(Kit.CREAM,0.42*a),1.5*s,true)
+	# Snow on the high peak.
+	var top := m[3]
+	v.draw_colored_polygon(PackedVector2Array([top,top+Vector2(-9.0,12.0)*s,top+Vector2(-3.0,9.0)*s,top+Vector2(2.0,12.5)*s,top+Vector2(7.0,8.0)*s]),Color(Kit.CREAM,0.5*a))
+	v.draw_line(Vector2(r.position.x,base),Vector2(r.end.x,base),Color(Kit.CREAM,0.42*a),1.5*s,true)
+	# The cloud drifts right to left behind the plane and comes round again.
+	var drift := fposmod(_age*14.0*s,r.size.x+70.0*s)
+	var c := Vector2(r.end.x+35.0*s-drift,r.position.y+r.size.y*0.34)
+	# Mixed into the veil, not see-through, so its puffs read as one cloud.
+	var cc := Color(VEIL_COL.lerp(Kit.CREAM,0.3*clampf(minf(drift,r.size.x+70.0*s-drift)/(30.0*s),0.0,1.0)),a)
+	for b: Vector3 in [Vector3(-14,3,8),Vector3(-4,-2,11),Vector3(9,1,9),Vector3(18,4,6)]:
+		v.draw_circle(c+Vector2(b.x,b.y)*s,b.z*s,cc,true,-1.0,true)
+	v.draw_rect(Rect2(c+Vector2(-20.0,4.0)*s,Vector2(44.0,6.0)*s),cc)
+	# The plane: bobbing on a slow swell, nose up as it rises.
+	var bob := sin(_age*TAU/2.3)
+	var at := Vector2(r.position.x+r.size.x*0.46+3.0*s*sin(_age*TAU/5.1),r.position.y+r.size.y*0.36+6.0*s*bob)
+	v.draw_set_transform(at,-0.07*cos(_age*TAU/2.3),Vector2(s,s)*1.4)
+	var col := Color(Kit.CREAM,a)
+	# Fuselage, nose to the right.
+	v.draw_colored_polygon(PackedVector2Array([Vector2(-26,-2),Vector2(-8,-4),Vector2(14,-4.5),Vector2(20,-3),Vector2(22,0),Vector2(20,3),Vector2(-6,3.5),Vector2(-26,1)]),col)
+	# Tail fin and tailplane.
+	v.draw_colored_polygon(PackedVector2Array([Vector2(-26,-1),Vector2(-30,-12),Vector2(-25,-12),Vector2(-17,-3)]),col)
+	v.draw_colored_polygon(PackedVector2Array([Vector2(-28,0.5),Vector2(-18,0.5),Vector2(-21,2.5),Vector2(-29,2.5)]),Color(Kit.CREAM,0.75*a))
+	# The wing, a gilt stripe on it; the canopy.
+	v.draw_colored_polygon(PackedVector2Array([Vector2(-6,0),Vector2(8,0),Vector2(4,5),Vector2(-10,5)]),Color(Kit.CREAM,0.8*a))
+	v.draw_colored_polygon(PackedVector2Array([Vector2(-14,-1),Vector2(14,-1.5),Vector2(14,0.5),Vector2(-14,1)]),Color(Kit.GOLD,0.9*a))
+	# The biplane's top wing on its struts, over a small open cockpit.
+	v.draw_line(Vector2(-1,-4),Vector2(1,-12),Color(Kit.CREAM,0.7*a),1.2,true)
+	v.draw_line(Vector2(9,-4),Vector2(11,-12),Color(Kit.CREAM,0.7*a),1.2,true)
+	v.draw_colored_polygon(PackedVector2Array([Vector2(-4,-12),Vector2(15,-12.5),Vector2(14,-15),Vector2(-2,-14.5)]),col)
+	v.draw_colored_polygon(PackedVector2Array([Vector2(-10,-4),Vector2(-8,-7),Vector2(-4,-7),Vector2(-3,-4)]),Color(Kit.CREAM,0.7*a))
+	# The propeller's blur, flickering.
+	var spin := absf(sin(_age*41.0))
+	v.draw_line(Vector2(23,-8.0*spin-1.0),Vector2(23,8.0*spin+1.0),Color(Kit.CREAM,0.55*a),1.5,true)
+	# A thin trail of air behind.
+	for i in 3:
+		var tx := -34.0-10.0*float(i)
+		v.draw_line(Vector2(tx-6.0,-3.0+3.0*float(i)),Vector2(tx,-3.0+3.0*float(i)),Color(Kit.CREAM,(0.35-0.1*float(i))*a),1.0,true)
+	v.draw_set_transform(Vector2.ZERO)
 
 ## The name as the title draws it (title_menu.gd `_draw_name`), so the title's
 ## name stands where this one was when the screen goes.
