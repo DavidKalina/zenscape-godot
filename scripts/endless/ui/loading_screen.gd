@@ -1,9 +1,8 @@
 extends CanvasLayer
 ## The loading screen: the title's dark veil with the game's name where the
-## title draws it, and a small cream slip lower left (where the title's slip
-## comes) saying what is being made, over a track that fills as the work is
-## measured and a red tick that never stops running along it, so a frame that
-## is drawn always shows the game alive.
+## title draws it and a tagline under it, and lower right one small biplane
+## seen nose-on, banking, bobbing and now and then rolling, so a frame that is
+## drawn always shows the game alive.
 ##
 ## It stands on the root, over every scene, from the boot (studies/boot.gd,
 ## the game's resources loaded on a thread) through the world's build
@@ -13,9 +12,9 @@ extends CanvasLayer
 ## the frames have settled (`_settled`), not on a timer; SETTLE_CAP s after the
 ## world stands it goes regardless and says so.
 ##
-## The bar is the work it can count: the load's own progress (ResourceLoader),
-## then the build's steps done. Settling has no total, so the bar stands full
-## and the label counts the pipelines compiled.
+## It still takes the work's progress and step labels (`loaded`, `building`,
+## `settle`) and counts the pipelines compiled, for its leave line; it draws
+## none of them.
 
 const Kit = preload("res://scripts/endless/ui/ui_kit.gd")
 
@@ -33,6 +32,10 @@ const SETTLE_CAP := 20.0
 const FADE := 0.45
 ## The bar's shares: the load, then the build.
 const LOAD_SHARE := 0.4
+const TAGLINE := "A wilderness you can fly"
+## The plane's clock steps at most this much a frame, s; a roll lasts ROLL_TIME s.
+const FLY_STEP := 1.0/20.0
+const ROLL_TIME := 1.7
 
 ## The one standing, if any.
 static var current: Node = null
@@ -43,9 +46,14 @@ static var used := false
 var phase := "load"
 var label := "Loading"
 var detail := ""
+## Still taken from the boot and the build steps, no longer drawn.
 var progress := 0.0
-var _shown := 0.0
 var _age := 0.0
+## The plane's clock (s) and its next roll's start on it.
+var _fly := 0.0
+var _roll_at := -1.0
+var _roll_dir := 1.0
+var _rng := RandomNumberGenerator.new()
 var _fade := 1.0
 var _leaving := false
 var _settling := false
@@ -126,7 +134,7 @@ func _process(delta: float) -> void:
 	var now := Time.get_ticks_usec()
 	var ms := (now-_last_us)/1000.0 if _last_us > 0 else 0.0
 	_last_us = now
-	_shown = lerpf(_shown,progress,1.0-exp(-delta*8.0)) if progress >= _shown else progress
+	_advance_fly(ms/1000.0)
 	if _settling and not _leaving:
 		_settle_age += minf(delta,0.1)
 		var c := _compiles()
@@ -168,85 +176,75 @@ func _draw_view() -> void:
 	var a := _fade
 	v.draw_rect(Rect2(Vector2.ZERO,size),Color(VEIL_COL,a))
 	_draw_name(v,s,a)
-	# Lower right: a small slip saying what is being made, over its track, and
-	# over it the little plane bobbing past a mountain and a drifting cloud,
-	# the sign the game is alive (it moves every frame that is drawn).
-	var arrival := Kit.slip_in(_age)
-	var sa := arrival.y*a
-	var h := 74.0*s
-	var w := 196.0*s
-	var slip := Rect2(size.x-72.0*s-w+arrival.x*s,size.y-64.0*s-h,w,h)
-	_draw_scene(v,Rect2(slip.position.x,slip.position.y-118.0*s,w,104.0*s),s,a)
-	Kit.slip(v,slip,s,sa,Kit.GRAIN_A,true)
-	var x := slip.position.x+Kit.LABEL_X*s
-	Kit.text(v,Kit.NUM,label,Vector2(x,slip.position.y+26.0*s),15.0,s,0.02,Kit.INK,0.0,sa)
-	Kit.text(v,Kit.MED,detail,Vector2(x,slip.position.y+45.0*s),12.0,s,0.04,Kit.DIM,0.0,sa)
-	# The track: ink up to what is done, the rest faint.
-	var track_y := slip.position.y+60.0*s
-	var x1 := Kit.slip_edge(slip,s,track_y)-24.0*s
-	Kit.hair(v,Vector2(x,track_y),x1,s,Color(Kit.TRACK,Kit.TRACK.a*sa),2.0)
-	var fill := x+(x1-x)*clampf(_shown,0.0,1.0)
-	Kit.hair(v,Vector2(x,track_y),fill,s,Color(Kit.INK,sa),2.0)
+	_draw_plane(v,size-Vector2(150.0,128.0)*s,s,a)
 
-## The little picture over the slip, in box `r`: a mountain's outline, a cloud
-## drifting by, and a plane in side view bobbing on the air, flat shapes in
-## the title's cream and gilt.
-func _draw_scene(v: Control, r: Rect2, s: float, a: float) -> void:
-	var base := r.position.y+r.size.y
-	# The mountain: two peaks' outline and a faint fill, the ground line under.
-	var m := PackedVector2Array()
-	for p: Vector2 in [Vector2(0.0,1.0),Vector2(0.22,0.52),Vector2(0.31,0.62),Vector2(0.47,0.28),Vector2(0.58,0.44),Vector2(0.66,0.38),Vector2(0.86,1.0)]:
-		m.append(Vector2(r.position.x+r.size.x*(0.08+0.84*p.x),base-r.size.y*0.62*(1.0-p.y)))
-	v.draw_colored_polygon(m,Color(Kit.CREAM,0.06*a))
-	v.draw_polyline(m,Color(Kit.CREAM,0.42*a),1.5*s,true)
-	# Snow on the high peak.
-	var top := m[3]
-	v.draw_colored_polygon(PackedVector2Array([top,top+Vector2(-9.0,12.0)*s,top+Vector2(-3.0,9.0)*s,top+Vector2(2.0,12.5)*s,top+Vector2(7.0,8.0)*s]),Color(Kit.CREAM,0.5*a))
-	v.draw_line(Vector2(r.position.x,base),Vector2(r.end.x,base),Color(Kit.CREAM,0.42*a),1.5*s,true)
-	# The cloud drifts right to left behind the plane and comes round again.
-	var drift := fposmod(_age*14.0*s,r.size.x+70.0*s)
-	var c := Vector2(r.end.x+35.0*s-drift,r.position.y+r.size.y*0.34)
-	# Mixed into the veil, not see-through, so its puffs read as one cloud.
-	var cc := Color(VEIL_COL.lerp(Kit.CREAM,0.3*clampf(minf(drift,r.size.x+70.0*s-drift)/(30.0*s),0.0,1.0)),a)
-	for b: Vector3 in [Vector3(-14,3,8),Vector3(-4,-2,11),Vector3(9,1,9),Vector3(18,4,6)]:
-		v.draw_circle(c+Vector2(b.x,b.y)*s,b.z*s,cc,true,-1.0,true)
-	v.draw_rect(Rect2(c+Vector2(-20.0,4.0)*s,Vector2(44.0,6.0)*s),cc)
-	# The plane: bobbing on a slow swell, nose up as it rises.
-	var bob := sin(_age*TAU/2.3)
-	var at := Vector2(r.position.x+r.size.x*0.46+3.0*s*sin(_age*TAU/5.1),r.position.y+r.size.y*0.36+6.0*s*bob)
-	v.draw_set_transform(at,-0.07*cos(_age*TAU/2.3),Vector2(s,s)*1.4)
+## The clock the plane flies on: real time, each step clamped, so a long
+## frame while the world builds doesn't throw the plane round.
+func _advance_fly(dt: float) -> void:
+	_fly += clampf(dt,0.0,FLY_STEP)
+	if _roll_at < 0.0: _roll_at = _fly+_rng.randf_range(5.0,8.0)
+	if _fly >= _roll_at+ROLL_TIME:
+		_roll_at = _fly+_rng.randf_range(8.0,15.0)
+		_roll_dir = 1.0 if _rng.randf() < 0.5 else -1.0
+
+## A small biplane seen nose-on, centred at `at`: banking left and right as if
+## turning on two slow swells, bobbing, now and then one whole roll. Flat
+## shapes in the title's cream with a little gilt.
+func _draw_plane(v: Control, at: Vector2, s: float, a: float) -> void:
+	var t := _fly
+	var bank := deg_to_rad(15.0*sin(t*TAU/7.3)+8.0*sin(t*TAU/3.4+1.3))
+	var lift := 0.0
+	var u := clampf((t-_roll_at)/ROLL_TIME,0.0,1.0)
+	if u > 0.0 and u < 1.0:
+		bank += _roll_dir*TAU*(0.5-0.5*cos(PI*u))
+		lift = -5.0*sin(PI*u)
+	# Bob on the air, and slide a little towards the low wing as it turns.
+	var off := Vector2(-7.0*cos(t*TAU/7.3),4.0*sin(t*TAU/2.6)+1.5*sin(t*TAU/4.1)+lift)
+	v.draw_set_transform(at+off*s,bank,Vector2(s,s)*1.25)
 	var col := Color(Kit.CREAM,a)
-	# Fuselage, nose to the right.
-	v.draw_colored_polygon(PackedVector2Array([Vector2(-26,-2),Vector2(-8,-4),Vector2(14,-4.5),Vector2(20,-3),Vector2(22,0),Vector2(20,3),Vector2(-6,3.5),Vector2(-26,1)]),col)
-	# Tail fin and tailplane.
-	v.draw_colored_polygon(PackedVector2Array([Vector2(-26,-1),Vector2(-30,-12),Vector2(-25,-12),Vector2(-17,-3)]),col)
-	v.draw_colored_polygon(PackedVector2Array([Vector2(-28,0.5),Vector2(-18,0.5),Vector2(-21,2.5),Vector2(-29,2.5)]),Color(Kit.CREAM,0.75*a))
-	# The wing, a gilt stripe on it; the canopy.
-	v.draw_colored_polygon(PackedVector2Array([Vector2(-6,0),Vector2(8,0),Vector2(4,5),Vector2(-10,5)]),Color(Kit.CREAM,0.8*a))
-	v.draw_colored_polygon(PackedVector2Array([Vector2(-14,-1),Vector2(14,-1.5),Vector2(14,0.5),Vector2(-14,1)]),Color(Kit.GOLD,0.9*a))
-	# The biplane's top wing on its struts, over a small open cockpit.
-	v.draw_line(Vector2(-1,-4),Vector2(1,-12),Color(Kit.CREAM,0.7*a),1.2,true)
-	v.draw_line(Vector2(9,-4),Vector2(11,-12),Color(Kit.CREAM,0.7*a),1.2,true)
-	v.draw_colored_polygon(PackedVector2Array([Vector2(-4,-12),Vector2(15,-12.5),Vector2(14,-15),Vector2(-2,-14.5)]),col)
-	v.draw_colored_polygon(PackedVector2Array([Vector2(-10,-4),Vector2(-8,-7),Vector2(-4,-7),Vector2(-3,-4)]),Color(Kit.CREAM,0.7*a))
-	# The propeller's blur, flickering.
-	var spin := absf(sin(_age*41.0))
-	v.draw_line(Vector2(23,-8.0*spin-1.0),Vector2(23,8.0*spin+1.0),Color(Kit.CREAM,0.55*a),1.5,true)
-	# A thin trail of air behind.
-	for i in 3:
-		var tx := -34.0-10.0*float(i)
-		v.draw_line(Vector2(tx-6.0,-3.0+3.0*float(i)),Vector2(tx,-3.0+3.0*float(i)),Color(Kit.CREAM,(0.35-0.1*float(i))*a),1.0,true)
+	var soft := Color(Kit.CREAM,0.6*a)
+	var gilt := Color(Kit.GOLD,0.9*a)
+	# Behind: the tailplane and the fin standing over the fuselage.
+	v.draw_colored_polygon(PackedVector2Array([Vector2(-15,-3.5),Vector2(15,-3.5),Vector2(15,-1.5),Vector2(-15,-1.5)]),soft)
+	v.draw_colored_polygon(PackedVector2Array([Vector2(-2.2,-4),Vector2(-1.4,-34),Vector2(1.4,-34),Vector2(2.2,-4)]),col)
+	# The wings, tips raised a touch; the top wing's gilt leading edge.
+	v.draw_colored_polygon(PackedVector2Array([Vector2(-48,-19),Vector2(0,-16.5),Vector2(48,-19),Vector2(48,-15.5),Vector2(0,-13),Vector2(-48,-15.5)]),col)
+	v.draw_colored_polygon(PackedVector2Array([Vector2(-47,-15.6),Vector2(0,-13.1),Vector2(47,-15.6),Vector2(47,-14.4),Vector2(0,-11.9),Vector2(-47,-14.4)]),gilt)
+	v.draw_colored_polygon(PackedVector2Array([Vector2(-44,4),Vector2(0,7),Vector2(44,4),Vector2(44,7.5),Vector2(0,10.5),Vector2(-44,7.5)]),col)
+	# Struts: a pair out on each wing, and the cabane over the cowl.
+	for x: float in [-31.0,-27.0,27.0,31.0]:
+		v.draw_line(Vector2(x,-14.0),Vector2(x,5.5),soft,1.3,true)
+	v.draw_line(Vector2(-6,-6),Vector2(-8,-13.5),soft,1.3,true)
+	v.draw_line(Vector2(6,-6),Vector2(8,-13.5),soft,1.3,true)
+	# The gear: legs splayed out to two narrow wheels.
+	for side: float in [-1.0,1.0]:
+		v.draw_line(Vector2(3.5*side,8.0),Vector2(11.0*side,21.0),soft,1.4,true)
+		var wheel := PackedVector2Array()
+		for i in 12:
+			var ang := TAU*float(i)/12.0
+			wheel.append(Vector2(11.5*side+2.6*cos(ang),22.5+4.6*sin(ang)))
+		v.draw_colored_polygon(wheel,col)
+	v.draw_line(Vector2(-11,19),Vector2(11,19),soft,1.2,true)
+	# The round cowl, its dark mouth and a gilt hub.
+	v.draw_circle(Vector2.ZERO,10.0,col,true,-1.0,true)
+	v.draw_circle(Vector2.ZERO,6.6,Color(VEIL_COL,a),true,-1.0,true)
+	v.draw_circle(Vector2.ZERO,2.6,gilt,true,-1.0,true)
+	# The propeller: a faint disc, its rim, and the blades' blur sweeping round.
+	v.draw_circle(Vector2.ZERO,17.0,Color(Kit.CREAM,0.1*a),true,-1.0,true)
+	v.draw_arc(Vector2.ZERO,17.0,0.0,TAU,40,Color(Kit.CREAM,0.22*a),1.0,true)
+	var spin := t*19.0
+	for i in 2:
+		var d := Vector2.from_angle(spin+PI*float(i))
+		v.draw_line(d*3.0,d*16.5,Color(Kit.CREAM,0.5*a),2.2,true)
+		var d2 := Vector2.from_angle(spin+PI*float(i)-0.35)
+		v.draw_line(d2*3.0,d2*16.0,Color(Kit.CREAM,0.2*a),2.0,true)
 	v.draw_set_transform(Vector2.ZERO)
 
 ## The name as the title draws it (title_menu.gd `_draw_name`), so the title's
-## name stands where this one was when the screen goes.
+## name stands where this one was when the screen goes; under it, quietly in
+## the same face, the tagline.
 func _draw_name(v: Control, s: float, a: float) -> void:
 	var at := Vector2(72.0,86.0)*s
-	var w := Kit.text_w(Kit.SERIF,GAME_NAME,46.0,s,0.2)-roundf(46.0*s*0.2)
 	Kit.text(v,Kit.SERIF,GAME_NAME,at+Vector2(0.0,maxf(1.0,roundf(s))),46.0,s,0.2,Color(Kit.NIGHT,0.6),0.0,a)
 	Kit.text(v,Kit.SERIF,GAME_NAME,at,46.0,s,0.2,Kit.CREAM,0.0,a)
-	var line_y := 121.0*s
-	Kit.hair(v,Vector2(74.0*s,line_y),72.0*s+w-18.0*s,s,Color(Kit.CREAM,a),2.0)
-	# The gilt flag breathes while the work goes on.
-	var glow := 0.55+0.45*(0.5+0.5*sin(_age*TAU/2.4))
-	Kit.slant(v,Rect2(72.0*s+w-11.0*s,115.0*s,5.0*s,11.0*s),Color(Kit.GOLD,a*glow))
+	Kit.text(v,Kit.SERIF,TAGLINE,Vector2(74.0,124.0)*s,17.0,s,0.12,Color(Kit.CREAM,0.72),0.0,a)
