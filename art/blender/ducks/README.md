@@ -29,3 +29,15 @@ Each bird uses one skinned surface with vertex colors and 13 joints. A pair of w
 All clips loop in place. The launch includes breast lift while the root stays at the water surface. Raise the root as the bird takes flight. The drake's wings reach approximately 19 cm below the root at the bottom of a flight stroke.
 
 Blender reimport confirmed the folded drake is 20–21 cm across and the flying wingspan reaches 94.5 cm. The hen reaches 88.2 cm. The exporter checks loop seams, clip names, colors and surface count.
+
+## River encounter
+
+Copy the two GLBs into `assets/models/wildlife/`, then run `python3 tools/godot.py --import`. The optional `--ducks=x,z` places a group of four on open river or pond water. Leave several metres of clear water upstream for the running takeoff. The birds react to predicted low aircraft passes and reset once the flock and its home are out of sight.
+
+For a low pass over the seed 1 Wilderness river, run from the repository root.
+
+```sh
+python3 tools/play.py --no-pull -- --no-title --world=wilderness --seed=1 --at=624.37,551.89 --heading=56.31 --alt=10 --hour=8 --day=0 --valley-mist=0 --ghost-lines=0 --ducks=722,482 --preset=full
+```
+
+Set `--alt=58` to pass overhead without disturbing them. The encounter has no collision response or landing animation.
