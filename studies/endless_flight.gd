@@ -361,6 +361,7 @@ var placed: Node3D
 var trees: Node3D
 ## The birds flushed from the trees and the far flocks.
 var birds: Node3D
+var elk: Node3D
 var fish: Node3D
 var balloons: Node3D
 ## Other planes in the sky, or null under --traffic=0.
@@ -994,6 +995,17 @@ func _ready() -> void:
 	# The ground queries' broad phase over the arches, rocks and stair (scripts/endless/ground_native.gd).
 	ground_native = GroundNative.new()
 	ground_native.setup(arches,rocks,towers,stair,ice)
+	for arg in preload("res://scripts/launch_args.gd").user_args():
+		if not arg.begins_with("--elk="): continue
+		var at := arg.get_slice("=",1).split(",")
+		if at.size() != 2 or not at[0].is_valid_float() or not at[1].is_valid_float(): continue
+		elk = preload("res://scripts/endless/meadow_elk.gd").new()
+		elk.name = "Elk"
+		add_child(elk)
+		if not elk.setup(self,Vector2(float(at[0]),float(at[1]))):
+			elk.queue_free()
+			elk = null
+		break
 	# --full-meter: a surge roll ready at once; again whenever the ship's plates
 	# come back (pirate_ship.gd `refill`).
 	if "--full-meter" in preload("res://scripts/launch_args.gd").user_args(): near.meter = 1.0
@@ -1669,6 +1681,7 @@ func tick(delta: float) -> void:
 	FrameLog.mark(&"knock")
 	birds.passers = passers.list()
 	birds.step(delta,camera.global_position,plane)
+	if elk != null: elk.step(delta,self)
 	FrameLog.mark(&"birds")
 	if fish != null: fish.step(delta,camera.global_position,plane.position,plane.velocity,false)
 	if fish != null and fish.wake != null: fish.wake.step(delta,camera.global_position,plane)
