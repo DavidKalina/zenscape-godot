@@ -17,6 +17,7 @@ render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabl
 #include "res://shaders/weather_lightning.gdshaderinc"
 #include "res://shaders/weather_bow.gdshaderinc"
 
+uniform bool cloud_study = false;
 uniform sampler2D cloud_light : filter_nearest, repeat_disable;
 uniform sampler2D cloud_shape : filter_nearest, repeat_disable;
 // The land's haze (scripts/endless/endless_look.gd FOG_*): begin, end (m),
@@ -93,6 +94,10 @@ void fragment() {
 	vec4 terms = a / cloud_a;
 	float fog_share = clamp(terms.w, 0.0, 1.0);
 	vec3 shade_col = c_shade * mix(vec3(1.0), FOG_COOL, fog_share);
+	if (cloud_study) {
+		float cloud = (1.0 - fog_share) * zs_daylight * (1.0 - zs_weather.y);
+		shade_col *= mix(vec3(1.0), vec3(0.69, 0.86, 1.18), cloud);
+	}
 	vec3 lit = (terms.x * shade_col + terms.y * c_sun + terms.z * c_sun * BOUNCE_TINT) * ZS_CUMULUS_LIT_SHARE;
 	if (zs_cloud_under > 0.0) {
 		float sun_side = dot(normalize(rd.xz + 1e-4), normalize(sun.xz + 1e-4)) * 0.5 + 0.5;

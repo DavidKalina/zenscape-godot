@@ -24,6 +24,7 @@ extends Node3D
 ##               read by shaders/endless_ground.gdshader and the sea's
 ##               `cloud_shade`).
 ##
+## --cloud-study varies the cumulus crowns and sculpts their light and edges.
 ## Flags: --no-clouds leaves them out; --cloud-cover=X scales how much sky
 ## they take (1; 0.5 sparse, 1.6 heavy); --cloud-haze=X the share of the
 ## land's haze laid on them (EndlessLook CLOUD_HAZE); --cloud-steps=N the
@@ -212,6 +213,7 @@ var stack_yield := true
 ## Thin low cloud (the small puffs) takes its lobes from finer noise, so a
 ## puff reads as a small cumulus, not a smooth bell (--cloud-puffs=old: off).
 var puff_lobes := true
+var cloud_study := false
 ## The sea's material (EndlessLook sets it): it reads the shade map with the
 ## square drawn this frame (`shade_square`), not the land's (--sea-shade=old).
 var sea_material: ShaderMaterial
@@ -300,6 +302,8 @@ func _init() -> void:
 func setup(seed_value: int, sky: RefCounted, haze: Vector4, sun_scatter: float) -> void:
 	land_seed = seed_value
 	salt = (absi(hash(seed_value*7919+13))%100000)
+	cloud_study = "--cloud-study" in LaunchArgs.user_args()
+	material.set_shader_parameter("cloud_study",cloud_study)
 	collar.read_flags()
 	celestial = sky
 	# On a Mac the half-res march is the default (endless_look.gd mac_trades).
@@ -831,6 +835,13 @@ func _recipe(cx: int, cy: int, big: bool, lift := true) -> Dictionary:
 	var qb: Vector2 = p[8]
 	k.belly = lerpf(bl.x,bl.y,fposmod(m.y*5.13+s.x,1.0))
 	k.qb = lerpf(qb.x,qb.y,fposmod(m.z*3.71+h.x,1.0))
+	# Match recipe_shape in endless_cloud_march. Vary the crowns without
+	# moving the base, changing the footprint or growing storm decks.
+	if cloud_study and k.kind != "tower" and k.kind != "wisp":
+		var growth := (1.0-wp)*smoothstep(0.12,0.94,h.y)
+		k.tall = float(k.tall)*(1.0+0.57*growth)
+		k.belly = float(k.belly)*(1.0-0.3*growth)
+		k.profile = float(k.profile)+0.055*growth
 	if wp > 0.0:
 		if wx_grows:
 			k.tall = float(k.tall)*(1.0+WX_TALL*wp)/sqrt(maxf(r/r0,1.0))
@@ -858,7 +869,7 @@ func _recipe_lift(k: Dictionary) -> void:
 	# Under weather a grown cloud lifted less, by its push (the march's note).
 	if fl.x > float(k.b0): k.b0 = lerpf(fl.x+30.0*fposmod(s.y*13.7+h.x,1.0),float(k.b0),float(k.get("wx",0.0))*WX_UNLIFT)
 	if k.low: k.tall = float(k.tall)*lerpf(1.0,0.6,fl.y)
-	if bool(k.big) and _wx_on(): k.tall = minf(float(k.tall),maxf(TOP-float(k.b0),0.0)/((LIFT+1.2)*float(k.r)*float(k.main_r)))
+	if bool(k.big) and (_wx_on() or cloud_study): k.tall = minf(float(k.tall),maxf(TOP-float(k.b0),0.0)/((LIFT+1.2)*float(k.r)*float(k.main_r)))
 	k.H = minf(float(k.r)*float(k.main_r)*float(k.tall),TOP-float(k.b0))
 
 ## Whether cloud `k` (a puff or a wisp) stands one over another of its
@@ -1049,7 +1060,7 @@ func _fill() -> void:
 	var low_at := drift_lo if lifed else drift
 	_put4(p,36,Vector4(low_at.x,low_at.y,float(salt),cover))
 	_put4(p,72,Vector4(1.0 if lifed else 0.0,LIFE_PERIOD*life_scale,drift_hi.x,drift_hi.y))
-	_put4(p,76,Vector4(motion_time+clock_start,0.0,0.0,0.0))
+	_put4(p,76,Vector4(motion_time+clock_start,1.0 if cloud_study else 0.0,0.0,0.0))
 	collar.put(p,motion_time+clock_start)
 	_put4(p,40,ground_at)
 	var noise: Texture = CumulusNoise.request()
