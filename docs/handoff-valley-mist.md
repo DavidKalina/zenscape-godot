@@ -99,3 +99,9 @@ I did not confirm that the run was on the Full preset. The driver does not set a
 ## After the first flights (2026-12-02)
 
 Tuned from five flights at 07:00, medium weight: depth 26 to 16 m, density 0.028 to 0.0193, the patch cut raised so the mist lies in separate pockets (about 14% of the ground round the launch point, from 19%), the map enlarged so a re-centre no longer changes what is in view, and the reach's far fade. The clearing round the plane was built, flown and turned off. Not settled: whether the appearing mist still jitters in motion (the per-frame step jitter in thin far mist and the launch fade-in were not looked at), and the mist's own cost (no mist-off flight on this map; the flights ran 50.6-56.0 fps with the GPU at 17.6-19.6 ms). Every flight showed a 17-20 ms spike in the tick's `look` part about once a minute; not traced, and not shown to be the mist.
+
+## River ribbons
+
+Use `--valley-mist=ribbons --hour=6.92` on Nahanni or Wilderness. Plain `--valley-mist` retains the original pools. The default is still off. The ribbon bake keeps unfiltered river proximity in blue, raises the floor by up to 4 m on descending streams and thins the broad pools. The shader varies strand height and width with drifting noise. Shaded remnants fade before the time cutoff.
+
+Local comparisons are in `scratch/mist/index.html`. Headless import, 400-frame smoke and a Wilderness river mask and dawn timing check passed. Rendered stills checked on both maps. Flight performance, motion and wake appearance remain unverified. No known broken tests. The full suite was not run.

@@ -22,7 +22,7 @@ layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
 layout(set = 0, binding = 0, std430) restrict readonly buffer Params {
 	vec4 lens;      // tan_x, tan_y, near, far
-	vec4 right;     // camera basis x
+	vec4 right;     // camera basis x; river ribbons on
 	vec4 up;        // y
 	vec4 back;      // z
 	vec4 eye;       // xyz; clock (s)
@@ -58,7 +58,7 @@ float hg(float mu, float g) {
 	return (1.0 - g2) / pow(max(1.0 + g2 - 2.0 * g * mu, 1e-4), 1.5);
 }
 
-// The pool map at xz: floor (world y), amount (0..1), ground, sunlit; the
+// The pool map at xz: floor (world y), amount (0..1), ground or river proximity, sunlit; the
 // amount fading out toward the map's border.
 vec4 pool_at(vec2 xz) {
 	vec2 uv = (xz - P.map_at.xy) / P.map_at.z;
@@ -142,6 +142,19 @@ float density(vec3 p, vec4 pl, out float hfrac, out float lid) {
 	float keep = smoothstep(thr, thr + 0.2, n);
 	hfrac = clamp((p.y - pl.r) / max(thick, 1.0), 0.0, 1.0);
 	float d = P.mist.y * smoothstep(0.0, 0.5, a) * bank * keep * (0.5 + 0.9 * fine) * mix(1.15, 0.6, hfrac);
+	if (P.right.w > 0.5) {
+		// The map bends the strands around the banks. Two drifting wisps
+		// vary their width and height, leaving breaks across the channel.
+		float river = smoothstep(0.46, 0.98, pl.b + 0.24 * (billow - 0.5));
+		float ribbon = wisp(q + vec3(0.0, broad * 7.0, 0.0), 540.0, 46.0);
+		float band = (p.y - pl.r) / max(thick, 1.0);
+		float center = 0.31 + 0.25 * (broad - 0.5) + 0.14 * (billow - 0.5);
+		float strand = 1.0 - smoothstep(0.04, 0.31, abs(band - center));
+		float gaps = smoothstep(0.27, 0.67, 0.50 * broad + 0.30 * billow + 0.20 * ribbon);
+		float veil = 0.14 * smoothstep(0.25, 0.68, n);
+		// Fade the last shaded pockets before the morning pass switches off.
+		d *= (veil + river * gaps * (0.10 + strand * (0.25 + 0.64 * ribbon))) * (1.0 - smoothstep(0.75, 1.0, P.mist.z));
+	}
 	return d * wake(p);
 }
 

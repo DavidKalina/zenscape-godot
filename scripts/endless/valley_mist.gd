@@ -10,11 +10,12 @@ extends Node3D
 ## Where it lies comes from the pool map (`bake`, after the shelved ground
 ## mist): per texel the pool's floor (the ground's low round it), how much
 ## mist the ground holds (how far it lies under the ground's mean round it,
-## more over the river and the water), the ground, and whether the ground is
+## more over the river and the water), ground or river proximity, and whether the ground is
 ## in sun (a march over the heights toward the sun). Baked on a worker round
 ## the eye, the heights kept as the eye moves and only the strips it
 ## uncovers sampled.
 ##
+## --valley-mist=ribbons keeps a thin valley layer and drifting river strands.
 ## Flags: --valley-mist (=always: at full whatever the hour); --valley-mist-depth=M
 ## the layer's depth over its floor (DEPTH); --valley-mist-density=X (1);
 ## --valley-mist-hours=A,B,C,D: in from A, full at B, burning from C, gone at D
@@ -79,6 +80,7 @@ const PRIORITY_ABOVE := -7
 const PRIORITY_INSIDE := -6
 
 var always := false
+var ribbons := false
 var hours := HOURS
 var depth := DEPTH
 var density_k := 1.0
@@ -138,6 +140,7 @@ func setup(land_seed: int, world: RefCounted, game: Node) -> void:
 	_game = game
 	for a: String in LaunchArgs.user_args():
 		if a == "--valley-mist=always": always = true
+		elif a == "--valley-mist=ribbons": ribbons = true
 		elif a.begins_with("--valley-mist-depth="): depth = clampf(float(a.get_slice("=",1)),2.0,120.0)
 		elif a.begins_with("--valley-mist-density="): density_k = clampf(float(a.get_slice("=",1)),0.0,10.0)
 		elif a.begins_with("--valley-mist-clear="):
@@ -242,7 +245,7 @@ func _fill(cam: Camera3D, look: Node, eye: Vector3) -> void:
 		tan_y = tan_x/aspect
 	var xf := cam.global_transform
 	_put4(p,0,Vector4(tan_x,tan_y,cam.near,cam.far))
-	_put4(p,4,Vector4(xf.basis.x.x,xf.basis.x.y,xf.basis.x.z,0.0))
+	_put4(p,4,Vector4(xf.basis.x.x,xf.basis.x.y,xf.basis.x.z,1.0 if ribbons else 0.0))
 	_put4(p,8,Vector4(xf.basis.y.x,xf.basis.y.y,xf.basis.y.z,0.0))
 	_put4(p,12,Vector4(xf.basis.z.x,xf.basis.z.y,xf.basis.z.z,0.0))
 	_put4(p,16,Vector4(eye.x,eye.y,eye.z,fmod(_t,1000.0)))
@@ -372,7 +375,7 @@ func _bake_job(at: Vector2i, old_h: PackedFloat32Array, old_r: PackedFloat32Arra
 	var got := heights(_field,at,old_h,old_r,old_at)
 	var h: PackedFloat32Array = got[0]
 	var r: PackedFloat32Array = got[1]
-	var res := bake(h,r,at,sun,depth,patch_cut)
+	var res := bake(h,r,at,sun,depth,patch_cut,ribbons)
 	_next_top = res[1]
 	_image = res[0]
 	_next_h = h
@@ -434,9 +437,9 @@ static func _sample(h: PackedFloat32Array, r: PackedFloat32Array, field: RefCoun
 			r[(j0+j)*n+i0+i] = 1.0-smoothstep(15.0,80.0,rv[j*nx+i]) if rv.size() == nx*nz else 0.0
 
 ## The pool map from the heights `h` and river `r`: RGBA float, per texel the
-## pool's floor, how much mist it holds, the ground, and whether the ground
+## pool's floor, amount, ground (river proximity in ribbon mode), and whether the ground
 ## is in sun along `sun`; and the highest lid over it: [Image, top].
-static func bake(h: PackedFloat32Array, r: PackedFloat32Array, at: Vector2i, sun: Vector3, lid_depth: float, cut := PATCH_CUT) -> Array:
+static func bake(h: PackedFloat32Array, r: PackedFloat32Array, at: Vector2i, sun: Vector3, lid_depth: float, cut := PATCH_CUT, river_mode := false) -> Array:
 	var n := TEXELS
 	var texel := SIDE/n
 	var noise := FastNoiseLite.new()
@@ -470,9 +473,17 @@ static func bake(h: PackedFloat32Array, r: PackedFloat32Array, at: Vector2i, sun
 	data.resize(n*n*4)
 	var top := -1e9
 	for k in n*n:
+		if river_mode:
+			# Keep the winding river even in gaps in the broad valley mask.
+			# Don't box-filter the narrow strand into the surrounding meadow.
+			amount[k] = maxf(amount[k]*0.58, r[k]*0.86)
+			# On descending streams the pool minimum can sit below the bed.
+			# Follow the slope gently without climbing the canyon walls.
+			var rise := clampf(h[k]-low[k]-2.5,0.0,4.0)
+			low[k] += rise*smoothstep(0.3,0.85,r[k])
 		data[k*4] = low[k]
 		data[k*4+1] = amount[k]
-		data[k*4+2] = ground[k]
+		data[k*4+2] = r[k] if river_mode else ground[k]
 		data[k*4+3] = lit[k]
 		if amount[k] > 0.004: top = maxf(top,low[k]+lid_depth*1.45)
 	return [Image.create_from_data(n,n,false,Image.FORMAT_RGBAF,data.to_byte_array()),top]
