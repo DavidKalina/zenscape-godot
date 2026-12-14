@@ -515,7 +515,9 @@ void vertex() {
 		flower_offset = kept;
 	}
 	if (flower_heads && (flower_far.z < 1.0 || flower_lod.x > 0.0 || flower_swap.z != 0.0)) {
-		float far_d = endless_ring_d(zs_camera_position, MODEL_MATRIX[3].xyz);
+		// Match the active viewport, including in shadow passes when the
+		// camera follows something other than the aircraft.
+		float far_d = endless_ring_d(MAIN_CAM_INV_VIEW_MATRIX[3].xyz, MODEL_MATRIX[3].xyz);
 		float far_t = smoothstep(flower_far.x, flower_far.y, far_d);
 		float keep = mix(1.0, flower_far.z, far_t);
 		float head_keep = keep;
