@@ -537,10 +537,10 @@ func setup(land_seed: int, ground_material: ShaderMaterial = null) -> void:
 	world = field.world
 	# Match the ground even when the player switches grass levels.
 	var terrain_materials := not "--no-terrain-materials" in LaunchArgs.user_args()
-	grass_study = "--grass-study" in LaunchArgs.user_args()
+	grass_study = not "--no-grass-study" in LaunchArgs.user_args()
 	if grass_study:
 		_sets.grass["meadow_map"] = load("res://assets/textures/meadow_grass.png")
-	if "--wind-study" in LaunchArgs.user_args():
+	if not "--no-wind-study" in LaunchArgs.user_args():
 		for tier in [_sets.grass, _sets.far, _sets.ground]:
 			tier["grass_wind_study"] = true
 	_sets.grass["terrain_trial"] = terrain_materials
