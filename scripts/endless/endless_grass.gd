@@ -443,6 +443,8 @@ var flowers := true
 var patches := 1.0
 ## The near ring draws the FINE tuft (--grass-fine=0: the isles' own).
 var fine := true
+const Banks = preload("res://scripts/endless/bank_details.gd")
+var bank_details: Banks
 var grass_study := false
 var _fine_meshes := {}
 var _fine_share := FINE_TUFTS
@@ -537,6 +539,9 @@ func setup(land_seed: int, ground_material: ShaderMaterial = null) -> void:
 	world = field.world
 	# Match the ground even when the player switches grass levels.
 	var terrain_materials := not "--no-terrain-materials" in LaunchArgs.user_args()
+	if world.id == "wilderness" and "--bank-study" in LaunchArgs.user_args():
+		bank_details = Banks.new()
+		_sets.ground["bank_study"] = true
 	grass_study = not "--no-grass-study" in LaunchArgs.user_args()
 	if grass_study:
 		_sets.grass["meadow_map"] = load("res://assets/textures/meadow_grass.png")
@@ -1571,6 +1576,7 @@ func _stand_some(all: bool, began: int) -> void:
 				cc.state.append(1)
 				cc.holders.append(g[1])
 			node.set_meta("cull",cc)
+	if bank_details != null and layer == near_layer: bank_details.attach(node,r.banks)
 	node.set_meta("instances",int(_standing[3]))
 	var grown_clocks: PackedFloat32Array = r.get("clocks",PackedFloat32Array())
 	if not grown_clocks.is_empty(): node.set_meta("clocks",grown_clocks)
@@ -2084,9 +2090,10 @@ func _grow(layer: Layer, key: Vector2i, land_seed: int, mix: Dictionary, rings: 
 			for part: Dictionary in parts: part.cheap = true
 			near.append_array(parts)
 			parts = near
+	var banks := Banks.scatter(got,key,land_seed,int(CELL),PAD) if bank_details != null and layer == near_layer else []
 	var took := (Time.get_ticks_usec()-began)/1000.0
 	_lock.lock()
-	_done.append({"layer":layer,"key":key,"parts":parts,"ms":took,"ended":Time.get_ticks_usec(),"clocks":got.get("clocks",PackedFloat32Array())})
+	_done.append({"layer":layer,"banks":banks,"key":key,"parts":parts,"ms":took,"ended":Time.get_ticks_usec(),"clocks":got.get("clocks",PackedFloat32Array())})
 	_lock.unlock()
 
 ## One cell's grass (and, for the near layer, flowers) as plain batches, one

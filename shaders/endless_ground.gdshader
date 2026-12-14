@@ -556,6 +556,7 @@ uniform int river_live_debug = 0;
 // level falls fast, easing to clear water where it runs level (a lake's
 // approach) and none on still water. 0 none.
 uniform float river_rush = 0.0;
+uniform bool bank_study = false;
 uniform bool river_study = false;
 // The streaks' sizes (m): across and along the flow, the broad ones (x, y)
 // and the fine ones (z, w); the tone's are four times the broad.
@@ -1158,6 +1159,14 @@ void fragment() {
 		shoal = smoothstep(0.42, 0.78, bar_noise) * stream;
 		r_out += min(0.28 * r_w, 4.2) * shoal + stream * zs_fade(p.xz, 1.6, r_fp) * 0.65;
 	}
+	// Low gravel tongues on flowing water. Keep a continuous centre even in
+	// the smallest channel and leave the physical bed and water level alone.
+	float bar = 0.0;
+	if (bank_study && r_here > 0.0 && abs(r_out) < 20.0) {
+		float drift = trial_field(p.xz / 12.0 + 5.7) * 0.63 + trial_field(p.xz / 3.7) * 0.37;
+		bar = smoothstep(0.39, 0.74, drift);
+		if (!river_study) r_out += bar * min(0.21 * r_w, 2.0) * smoothstep(0.02, 0.32, length(river_flow));
+	}
 	// The way out of the water over the ground (toward the nearer bank), for
 	// the banks in the mirror; taken here in uniform control flow.
 	float r_bd = r_s - r_w;
@@ -1201,6 +1210,7 @@ void fragment() {
 	// so the tufts stop where the stones start.)
 	float bank_w = river_bank.x * mix(0.0, 1.8, smoothstep(0.42, 0.62, ep_noise(p.xz / 55.0 + 11.0) * 0.45 + ep_noise(p.xz / 19.0 + 5.0) * 0.55));
 	bank_w = max(bank_w, mix(river_bank_rim.x, river_bank_rim.y, smoothstep(18.0, 30.0, r_w)) * mix(0.5, 1.6, zs_noise(p.xz / 4.7 + 9.0)));
+	if (bank_study) bank_w *= mix(0.14, 0.89, bar);
 	float banked = r_here * (1.0 - smoothstep(bank_w * 0.55, bank_w + r_aa, r_out + (zs_noise(p.xz / 6.1 + 3.0) - 0.5) * 2.0 * min(bank_w, 2.5) * (1.0 - smoothstep(1.0, 4.0, fp))));
 
 	// --- The grass carpet ---------------------------------------------------
@@ -1867,6 +1877,19 @@ void fragment() {
 			bank_c *= 1.0 + gravel * chips * 0.55;
 		}
 	}
+	if (bank_study && (sandy > 0.0 || banked > 0.0) && fp < 1.1) {
+		// Cool cobbles collect in pockets, with a dark, wet seam by the water.
+		float dune = trial_field(p.xz / 4.3 + 2.7);
+		float flecks = trial_field(p.xz / 0.19);
+		float scatter = smoothstep(0.29, 0.71, dune * 0.78 + trial_field(p.xz / 1.3) * 0.22);
+		float wet_edge = 1.0 - smoothstep(0.1, 0.9 + 0.6 * dune, mix(over, r_out, banked));
+		float pebbles = zs_bank_clods(p * 0.64);
+		vec3 gravel = mix(vec3(0.085,0.074,0.062), vec3(0.43,0.405,0.36), smoothstep(0.16,0.86,pebbles));
+		gravel *= (0.73 + 0.54 * flecks) * (1.0 - wet_edge * 0.54);
+		float amount = (0.28 + 0.58 * scatter) * (1.0 - smoothstep(0.12,1.1,fp));
+		bank_c = mix(bank_c, gravel, amount);
+		sand = mix(sand, gravel, amount * 0.8 * (1.0 - smoothstep(1.1,2.8,over)));
+	}
 	vec3 albedo = mix(grass, rock, rocky);
 	// High ground above the grass: scree, lichened stone and short turf in
 	// patches, more stone the higher; in on the tufts' own thinning (alpine).
@@ -1908,6 +1931,18 @@ void fragment() {
 	// (With the bank's dirt, the bank's steep side is dirt too: the cliffs'
 	// pale rock showed through it in a soft patch.)
 	albedo = mix(albedo, bank_c, banked * (1.0 - rocky * 0.7 * (1.0 - river_bank_grit)));
+	// Broken fringe of short turf and gravel above the waterline, even
+	// where a steep cut would otherwise read as a continuous rock face.
+	if (bank_study && r_here > 0.0 && r_out > 0.0 && r_out < 18.0) {
+		float edge_m = r_out / clamp(length(r_bank_way), 1.0, 3.0);
+		float rise = smoothstep(0.01, 0.42, edge_m);
+		float lip = (1.0 - smoothstep(2.6, 4.8, edge_m)) * smoothstep(0.42, 0.80, n.y);
+		float moss = trial_field(p.xz / 3.1 + 11.7) * 0.64 + trial_field(p.xz / 0.64) * 0.36;
+		float tuft = smoothstep(0.22, 0.63, moss + edge_m * 0.21 - 0.43 * bar);
+		vec3 turf = mix(vec3(0.055,0.086,0.027),vec3(0.19,0.225,0.082),moss);
+		turf *= 1.0 + zs_fade(p.xz, 0.24, fp) * 0.66;
+		albedo = mix(albedo,turf,tuft * rise * lip * 0.82);
+	}
 	// The Peak's valley floor: scree of granite on the boulder field; ice
 	// down the icefall and the glacier, streaked along its flow and dirtied
 	// toward its edges, its steep faces (crevasse walls, the icefall's
