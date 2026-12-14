@@ -443,6 +443,7 @@ var flowers := true
 var patches := 1.0
 ## The near ring draws the FINE tuft (--grass-fine=0: the isles' own).
 var fine := true
+var grass_study := false
 var _fine_meshes := {}
 var _fine_share := FINE_TUFTS
 var tall := TALL
@@ -536,6 +537,9 @@ func setup(land_seed: int, ground_material: ShaderMaterial = null) -> void:
 	world = field.world
 	# Match the ground even when the player switches grass levels.
 	var terrain_materials := not "--no-terrain-materials" in LaunchArgs.user_args()
+	grass_study = "--grass-study" in LaunchArgs.user_args()
+	if grass_study:
+		_sets.grass["meadow_map"] = load("res://assets/textures/meadow_grass.png")
 	_sets.grass["terrain_trial"] = terrain_materials
 	_sets.far["terrain_trial"] = terrain_materials
 	var stock := {"share":share,"tall":tall,"flowers":flowers}
@@ -1888,6 +1892,20 @@ func _calm(batch: MultiMeshInstance3D, bloom := false) -> void:
 		# out ahead, they would glint a pixel across).
 		m.set_shader_parameter("flower_lod",FLOWER_DETAIL)
 
+# UV.x 4..5 marks the stalk, 2..3 the oat. Both share the blades' height
+# coordinate so wind and contact bend them together at the join.
+func _oat(surface: SurfaceTool, root: Color, tip: Color) -> void:
+	var neck := Vector3(0.042,0.334,0.0)
+	for head in [false,true]:
+		var base := neck if head else Vector3.ZERO
+		var end := Vector3(0.098,0.44,0.0) if head else neck
+		var side := Vector3.RIGHT * (0.059 if head else 0.004)
+		for corner in [0,1,2,1,3,2]:
+			var right: int = corner % 2
+			var point := (base if corner < 2 else end) + side * (right * 2 - 1)
+			var along := point.y / 0.44
+			GrassTuft._vertex(surface,point,Vector2((2 if head else 4)+right,along),root.lerp(tip,along))
+
 ## The FINE tuft for catalog part `key`, its root and tip colours the
 ## part's own (so the material divides them out alike), made once.
 func _fine(key: String) -> Mesh:
@@ -1899,7 +1917,11 @@ func _fine(key: String) -> Mesh:
 	rng.seed = 11
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	GrassTuft._clump(surface,rng,root,tip,int(FINE.blades),Vector2.ZERO,1.0,FINE.rows,FINE.taper,float(FINE.width))
+	if grass_study:
+		GrassTuft._clump(surface,rng,root,tip,int(FINE.blades),Vector2.ZERO,1.0,[0.0,0.43,0.77],[1.0,0.76,0.39],float(FINE.width),1.25)
+		_oat(surface,root,tip)
+	else:
+		GrassTuft._clump(surface,rng,root,tip,int(FINE.blades),Vector2.ZERO,1.0,FINE.rows,FINE.taper,float(FINE.width))
 	var turn := rng.randf()*TAU
 	for satellite: Array in FINE.satellites:
 		turn += rng.randf_range(2.0,3.6)

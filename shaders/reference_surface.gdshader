@@ -157,6 +157,8 @@ uniform vec4 fish_wave = vec4(0.07, -0.21, 0.042, 11.0);
 // shaders/grass_look.gdshaderinc, as the dense meadow has them. How round a
 // tuft lights, how much of it goes to straw, and how its tips glow.
 uniform bool grass_blades = false;
+uniform bool grass_study = false;
+uniform sampler2D meadow_map : filter_linear_mipmap, repeat_disable;
 uniform float grass_round = 0.55;
 uniform float grass_dry = 0.25;
 uniform float grass_tip_glow = 0.55;
@@ -541,6 +543,13 @@ void vertex() {
 	if (grass_blades && grass_ring.y > 0.0) {
 		float ring_d = endless_ring_d(CAMERA_POSITION_WORLD, MODEL_MATRIX[3].xyz);
 		float ring_rank = fract(sin(dot(MODEL_MATRIX[3].xz - look_shift.xz, vec2(19.31, 71.87))) * 43758.5453);
+		if (grass_study && UV.x > 1.5) {
+			vec2 field_root = MODEL_MATRIX[3].xz - look_shift.xz;
+			float patch = trial_field(field_root / 5.0);
+			float rank = fract(ring_rank * 17.0);
+			VERTEX *= smoothstep(rank, rank + 0.07, 0.042 + 0.35 * patch * patch);
+			VERTEX.y *= 0.86 + 0.19 * fract(ring_rank * 9.0);
+		}
 		float ring_at = mix(grass_ring.x, grass_ring.y, ring_rank);
 		float ring_keep = 1.0 - smoothstep(ring_at - grass_ring.z, ring_at, ring_d);
 		float ring_grow = smoothstep(grass_ring_grow.x, grass_ring_grow.y, ring_d);
@@ -1140,6 +1149,18 @@ void fragment() {
 	// The underside the wind flips into view (grass_silver, off by default).
 	if (grass_blades && grass_silver.x > 0.0) tint = zs_silver_paint(tint, zs_silver_tuft(plant_root, grass_bow), smoothstep(0.15, 0.85, grass_along),
 		zs_silver_side(dFdx(world_position), dFdy(world_position), zs_camera_position - world_position, zs_wind_direction));
+	if (grass_blades && grass_study) {
+		if (UV.x < 1.5) {
+			float rib = texture(meadow_map, UV).r;
+			float near_blade = 1.0 - smoothstep(3.0, 12.0, distance(world_position, zs_camera_position));
+			tint *= 1.0 + (rib - 0.49) * 1.55 * near_blade;
+			tint *= mix(vec3(0.82, 0.91, 0.89), vec3(1.14, 1.09, 0.96), smoothstep(0.35, 0.98, UV.y));
+		} else if (UV.x < 3.5) {
+			vec2 oat = texture(meadow_map, vec2(UV.x - 2.0, (UV.y * 0.44 - 0.334) / 0.106)).gb;
+			if (oat.x < 0.32) discard;
+			tint = mix(tint, vec3(0.76, 0.54, 0.22), 0.43) * (0.67 + oat.y * 0.72);
+		}
+	}
 	if (plant_growth) tint *= mix(1.0, 0.62, zs_foliage_wet) * (1.0 + 0.16 * foliage_gust);
 	if (spruce_blue > 0.0 || spruce_paint > 0.0)
 		tint = zs_spruce_paint(tint, world_position - look_shift, tree_root, zs_spruce_luma(COLOR.rgb) / max(spruce_bake_luma, 1e-3), spruce_under, spruce_blue, spruce_paint, spruce_tone.zw, spruce_tone2, distance(world_position, zs_camera_position), spruce_var, spruce_g,
