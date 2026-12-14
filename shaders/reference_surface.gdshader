@@ -109,6 +109,9 @@ uniform float spruce_bake_luma = 1.0;
 // per-bough gradient and tone, 2 b micro-facets (the "<variant> canopy b" mesh,
 // its facets' tilt added to the light normal), 3 c dabs along the boughs.
 uniform int spruce_texture = 0;
+uniform bool spruce_needles = false;
+uniform bool spruce_bark = false;
+uniform sampler2D spruce_detail_map : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float spruce_texture_gain = 1.0;
 // x: the crown's value (1 as made, under 1 darker, the lit and shaded sides
 // alike); y: b's micro-facets folded into tone where they fade out (40 to
@@ -609,6 +612,16 @@ void vertex() {
 		UV.y = mix(UV.y, min(UV.y, flower_stubble), ripen_cut);
 	}
 	if (!flower_gone) {
+		if (spruce_needles) {
+			float close = 1.0 - smoothstep(34.0, 88.0, distance(MODEL_MATRIX[3].xyz, zs_camera_position));
+			if (UV2.y <= 0.0) {
+				VERTEX.xz = mix(VERTEX.xz, vec2(UV.x, UV2.x), 0.78 * close);
+			} else {
+				// Lift some tips and lower others while leaving their roots fixed.
+				float lift = fract(UV.y * 19.31) - 0.5;
+				VERTEX.y += UV2.y * UV.x * (0.32 * lift + 0.055) * close;
+			}
+		}
 		leaf_local = VERTEX;
 		if (earth_sides) {
 			float rim_top = UV.y > 0.5 ? UV.x : earth_sides_top;
@@ -1132,6 +1145,17 @@ void fragment() {
 		tint = zs_spruce_paint(tint, world_position - look_shift, tree_root, zs_spruce_luma(COLOR.rgb) / max(spruce_bake_luma, 1e-3), spruce_under, spruce_blue, spruce_paint, spruce_tone.zw, spruce_tone2, distance(world_position, zs_camera_position), spruce_var, spruce_g,
 			spruce_tier, spruce_tier2, zs_st_pixel(distance(world_position, zs_camera_position), PROJECTION_MATRIX[1][1], VIEWPORT_SIZE.y));
 	if (tree_sheen > 0.0) tint = zs_tree_sheen(tint, tree_sheen);
+	// Bark has no UV unwrap. Project along two axes of the unswayed wood.
+	if (spruce_bark && distance(world_position, zs_camera_position) < 58.0) {
+		vec3 local_n = normalize(transpose(mat3(MODEL_MATRIX)) * face_normal);
+		vec3 p = leaf_local * vec3(2.65, 1.55, 2.65);
+		vec3 plate = mix(texture(spruce_detail_map, p.xy).rgb,
+			texture(spruce_detail_map, p.zy + 0.38).rgb, smoothstep(0.25, 0.8, abs(local_n.x)));
+		vec3 wood = mix(vec3(0.93, 1.03, 1.14), vec3(1.33, 1.0, 0.73), plate.b);
+		wood = mix(wood, vec3(1.44, 1.94, 1.24), plate.g);
+		tint *= mix(wood * (0.16 + 2.05 * plate.r), vec3(1.0),
+			smoothstep(18.0, 58.0, distance(world_position, zs_camera_position)));
+	}
 	if (spruce_texture == 1 || spruce_texture == 3)
 		tint = zs_spruce_texture(tint, spruce_texture, UV, UV2, spruce_texture_gain, distance(world_position, zs_camera_position));
 	if (spruce_round > 0.0) {
@@ -1143,6 +1167,23 @@ void fragment() {
 		// light_bake): 1 on a lone bough tip with open air past it, toward 0 deep
 		// in the crown. The sun shines through the thin tips (light()).
 		spruce_tip = smoothstep(0.35, 0.85, COLOR.a);
+		if (spruce_needles && UV2.y > 0.0 && distance(world_position, zs_camera_position) < 96.0) {
+			float dist = distance(world_position, zs_camera_position);
+			// The sprays GLB stores lengthwise position, branch id, and
+			// signed distance from the spine. Skip the solid core and far tiers.
+			vec2 q = vec2(UV.x, UV2.x * 0.5 + 0.5);
+			vec2 tile = floor(fract(UV.y * vec2(7.39, 29.83)) * 2.0);
+			vec2 st = (tile + q * 0.94 + 0.03) * 0.5;
+			vec3 spray = textureGrad(spruce_detail_map, st, dFdx(q) * 0.47, dFdy(q) * 0.47).rgb;
+			float near = 1.0 - smoothstep(32.0, 96.0, dist);
+			float fringe = smoothstep(0.12, 0.76, abs(UV2.x));
+			if (spray.b < (0.16 + 0.62 * fringe) * near) discard;
+			float value = 0.32 + 1.46 * spray.r + 0.42 * spray.g;
+			vec3 hue = mix(vec3(0.75, 0.97, 1.13), vec3(1.39, 1.20, 0.75),
+				clamp(spray.g * 1.5 + 0.21 * UV.x + 0.1 * UV.y, 0.0, 1.0));
+			tint *= mix(vec3(1.0), hue * value, near);
+			spruce_tip = mix(spruce_tip, max(spruce_tip, spray.g + 0.35 * fringe), near);
+		}
 	}
 	// Order is palette -> autumn -> season -> char -> wet -> snow: rain still darkens a
 	// charred crown and snow still settles on it.
@@ -1256,6 +1297,7 @@ void fragment() {
 	if (earth_sides) contact = 1.0;
 	vec3 hemi = mix(zs_hemi_ground, zs_hemi_sky, light_normal.y * 0.5 + 0.5) * zs_hemi_energy / PI;
 	EMISSION = emissive_color + tint * hemi * contact;
+	if (spruce_bark) EMISSION += tint * hemi * (1.0 - smoothstep(18.0, 58.0, distance(world_position, zs_camera_position)));
 	vec3 spruce_olive = vec3(0.0);
 	if (spruce_round > 0.0) {
 		spruce_olive = zs_cool(zs_st_shade(spruce_tier.w), 1.0) * zs_spruce_luma(tint);
