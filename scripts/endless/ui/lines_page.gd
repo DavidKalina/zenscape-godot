@@ -47,7 +47,8 @@ func _fill(keep_sel: int) -> void:
 		if l.get("freestyle",false):
 			var start: Vector3 = l.at
 			rows.append({"id":l.id,"label":"Freestyle · %d pts" % l.best})
-			_notes.append("%d s  ·  %.1f km" % [roundi(l.duration),start.distance_to(at)/1000.0])
+			var combo := "combo %d  ·  " % l.best_combo if int(l.get("best_combo",-1)) >= 0 else ""
+			_notes.append(combo+"%d s  ·  %.1f km" % [roundi(l.duration),start.distance_to(at)/1000.0])
 			continue
 		var r := l.rows[0] as PackedFloat32Array
 		var far := Vector2(r[1]-at.x,r[3]-at.z).length()
