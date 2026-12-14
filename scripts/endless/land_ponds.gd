@@ -20,6 +20,7 @@ extends RefCounted
 ## A pond is a PackedFloat32Array: [centre x, centre z, radius, level,
 ## depth, lobe 2, phase 2, lobe 3, phase 3, lobe 5, phase 5, widest]
 ## with an optional wider bank for placed pools on rolling ground.
+## A placed lake may append island offset x, z and radius after the bank.
 
 ## The sea's level (LandField.SEA_Y; not preloaded, LandField preloads this).
 const SEA_Y := -40.0
@@ -148,6 +149,11 @@ static func at(p: PackedFloat32Array, x: float, z: float) -> Vector3:
 	var r := sqrt(dx*dx+dz*dz)
 	if r > far: return Vector3(INF,0.0,0.0)
 	var edge := edge_at(p,atan2(dz,dx))
+	if p.size() == 16:
+		var island := Vector2(dx-p[13],dz-p[14])
+		var angle := island.angle()
+		var inner := p[15]*(1.0+0.15*sin(2.0*angle)+0.08*cos(5.0*angle))-island.length()
+		if inner > r-edge: return Vector3(inner,edge+inner,edge)
 	return Vector3(r-edge,r,edge)
 
 ## The pond's radius toward angle `a`.
@@ -362,7 +368,7 @@ static func apply_chunk(field: Object, impl: Object, made: Dictionary, ps: Array
 ## The pond pass over LandField.grid's arrays.
 static func apply_grid(got: Dictionary, ps: Array, x0: float, z0: float, step: float, nx: int, nz: int, pad: int) -> void:
 	var hs: PackedFloat32Array = got.heights
-	var rs: PackedFloat32Array = got.river
+	var rs: PackedFloat32Array = got.get("river",PackedFloat32Array())
 	for p: PackedFloat32Array in ps:
 		var far := p[11]+REACH
 		var i0 := clampi(floori((p[0]-far-x0)/step)+pad,0,nx-1)
@@ -374,7 +380,7 @@ static func apply_grid(got: Dictionary, ps: Array, x0: float, z0: float, step: f
 				var e := at(p,x0+(i-pad)*step,z0+(j-pad)*step)
 				if e.x >= REACH: continue
 				var k := j*nx+i
-				if e.x < rs[k]: rs[k] = e.x
+				if not rs.is_empty() and e.x < rs[k]: rs[k] = e.x
 				if e.x < bank_width(p): hs[k] = carve(p,hs[k],e)
 	got.heights = hs
-	got.river = rs
+	if not rs.is_empty(): got.river = rs

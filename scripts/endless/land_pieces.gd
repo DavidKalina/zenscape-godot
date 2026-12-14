@@ -37,6 +37,7 @@ extends RefCounted
 ## Lifted less than this (m), the land is the map's own (river, trees).
 const LIFTED := 0.5
 
+var ponds: Array[PackedFloat32Array] = []
 var _script: Array = []
 var _cx := PackedFloat64Array()
 var _cz := PackedFloat64Array()
@@ -68,6 +69,7 @@ static func make(world: RefCounted) -> RefCounted:
 
 func _init(rows: Array) -> void:
 	for row: Dictionary in rows:
+		if row.has("pond"): ponds.append(row.pond)
 		var s: Script = row.piece
 		var at: Vector2 = row.get("at",Vector2.ZERO)
 		var h := deg_to_rad(float(row.get("heading",0.0)))
@@ -92,6 +94,15 @@ func _init(rows: Array) -> void:
 			lo = lo.min(w)
 			hi = hi.max(w)
 		_box.append_array([lo.x,lo.y,hi.x,hi.y])
+
+## Placed lakes cut the finished surface, after the pieces have lifted it.
+func ponds_in(x0: float, z0: float, x1: float, z1: float) -> Array:
+	var result := []
+	for p in ponds:
+		var r := p[11]+preload("res://scripts/endless/land_ponds.gd").REACH
+		if p[0]+r >= x0 and p[1]+r >= z0 and p[0]-r <= x1 and p[1]-r <= z1:
+			result.append(p)
+	return result
 
 ## How many pieces.
 func count() -> int:

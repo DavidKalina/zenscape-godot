@@ -37,6 +37,9 @@ func _make_map(_size: float, band: float, layout_seed: int, _shares: PackedFloat
 		 "level":rng.randf_range(64,72),"along":rng.randf_range(1.0,1.2)},
 		{"piece":meadow,"at":Vector2(-290,7570),"heading":rng.randf_range(157,175),
 		 "level":rng.randf_range(15,26),"across":0.56,"along":0.63,"tall":0.47}]
+	pieces.append(preload("res://scripts/endless/world/wilderness/hidden_lake.gd").row(layout_seed))
+	pieces.append_array(preload("res://scripts/endless/world/north_places.gd").rows(layout_seed))
+	pieces.append_array(preload("res://scripts/endless/world/south_places.gd").rows(layout_seed))
 	return ThreeMap.new(band)
 
 func _place_start() -> void:
