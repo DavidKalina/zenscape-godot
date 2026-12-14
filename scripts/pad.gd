@@ -105,6 +105,7 @@ const ACTIONS := {
 	"fly_lean_left":[["button",JOY_BUTTON_LEFT_SHOULDER]],
 	"fly_lean_right":[["button",JOY_BUTTON_RIGHT_SHOULDER]],
 	"fly_land":[["button",JOY_BUTTON_Y]],
+	"fly_glide":[["key",KEY_V],["button",JOY_BUTTON_LEFT_STICK]],
 	# In endless flight, held: the surge, spending the near misses' meter
 	# (scripts/endless/near_miss.gd). X is free in flight (eject went with
 	# the walker).

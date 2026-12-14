@@ -302,6 +302,8 @@ var plane: RefCounted
 var plane_figure: Node3D
 var chase: RefCounted
 var hand_landing := ManualLanding.new()
+var bush_plane := false
+var _start_parked := false
 ## Lift (scripts/endless/air_lift.gd): rising air along the paths places
 ## add to it, still air elsewhere; `air` is the plane's air callable.
 ## `--lift=0`: none, and the plane gets no air callable, as before.
@@ -645,6 +647,8 @@ func _ready() -> void:
 		elif arg == "--old-land": _ceiling_over = SkyPlane.CEILING-Field.SEA_Y
 		elif arg == "--climb=old": _climb_old = true
 		elif arg == "--no-title": _no_title = true
+		elif arg == "--bush-plane": bush_plane = true
+		elif arg == "--start-parked": _start_parked = true
 		elif arg == "--uncapped":
 			# No vsync and no cap, so the numbers' fps is the frame's cost.
 			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
@@ -730,7 +734,8 @@ func _ready() -> void:
 	if face_peak:
 		var to: Vector3 = peak.summit()
 		_heading = atan2(-(to.x-_start.x),-(to.z-_start.y))
-	var spots: Array = [] if _no_title or own_start else _menu_spots(face_peak)
+	var park_here := _start_parked and _has_arg("--at=") and replay == null and not own_start
+	var spots: Array = [] if park_here or (_no_title and not _start_parked) or own_start else _menu_spots(face_peak)
 	if not spots.is_empty():
 		_start = spots[0].at
 		_heading = float(spots[0].heading)
@@ -957,7 +962,7 @@ func _ready() -> void:
 	parry = Parry.new()
 	add_child(parry)
 	parry.setup(self)
-	if spots.is_empty(): _launch(Vector3(_start.x,_start_height(),_start.y),_heading)
+	if spots.is_empty(): _launch(Vector3(_start.x,_start_height(),_start.y),_heading,park_here)
 	else: _park_for_menu(spots)
 	if race != null and RivalRace.near_start_wanted(): race.place_near_start(self)
 	shops = ShopSites.new()
@@ -1069,6 +1074,7 @@ func _park_for_menu(spots: Array) -> void:
 	_heading = float(spot.heading)
 	if look != null and look.clouds != null and spot != spots[0]: look.clouds.clear_fog_at(_start)
 	_launch(Vector3(_start.x,field.height(_start.x,_start.y),_start.y),_heading,true)
+	if _start_parked: return
 	menu = MainMenu.new() if _has_arg("--menus=old") or ui_old() else TitleMenu.new(self)
 	menu.name = "MainMenu"
 	_hint.get_parent().add_child(menu)
@@ -1314,6 +1320,7 @@ func _launch(at: Vector3, heading: float, parked := false) -> void:
 	else:
 		plane.launch(at,heading,plane.cruise(),false)
 		if stage != null: _menu_done()
+	hand_landing.bush = bush_plane
 	hand_landing.begin(plane,parked)
 	hand_landing.land_most = FlightContact.LAND_MOST if plane.weighted else INF
 	near.reset()
@@ -1611,7 +1618,10 @@ func tick(delta: float) -> void:
 	_size_chase()
 	# On the wheels the chase stands off to the side, but not on the menu's
 	# takeoff: it comes round behind the plane and stays there.
-	chase.cine = Vector3(-1.25,0.0,0.3) if hand_landing.on_ground() and stage == null else Vector3.ZERO
+	chase.cine = Vector3.ZERO
+	if hand_landing.on_ground() and stage == null:
+		# Look over the grass and down the line of travel when steering.
+		chase.cine = Vector3(-0.28,-0.32,-0.12) if bush_plane else Vector3(-1.25,0.0,0.3)
 	chase.ground = hand_landing.on_ground()
 	_stop_note()
 	FrameLog.mark(&"ground_scale")
@@ -1936,7 +1946,7 @@ func _react(delta: float) -> void:
 	# Parked in the menu, the grass lies parted round the wheels.
 	# And round the eye circling it, so the blades at its feet lean out of
 	# its way rather than across the view.
-	if stage != null and stage.holding():
+	if (stage != null and stage.holding()) or (bush_plane and hand_landing.on_ground()):
 		var span := WorldScale.TOY_SPAN*ground_scale.size()
 		var at := Vector2(p.x,p.z)
 		react.part(at,span*PART_SPANS,PART_PUSH)
@@ -1969,8 +1979,19 @@ func _grass_at(x: float, z: float) -> float:
 ## (its tag says hold still).
 func _stop_note() -> void:
 	var words := ""
-	if hand_landing.phase == ManualLanding.STOPPED: words = "stopped  ·  Space boost to roll  ·  Shift again to back up"
+	if hand_landing.phase == ManualLanding.STOPPED:
+		words = "stopped  ·  Space boost to roll  ·  Shift again to back up"
+		if bush_plane and hand_landing.roll_metres > 0.0:
+			words = "rollout %.1f m" % hand_landing.roll_metres
+			if hand_landing.room < ManualLanding.MARGIN_REACH:
+				words += "  ·  %.1f m to edge" % hand_landing.room
 	elif hand_landing.phase == ManualLanding.ROLL and hand_landing.reversing: words = "backing up  ·  let go of Shift to stop"
+	elif bush_plane and hand_landing.gliding:
+		words = "gliding  ·  RT engine" if Pad.using_pad() else "gliding  ·  Space engine"
+	elif bush_plane and hand_landing.phase == ManualLanding.ROLL:
+		words = "drifting" if hand_landing.sliding else "rolling"
+		words += "  ·  %.0f km/h" % (hand_landing.roll_speed()*3.6)
+		words += "  ·  RT + pull to lift  ·  LT drift" if Pad.using_pad() else "  ·  Space + pull to lift  ·  Shift + turn to drift"
 	if race != null and race.phase == "count": words = ""
 	_stop_cue.text = words
 	_stop_cue.visible = words != "" and _hint.visible and stage == null
@@ -2196,6 +2217,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		else: _roll_asked = -1.0 if float(plane.bank) < -0.05 else 1.0
 	elif freestyle != null and event.is_action_pressed(&"fly_freestyle"): freestyle.toggle()
 	elif freestyle != null and event.is_action_pressed(&"fly_retry"): freestyle.retry()
+	elif bush_plane and event.is_action_pressed(&"fly_glide") and hand_landing.flying():
+		hand_landing.gliding = not hand_landing.gliding
 	elif Pad.pressed(event,&"fly_land"): _land_key()
 	elif Pad.pressed(event,&"fly_pace"): _next_pace()
 	elif Pad.pressed(event,&"map"): map_page.open_map()
