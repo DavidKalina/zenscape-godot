@@ -556,6 +556,7 @@ uniform int river_live_debug = 0;
 // level falls fast, easing to clear water where it runs level (a lake's
 // approach) and none on still water. 0 none.
 uniform float river_rush = 0.0;
+uniform bool river_study = false;
 // The streaks' sizes (m): across and along the flow, the broad ones (x, y)
 // and the fine ones (z, w); the tone's are four times the broad.
 uniform vec4 river_rush_size = vec4(0.95, 10.0, 0.34, 4.0);
@@ -1148,6 +1149,15 @@ void fragment() {
 	float r_ragged = (zs_noise(p.xz / 3.3) - 0.5) * 0.9 * (1.0 - smoothstep(0.5, 2.0, fp));
 	// How far outside the water's edge (m; negative in the water).
 	float r_out = r_s - r_w + r_ragged;
+	// Gravel bars pinch into the stream. Never extend water up the bank or
+	// shift the actual ground, and leave still lakes alone.
+	float stream = river_study ? r_here * (1.0 - step(river_lake_w, r_w)) * smoothstep(0.04, 0.38, length(river_flow)) : 0.0;
+	float shoal = 0.0;
+	if (stream > 0.0) {
+		float bar_noise = zs_tnoise(p.xz / 18.0 + 4.3) * 0.68 + zs_tnoise(p.xz / 5.4) * 0.32;
+		shoal = smoothstep(0.42, 0.78, bar_noise) * stream;
+		r_out += min(0.28 * r_w, 4.2) * shoal + stream * zs_fade(p.xz, 1.6, r_fp) * 0.65;
+	}
 	// The way out of the water over the ground (toward the nearer bank), for
 	// the banks in the mirror; taken here in uniform control flow.
 	float r_bd = r_s - r_w;
@@ -1773,6 +1783,11 @@ void fragment() {
 			damp_c = mix(1.0, 0.0, river_bank_grit);
 		}
 		bank_c = mix(bank_c, SAND_WET * 0.85, damp * 0.85 * damp_c);
+		if (stream > 0.0) {
+			vec3 gravel = mix(vec3(0.13, 0.115, 0.10), vec3(0.44, 0.42, 0.36), 0.45 + 0.5 * fine);
+			gravel *= (1.0 + 0.75 * cobbles - 0.45 * stones) * (1.0 - 0.55 * damp);
+			bank_c = mix(bank_c, gravel, 0.28 * stream + 0.7 * shoal);
+		}
 	}
 	lit_n = normalize(lit_n + vec3(-bank_tilt.x, 0.0, -bank_tilt.y) * banked + vec3(-sand_tilt.x, 0.0, -sand_tilt.y) * sandy * (1.0 - banked));
 
@@ -2197,6 +2212,17 @@ void fragment() {
 		// riffle, so the shallows' band never runs even.
 		float bars = mix(0.6, 1.45, ZS_EP_T(p.xz / 37.0 + 3.7));
 		float depth = min(d_in * river_depth.x * bars, river_depth.y) * (1.0 - 0.4 * rif * running);
+		// Shift the deep channel away from the bars. Keep the moving
+		// streaks in pools as mineral colour, reserving white for rapids.
+		float broken = smoothstep(0.025, 0.105, r_grade) * mix(0.23, 1.0, rif);
+		if (stream > 0.0) {
+			depth *= 1.0 - 0.63 * shoal;
+			float aerated = max(broken, live_white * 0.65) * smoothstep(0.2, 1.6, d_in);
+			live_foam *= mix(1.0, aerated * 0.36, stream);
+			rush_white *= mix(1.0, aerated, stream);
+			rush *= mix(1.0, aerated, stream);
+			tb *= mix(1.0, aerated, stream);
+		}
 		float low = river_low_sun.x > 0.0 ? 1.0 - smoothstep(river_low_sun.y, river_low_sun.z, zs_key_direction.y) : 0.0;
 		vec3 r_tint_sh = mix(river_tint_shallow, river_tint_low_sun, low);
 		vec3 column = mix(r_tint_sh, river_tint_mid, smoothstep(0.0, river_tint_depths.x, depth));
@@ -2233,6 +2259,17 @@ void fragment() {
 				caus = (ra * w0 + rb * (1.0 - w0)) * kc;
 			}
 			bed_c = bed_t * (ambient * 0.9 + key * (1.0 + caus * river_bed.z * 2.0));
+		}
+		if (stream > 0.0) {
+			// Linear mineral colours. Suspended silt masks the riverbed
+			// quickly at a grazing angle, leaving gravel in the shallows.
+			vec3 silt = mix(vec3(0.18, 0.245, 0.165), vec3(0.043, 0.163, 0.137), smoothstep(0.0, 1.45, depth));
+			silt = mix(silt, vec3(0.013, 0.076, 0.088), smoothstep(1.2, 4.5, depth));
+			silt *= 1.0 + 0.31 * (rush_fine - 0.5) + 0.18 * rif;
+			column = mix(column, silt * zs_palette_water, stream);
+			light = mix(light, (ambient + key * 0.86) * 1.65, stream);
+			seen *= exp(-stream * (0.83 * through + 0.48 * depth));
+			bed_c = mix(bed_c, bank_c * (ambient + key), stream * banked);
 		}
 		vec3 water = column * light * (vec3(1.0) - seen) + bed_c * seen;
 		dbg_b = depth;
@@ -2286,7 +2323,7 @@ void fragment() {
 			th = min(th, mix(1.05, mix(0.6, 0.4, tb), at_bank));
 			th = min(th, mix(1.05, 0.5, front));
 			vec3 fm = zs_river_foam(p.xz, dir, vspd, t, th, r_fp);
-			line = fm.x;
+			line = fm.x * mix(1.0, broken, stream);
 			// Streak lines on the running water (paler threads drifting down).
 			float streak = fm.y * river_streaks * smoothstep(0.15, 0.7, spd) * (1.0 - tb) * smoothstep(0.0, 2.0, d_in);
 			water = mix(water, column * light * 1.5 + vec3(0.02), streak * 0.3);
@@ -2351,6 +2388,7 @@ void fragment() {
 			// The pale line at the edge, lapping, broken; far off a soft rim.
 			float lap = river_edge * (0.6 + 0.4 * zs_tnoise(p.xz / 23.0)) * (0.85 + 0.15 * sin(t * 0.8 + zs_tnoise(p.xz * 0.15) * 6.2832)) + r_fp * 0.5;
 			line = (1.0 - smoothstep(0.0, lap, d_in)) * mix(0.25 + 0.3 * zs_tnoise(p.xz * 0.35 - dir * t * 0.3), 0.3, smoothstep(0.3, 1.5, r_fp));
+			line *= mix(1.0, 0.35 * broken, stream);
 			water = mix(water, white, line * 0.7);
 			skin = max(line, live_foam);
 		} else {
@@ -2407,6 +2445,7 @@ void fragment() {
 		float fres = river_fresnel.x + (1.0 - river_fresnel.x) * pow(1.0 - max(dot(eye, calm), 0.0), river_fresnel.y);
 		fres = clamp(fres * (1.0 + sl * river_slick.z), 0.0, 1.0);
 		fres *= 1.0 - river_paws.z * paw;
+		fres *= 1.0 - stream * (0.48 + 0.23 * broken);
 		vec3 disp = mix(zs_scene_to_display(water), sky, fres * (1.0 - skin) * (1.0 - pad));
 		// (The water look: the path off the calmer normal, broken into the
 		// facets of the full one that catch the sun, not soft white blobs.)

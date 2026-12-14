@@ -749,6 +749,7 @@ func _river_water(land_seed: int) -> void:
 	# are, laid flat. On where the world's paint asks it (Nahanni);
 	# --river-look=rush on any map, --river-look=mirror (or =old) without.
 	ground.set_shader_parameter("river_rush",1.0 if river_rush_wanted() else 0.0)
+	ground.set_shader_parameter("river_study","--river-study" in LaunchArgs.user_args())
 	for arg: String in LaunchArgs.user_args():
 		if arg.begins_with("--river-knob="):
 			ground.set_shader_parameter(arg.get_slice("=",1),str_to_var(arg.get_slice("=",2)))
