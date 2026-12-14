@@ -18,6 +18,7 @@ render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabl
 #include "res://shaders/weather_bow.gdshaderinc"
 
 uniform bool cloud_study = false;
+uniform bool cloud_lighting = false;
 uniform sampler2D cloud_light : filter_nearest, repeat_disable;
 uniform sampler2D cloud_shape : filter_nearest, repeat_disable;
 // The land's haze (scripts/endless/endless_look.gd FOG_*): begin, end (m),
@@ -103,6 +104,23 @@ void fragment() {
 		float sun_side = dot(normalize(rd.xz + 1e-4), normalize(sun.xz + 1e-4)) * 0.5 + 0.5;
 		vec3 under_col = mix(c_sun, UNDER_ROSE * max(c_sun.r, max(c_sun.g, c_sun.b)), UNDER_ROSE_SHARE);
 		lit += terms.z * under_col * UNDER_GAIN * zs_cloud_under * (1.0 - fog_share) * mix(0.55, 1.0, sun_side) * ZS_CUMULUS_LIT_SHARE;
+	}
+	if (cloud_lighting) {
+		// The march accumulates height and direct sunlight with the same
+		// opacity weights. Cool sheltered feet and keep lit crowns warm.
+		float height = clamp(b.z / cloud_a, 0.0, 1.0);
+		float exposed = smoothstep(0.12, 1.24, terms.y);
+		float foot = (1.0 - 0.65 * smoothstep(0.1, 0.92, height)) * (1.0 - exposed);
+		float day = zs_daylight * (1.0 - zs_weather.y) * (1.0 - fog_share);
+		lit *= mix(vec3(1.0), vec3(0.43, 0.69, 1.08), day * foot);
+		// Forward scattering peaks on translucent, sunlit fringes. Leave
+		// opacity alone so dense cloud still masks the solar disc.
+		float fringe = 1.0 - smoothstep(0.18, 0.99, cloud_a);
+		// Let the sun catch exposed folds inside an opaque silhouette too.
+		float scatter = (0.2 + lining) * fringe * (0.2 + 0.8 * exposed);
+		scatter += (0.08 + 0.36 * lining) * exposed * exposed;
+		vec3 silver = mix(c_sun, vec3(max(c_sun.r, max(c_sun.g, c_sun.b))), 0.42);
+		lit += silver * scatter * day * 2.8 * ZS_CUMULUS_LIT_SHARE;
 	}
 	lit *= mix(1.0, LIFT, zs_daylight) * mix(1.0, FOG_LIFT * fog_gain, fog_share);
 	float bright = clamp(terms.y / 0.95, 0.0, 1.0);

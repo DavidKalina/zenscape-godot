@@ -24,6 +24,7 @@ extends Node3D
 ##               read by shaders/endless_ground.gdshader and the sea's
 ##               `cloud_shade`).
 ##
+## --cloud-lighting includes --cloud-towers and changes the daylight composite.
 ## --cloud-towers adds offset crowns and breaks in the high layer.
 ## --cloud-formations includes --cloud-study and adds high banks, grouped
 ## towers and a drifting cirrus layer on the sky.
@@ -308,7 +309,9 @@ func _init() -> void:
 func setup(seed_value: int, sky: RefCounted, haze: Vector4, sun_scatter: float) -> void:
 	land_seed = seed_value
 	salt = (absi(hash(seed_value*7919+13))%100000)
-	towers = "--cloud-towers" in LaunchArgs.user_args()
+	var lighting := "--cloud-lighting" in LaunchArgs.user_args()
+	material.set_shader_parameter("cloud_lighting",lighting)
+	towers = lighting or "--cloud-towers" in LaunchArgs.user_args()
 	formations = towers or "--cloud-formations" in LaunchArgs.user_args()
 	cloud_study = formations or "--cloud-study" in LaunchArgs.user_args()
 	material.set_shader_parameter("cloud_study",cloud_study)
