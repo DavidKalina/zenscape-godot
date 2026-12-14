@@ -587,6 +587,8 @@ func _init(land_seed := 0, profile: RefCounted = null) -> void:
 		_native = true
 	else:
 		_impl = GDField.new(land_seed,k)
+	if ponds > 0.0 and world.id == "nahanni" and "--side-meadow" in preload("res://scripts/launch_args.gd").user_args():
+		Ponds.side_meadow(_impl,_pond_local)
 	tunnels = 0.0 if k.get("old_land",false) else Tunnels.wanted(float(world.layer("tunnels",0.0)))
 	if tunnels > 0.0 and Tunnels.test_wanted():
 		_tunnel_sites = [Tunnels.test_site(_impl,land_seed,world)]
@@ -1151,7 +1153,7 @@ func _pond(p: PackedFloat32Array, x: float, z: float, base: float, river: float)
 		_p_r = e.y
 		_p_w = e.z
 		_p_y = p[3]
-	return Ponds.carve(p,base,e) if e.x < Ponds.LIP.y else base
+	return Ponds.carve(p,base,e) if e.x < Ponds.bank_width(p) else base
 
 ## The placed curtains' shapes in this world (curtain_land.gd `shapes`), kept
 ## until the world or the layout file changes.
