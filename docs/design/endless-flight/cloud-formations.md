@@ -17,3 +17,9 @@ Local dawn comparisons are in `scratch/clouds/towers.html`. Headless import, 400
 Use `--cloud-lighting` for the tower study with cooler sheltered bases and stronger daylight through thin edges. Compare with `--cloud-towers`. The composite uses accumulated height, direct light and opacity from the existing march. It leaves opacity and cloud placement unchanged.
 
 Local slider at `scratch/clouds/lighting.html`. Headless import and 400-frame smoke passed. No known test breakage. Flight performance, temporal stability and weather transitions remain unverified.
+
+## Sunbeam study
+
+Use `--cloud-rays` in place of `--cloud-lighting`. A second transparent pass samples the current cloud shadow map along the view ray. Terrain depth, a flat sea plane and estimated cloud distance limit the path. Terrain does not cast volumetric shadows in this pass.
+
+Local comparisons in `scratch/clouds/rays.html` use seed 1 at 6.92 (default cover), 7.16 (1.85×) and 7.65 (1.65×). The green horizon at 7.16 also appears in the baseline. Import and 400-frame smoke passed. No known test breakage. Motion, weather transitions and the cost of 24 pairs of shadow samples per affected pixel remain unverified.

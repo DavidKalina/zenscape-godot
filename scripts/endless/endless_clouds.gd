@@ -24,6 +24,7 @@ extends Node3D
 ##               read by shaders/endless_ground.gdshader and the sea's
 ##               `cloud_shade`).
 ##
+## --cloud-rays adds shafts of light to --cloud-lighting.
 ## --cloud-lighting includes --cloud-towers and changes the daylight composite.
 ## --cloud-towers adds offset crowns and breaks in the high layer.
 ## --cloud-formations includes --cloud-study and adds high banks, grouped
@@ -220,6 +221,7 @@ var puff_lobes := true
 var cloud_study := false
 var formations := false
 var towers := false
+var rays: ShaderMaterial
 var sky_material: ShaderMaterial
 ## The sea's material (EndlessLook sets it): it reads the shade map with the
 ## square drawn this frame (`shade_square`), not the land's (--sea-shade=old).
@@ -309,7 +311,15 @@ func _init() -> void:
 func setup(seed_value: int, sky: RefCounted, haze: Vector4, sun_scatter: float) -> void:
 	land_seed = seed_value
 	salt = (absi(hash(seed_value*7919+13))%100000)
-	var lighting := "--cloud-lighting" in LaunchArgs.user_args()
+	if "--cloud-rays" in LaunchArgs.user_args():
+		rays = ShaderMaterial.new()
+		rays.shader = preload("res://shaders/endless_cloud_rays.gdshader")
+		rays.render_priority = RENDER_PRIORITY+1
+		rays.set_shader_parameter("cloud_shape",effect.resolved_b)
+		rays.set_shader_parameter("shadow_map",effect.shadow)
+		rays.set_shader_parameter("sea_y",Field.SEA_Y)
+		material.next_pass = rays
+	var lighting := rays != null or "--cloud-lighting" in LaunchArgs.user_args()
 	material.set_shader_parameter("cloud_lighting",lighting)
 	towers = lighting or "--cloud-towers" in LaunchArgs.user_args()
 	formations = towers or "--cloud-formations" in LaunchArgs.user_args()
@@ -1154,10 +1164,11 @@ func _fill() -> void:
 	_put4(p,176,Vector4(0.0,Effect.SHADOW_TEXELS,1.0 if weather_due else 0.0,1.0 if shade_due else 0.0))
 	_put4(p,148,Vector4(0.0 if shade_planes else 1.0,0.0,0.0,0.0))
 	_put_weather(p)
-	# The sea draws after this frame's passes: the square they leave in the map.
+	# Both transparent passes read the current frame's shadow map.
+	var now := shade_square if shade_due or _shade_drawn == Vector4.ZERO else _shade_drawn
 	if sea_material != null:
-		var now := shade_square if shade_due or _shade_drawn == Vector4.ZERO else _shade_drawn
 		sea_material.set_shader_parameter("shade_square",now if sea_shade_sync else Vector4.ZERO)
+	if rays != null: rays.set_shader_parameter("square",now)
 	# The land reads the shade map the frame after it is drawn.
 	if _shade_drawn != Vector4.ZERO: _publish_shade(true,key,_shade_drawn)
 	if shade_due: _shade_drawn = shade_square
