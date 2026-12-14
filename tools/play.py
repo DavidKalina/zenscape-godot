@@ -37,7 +37,8 @@ import tempfile
 from godot import ROOT, find_godot, run_import
 import native_stamp
 
-DEFAULT_SCENE = "res://studies/endless_flight.tscn"
+# The boot (studies/boot.gd): the loading screen, then the flight.
+DEFAULT_SCENE = "res://studies/boot.tscn"
 # Godot can report script-load failures while returning a zero exit status.
 FAILED = re.compile(r"SCRIPT ERROR:|ERROR: Failed to load")
 

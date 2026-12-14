@@ -591,6 +591,10 @@ var pause_menu: Control
 const NATIVE_3D := 0.75
 
 func _ready() -> void:
+	# Under the loading screen the build is cut into steps with a frame drawn
+	# between them (scripts/endless/boot_steps.gd); null headless, from a
+	# driver or a scene opened by path: straight through as before.
+	var boot := BootSteps.begin(self)
 	# Which hands are on it, the pad's or the keyboard's (Pad `note`): the
 	# rumble and the prompts follow it.
 	get_tree().root.window_input.connect(Pad.note)
@@ -679,6 +683,7 @@ func _ready() -> void:
 	# The placed sites' clears after it (moved with their sites), made here
 	# on the main thread before the land's workers ask (placed_list.gd).
 	PlacedSites.PlacedList.clears(world)
+	if boot != null: await boot.step("the land's shape")
 	field = Field.new(seed,world)
 	# --split-near-start: the start moved out of the nearest split
 	# mountain's lower mouth, heading in (scripts/endless/split_sites.gd).
@@ -733,6 +738,7 @@ func _ready() -> void:
 	if not spots.is_empty():
 		_start = spots[0].at
 		_heading = float(spots[0].heading)
+	if boot != null: await boot.step("the sky and the sea")
 	if EndlessLook.wanted():
 		look = EndlessLook.new()
 		add_child(look)
@@ -774,6 +780,7 @@ func _ready() -> void:
 	else:
 		_build_light()
 		_build_sea()
+	if boot != null: await boot.step("the land")
 	land = LandStream.new()
 	land.name = "Land"
 	add_child(land)
@@ -857,6 +864,7 @@ func _ready() -> void:
 		ghost_lines = GhostLines.new()
 		add_child(ghost_lines)
 		ghost_lines.setup(self)
+	if boot != null: await boot.step("the grass")
 	if look != null:
 		grass = EndlessGrass.new()
 		grass.setup(seed,look.ground)
@@ -901,15 +909,21 @@ func _ready() -> void:
 	# The land round the start first, so it starts over ground that stands.
 	var eye := Vector3(_start.x,_start_height(),_start.y)
 	camera.global_position = eye
+	if boot != null: await boot.step("the ground round you")
 	var took: float = land.prime(eye)
+	if boot != null: await boot.step("the arches")
 	arches.prime(eye)
+	if boot != null: await boot.step("the rocks")
 	rocks.prime(eye)
 	if towers != null: towers.prime(eye)
+	if boot != null: await boot.step("the ruins")
 	halls.prime(eye)
 	tunnels.prime(eye)
 	ice.prime(eye)
 	placed.prime(eye)
-	trees.prime(eye)
+	if boot != null: await boot.step("the trees")
+	if boot != null: await trees.prime_drawn(eye)
+	else: trees.prime(eye)
 	debris = FlightDebris.new()
 	debris.name = "Debris"
 	add_child(debris)
@@ -956,6 +970,7 @@ func _ready() -> void:
 	parry = Parry.new()
 	add_child(parry)
 	parry.setup(self)
+	if boot != null: await boot.step("the plane")
 	if spots.is_empty(): _launch(Vector3(_start.x,_start_height(),_start.y),_heading)
 	else: _park_for_menu(spots)
 	if race != null and RivalRace.near_start_wanted(): race.place_near_start(self)
@@ -995,6 +1010,7 @@ func _ready() -> void:
 		doors = HallDoors.new()
 		add_child(doors)
 		doors.setup(self,_start,_heading,seed)
+	if boot != null: await boot.step("the finds")
 	if Finds.wanted(seed):
 		way = preload("res://scripts/endless/way_towers.gd").new()
 		way.name = "WayTowers"
@@ -1021,7 +1037,9 @@ func _ready() -> void:
 		spindrift = PeakSpindrift.new()
 		add_child(spindrift)
 		spindrift.setup(self,peak,Callable(field,"height"),towers,seed,Field.SEA_Y)
+	if boot != null: await boot.step("the meadow")
 	if grass != null and grass.enabled: grass.prime(camera.global_position,-camera.global_basis.z)
+	if boot != null: boot.finish()
 	walk_ready = true
 	print("endless flight: seed %d, the land stood in %.2f s (%d chunks)%s" % [seed,took,int(land.counts().standing),"" if world.id == WorldProfile.PLAYS else ", world "+str(world.id)])
 	if stage == null and get_tree().current_scene == self and DisplayServer.get_name() != "headless": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

@@ -476,6 +476,19 @@ func _ground(eye: Vector3) -> void:
 	else:
 		_ground_task = WorkerThreadPool.add_task(func() -> void: _ground_image = ground_image(land_seed,corner),false,"Cloud ground map")
 
+## The first ground map round `eye` begun on a worker, so the first `step`
+## doesn't make it on the main thread (the loading screen: scripts/endless/boot_steps.gd).
+func warm(eye: Vector3) -> void:
+	if ground_at.w >= 0.5 or _ground_task >= 0: return
+	var texel := GROUND_SIDE/GROUND_TEXELS
+	var corner := ((Vector2(eye.x,eye.z)-Vector2.ONE*GROUND_SIDE*0.5)/texel).floor()*texel
+	_ground_next = Vector4(corner.x,corner.y,GROUND_SIDE,1.0)
+	_ground_task = WorkerThreadPool.add_task(func() -> void: _ground_image = ground_image(land_seed,corner),false,"Cloud ground map")
+
+## True while the map `warm` began is still being made.
+func warming() -> bool:
+	return _ground_task >= 0 and not WorkerThreadPool.is_task_completed(_ground_task)
+
 func _take_ground() -> void:
 	if _ground_image == null: return
 	_ground_cpu = _ground_image
