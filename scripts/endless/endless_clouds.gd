@@ -24,7 +24,8 @@ extends Node3D
 ##               read by shaders/endless_ground.gdshader and the sea's
 ##               `cloud_shade`).
 ##
-## --cloud-rays adds shafts of light to --cloud-lighting.
+## Default is --cloud-rays (all stages). Use --cloud-classic for the
+## original clouds or select an earlier stage for comparison.
 ## --cloud-lighting includes --cloud-towers and changes the daylight composite.
 ## --cloud-towers adds offset crowns and breaks in the high layer.
 ## --cloud-formations includes --cloud-study and adds high banks, grouped
@@ -311,7 +312,10 @@ func _init() -> void:
 func setup(seed_value: int, sky: RefCounted, haze: Vector4, sun_scatter: float) -> void:
 	land_seed = seed_value
 	salt = (absi(hash(seed_value*7919+13))%100000)
-	if "--cloud-rays" in LaunchArgs.user_args():
+	var args := LaunchArgs.user_args()
+	var earlier := "--cloud-classic" in args or "--cloud-study" in args or "--cloud-formations" in args \
+		or "--cloud-towers" in args or "--cloud-lighting" in args
+	if not earlier or "--cloud-rays" in args:
 		rays = ShaderMaterial.new()
 		rays.shader = preload("res://shaders/endless_cloud_rays.gdshader")
 		rays.render_priority = RENDER_PRIORITY+1
@@ -319,11 +323,11 @@ func setup(seed_value: int, sky: RefCounted, haze: Vector4, sun_scatter: float) 
 		rays.set_shader_parameter("shadow_map",effect.shadow)
 		rays.set_shader_parameter("sea_y",Field.SEA_Y)
 		material.next_pass = rays
-	var lighting := rays != null or "--cloud-lighting" in LaunchArgs.user_args()
+	var lighting := rays != null or "--cloud-lighting" in args
 	material.set_shader_parameter("cloud_lighting",lighting)
-	towers = lighting or "--cloud-towers" in LaunchArgs.user_args()
-	formations = towers or "--cloud-formations" in LaunchArgs.user_args()
-	cloud_study = formations or "--cloud-study" in LaunchArgs.user_args()
+	towers = lighting or "--cloud-towers" in args
+	formations = towers or "--cloud-formations" in args
+	cloud_study = formations or "--cloud-study" in args
 	material.set_shader_parameter("cloud_study",cloud_study)
 	collar.read_flags()
 	celestial = sky

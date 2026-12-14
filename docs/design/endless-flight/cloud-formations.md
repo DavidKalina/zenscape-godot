@@ -1,6 +1,8 @@
 # Wilderness cloud formations
 
-Run `python3 tools/play.py --no-pull -- --no-title --world=wilderness --seed=1 --at=696,449 --hour=15.65 --day=0 --cloud-formations`. Use `--cloud-study` alone for the previous pass or omit both for stock.
+The default includes all stages through sunbeams. `--cloud-rays` selects the same result explicitly. Use `--cloud-lighting` for the same formations without shafts or `--cloud-classic` for the original clouds.
+
+Run `python3 tools/play.py --no-pull -- --no-title --world=wilderness --seed=1 --at=696,449 --hour=15.65 --day=0 --cloud-formations`. Use `--cloud-study` alone for the previous pass or omit both for the full version.
 
 The CPU and march shader reshape broad cells into banks and clustered towers. Low recipes stay unchanged. Cirrus is a drifting sky layer that fades out at altitude. The extra sky noise and larger volumes have no measured frame cost yet.
 
