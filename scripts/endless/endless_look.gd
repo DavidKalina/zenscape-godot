@@ -447,6 +447,7 @@ func setup(land_seed: int) -> void:
 	# per-pixel hashes (er_tnoise, zs_tnoise).
 	ground.set_shader_parameter("er_noise_tex",load("res://assets/textures/land_noise_3d.png"))
 	ground.set_shader_parameter("zs_noise_tex",load("res://assets/textures/land_noise_2d.png"))
+	ground.set_shader_parameter("terrain_trial",not "--no-terrain-materials" in LaunchArgs.user_args())
 	ground.set_shader_parameter("old_rock","--old-rock" in LaunchArgs.user_args())
 	# The land painted simpler from well above (endless_ground `far_simple`):
 	# --far-paint=full keeps the whole paint at every height, --far-paint=a,b

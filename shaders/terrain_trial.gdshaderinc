@@ -1,4 +1,4 @@
-// --terrain-materials. The turf and both blade distances share the same
+// Endless flight defaults on unless --no-terrain-materials is set. The turf and both blade distances share the same
 // damp hollows and straw patches, sampled at the plant root in metres.
 uniform bool terrain_trial = false;
 
