@@ -28,7 +28,6 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 #define EP_FLOWER_FIELDS
 #include "res://shaders/endless_patch.gdshaderinc"
 #include "res://shaders/endless_rock.gdshaderinc"
-#include "res://shaders/nahanni_limestone.gdshaderinc"
 
 // zs_noise's paint twin from a baked lattice (tools/bake_land_noise.py,
 // assets/textures/land_noise_2d.png, 256 cells a side, tiling): one filtered
@@ -1865,10 +1864,6 @@ void fragment() {
 			bank_c *= 1.0 + gravel * chips * 0.55;
 		}
 	}
-	float rock_roughness = 0.82;
-	if (limestone_mode > 0 && rocky > 0.002 && fp3 < 8.0) {
-		limestone_surface(p, n, fp3, rocky, rock, lit_n, rock_roughness);
-	}
 	vec3 albedo = mix(grass, rock, rocky);
 	// High ground above the grass: scree, lichened stone and short turf in
 	// patches, more stone the higher; in on the tufts' own thinning (alpine).
@@ -1976,7 +1971,7 @@ void fragment() {
 	ALBEDO = (albedo + ps_glit * snowy * ps_on) * (1.0 - shaded) * horizon.x;
 	// (The bank's damp band with grit: dull, not a wet sheen.)
 	float wet_sand = max(sandy * smoothstep(0.7, 0.0, over) * step(-0.5, over) * mix(1.0, 0.45, sand_grit), damp * banked * mix(1.0, 0.25, river_bank_grit));
-	ROUGHNESS = mix(mix(mix(mix(0.92, rock_roughness, rocky), 0.6, snowy), 0.35, wet_sand), 0.4, pk.y);
+	ROUGHNESS = mix(mix(mix(mix(0.92, 0.82, rocky), 0.6, snowy), 0.35, wet_sand), 0.4, pk.y);
 	ROUGHNESS = mix(ROUGHNESS, pt_rw.x, pt_rw.y);
 	SPECULAR = mix(mix(0.25, 0.35, rocky), 0.5, max(max(snowy, wet_sand), pk.y)) * (1.0 - shaded) * horizon.x;
 	if (soak > 0.0) {

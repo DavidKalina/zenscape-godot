@@ -466,11 +466,6 @@ func setup(land_seed: int) -> void:
 	for a in LaunchArgs.user_args():
 		if a.begins_with("--land-skip="): ground.set_shader_parameter("grass_skip",2 if a.get_slice("=",1) == "show" else clampi(int(a.get_slice("=",1)),0,1))
 	ground.set_shader_parameter("rock_erosion_tex",load("res://assets/textures/endless_rock_erosion.png"))
-	for a: String in LaunchArgs.user_args():
-		if a in ["--limestone=paint","--limestone=natural"]:
-			var variant_name := a.get_slice("=",1)
-			ground.set_shader_parameter("limestone_tex",load("res://assets/textures/limestone_%s.png" % variant_name))
-			ground.set_shader_parameter("limestone_mode",2 if variant_name == "natural" else 1)
 	# --rock-look=old: the rock before the rich and shape rounds
 	# (rock-polish-handoff.md); the land still bakes its shape unless --rock-shape=0.
 	if "--rock-look=old" in LaunchArgs.user_args():
@@ -754,7 +749,11 @@ func _river_water(land_seed: int) -> void:
 	# are, laid flat. On where the world's paint asks it (Nahanni);
 	# --river-look=rush on any map, --river-look=mirror (or =old) without.
 	ground.set_shader_parameter("river_rush",1.0 if river_rush_wanted() else 0.0)
-	ground.set_shader_parameter("river_study","--river-study" in LaunchArgs.user_args())
+	var silt := float(WorldProfile.current().paint.get("river_silt",0.0)) > 0.0
+	for arg: String in LaunchArgs.user_args():
+		if arg == "--river-study": silt = true
+		elif arg in ["--no-river-study","--river-look=old","--river-look=mirror"]: silt = false
+	ground.set_shader_parameter("river_study",silt)
 	for arg: String in LaunchArgs.user_args():
 		if arg.begins_with("--river-knob="):
 			ground.set_shader_parameter(arg.get_slice("=",1),str_to_var(arg.get_slice("=",2)))
