@@ -1189,6 +1189,8 @@ void fragment() {
 	float r_rise = p.y - river.z;
 	float r_steep = 1.0 - smoothstep(river_wall.x, river_wall.y, n.y);
 	wet *= 1.0 - r_steep * smoothstep(river_wall.z - 0.08, river_wall.z + 0.08, r_rise);
+	// Blend the painted water out before it climbs a boulder's lower facets.
+	wet *= 1.0 - stream * (1.0 - smoothstep(0.65, 0.96, n.y)) * smoothstep(0.03, 0.7, r_rise);
 	// How far into its mouth (0 upstream, 1 at the sea's level).
 	float r_mouth = r_here * river_mouth_blend * (1.0 - smoothstep(0.0, river_mouth_rise, river.z - sea_y));
 	// It takes on the sea's look over twice that, so the colour turns slowly.
@@ -2222,7 +2224,15 @@ void fragment() {
 		float broken = smoothstep(0.025, 0.105, r_grade) * mix(0.23, 1.0, rif);
 		if (stream > 0.0) {
 			depth *= 1.0 - 0.63 * shoal;
+			// Break long ribbons into drifting patches. A second, smaller
+			// pattern erodes their edges and fades when seen from altitude.
+			vec2 drift = p.xz - dir * t * 1.35;
+			float churn = zs_fade(drift, 1.7, r_fp) + 0.68 * zs_fade(drift + dir * t * 0.44, 0.46, r_fp);
+			float flecks = smoothstep(0.08, 0.35, churn);
 			float aerated = max(broken, live_white * 0.65) * smoothstep(0.2, 1.6, d_in);
+			float contact = smoothstep(0.08, 0.5, r_rise) * (1.0 - smoothstep(0.5, 1.25, r_rise));
+			rush_white *= mix(1.0, 0.08 + 0.82 * flecks, stream);
+			live_foam = max(live_foam, stream * contact * flecks);
 			live_foam *= mix(1.0, aerated * 0.36, stream);
 			rush_white *= mix(1.0, aerated, stream);
 			rush *= mix(1.0, aerated, stream);
@@ -2268,12 +2278,12 @@ void fragment() {
 		if (stream > 0.0) {
 			// Linear mineral colours. Suspended silt masks the riverbed
 			// quickly at a grazing angle, leaving gravel in the shallows.
-			vec3 silt = mix(vec3(0.18, 0.245, 0.165), vec3(0.043, 0.163, 0.137), smoothstep(0.0, 1.45, depth));
+			vec3 silt = mix(vec3(0.126, 0.225, 0.19), vec3(0.023, 0.128, 0.123), smoothstep(0.0, 1.45, depth));
 			silt = mix(silt, vec3(0.013, 0.076, 0.088), smoothstep(1.2, 4.5, depth));
-			silt *= 1.0 + 0.31 * (rush_fine - 0.5) + 0.18 * rif;
+			silt *= 1.0 + 0.18 * (rush_fine - 0.5) + 0.14 * rif + 0.29 * zs_fade(p.xz - dir * t, 2.7, r_fp);
 			column = mix(column, silt * zs_palette_water, stream);
 			light = mix(light, (ambient + key * 0.86) * 1.65, stream);
-			seen *= exp(-stream * (0.83 * through + 0.48 * depth));
+			seen *= exp(-stream * (1.35 * through + 0.64 * depth));
 			bed_c = mix(bed_c, bank_c * (ambient + key), stream * banked);
 		}
 		vec3 water = column * light * (vec3(1.0) - seen) + bed_c * seen;
@@ -2450,7 +2460,7 @@ void fragment() {
 		float fres = river_fresnel.x + (1.0 - river_fresnel.x) * pow(1.0 - max(dot(eye, calm), 0.0), river_fresnel.y);
 		fres = clamp(fres * (1.0 + sl * river_slick.z), 0.0, 1.0);
 		fres *= 1.0 - river_paws.z * paw;
-		fres *= 1.0 - stream * (0.48 + 0.23 * broken);
+		fres *= 1.0 - stream * (0.55 + 0.21 * broken);
 		vec3 disp = mix(zs_scene_to_display(water), sky, fres * (1.0 - skin) * (1.0 - pad));
 		// (The water look: the path off the calmer normal, broken into the
 		// facets of the full one that catch the sun, not soft white blobs.)
