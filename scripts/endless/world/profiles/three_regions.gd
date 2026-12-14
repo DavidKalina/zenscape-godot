@@ -23,7 +23,20 @@ func _region_list() -> Array:
 	return [{"id":"wilderness","share":1.0,"start":true},
 		{"id":"nahanni","share":1.0},{"id":"amberlands","share":1.0}]
 
-func _make_map(_size: float, band: float, _layout_seed: int, _shares: PackedFloat32Array) -> RefCounted:
+func _make_map(_size: float, band: float, layout_seed: int, _shares: PackedFloat32Array) -> RefCounted:
+	if "--pieces=0" in LaunchArgs.user_args(): return ThreeMap.new(band)
+	# Extend the Wilderness carpet up to the benches below the snow.
+	regions[0].paint["alpine_lift"] = 60.0
+	regions[0].paint.ground["alpine_lift"] = 60.0
+	# Opposing shelves leave the low north-south flight path open.
+	var meadow := preload("res://scripts/endless/world/wilderness/high_meadow.gd")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = layout_seed
+	pieces = [
+		{"piece":meadow,"at":Vector2(-835,7600),"heading":rng.randf_range(-10,6),
+		 "level":rng.randf_range(64,72),"along":rng.randf_range(1.0,1.2)},
+		{"piece":meadow,"at":Vector2(-290,7570),"heading":rng.randf_range(157,175),
+		 "level":rng.randf_range(15,26),"across":0.56,"along":0.63,"tall":0.47}]
 	return ThreeMap.new(band)
 
 func _place_start() -> void:

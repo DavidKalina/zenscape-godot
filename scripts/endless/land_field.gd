@@ -1258,6 +1258,7 @@ func _piece_shape(s: Dictionary, x: float, z: float) -> Dictionary:
 	var keep_m := _m_on
 	var keep_p := _p_on
 	var got := _piece(Vector2(float(s.height),float(s.meadow)),x,z)
+	s.meadow = got.y
 	if absf(float(_pieces.last_lift)) <= LandPieces.LIFTED:
 		_m_on = keep_m
 		_p_on = keep_p
@@ -1307,7 +1308,9 @@ func _peak_shape(s: Dictionary, x: float, z: float) -> Dictionary:
 ## The river's water level (world y) where a point is on a river's water,
 ## else NAN.
 func river_y(x: float, z: float) -> float:
-	if _pieces != null and _pieces.reaches(x,z) and absf(float(_pieces.rise(x,z))) > LandPieces.LIFTED: return NAN
+	if _pieces != null and _pieces.reaches(x,z):
+		sample(x,z)
+		if absf(float(_pieces.last_lift)) > LandPieces.LIFTED: return NAN
 	if _isles != null and _isles.reaches(x,z):
 		sample(x,z)
 		if _m_on and not _p_on: return NAN
