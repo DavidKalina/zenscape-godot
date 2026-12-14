@@ -367,6 +367,7 @@ var traffic: Node
 var race: Node
 ## Ghost lines (on unless --ghost-lines=0; scripts/endless/ghost_lines.gd), or null.
 var ghost_lines: Node
+var freestyle: Control
 ## Others flying past that the grass, trees, water and birds react to for the
 ## look only (scripts/endless/passers.gd; the ghost line's ghost puts itself).
 var passers := preload("res://scripts/endless/passers.gd").new()
@@ -1213,6 +1214,9 @@ func _build_ui() -> void:
 	if ui_old() or _has_arg("--landing=old"): summary = preload("res://scripts/endless/landing_summary.gd").new(self)
 	else: summary = preload("res://scripts/endless/ui/landing_slip.gd").new(self)
 	layer.add_child(summary)
+	if ghost_lines != null:
+		freestyle = preload("res://scripts/endless/freestyle.gd").new(self)
+		layer.add_child(freestyle)
 	if ui_old() or _has_arg("--logbook=old"): logbook = preload("res://scripts/endless/logbook_view.gd").new(self)
 	else: logbook = preload("res://scripts/endless/ui/logbook_book.gd").new(self)
 	layer.add_child(logbook)
@@ -1590,6 +1594,7 @@ func tick(delta: float) -> void:
 	FrameLog.mark(&"figure")
 	_events = events
 	tallies.step(delta,self,events)
+	if freestyle != null and freestyle.active: freestyle.step(delta,events)
 	FrameLog.mark(&"tallies")
 	summary.step(delta)
 	FrameLog.mark(&"summary")
@@ -2189,6 +2194,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		else: _roll_asked = -1.0 if float(plane.bank) < -0.05 else 1.0
+	elif freestyle != null and event.is_action_pressed(&"fly_freestyle"): freestyle.toggle()
+	elif freestyle != null and event.is_action_pressed(&"fly_retry"): freestyle.retry()
 	elif Pad.pressed(event,&"fly_land"): _land_key()
 	elif Pad.pressed(event,&"fly_pace"): _next_pace()
 	elif Pad.pressed(event,&"map"): map_page.open_map()
@@ -2199,7 +2206,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F1: _hud.visible = not _hud.visible
 			KEY_F2: _next_scale()
 			KEY_F3: _next_preset()
-			KEY_R: respawn()
+			KEY_R:
+				if freestyle != null and freestyle.active: freestyle.retry()
+				else: respawn()
 			KEY_P: _next_pace()
 			KEY_T:
 				if look != null: look.next_hour()

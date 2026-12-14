@@ -29,15 +29,26 @@ func setup(game: Node) -> void:
 func _fill(keep_sel: int) -> void:
 	var g: Node = host.get("ghost_lines")
 	_lines = (g.lines as Array).duplicate() if g != null else []
+	if host.get("freestyle") != null: _lines.append_array(host.freestyle.starts())
 	# The player's first, newest first; then the samples.
+	var modified := {}
+	for l: Dictionary in _lines:
+		if not l.sample and l.has("path"): modified[l.id] = FileAccess.get_modified_time(l.path)
 	_lines.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if bool(a.sample) != bool(b.sample): return not bool(a.sample)
-		return str(a.id) > str(b.id) if not bool(a.sample) else str(a.id) < str(b.id))
+		if a.sample: return str(a.id) < str(b.id)
+		if modified.get(a.id,0) == modified.get(b.id,0): return str(a.id) > str(b.id)
+		return int(modified.get(a.id,0)) > int(modified.get(b.id,0)))
 	_lines = _lines.slice(0,MOST)
 	rows = []
 	_notes = []
 	var at: Vector3 = host.plane.position
 	for l: Dictionary in _lines:
+		if l.get("freestyle",false):
+			var start: Vector3 = l.at
+			rows.append({"id":l.id,"label":"Freestyle · %d pts" % l.best})
+			_notes.append("%d s  ·  %.1f km" % [roundi(l.duration),start.distance_to(at)/1000.0])
+			continue
 		var r := l.rows[0] as PackedFloat32Array
 		var far := Vector2(r[1]-at.x,r[3]-at.z).length()
 		var best: int = g.best_of(str(l.id))
@@ -65,7 +76,8 @@ func pick(i: int) -> void:
 	var menu := get_parent()
 	closed.emit()
 	if menu != null and menu.has_method("resume"): menu.resume()
-	g.choose(id)
+	if _lines[i].get("freestyle",false): host.freestyle.choose(id)
+	else: g.choose(id)
 
 func back() -> void:
 	closed.emit()
@@ -92,7 +104,8 @@ func other_input(event: InputEvent) -> bool:
 		queue_redraw()
 		return true
 	_armed = ""
-	if host.get("ghost_lines").remove(id): _fill(sel)
+	var keeper: Node = host.freestyle if l.get("freestyle",false) else host.ghost_lines
+	if keeper.remove(id): _fill(sel)
 	return true
 
 func _draw() -> void:
@@ -104,7 +117,7 @@ func _draw() -> void:
 	var y := slip.position.y+8.0*s
 	Kit.head(self,slip,y,s,"Lines",30.0,0.0,38.0,a)
 	y += 30.0*s
-	var hint := "Pick a line to chase: you start beside its plane." if not _lines.is_empty() else "No lines here yet. In flight, Y or D-pad up starts one."
+	var hint := "Retry a freestyle run or chase a ghost line." if not _lines.is_empty() else "U / D-pad down starts a run. Y / D-pad up records a ghost."
 	Kit.text(self,Kit.MED,hint,Vector2(slip.position.x+22.0*s,y+9.0*s),12.0,s,0.06,Kit.LAND,0.0,a*0.8)
 	y += 24.0*s
 	draw_rows(slip,y,s,30.0,15.0,42.0,a)
@@ -113,4 +126,4 @@ func _draw() -> void:
 		var r := _rects[i]
 		var armed := str(_lines[i].id) == _armed
 		Kit.text(self,Kit.MED,"press again to delete" if armed else str(_notes[i]),Vector2(slip.end.x-24.0*s,r.get_center().y),12.0,s,0.06,Kit.CREAM if i == sel else Kit.LAND,1.0,a*0.85)
-	draw_footer([P_SELECT,["Enter","A","chase"],["Del","X","delete"],P_BACK],s)
+	draw_footer([P_SELECT,["Enter","A","fly"],["Del","X","delete"],P_BACK],s)

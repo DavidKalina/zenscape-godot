@@ -111,6 +111,8 @@ const ACTIONS := {
 	"fly_surge":[["key",KEY_B],["button",JOY_BUTTON_X]],
 	# In endless flight, pressed: the next pace preset (scripts/flight_pace.gd).
 	# The d-pad's right is free in flight (the walker's shove went with him).
+	"fly_freestyle":[["key",KEY_U],["button",JOY_BUTTON_DPAD_DOWN]],
+	"fly_retry":[["key",KEY_I],["button",JOY_BUTTON_DPAD_LEFT]],
 	"fly_pace":[["key",KEY_P],["button",JOY_BUTTON_DPAD_RIGHT]],
 	"fly_camera":[["button",JOY_BUTTON_RIGHT_STICK]],
 	# In endless flight, held on a bracketed traffic plane: challenge it to

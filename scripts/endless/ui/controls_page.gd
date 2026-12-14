@@ -29,6 +29,8 @@ const LINES := [
 	{"label":"Knife edge","keys":"Q E","actions":["fly_lean_left","fly_lean_right"],"note":"hold"},
 	{"label":"Flaps, land","keys":"F","actions":["fly_land"]},
 	{},
+	{"label":"Start / leave run","actions":["fly_freestyle"]},
+	{"label":"Retry run","actions":["fly_retry"]},
 	{"label":"Photo mode","keys":"O","actions":["photo"]},
 	{"label":"Logbook","keys":"J"},
 	{"label":"Map","keys":"M","actions":["map"]},
