@@ -540,6 +540,9 @@ func setup(land_seed: int, ground_material: ShaderMaterial = null) -> void:
 	grass_study = "--grass-study" in LaunchArgs.user_args()
 	if grass_study:
 		_sets.grass["meadow_map"] = load("res://assets/textures/meadow_grass.png")
+	if "--wind-study" in LaunchArgs.user_args():
+		for tier in [_sets.grass, _sets.far, _sets.ground]:
+			tier["grass_wind_study"] = true
 	_sets.grass["terrain_trial"] = terrain_materials
 	_sets.far["terrain_trial"] = terrain_materials
 	var stock := {"share":share,"tall":tall,"flowers":flowers}

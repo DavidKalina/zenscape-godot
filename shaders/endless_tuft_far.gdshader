@@ -163,6 +163,9 @@ void vertex() {
 		swell_s = zs_sheen_field_here(root.xz, sheen_fp, swell.x, wind_h);
 		if (grass_sheen.x > 0.0) sheen = mix(vec3(1.0), zs_sheen_tone(swell_s * swell.z, root.xz, CAMERA_POSITION_WORLD, ring_d, zs_key_irradiance), smoothstep(grass_sheen.y, grass_sheen.z, ring_d));
 	}
+	if (grass_wind_study && swell.x > 0.0 && ring_keep > 0.0) {
+		sheen *= zs_wind_study_tone(swell_s * swell.x, root - CAMERA_POSITION_WORLD);
+	}
 	// Grass that blows as one (grass_swell): the tuft itself bends over on the
 	// swell the colour rides, with a slow sway of its own round that lean, so
 	// the light comes from the blades moving and isn't a wash over still ones.

@@ -318,7 +318,7 @@ varying float grass_along;
 // The share rides in grass_along, which caps (no blades, no flowers) leave
 // free: Metal allows 31 varyings and this shader sits at the limit.
 uniform float underglow = 0.0;
-varying float grass_bow;
+varying vec2 grass_bend; // x bow, y signed wind swell
 varying float inversion_transmit;
 // Fire, written per instance by GardenView.set_object_fire: (char, burn).
 uniform bool instance_fire_enabled = false;
@@ -677,7 +677,8 @@ void vertex() {
 				COLOR.rgb = zs_flower_palette(COLOR.rgb, zs_palette_grass / ZS_GRASS_SOURCE, flower_palette_pull);
 			}
 		}
-		grass_bow = 0.0;
+		grass_bend.x = 0.0;
+		grass_bend.y = 0.0;
 		vec2 grass_tilt = vec2(0.0);
 		float react_lay = 0.0;
 		char_state = instance_fire_enabled ? INSTANCE_CUSTOM.rg : object_fire;
@@ -777,7 +778,7 @@ void vertex() {
 			vec2 comb_push = vec2(0.0);
 			if (grass_blades) {
 				// Bowed blades pale and tip their soft-mass normal downwind (grass_look).
-				grass_bow = breeze_bow;
+				grass_bend.x = breeze_bow;
 				// Grass that blows as one (zs_grass_lean): the whole field combed
 				// downwind, swelling on the far tufts' swell (same lean, so the
 				// rings meet), each tuft swaying slowly round it.
@@ -786,9 +787,10 @@ void vertex() {
 					vec2 comb_h = zs_wind_here(root);
 					float comb_swell = zs_wind_swell_here(comb_h);
 					float comb = zs_sheen_field_here(root, 0.0, comb_swell, comb_h);
+					grass_bend.y = comb * comb_swell;
 					float comb_sway = sin(zs_motion_time * 1.5 + dot(root, zs_wind_direction) * 0.14 + phase);
 					comb_push = zs_wind_direction * zs_grass_lean * comb_swell * (0.45 + 0.55 * comb + 0.14 * comb_sway) * bend * sway_shape.y * instance_scale;
-					grass_bow = max(grass_bow, smoothstep(0.1, 1.0, comb) * 0.6 * comb_swell * zs_wind_silver_here(comb_h));
+					grass_bend.x = max(grass_bend.x, smoothstep(0.1, 1.0, comb) * 0.6 * comb_swell * zs_wind_silver_here(comb_h));
 				}
 				grass_tilt = (motion + comb_push) / max(sway_shape.y * instance_scale, 0.1) * 0.6;
 			}
@@ -829,7 +831,7 @@ void vertex() {
 				} else {
 					VERTEX += zs_react_offset(root, arm, bend, MODEL_MATRIX, instance_scale, CAMERA_POSITION_WORLD.xz - root, react_sheen);
 				}
-				if (grass_blades) grass_bow = max(grass_bow, react_sheen);
+				if (grass_blades) grass_bend.x = max(grass_bend.x, react_sheen);
 				foliage_gust = max(foliage_gust, react_sheen * bend);
 			}
 			VERTEX.y -= zs_foliage_wet * bend * wet_droop;
@@ -851,7 +853,7 @@ void vertex() {
 			float blow_shiver;
 			VERTEX += zs_blow_bend(VERTEX, MODEL_MATRIX, sway_shape.x, sway_shape.y, blow_shiver);
 			foliage_gust = max(foliage_gust, blow_shiver * bend);
-			if (grass_blades) grass_bow = max(grass_bow, blow_shiver * 0.8);
+			if (grass_blades) grass_bend.x = max(grass_bend.x, blow_shiver * 0.8);
 
 		}
 		if (tree_tread && zs_tread_0.w > 0.0) VERTEX += zs_tree_tread(VERTEX, MODEL_MATRIX, tree_tread_height);
@@ -1119,7 +1121,7 @@ void fragment() {
 		// only the upper blade is the tuft's, so no dark base rings it.
 		tint = mix(ground_under * grass_root_blend.x, tint, smoothstep(0.0, grass_root_blend.y, grass_along));
 		if (terrain_trial) tint *= trial_turf(plant_root);
-		tint *= 1.0 + grass_wave_sheen * grass_bow * grass_along;
+		tint *= 1.0 + grass_wave_sheen * grass_bend.x * grass_along;
 	}
 	if (terrain_growth && !peak_rock && (rock_treatment > 0 || inland_rock_amount > 0.0 || desert_enabled)) tint = terrain_geology(tint,look_position,face_normal);
 	vec3 before_autumn = tint;
@@ -1147,8 +1149,12 @@ void fragment() {
 		tint = mix(tint, paint_root, grass_root_paint.w * (1.0 - smoothstep(0.0, grass_root_blend.y, grass_along)));
 	}
 	// The underside the wind flips into view (grass_silver, off by default).
-	if (grass_blades && grass_silver.x > 0.0) tint = zs_silver_paint(tint, zs_silver_tuft(plant_root, grass_bow), smoothstep(0.15, 0.85, grass_along),
+	if (grass_blades && grass_silver.x > 0.0) tint = zs_silver_paint(tint, zs_silver_tuft(plant_root, grass_bend.x), smoothstep(0.15, 0.85, grass_along),
 		zs_silver_side(dFdx(world_position), dFdy(world_position), zs_camera_position - world_position, zs_wind_direction));
+	if (grass_blades && grass_wind_study) {
+		float exposed = smoothstep(0.05, 0.82, grass_along);
+		tint *= mix(vec3(1.0), zs_wind_study_tone(grass_bend.y, world_position - zs_camera_position), exposed);
+	}
 	if (grass_blades && grass_study) {
 		if (UV.x < 1.5) {
 			float rib = texture(meadow_map, UV).r;
