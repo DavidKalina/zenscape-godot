@@ -24,6 +24,8 @@ extends Node3D
 ##               read by shaders/endless_ground.gdshader and the sea's
 ##               `cloud_shade`).
 ##
+## --cloud-formations includes --cloud-study and adds high banks, grouped
+## towers and a drifting cirrus layer on the sky.
 ## --cloud-study varies the cumulus crowns and sculpts their light and edges.
 ## Flags: --no-clouds leaves them out; --cloud-cover=X scales how much sky
 ## they take (1; 0.5 sparse, 1.6 heavy); --cloud-haze=X the share of the
@@ -214,6 +216,8 @@ var stack_yield := true
 ## puff reads as a small cumulus, not a smooth bell (--cloud-puffs=old: off).
 var puff_lobes := true
 var cloud_study := false
+var formations := false
+var sky_material: ShaderMaterial
 ## The sea's material (EndlessLook sets it): it reads the shade map with the
 ## square drawn this frame (`shade_square`), not the land's (--sea-shade=old).
 var sea_material: ShaderMaterial
@@ -302,7 +306,8 @@ func _init() -> void:
 func setup(seed_value: int, sky: RefCounted, haze: Vector4, sun_scatter: float) -> void:
 	land_seed = seed_value
 	salt = (absi(hash(seed_value*7919+13))%100000)
-	cloud_study = "--cloud-study" in LaunchArgs.user_args()
+	formations = "--cloud-formations" in LaunchArgs.user_args()
+	cloud_study = formations or "--cloud-study" in LaunchArgs.user_args()
 	material.set_shader_parameter("cloud_study",cloud_study)
 	collar.read_flags()
 	celestial = sky
@@ -359,6 +364,7 @@ func setup(seed_value: int, sky: RefCounted, haze: Vector4, sun_scatter: float) 
 				upsampled_blend = clampf(bl[1].to_float(),0.01,1.0)
 	for a: String in LaunchArgs.user_args():
 		if a.begins_with("--cloud-haze="): haze.w = clampf(a.get_slice("=",1).to_float(),0.0,1.0)
+	_sync_cirrus()
 	material.set_shader_parameter("haze",haze)
 	material.set_shader_parameter("fog_gain",fog_gain)
 	material.set_shader_parameter("sea_y",Field.SEA_Y)
@@ -423,10 +429,15 @@ func clear_fog_at(at: Vector2) -> void:
 func clear_collar() -> void:
 	collar.clear()
 
+func _sync_cirrus() -> void:
+	if sky_material != null:
+		sky_material.set_shader_parameter("high_cirrus",enabled and formations and cover > 0.0)
+
 ## On or off (C): off, nothing is marched and the land takes no shade.
 func set_enabled(on: bool) -> void:
 	if on == enabled: return
 	enabled = on
+	_sync_cirrus()
 	if on:
 		_attach()
 		effect.history_ok = false
@@ -811,6 +822,23 @@ func _recipe(cx: int, cy: int, big: bool, lift := true) -> Dictionary:
 	else:
 		k.kind = "mid"; k.b0 = lerpf(MID_BASE.x,MID_BASE.y,s.z)
 		p = [Vector2(4,8),0.6,0.45,0.6,Vector2(0.35,0.62),Vector2(0.7,1.15),Vector2(0.6,1.2),Vector2(0.35,0.55),Vector2(0.5,0.85)]
+	# Mirror recipe_shape. Promote only high mid-level cells. The low-pass
+	# admission shortcut and the clear areas over meadows stay intact.
+	if formations and big and not by_weather and not k.low:
+		if k.kind == "mid":
+			if m.x < 0.34: k.kind = "row"
+			elif m.x > 0.66: k.kind = "tower"
+		if k.kind == "row":
+			# Adjacent banks follow a common axis, with a slow turn across the field.
+			k.axis = Vector2.from_angle(0.42+0.37*sin(middle.y/2600.0)+0.35*(m.z-0.5))
+			p = [Vector2(8,9),1.68,0.22,0.54,Vector2(0.38,0.61),Vector2(0.56,1.13),Vector2(0.49,0.86),Vector2(0.28,0.43),Vector2(0.53,0.78)]
+			r *= 1.93
+		elif k.kind == "tower":
+			p = [Vector2(7,9),0.74,0.53,0.59,Vector2(0.36,0.61),Vector2(0.35,0.87),Vector2(1.5,2.18),Vector2(0.22,0.34),Vector2(0.48,0.73)]
+			k.profile = 0.46
+			r *= 1.43
+		elif k.kind == "mid":
+			r *= 1.32
 	var nr: Vector2 = p[0]
 	k.L = float(p[1])*lerpf(0.8,1.45,m.y)
 	if by_weather and k.low: return {}
@@ -1060,7 +1088,7 @@ func _fill() -> void:
 	var low_at := drift_lo if lifed else drift
 	_put4(p,36,Vector4(low_at.x,low_at.y,float(salt),cover))
 	_put4(p,72,Vector4(1.0 if lifed else 0.0,LIFE_PERIOD*life_scale,drift_hi.x,drift_hi.y))
-	_put4(p,76,Vector4(motion_time+clock_start,1.0 if cloud_study else 0.0,0.0,0.0))
+	_put4(p,76,Vector4(motion_time+clock_start,1.0 if cloud_study else 0.0,1.0 if formations else 0.0,0.0))
 	collar.put(p,motion_time+clock_start)
 	_put4(p,40,ground_at)
 	var noise: Texture = CumulusNoise.request()

@@ -166,6 +166,21 @@ render_mode use_half_res_pass;
           if (sea.a > 0.001 && zs_bow > 0.001) sea.rgb = zsApplyBow(sea.rgb / sea.a, dir) * sea.a;
           return sea;
         }
+        // Thin high ice above the flight volume. The wind shears long
+        // filaments within a much broader broken veil.
+        uniform bool high_cirrus = false;
+        float cirrus(vec2 at) {
+          vec2 q = vec2(dot(at, vec2(0.92, 0.39)), dot(at, vec2(-0.39, 0.92)));
+          float curl = wxNoise(vec3(q * 0.82, 6.5));
+          q.y += 0.36 * curl + 0.17 * sin(q.x * 1.6 + q.y * 0.6);
+          float veil = wxNoise(vec3(q * vec2(0.64, 1.32), 12.2));
+          q.y += 0.055 * wxNoise(vec3(q * vec2(4.2, 7.5), 0.8));
+          float wisps = wxNoise(vec3(q * vec2(2.9, 7.4), 3.5));
+          float fibres = wxNoise(vec3(q * vec2(8.3, 29.0), 8.3));
+          float threads = wxNoise(vec3(q * vec2(19.7, 63.0), 9.1));
+          return smoothstep(0.43, 0.80, veil) * smoothstep(0.33, 0.84, wisps * 0.54 + fibres * 0.31 + threads * 0.15);
+        }
+
         void sky() {
           // Re-normalize per fragment: the dome's facets span ~15 degrees, and
           // the interpolated varying shrinks to ~0.991 mid-facet — under the
@@ -190,6 +205,13 @@ render_mode use_half_res_pass;
           // of it like anything else that has to know what colour the sky is.
           // The bow is laid on after the horizon hills, so it crosses them.
           vec3 col = zsSkyBase(ground_horizon > 0.0 && !AT_CUBEMAP_PASS && dir.y < 0.0 ? normalize(vec3(dir.x, dir.y * (1.0 - ground_horizon), dir.z)) : dir);
+
+          if (high_cirrus && y > 0.035 && zs_daylight > 0.0 && POSITION.y < 3600.0) {
+            vec2 at = (POSITION.xz + dir.xz * (3600.0 - POSITION.y) / y - zs_wind_offset * 1.6) / 2600.0;
+            float haze = cirrus(at) * smoothstep(0.05, 0.27, y) * zs_daylight * zs_celestial_clear * (1.0 - smoothstep(2400.0, 3600.0, POSITION.y));
+            vec3 ice = mix(vec3(1.0, 0.74, 0.61), vec3(0.95, 0.97, 1.0), smoothstep(0.05, 0.48, zs_sun_direction.y));
+            col = mix(col, ice, 0.33 * haze);
+          }
 
           // Stars: candidates on 3D lattices the dome slices through — round
           // dots, per-star brightness and a slow twinkle. Two lattices: a

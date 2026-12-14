@@ -601,6 +601,30 @@ bool recipe_shape(ivec2 c, bool big, float cover, out Cloud k) {
 		nr = vec2(4.0, 8.0); k.L = 0.6; k.W = 0.45; k.main_r = 0.6; k.br = vec2(0.35, 0.62); k.hs = vec2(0.7, 1.15);
 		tall = vec2(0.6, 1.2); belly = vec2(0.35, 0.55); qb = vec2(0.5, 0.85);
 	}
+	// spare[2].z selects the formations in EndlessClouds._recipe.
+	// Keep the original low/high split used by the lattice admission test.
+	if (P.spare[2].z > 0.5 && big && !by_weather && !k.low) {
+		if (k.kind == KIND_MID) {
+			if (m.x < 0.34) k.kind = KIND_ROW;
+			else if (m.x > 0.66) k.kind = KIND_TOWER;
+		}
+		if (k.kind == KIND_ROW) {
+			float turn = 0.42 + 0.37 * sin(k.middle.y / 2600.0) + 0.35 * (m.z - 0.5);
+			k.axis = vec2(cos(turn), sin(turn));
+			nr = vec2(8.0, 9.0); k.L = 1.68; k.W = 0.22; k.main_r = 0.54;
+			k.br = vec2(0.38, 0.61); k.hs = vec2(0.56, 1.13);
+			tall = vec2(0.49, 0.86); belly = vec2(0.28, 0.43); qb = vec2(0.53, 0.78);
+			k.r *= 1.93;
+		} else if (k.kind == KIND_TOWER) {
+			nr = vec2(7.0, 9.0); k.L = 0.74; k.W = 0.53; k.main_r = 0.59;
+			k.br = vec2(0.36, 0.61); k.hs = vec2(0.35, 0.87);
+			tall = vec2(1.5, 2.18); belly = vec2(0.22, 0.34); qb = vec2(0.48, 0.73);
+			k.profile = 0.46;
+			k.r *= 1.43;
+		} else if (k.kind == KIND_MID) {
+			k.r *= 1.32;
+		}
+	}
 	// Stretched along its axis by up to half again.
 	k.L *= mix(0.8, 1.45, m.y);
 	// The weather: only the high layer grows (no scud at the plane's height),

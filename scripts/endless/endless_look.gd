@@ -500,6 +500,7 @@ func setup(land_seed: int) -> void:
 	if EndlessClouds.wanted():
 		clouds = EndlessClouds.new()
 		add_child(clouds)
+		if environment.sky != null: clouds.sky_material = environment.sky.sky_material as ShaderMaterial
 		clouds.setup(land_seed,celestial,Vector4(FOG_BEGIN,environment.fog_depth_end,FOG_CURVE,CLOUD_HAZE),SUN_SCATTER*0.5)
 		if sea != null and sea.material_override is ShaderMaterial and (sea.material_override as ShaderMaterial).shader == preload("res://shaders/endless_sea.gdshader"):
 			clouds.sea_material = sea.material_override
