@@ -22,3 +22,11 @@ Headless smoke on default and prototype, input-driven meadow, glide and cliff
 checks with staged approaches, and rendered HUD and chase stills. The renderer
 logged shader cleanup errors at shutdown. No known broken tests. Full suite,
 physical gamepad and Windows launcher unverified.
+
+## Ground handling pass
+
+Hold throttle and brake together for a second at rest, then release the brake.
+At speed hold both through a turn, switch directions, then release brake and
+center steering with throttle held. A sustained slide gives up to 4 m/s on
+exit. Pull back to lift. The body and gear spring around the driven path.
+The camera follows the underlying plane. Tall grass can hide the wheels.

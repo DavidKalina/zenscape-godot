@@ -434,6 +434,12 @@ var gliding := false
 var roll_metres := 0.0
 var room := MARGIN_REACH
 const BUSH_TOP := 26.0
+const BUSH_PUSH := 9.0
+const BUSH_STEER := 1.85
+const BUSH_GRIP := 14.0
+## Traction recovered by straightening a powered slide. Seconds of
+## sideways travel at full slip, spent once on catching the slide.
+var drift_load := 0.0
 const BUSH_BRAKE := 8.5
 const BUSH_SCRUB := 13.0
 const DROP_GRADE := 0.65
@@ -442,6 +448,7 @@ func begin(on_plane: RefCounted, on_ground := false) -> void:
 	roll_metres = 0.0
 	room = MARGIN_REACH
 	gliding = false
+	drift_load = 0.0
 	plane = on_plane
 	phase = STOPPED if on_ground else AIR
 	strain = 0.0
@@ -839,10 +846,13 @@ func _roll(delta: float, input: Dictionary, floor_at: Callable, blocked: Callabl
 	# Backing up: Boost calls it off (it stops, then rolls on forwards).
 	if reversing and boost > 0.0 and _v.dot(Vector2(-sin(heading),-cos(heading))) > -STOP_SPEED: reversing = false
 	power = brake > 0.3 and absf(turn) > DRIFT_ONSET and speed > POWER_MIN and not reversing
-	var grip := GRIP*(1.0-LOOSE_GRIP*clampf(_loose/LOOSE_TIME,0.0,1.0))
+	var grip := (BUSH_GRIP if bush else GRIP)*(1.0-LOOSE_GRIP*clampf(_loose/LOOSE_TIME,0.0,1.0))
 	# The tail wheel turns it more the faster it goes, and at its full with
 	# the throttle open (the prop's wash on the rudder), stood still or not.
 	var steer := -turn*TAXI_TURN*lerpf(0.25,1.0,clampf(maxf(speed/TAXI_FULL,boost/WASH_FULL),0.0,1.0))
+	if bush:
+		# Quick steering at parking speed, longer arcs at landing speed.
+		steer = -turn*BUSH_STEER*lerpf(0.45,1.0,smoothstep(0.0,3.0,speed))*lerpf(1.0,0.64,smoothstep(8.0,32.0,speed))
 	var beta := angle_difference(track,heading)
 	if reversing:
 		sliding = false
@@ -867,6 +877,36 @@ func _roll(delta: float, input: Dictionary, floor_at: Callable, blocked: Callabl
 		else: along = move_toward(along,0.0,REVERSE_STOP*delta)
 		_v = fwd*along
 		beta = 0.0
+	elif bush and sliding:
+		# The tyre path answers the stick immediately. The nose swings
+		# farther into the corner, then springs back onto that path.
+		var tight := clampf(brake+absf(lean)*0.6,0.0,1.0)
+		var steer_rate := steer*(1.0+0.24*tight)
+		track += steer_rate*delta
+		var want := -turn*lerpf(0.48,0.82,tight)*smoothstep(2.0,9.0,speed)
+		beta = move_toward(beta,want,delta*(5.8 if beta*turn >= 0.0 else 4.4))
+		heading = track+beta
+		var side := absf(sin(beta))
+		var driving := boost > 0.3 and power
+		var loss := maxf(braking*absf(cos(beta)),scrub*side*side)
+		if driving: loss *= 0.55
+		var drive := BUSH_PUSH*boost*(1.0-load_roll)*cos(beta) if speed < road_top else 0.0
+		speed = maxf(0.0,speed+(drive-loss-ROLL_DRAG*(1.0-boost))*delta)
+		_v = Vector2(-sin(track),-cos(track))*speed
+		stats.slide_distance += speed*delta
+		stats.peak_slip = maxf(float(stats.peak_slip),absf(beta))
+		if power and not _in_power: stats.power_slides += 1
+		_in_power = power
+		if driving and speed > 8.0: drift_load = minf(0.6,drift_load+side*delta)
+		if (absf(beta) < CATCH and absf(turn) < DRIFT_ONSET) or speed < SLIDE_MIN:
+			if speed > 8.0 and drift_load > 0.2 and boost > 0.3 and brake < 0.3:
+				_surge = drift_load/0.6
+				out["drift_release"] = _surge
+				# A clean exit still pays off at full taxi speed.
+				_v += _v.normalized()*minf(4.0*_surge,maxf(0.0,minf(load_top,BUSH_TOP+4.0)-speed))
+			drift_load = 0.0
+			sliding = false
+			out["caught"] = true
 	elif sliding:
 		# The slide keeps the side its nose went out to; the stick into it or
 		# against it (counter-steer) is how far it holds it out.
@@ -917,7 +957,7 @@ func _roll(delta: float, input: Dictionary, floor_at: Callable, blocked: Callabl
 		var along := _v.dot(fwd)
 		along = move_toward(along,0.0,(ROLL_DRAG*(1.0-boost)+braking)*delta)
 		if along < road_top:
-			along = minf(along+boost*ROLL_PUSH*(1.0-load_roll)*(1.0+SURGE*_surge)*(1.0-brake)*delta,road_top)
+			along = minf(along+boost*(BUSH_PUSH if bush else ROLL_PUSH)*(1.0-load_roll)*(1.0+SURGE*_surge)*(1.0-brake)*delta,road_top)
 		_v = fwd*along
 		beta = 0.0
 		# Fast enough, Boost held and the stick back: the nose comes up.
@@ -936,6 +976,7 @@ func _roll(delta: float, input: Dictionary, floor_at: Callable, blocked: Callabl
 		_v = Vector2.ZERO
 		speed = 0.0
 		sliding = false
+		drift_load = 0.0
 		next_at = at
 	if reversing and speed > 0.0:
 		# Backing up never takes it off the land: stopped with its tail at
@@ -996,12 +1037,15 @@ func _roll(delta: float, input: Dictionary, floor_at: Callable, blocked: Callabl
 	# Under power the tail comes up and it rolls on its mains; pulled back,
 	# the nose comes up on them; nose up and fast enough, the wheels let go.
 	var powering := boost > 0.0 and brake <= 0.3 and not sliding and not reversing
-	_tail = move_toward(_tail,smoothstep(TAIL_FROM,TAIL_FULL,speed) if powering else 0.0,delta/TAIL_TIME)
+	var tail_target := smoothstep(TAIL_FROM,TAIL_FULL,speed) if powering else 0.0
+	if bush and sliding and boost > 0.3:
+		tail_target = 0.75*smoothstep(TAIL_FROM,TAIL_FULL,speed)
+	_tail = move_toward(_tail,tail_target,delta/TAIL_TIME)
 	if not rotate: _rot = move_toward(_rot,0.0,2.0*ROTATE_RATE/ROTATE_NOSE*delta)
 	if _tail > 0.0 or _rot > 0.0:
 		var was := float(plane.pitch)
 		var level := lerpf(was,TAIL_NOSE,_tail)
-		if rotate: _rot = minf(1.0,_rot+ROTATE_RATE/maxf(ROTATE_NOSE-level,0.05)*delta)
+		if rotate: _rot = minf(1.0,_rot+ROTATE_RATE*(1.8 if bush else 1.0)/maxf(ROTATE_NOSE-level,0.05)*delta)
 		var nose := lerpf(level,maxf(ROTATE_NOSE,level),_rot)
 		plane.pitch = nose
 		plane.position.y += PlaneStrip.contact(nose)-PlaneStrip.contact(was)
@@ -1038,6 +1082,7 @@ func _roll(delta: float, input: Dictionary, floor_at: Callable, blocked: Callabl
 		drift_side = 0.0
 		_brake_held = 0.0
 		_brake_fresh = brake <= 0.3
+		drift_load = 0.0
 		_enter(STOPPED)
 		out["stopped"] = {"margin":margin}
 
@@ -1096,7 +1141,7 @@ func _place_on(land: float, floor_at: Callable, settle: float) -> void:
 	var pitch := lerpf(_touch_pitch,rest.y,settle)
 	var hops := _hops(_since_touch)
 	plane.pitch = pitch-hops*0.6
-	plane.bank = lerpf(float(plane.bank),rest.z*settle+SLIDE_LEAN*slip,0.2)
+	plane.bank = lerpf(float(plane.bank),rest.z*settle+(0.0 if bush else SLIDE_LEAN*slip),0.2)
 	plane.position.y = rest.w+PlaneStrip.contact(pitch)+hops
 
 ## The touch's give, `t` s after it: a greaser's two small hops, or a hard
@@ -1136,6 +1181,9 @@ func _heavy(delta: float, nose_was: float, floor_at: Callable) -> void:
 	var share := lerpf(UNSTICK_FLOAT,1.0,smoothstep(0.0,1.0,u))
 	var climb := float(plane.speed)*sin(float(plane.pitch))
 	plane.velocity.y = climb*share if climb > 0.0 else climb
+	if bush:
+		# Push off the wheels, then hand the climb over to the wing.
+		plane.velocity.y += 3.4*pow(1.0-smoothstep(0.0,0.45,_unstick),2.0)
 	_unstick_y += float(plane.velocity.y)*delta
 	var land := float(floor_at.call(Vector2(plane.position.x,plane.position.z)))
 	if not is_nan(land): _unstick_y = maxf(_unstick_y,land+PlaneStrip.contact(float(plane.pitch)))
@@ -1147,6 +1195,7 @@ func _heavy(delta: float, nose_was: float, floor_at: Callable) -> void:
 ## Off the wheels and flying: at `pace` m/s, the nose at `nose`; off an
 ## edge (`drop`) it falls a moment before the air catches it.
 func _lift(pace: float, nose: float, drop: bool) -> void:
+	drift_load = 0.0
 	plane.resume(maxf(pace,SkyPlane.SLOW),nose)
 	if drop: plane.airborne = 0.0
 	_grace = BOUNCE_GRACE

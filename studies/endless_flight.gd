@@ -1597,6 +1597,10 @@ func tick(delta: float) -> void:
 	_pull = _pull_of(delta)
 	if smash != null: _pull = maxf(_pull,smash.vapour)
 	if bool(plane.rolling) and not hand_landing.on_ground(): _pull = maxf(_pull,ROLL_VAPOUR)
+	if bush_plane and stage == null:
+		if plane_figure.suspension == null:
+			plane_figure.suspension = preload("res://scripts/endless/bush_suspension.gd").new()
+		plane_figure.suspension.step(delta,plane,hand_landing,input,events)
 	plane_figure.update(delta,plane,0.0,ground,hand_landing.would_grease(Callable(self,"floor_at")),_pull,float(plane.bank))
 	FrameLog.mark(&"figure")
 	_events = events
