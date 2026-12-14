@@ -29,6 +29,7 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 #include "res://shaders/endless_ring.gdshaderinc"
 #include "res://shaders/reference_wind.gdshaderinc"
 #include "res://shaders/grass_silver.gdshaderinc"
+#include "res://shaders/terrain_trial.gdshaderinc"
 #include "res://shaders/grass_sheen.gdshaderinc"
 #include "res://shaders/grass_react.gdshaderinc"
 #include "res://shaders/region_paint.gdshaderinc"
@@ -129,6 +130,11 @@ void vertex() {
 		rp_tip = zs_region_mix3(rw, tip_colour_r);
 		rp_silver = zs_region_mix3(rw, grass_silver_colour_r);
 		swell = zs_region_mix3(rw, grass_swell_r);
+	}
+	if (terrain_trial && ring_keep > 0.0) {
+		vec3 variation = trial_turf(root.xz);
+		rp_root *= variation;
+		rp_tip *= variation;
 	}
 	// The wind by place (wind_field), read once at the root and only for a
 	// tuft that shows: windy grass rolls, calm grass stands.

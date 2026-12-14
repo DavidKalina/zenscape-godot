@@ -59,6 +59,7 @@ float zs_tnoise(vec2 p) {
 #include "res://shaders/endless_ring.gdshaderinc"
 // The underside the wind flips into view, as the tufts show it.
 #include "res://shaders/grass_silver.gdshaderinc"
+#include "res://shaders/terrain_trial.gdshaderinc"
 #include "res://shaders/grass_sheen.gdshaderinc"
 #include "res://shaders/far_lawn.gdshaderinc"
 #include "res://shaders/smooth_wave_field.gdshaderinc"
@@ -1222,6 +1223,10 @@ void fragment() {
 	float sand_fine = (zs_noise_exact((gxz + vec2(17.0, 3.0)) / 5.5) - 0.5) * (1.0 - smoothstep(1.0, 3.3, fp));
 	float sand_edge = (zs_noise_exact(gxz / 7.0) - 0.5) * 0.7 + wide * 0.8 + sand_fine * 0.3;
 	float sand_soft = 0.08 + min(fp * 0.2, 0.4);
+	if (terrain_trial && over < beach + 3.0) {
+		sand_soft += 0.38;
+		sand_edge += 0.85 * zs_fade(p.xz, 1.35, fp) + 0.42 * zs_fade(p.xz, 0.48, fp);
+	}
 	float sandy = 1.0 - smoothstep(beach * 0.7 - sand_soft, beach * 0.7 + sand_soft, over + sand_edge);
 	float snow_edge = (zs_noise(gxz / 23.0) - 0.5) * 16.0 + mid * 10.0;
 	float snowy = smoothstep(snow_line - 14.0, snow_line + 2.0, over + snow_edge)
@@ -1808,6 +1813,40 @@ void fragment() {
 		snow *= mix(vec3(1.0), vec3(0.94, 0.955, 0.985) * (1.0 + sm_tone * 0.30 * summit_tone), sm_use);
 	}
 
+	if (terrain_trial) {
+		grass *= trial_turf(p.xz);
+		// Cross-cut the vertical erosion with tilted beds. Break the seams
+		// into runs and let their shadow and pale lip fade below a pixel.
+		if (rocky > 0.01 && fp3 < 4.0) {
+			float warp = er_tnoise(p / 17.0) + 0.32 * er_tnoise(p / 4.3);
+			float beds = dot(p, vec3(0.32, 1.0, -0.16)) + warp * 4.2;
+			float chip = er_tnoise(p / 1.55);
+			float joint = fract(beds / 8.5 + 0.48 * er_tnoise(p / 9.0) + 0.12 * chip);
+			float strength = (1.0 - smoothstep(0.45, 3.8, fp3)) * smoothstep(0.36, 0.72, er_tnoise(p / 8.0 + 11.0));
+			float crack = 1.0 - smoothstep(0.025, 0.14, abs(joint - 0.4));
+			float lip = 1.0 - smoothstep(0.02, 0.12, abs(joint - 0.56));
+			float layer = er_tnoise(vec3(p.x * 0.027, beds * 0.23, p.z * 0.027));
+			rock *= mix(vec3(0.49, 0.58, 0.71), vec3(1.17, 1.10, 0.99), smoothstep(0.19, 0.79, layer));
+			rock *= 1.0 + strength * (0.25 * lip - 0.46 * crack);
+			float flake = smoothstep(0.27, 0.63, chip * 0.68 + 0.32 * er_tnoise(p / 0.53));
+			rock *= 1.0 + (flake - 0.58) * 0.42 * (1.0 - smoothstep(0.35, 1.45, fp3));
+			lit_n = normalize(lit_n + vec3(0.0, (lip - crack) * strength * rocky * 0.24, 0.0));
+		}
+		// Broken swash line and patches of gravel on exposed shore.
+		if (over < 6.0 && over > -3.0 && sandy + banked > 0.0) {
+			float drift = zs_fade(p.xz, 5.2, fp) + 0.4 * zs_fade(p.xz, 1.1, fp);
+			float tide = over + drift * 0.65;
+			float wet = smoothstep(-2.5, -0.4, tide) * (1.0 - smoothstep(0.35, 1.1, tide));
+			float gravel = smoothstep(-0.12, 0.32, drift) * smoothstep(-1.2, 0.0, over);
+			float chips = zs_fade(p.xz, 0.54, fp) + zs_fade(p.xz, 0.21, fp);
+			float stones = smoothstep(0.10, 0.25, chips) * gravel;
+			vec3 strand = mix(vec3(1.16, 1.08, 0.94), vec3(0.48, 0.62, 0.67), wet);
+			strand *= 1.0 + drift * 0.28 + gravel * (chips * 0.54 - 0.14);
+			strand = mix(strand, vec3(0.33, 0.43, 0.52) + 0.65 * smoothstep(0.26, 0.43, chips), stones);
+			sand *= mix(vec3(1.0), strand, smoothstep(-3.0, -0.5, over) * (1.0 - smoothstep(4.0, 6.0, over)));
+			bank_c *= 1.0 + gravel * chips * 0.55;
+		}
+	}
 	vec3 albedo = mix(grass, rock, rocky);
 	// High ground above the grass: scree, lichened stone and short turf in
 	// patches, more stone the higher; in on the tufts' own thinning (alpine).

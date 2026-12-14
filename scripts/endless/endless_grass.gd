@@ -594,6 +594,9 @@ func setup(land_seed: int, ground_material: ShaderMaterial = null) -> void:
 		elif a == "--no-grass-lead": lead = 0.0
 		elif a.begins_with("--grass-flat-up="): flat_up = maxf(a.get_slice("=",1).to_float(),0.0)
 		elif a.begins_with("--tuft-top="): tuft_top = maxf(a.get_slice("=",1).to_float(),0.0)
+		elif a == "--terrain-materials":
+			for layer: Dictionary in _sets.values():
+				layer["terrain_trial"] = true
 		elif a == "--grass-ring=3d": rings_3d = true
 		elif a.begins_with("--grass-set=") or a.begins_with("--far-set=") or a.begins_with("--ground-set="):
 			var which := a.get_slice("-",2).get_slice("-",0)
