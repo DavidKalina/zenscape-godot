@@ -117,6 +117,7 @@ const vec2 REGION_SCALE = vec2(0.3, 1.45);
 const float TOP_MAX = 1250.0;
 
 // spare[2].y is the opt-in cumulus shape and light study.
+bool offset_towers() { return P.spare[2].z > 1.5; }
 bool sculpt_clouds() { return P.spare[2].y > 0.5; }
 
 // --- The shape ----------------------------------------------------------------------
@@ -624,6 +625,17 @@ bool recipe_shape(ivec2 c, bool big, float cover, out Cloud k) {
 		} else if (k.kind == KIND_MID) {
 			k.r *= 1.32;
 		}
+		if (offset_towers() && k.kind != KIND_WISP) {
+			float opening = sstep(0.1, 0.85, sin(k.middle.x / 850.0) * cos(k.middle.y / 1100.0)) * (1.0 - wp);
+			k.r *= 1.0 - 0.62 * opening;
+			if (k.kind == KIND_TOWER) {
+				nr = vec2(8.0, 9.0); k.L = 0.93; k.W = 0.69; k.main_r = 0.54;
+				k.br = vec2(0.36, 0.54); k.hs = vec2(0.48, 0.96);
+				tall = vec2(1.22, 1.78); belly = vec2(0.055, 0.11); qb = vec2(0.42, 0.65);
+				k.profile = 0.38;
+				k.r *= m.z > 0.74 ? 1.85 : 1.04;
+			}
+		}
 	}
 	// Stretched along its axis by up to half again.
 	k.L *= mix(0.8, 1.45, m.y);
@@ -789,6 +801,23 @@ vec3 bubble_span(Cloud k, ivec2 c, uint salt, int i, vec2 f) {
 		lift = LIFT * fract(q.z * 9.17);
 	} else {
 		lift = LIFT * 0.3 * fract(q.z * 9.17);
+	}
+	// Mirror EndlessClouds._bubble_span. Keep every offset inside L and W.
+	if (offset_towers() && k.kind == KIND_TOWER) {
+		lift *= 0.14;
+		if (i == 0) {
+			off.x = 0.29 * k.L;
+		} else if (i == 1) {
+			off = vec2(0.52 * k.L, (q.y - 0.5) * k.W);
+			br = 0.46;
+			hs = 1.36;
+			lift = 0.12;
+		} else {
+			float t = (float(i - 2) + q.x) / float(k.n - 2);
+			off.y = (i % 2 == 0 ? 1.0 : -1.0) * (0.38 + 0.54 * q.y) * k.W;
+			off.x = (1.86 * t - 1.0) * k.L;
+			hs *= 0.64 + 0.60 * t;
+		}
 	}
 	vec2 at = k.middle + (k.axis * off.x + vec2(-k.axis.y, k.axis.x) * off.y) * k.r;
 	vec2 d = f - at;

@@ -24,6 +24,7 @@ extends Node3D
 ##               read by shaders/endless_ground.gdshader and the sea's
 ##               `cloud_shade`).
 ##
+## --cloud-towers adds offset crowns and breaks in the high layer.
 ## --cloud-formations includes --cloud-study and adds high banks, grouped
 ## towers and a drifting cirrus layer on the sky.
 ## --cloud-study varies the cumulus crowns and sculpts their light and edges.
@@ -217,6 +218,7 @@ var stack_yield := true
 var puff_lobes := true
 var cloud_study := false
 var formations := false
+var towers := false
 var sky_material: ShaderMaterial
 ## The sea's material (EndlessLook sets it): it reads the shade map with the
 ## square drawn this frame (`shade_square`), not the land's (--sea-shade=old).
@@ -306,7 +308,8 @@ func _init() -> void:
 func setup(seed_value: int, sky: RefCounted, haze: Vector4, sun_scatter: float) -> void:
 	land_seed = seed_value
 	salt = (absi(hash(seed_value*7919+13))%100000)
-	formations = "--cloud-formations" in LaunchArgs.user_args()
+	towers = "--cloud-towers" in LaunchArgs.user_args()
+	formations = towers or "--cloud-formations" in LaunchArgs.user_args()
 	cloud_study = formations or "--cloud-study" in LaunchArgs.user_args()
 	material.set_shader_parameter("cloud_study",cloud_study)
 	collar.read_flags()
@@ -839,6 +842,16 @@ func _recipe(cx: int, cy: int, big: bool, lift := true) -> Dictionary:
 			r *= 1.43
 		elif k.kind == "mid":
 			r *= 1.32
+		if towers and k.kind != "wisp":
+			# Thin patches of the high layer together. Keep storm coverage.
+			var opening := smoothstep(0.1,0.85,sin(middle.x/850.0)*cos(middle.y/1100.0))*(1.0-wp)
+			r *= 1.0-0.62*opening
+			if k.kind == "tower":
+				k.offset_crown = true
+				var giant := m.z > 0.74
+				p = [Vector2(8,9),0.93,0.69,0.54,Vector2(0.36,0.54),Vector2(0.48,0.96),Vector2(1.22,1.78),Vector2(0.055,0.11),Vector2(0.42,0.65)]
+				k.profile = 0.38
+				r *= 1.85 if giant else 1.04
 	var nr: Vector2 = p[0]
 	k.L = float(p[1])*lerpf(0.8,1.45,m.y)
 	if by_weather and k.low: return {}
@@ -962,6 +975,22 @@ static func _bubble_span(k: Dictionary, i: int, f: Vector2) -> Vector2:
 		lift = LIFT*fposmod(q.z*9.17,1.0)
 	else:
 		lift = LIFT*0.3*fposmod(q.z*9.17,1.0)
+	# A tall updraft flanked by a lower, longer shelf of cloud.
+	if k.get("offset_crown",false):
+		lift *= 0.14
+		if i == 0:
+			off.x = 0.29*L
+		elif i == 1:
+			off = Vector2(0.52*L,(q.y-0.5)*float(k.W))
+			br = 0.46
+			hs = 1.36
+			lift = 0.12
+		else:
+			var t := (float(i-2)+q.x)/float(int(k.n)-2)
+			# Stagger the shoulders so the tower has width from both sides.
+			off.y = (1.0 if i%2 == 0 else -1.0)*(0.38+0.54*q.y)*float(k.W)
+			off.x = (1.86*t-1.0)*L
+			hs *= 0.64+0.60*t
 	var ax: Vector2 = k.axis
 	var r: float = k.r
 	var at: Vector2 = k.middle+(ax*off.x+Vector2(-ax.y,ax.x)*off.y)*r
@@ -1088,7 +1117,7 @@ func _fill() -> void:
 	var low_at := drift_lo if lifed else drift
 	_put4(p,36,Vector4(low_at.x,low_at.y,float(salt),cover))
 	_put4(p,72,Vector4(1.0 if lifed else 0.0,LIFE_PERIOD*life_scale,drift_hi.x,drift_hi.y))
-	_put4(p,76,Vector4(motion_time+clock_start,1.0 if cloud_study else 0.0,1.0 if formations else 0.0,0.0))
+	_put4(p,76,Vector4(motion_time+clock_start,1.0 if cloud_study else 0.0,2.0 if towers else (1.0 if formations else 0.0),0.0))
 	collar.put(p,motion_time+clock_start)
 	_put4(p,40,ground_at)
 	var noise: Texture = CumulusNoise.request()
