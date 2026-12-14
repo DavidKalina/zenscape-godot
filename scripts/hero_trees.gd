@@ -173,6 +173,13 @@ static func spruce_g_uniforms(knobs: Dictionary) -> Dictionary:
 		u["spruce_tier2"] = Vector4(knobs.warmlit,knobs.fardab,knobs.dabpx,knobs.dabfrom)
 	return u
 
+## The sprays mesh carries the bough UVs. Keep the older texture studies
+## available for comparisons when explicitly selected.
+static func _spruce_needles_enabled() -> bool:
+	var args := preload("res://scripts/launch_args.gd").user_args()
+	if "--no-spruce-needles" in args or spruce_glb() != SPRUCE_LOOKS["sprays"]: return false
+	return "--spruce-needles" in args or spruce_texture() == 2
+
 ## Puts the painted crown on a crown material; `tint` is the crowns'
 ## instance tint (so the shader can read the grey bake back out of COLOR).
 static func spruce_paint(material: Material, tint: Color) -> void:
@@ -187,7 +194,7 @@ static func spruce_paint(material: Material, tint: Color) -> void:
 	m.set_shader_parameter("spruce_tone2",Vector4(knobs.speck,knobs.floor,knobs.olive,knobs.hemiolive))
 	m.set_shader_parameter("spruce_bake_luma",maxf(tint.get_luminance(),0.001))
 	m.set_shader_parameter("spruce_texture",spruce_texture())
-	if "--spruce-needles" in preload("res://scripts/launch_args.gd").user_args():
+	if _spruce_needles_enabled():
 		m.set_shader_parameter("spruce_needles",true)
 		m.set_shader_parameter("spruce_detail_map",load("res://assets/textures/spruce_needles.png"))
 	m.set_shader_parameter("spruce_texture_gain",knobs.texgain)
@@ -233,7 +240,7 @@ static func spruce_mesh(index: int, canopy: bool, material: Material) -> Mesh:
 	var variant: String = SPRUCE[index][0]
 	var part := "canopy b" if canopy and spruce_texture() == 2 else ("canopy" if canopy else "trunk")
 	var mesh := _build(spruce_glb(), "%s %s" % [variant, part], spruce_scale(), GREY, material)
-	if not canopy and "--spruce-needles" in preload("res://scripts/launch_args.gd").user_args():
+	if not canopy and _spruce_needles_enabled():
 		var bark := mesh.surface_get_material(0) as ShaderMaterial
 		if bark != null:
 			bark.set_shader_parameter("spruce_bark",true)
