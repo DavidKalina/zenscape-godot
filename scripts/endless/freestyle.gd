@@ -12,6 +12,11 @@ var active := false
 var running := false
 var mark := {}
 var best := -1
+var best_combo := -1
+var _best_duration := 0.0
+var _closed_peak := 0
+var peak := 0
+var _new_combo := false
 var best_rows: Array = []
 var points := 0
 var status := ""
@@ -57,6 +62,7 @@ func toggle() -> void:
 		"scale":game.ground_scale.k,"flaps":game.flaps,"meter":game.near.meter,
 		"surge":game.near.surge,"height":game.field.height(p.x,p.z)}
 	best = -1
+	best_combo = -1
 	best_rows = []
 	_begin()
 
@@ -87,6 +93,9 @@ func _begin() -> void:
 	status = "AT RISK"
 	points = 0
 	_closed = 0.0
+	_closed_peak = 0
+	peak = 0
+	_new_combo = false
 	_combos.clear()
 	game.near.start_attempt()
 	game.near.meter = mark.meter
@@ -112,6 +121,7 @@ func leave() -> void:
 func _count(line: Dictionary) -> void:
 	if line.is_empty(): return
 	_closed += float(line.points)
+	_closed_peak = maxi(_closed_peak,roundi(line.points))
 	_combos.append(line)
 
 func step(delta: float, events: Dictionary) -> void:
@@ -121,6 +131,7 @@ func step(delta: float, events: Dictionary) -> void:
 	if events.has("crash"):
 		status = "WRECKED"
 		points = 0
+		peak = 0
 		_end()
 		return
 	if events.has("combo"): _count(events.combo)
@@ -131,15 +142,22 @@ func step(delta: float, events: Dictionary) -> void:
 		_rows.append(PackedFloat32Array(ghost.sample(_clock)))
 		_next = _clock+1.0/Ghost.RATE
 	ghost.guide_step(_clock,delta)
-	points = roundi(_closed+game.near.chain_points*game.near.multiplier())
+	var live: float = game.near.chain_points*game.near.multiplier()
+	points = roundi(_closed+live)
+	peak = maxi(_closed_peak,roundi(live))
 	if not landed: return
 	_count(game.near.finish_combo(game))
 	for line: Dictionary in _combos: game.book.line_banked(line)
-	status = "BANKED"
-	if points > best:
+	peak = _closed_peak
+	var new_run := points > best
+	_new_combo = peak > maxi(0,best_combo)
+	status = "NEW BEST" if new_run else "BANKED"
+	if new_run:
 		best = points
 		best_rows = _rows
-		status = "NEW BEST" if _save() else "BEST · UNSAVED"
+		_best_duration = _clock
+	if _new_combo: best_combo = peak
+	if (new_run or _new_combo) and not _save(): status = "UNSAVED"
 	_end()
 
 func _end() -> void:
@@ -156,7 +174,7 @@ func _save() -> bool:
 	var file := FileAccess.open(path+".tmp",FileAccess.WRITE)
 	if file == null: return false
 	file.store_var({"id":mark.id,"at":mark.plane.position,"height":mark.height,
-		"best":best,"duration":_clock,"sample":false,"freestyle":true})
+		"best":best,"best_combo":best_combo,"duration":_best_duration,"sample":false,"freestyle":true})
 	file.store_var(mark)
 	file.store_var(best_rows)
 	var ok := file.get_error() == OK
@@ -190,6 +208,8 @@ func choose(id: String) -> void:
 	ghost.park_next()
 	mark = saved
 	best = int(header.best)
+	best_combo = int(header.get("best_combo",-1))
+	_best_duration = float(header.duration)
 	best_rows = tape
 	retry()
 
@@ -203,10 +223,14 @@ func remove(id: String) -> bool:
 
 func _draw() -> void:
 	var k := Kit.scale_of(size)
-	var center := Vector2(size.x*0.5,42.0*k)
-	Kit.plate(self,Rect2(center-Vector2(176,27)*k,Vector2(352,54)*k),k)
+	var center := Vector2(size.x*0.5,51.0*k)
+	Kit.plate(self,Rect2(center-Vector2(176,36)*k,Vector2(352,72)*k),k)
 	var high := str(best) if best >= 0 else "—"
-	Kit.text(self,Kit.MED,"%s   %d      ·      BEST   %s" % [status,points,high],center-Vector2(0,9)*k,16.0,k,0.04,Kit.GOLD,0.5)
+	var total := "NEW BEST RUN   %d" % points if status == "NEW BEST" else "%s   %d      ·      BEST   %s" % [status,points,high]
+	Kit.text(self,Kit.MED,total,center-Vector2(0,19)*k,16.0,k,0.04,Kit.GOLD,0.5)
+	var top := str(best_combo) if best_combo >= 0 else "—"
+	var combo := "NEW BEST COMBO   %d" % peak if _new_combo else "TOP COMBO   %d      ·      BEST   %s" % [peak,top]
+	Kit.text(self,Kit.MED,combo,center,14.0,k,0.04,Kit.GOLD if _new_combo else Kit.CREAM,0.5)
 	var keys := "← retry   ↓ leave" if Pad.using_pad() else "I retry   U leave"
 	var hint := "Land and stop to bank   ·   " if running else ""
-	Kit.text(self,Kit.MED,hint+keys,center+Vector2(0,11)*k,12.0,k,0.03,Kit.CREAM,0.5)
+	Kit.text(self,Kit.MED,hint+keys,center+Vector2(0,20)*k,12.0,k,0.03,Kit.CREAM,0.5)
