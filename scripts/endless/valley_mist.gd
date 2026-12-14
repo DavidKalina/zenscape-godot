@@ -15,9 +15,9 @@ extends Node3D
 ## the eye, the heights kept as the eye moves and only the strips it
 ## uncovers sampled.
 ##
-## --valley-mist=ribbons keeps a thin valley layer and drifting river strands.
-## Flags: --valley-mist (=always: at full whatever the hour); --valley-mist-depth=M
-## the layer's depth over its floor (DEPTH); --valley-mist-density=X (1);
+## The default (--valley-mist=ribbons) keeps a thin valley layer and drifting river strands.
+## --valley-mist uses the original pools, =always holds them at full, =0 disables mist.
+## --valley-mist-depth=M sets the layer's depth over its floor (DEPTH); --valley-mist-density=X (1);
 ## --valley-mist-hours=A,B,C,D: in from A, full at B, burning from C, gone at D
 ## (HOURS); --valley-mist-res=full marches every pixel (half by default);
 ## --valley-mist-steps=N the most steps in the mist a ray takes (STEPS_IN);
@@ -80,7 +80,7 @@ const PRIORITY_ABOVE := -7
 const PRIORITY_INSIDE := -6
 
 var always := false
-var ribbons := false
+var ribbons := true
 var hours := HOURS
 var depth := DEPTH
 var density_k := 1.0
@@ -131,7 +131,7 @@ var _reveal := 0.0
 static func wanted() -> bool:
 	for a: String in LaunchArgs.user_args():
 		if a == "--valley-mist" or a.begins_with("--valley-mist="): return a != "--valley-mist=0"
-	return false
+	return true
 
 func setup(land_seed: int, world: RefCounted, game: Node) -> void:
 	name = "ValleyMist"
@@ -139,8 +139,9 @@ func setup(land_seed: int, world: RefCounted, game: Node) -> void:
 	_world = world
 	_game = game
 	for a: String in LaunchArgs.user_args():
-		if a == "--valley-mist=always": always = true
-		elif a == "--valley-mist=ribbons": ribbons = true
+		if a == "--valley-mist" or a.begins_with("--valley-mist="):
+			always = a == "--valley-mist=always"
+			ribbons = a == "--valley-mist=ribbons"
 		elif a.begins_with("--valley-mist-depth="): depth = clampf(float(a.get_slice("=",1)),2.0,120.0)
 		elif a.begins_with("--valley-mist-density="): density_k = clampf(float(a.get_slice("=",1)),0.0,10.0)
 		elif a.begins_with("--valley-mist-clear="):
