@@ -435,8 +435,8 @@ var roll_metres := 0.0
 var room := MARGIN_REACH
 const BUSH_TOP := 26.0
 const BUSH_PUSH := 9.0
-const BUSH_STEER := 1.85
-const BUSH_GRIP := 14.0
+const BUSH_STEER := 1.18
+var carve := 0.0
 ## Traction recovered by straightening a powered slide. Seconds of
 ## sideways travel at full slip, spent once on catching the slide.
 var drift_load := 0.0
@@ -448,6 +448,7 @@ func begin(on_plane: RefCounted, on_ground := false) -> void:
 	roll_metres = 0.0
 	room = MARGIN_REACH
 	gliding = false
+	carve = 0.0
 	drift_load = 0.0
 	plane = on_plane
 	phase = STOPPED if on_ground else AIR
@@ -585,6 +586,7 @@ func step(delta: float, input: Dictionary, ground: Callable, floor_at: Callable,
 	return out
 
 func _enter(next: int) -> void:
+	carve = 0.0
 	phase = next
 	time = 0.0
 
@@ -846,13 +848,18 @@ func _roll(delta: float, input: Dictionary, floor_at: Callable, blocked: Callabl
 	# Backing up: Boost calls it off (it stops, then rolls on forwards).
 	if reversing and boost > 0.0 and _v.dot(Vector2(-sin(heading),-cos(heading))) > -STOP_SPEED: reversing = false
 	power = brake > 0.3 and absf(turn) > DRIFT_ONSET and speed > POWER_MIN and not reversing
-	var grip := (BUSH_GRIP if bush else GRIP)*(1.0-LOOSE_GRIP*clampf(_loose/LOOSE_TIME,0.0,1.0))
+	var grip := GRIP*(1.0-LOOSE_GRIP*clampf(_loose/LOOSE_TIME,0.0,1.0))
 	# The tail wheel turns it more the faster it goes, and at its full with
 	# the throttle open (the prop's wash on the rudder), stood still or not.
 	var steer := -turn*TAXI_TURN*lerpf(0.25,1.0,clampf(maxf(speed/TAXI_FULL,boost/WASH_FULL),0.0,1.0))
 	if bush:
-		# Quick steering at parking speed, longer arcs at landing speed.
-		steer = -turn*BUSH_STEER*lerpf(0.45,1.0,smoothstep(0.0,3.0,speed))*lerpf(1.0,0.64,smoothstep(8.0,32.0,speed))
+		# Load the outside wheel before carving. Unload immediately on
+		# a reversal so the old turn doesn't fight the new input.
+		if carve*turn <= 0.0: carve = 0.0
+		carve = move_toward(carve,turn,delta*5.5)
+		var pace := smoothstep(8.0,32.0,speed)
+		var lock := lerpf(turn,carve,0.85*pace)
+		steer = -lock*BUSH_STEER*lerpf(0.45,1.0,smoothstep(0.0,3.0,speed))*lerpf(1.0,0.62,pace)
 	var beta := angle_difference(track,heading)
 	if reversing:
 		sliding = false
@@ -860,7 +867,7 @@ func _roll(delta: float, input: Dictionary, floor_at: Callable, blocked: Callabl
 		# Asked more than the wheels hold, the drift's lean, a power-slide,
 		# or already well off its way: it breaks loose.
 		var drift_asked := absf(lean) > 0.5 and absf(turn) > DRIFT_ONSET
-		if power or drift_asked or absf(steer)*speed > grip or absf(beta) > SLIDE_SLIP:
+		if power or drift_asked or (not bush and absf(steer)*speed > grip) or absf(beta) > SLIDE_SLIP:
 			sliding = true
 			drift_side = 0.0
 			out["slide"] = true
@@ -883,7 +890,7 @@ func _roll(delta: float, input: Dictionary, floor_at: Callable, blocked: Callabl
 		var tight := clampf(brake+absf(lean)*0.6,0.0,1.0)
 		var steer_rate := steer*(1.0+0.24*tight)
 		track += steer_rate*delta
-		var want := -turn*lerpf(0.48,0.82,tight)*smoothstep(2.0,9.0,speed)
+		var want := -turn*lerpf(0.0,0.70,tight)*smoothstep(2.0,9.0,speed)
 		beta = move_toward(beta,want,delta*(5.8 if beta*turn >= 0.0 else 4.4))
 		heading = track+beta
 		var side := absf(sin(beta))
@@ -898,7 +905,7 @@ func _roll(delta: float, input: Dictionary, floor_at: Callable, blocked: Callabl
 		if power and not _in_power: stats.power_slides += 1
 		_in_power = power
 		if driving and speed > 8.0: drift_load = minf(0.6,drift_load+side*delta)
-		if (absf(beta) < CATCH and absf(turn) < DRIFT_ONSET) or speed < SLIDE_MIN:
+		if (absf(beta) < CATCH and (absf(turn) < DRIFT_ONSET or tight < 0.15)) or speed < SLIDE_MIN:
 			if speed > 8.0 and drift_load > 0.2 and boost > 0.3 and brake < 0.3:
 				_surge = drift_load/0.6
 				out["drift_release"] = _surge

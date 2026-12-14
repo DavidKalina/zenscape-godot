@@ -4,7 +4,7 @@ Run `run-bush-plane.command` or `run-bush-plane.cmd` for a meadow in Three Regio
 `run-cliff-drop.command` starts on the Amberlands shelf. On Windows pass
 `--at=-57,9398 --heading=270` to the bush plane launcher. U marks the start and I retries.
 
-- Hold Space / RT to roll, turn hard to slide, add Shift / LT to swing the tail.
+- Hold Space / RT to roll, steer to carve, add Shift / LT to swing the tail.
   Straighten and pull back under power to lift. Flaps slow the approach.
 - V / L3 cuts or restarts the engine in the air. Throttle also restarts it.
   Diving builds speed, climbing spends it. Rising air still lifts the plane.
@@ -26,7 +26,8 @@ physical gamepad and Windows launcher unverified.
 ## Ground handling pass
 
 Hold throttle and brake together for a second at rest, then release the brake.
-At speed hold both through a turn, switch directions, then release brake and
+At speed steer alone to load the outer wheel and carve. Add brake to slide,
+switch directions, then release brake and
 center steering with throttle held. A sustained slide gives up to 4 m/s on
 exit. Pull back to lift. The body and gear spring around the driven path.
 The camera follows the underlying plane. Tall grass can hide the wheels.

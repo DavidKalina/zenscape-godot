@@ -38,12 +38,12 @@ func step(dt: float, plane: RefCounted, wheels: RefCounted, input: Dictionary, e
 	_last_height = plane.position.y
 	_last_speed = speed
 	_loaded = grounded
-	var lean := clampf(turn*0.65-float(wheels.slip)*0.7,-1.0,1.0)*moving
+	var lean := (turn*0.5+float(wheels.carve)*0.5)*moving
 	var ripple := moving*(sin(_travel*1.4)+0.5*sin(_travel*2.3))
 	var aim := Vector4(0.0,0.0,0.0,0.0)
 	if grounded:
 		aim.x = 0.086*drive-0.105*strain+0.014*ripple+0.009*shake
-		aim.y = 0.19*lean+0.014*moving*sin(_travel*1.9)+0.007*shake
+		aim.y = (0.20 if wheels.sliding else 0.31)*lean+0.014*moving*sin(_travel*1.9)+0.007*shake
 		aim.z = -0.032*strain-0.012*absf(lean)+0.012*ripple+0.004*shake
 		aim.w = -0.22*strain+0.09*ripple
 	else:
@@ -66,6 +66,6 @@ func step(dt: float, plane: RefCounted, wheels: RefCounted, input: Dictionary, e
 		pose += _rate*h
 		left -= h
 	pitch = clampf(pose.x,-0.16,0.16)
-	roll = clampf(pose.y,-0.24,0.24)
+	roll = clampf(pose.y,-0.34,0.34)
 	heave = clampf(pose.z,-0.065,0.055)
 	tips = clampf(pose.w,-0.6,0.65)

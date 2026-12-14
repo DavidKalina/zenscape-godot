@@ -559,6 +559,12 @@ func _spin_prop(delta: float, pace: float, running: float) -> void:
 	_blur_material.set_shader_parameter("blade_went",went)
 	_blur.visible = running > 0.01 or smear > 0.0
 
+## After the outer strut compresses, pivot on that tyre and let
+## the other wheel lift. Keep both struts free on straight landings.
+func _axle_height() -> float:
+	var offset := AXLE_X*absf(sin(suspension.roll))
+	return maxf(suspension.heave,offset-0.035) if offset > 0.035 else suspension.heave
+
 ## The engine's life (`hum`) stepped, and the body's share of it laid over the
 ## pose, in the pose's frame, about the wheels, so the ground scale's growing
 ## about them keeps it. `_seat_parts` does the rest once the wheels have turned.
@@ -582,6 +588,7 @@ func _idle(delta: float, pace: float, height: float) -> void:
 		var yaw := 0.0 if suspension != null else float(_life.yaw)
 		var turn := Basis.from_euler(Vector3(motion.pitch,yaw,motion.roll)*share)
 		var rise := Vector3.UP*float(motion.heave)*share
+		if suspension != null: rise.y = _axle_height()
 		transform = transform*Transform3D(Basis.IDENTITY,PIVOT+rise)*Transform3D(turn,Vector3.ZERO)*Transform3D(Basis.IDENTITY,-PIVOT)
 	var flutter := Vector3(_life.elevator,_life.rudder,0.0) if _life != null else Vector3.ZERO
 	var tips := Vector2(_life.ailerons) if _life != null else Vector2.ZERO
@@ -607,7 +614,9 @@ func _seat_parts() -> void:
 		var hand := -1.0 if s == 0 else 1.0
 		var drop := (float(motion.heave)+hand*AXLE_X*float(motion.roll))
 		if suspension == null: drop *= _sway_now
-		else: drop = clampf(drop,-0.072,0.038)
+		else:
+			var offset := AXLE_X*sin(float(motion.roll))
+			drop = clampf(_axle_height()+hand*offset,-0.072,0.038)
 		var squash := maxf(-drop,0.0)*TYRE_SHARE/TYRE_RADIUS
 		var stay := -drop*(1.0-TYRE_SHARE)
 		var wheel := _wheels[s]
