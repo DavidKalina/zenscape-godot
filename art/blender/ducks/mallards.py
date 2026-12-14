@@ -170,11 +170,11 @@ def hull(hen,root):
         for j in range(16):
             h=sin(j*tau/16)
             if hen:
-                hue = '885336' if h>.25 else 'A0693E' if h>-.30 else 'C48D4F'
+                hue = '674B37' if h>.25 else '846040' if h>-.30 else 'AC855E'
             else:
-                hue = 'EEE0C8' if h<-.6 else 'C4BAA9' if h<.38 else '817062'
-                if i>=6 and h>-.82: hue = '8F3D28' if h<.5 else '823123'
-                if i==5 and h>.20: hue='965038'
+                hue = 'D2CABA' if h<-.6 else 'A39F97' if h<.38 else '817062'
+                if i>=6 and h>-.82: hue = '693E33' if h<.5 else '5C3630'
+                if i==5 and h>.20: hue='724936'
             p.paint[16*i+j]=tuple(c*rng.uniform(.94,1.07) for c in rgb(hue))+(1,)
     for j in range(-3,4):
         p.plume((-14,j*1.18,5.2),(-26+.55*abs(j),j*1.55,7.7-.2*abs(j)),
@@ -184,21 +184,23 @@ def hull(hen,root):
             p.oval((-19,s*1.7,7.8),(4.7,1.15,1.1),black,8,15)
             p.oval((-22,s*1.7,9.65),(1.75,.92,.66),black,8,64)
             p.oval((-21.2,s*1.7,10.82),(1.5,.56,.39),black,8,-8)
-    if hen:
-        for side in (-1,1):
-            def surface(x,z):
-                for a,b in zip(body_sections,body_sections[1:]):
-                    if a[0]<=x<=b[0]:
-                        _,r,l,h=[m+(n-m)*(x-a[0])/(b[0]-a[0]) for m,n in zip(a,b)]
-                        return x,side*(.04+r*sqrt(max(0,1-((2*z-h-l)/(h-l))**2))),z
-            for i in range(5):
-                for j in range(10):
-                    x=-13+j*3.15+1.3*(i%2)+rng.uniform(-.4,.4)
-                    z=.5+i*1.69+rng.uniform(-.25,.25)
-                    if x<-9 and i==0 or x>14 and i==0 or i>2 and x<6: continue
-                    a=rng.uniform(.76,1.15)
-                    p.marking([(x-1.25*a,z-.58),(x+.25,z-.33),(x+1.29*a,z+.65),
-                            (x-.23,z+.29),(x-.93*a,z-.05)],surface,rng.choice(['603624','724025','865032']))
+    # Stagger the short breast feathers independently of the wing pattern.
+    marks = rng if hen else random.Random(83)
+    for side in (-1,1):
+        def surface(x,z):
+            for a,b in zip(body_sections,body_sections[1:]):
+                if a[0]<=x<=b[0]:
+                    _,r,l,h=[m+(n-m)*(x-a[0])/(b[0]-a[0]) for m,n in zip(a,b)]
+                    return x,side*(.04+r*sqrt(max(0,1-((2*z-h-l)/(h-l))**2))),z
+        for i in range(5):
+            for j in range(10):
+                x=-13+j*3.15+1.3*(i%2)+marks.uniform(-.4,.4)
+                z=.5+i*1.69+marks.uniform(-.25,.25)
+                if x<-9 and i==0 or x>14 and i==0 or i>2 and x<6: continue
+                if not hen and (x<10 or marks.random()<.24): continue
+                a=marks.uniform(.76,1.15) * (1 if hen else .72)
+                p.marking([(x-1.25*a,z-.58),(x+.25,z-.33),(x+1.29*a,z+.65),
+                        (x-.23,z+.29),(x-.93*a,z-.05)],surface,marks.choice(['50382A','654633','76573D'] if hen else ['774C3C','62392F','80503D']))
     torso=p.finish('Body',root)
     pose(torso,[(0,0,0),(0,-4,0),(0,-17,0),(0,3,0)])
     return torso
@@ -207,7 +209,7 @@ def head(hen,body):
     p=Part()
     neckline=[(-3,0,4.3,4.5),(0,0,4.7,4.8),(3,0,3.9,4.1),(4.3,0,3.58,3.8),
               (5.15,0,3.43,3.54),(7,0,3.3,3.42),(9,.2,3.52,3.7),(10,.2,3.64,3.94)]
-    p.zloft(neckline,lambda i,j: ('AC703B' if hen else ('873B27' if i<3 else ivory if i==3 else '104540')))
+    p.zloft(neckline,lambda i,j: ('896444' if hen else ('59372F' if i<3 else ivory if i==3 else '104540')))
     neck=p.finish('Neck',body,(13.2,0,7.9))
     pose(neck,[(0,16,0),(0,5,0),(0,44,0),(0,78,0)])
     p=Part()
@@ -221,8 +223,8 @@ def head(hen,body):
         for j in range(20):
             t=tau*j/20
             xx=x+d*cos(t)
-            col = (['BF8E55','D4A563','E3BF77','CA9556','6C4228','DFB878','83512C','6C4329','583921'] if hen else
-                   ['113D37','12463D','115E48','106F52','167055','155D51','125247','10463C','103931'])[i]
+            col = (['A88561','B79771','C9AF84','AF885E','6C4228','C8A778','83512C','6C4329','583921'] if hen else
+                   ['183035','1E4243','15504D','15564E','225D52','215650','194143','19353E','162D35'])[i]
             if hen and i==4 and abs(sin(t))<.5: col='C7904E'
             if hen and i==5 and abs(sin(t))<.5: col='A36E3D'
             light = (1+.14*cos(3*t+i*1.7)+.08*sin(5*t-i)) if not hen else (1+.07*cos(4*t+i))
@@ -235,20 +237,20 @@ def head(hen,body):
               (9.4,2.16,-2.30,-.82),(10.8,2.03,-2.38,-1.0),(11.65,1.41,-2.32,-1.23),
               (11.94,.55,-2.19,-1.52)],
              lambda i,j: ('5B4030' if hen and i<3 and j<6 else
-                         'DE7729' if hen and j<6 else 'EEB329' if j<6 else 'BC651E'),12)
+                         'DE7729' if hen and j<6 else 'D3A635' if j<6 else 'BC651E'),12)
     p.oval((11.48,0,-1.34),(.55,.66,.23),ink,8,22)
     for s in (-1,1):
         p.oval((6.35,1.02*s,-.05),(.62,.29,.16),'593E1D',6,22)
         y=4.14*s
         p.oval((1.39,y,1.13),(.99,.38,.94),'593722' if hen else '102C28',9)
         if hen:
-            p.oval((.32,4.16*s,2.18),(2.64,.175,.365),'F1CB8C',8,-6)
+            p.oval((.32,4.16*s,2.18),(2.64,.175,.365),'E6CB99',8,-6)
             p.oval((-.82,4.24*s,1.06),(2.9,.29,.48),'593B28',8,-3)
         p.oval((1.44,4.40*s,1.16),(.78,.25,.75),'A96224',10)
         p.oval((1.47,4.52*s,1.19),(.67,.24,.67),'201514',10)
         p.oval((1.63,4.74*s,1.5),(.167,.075,.164),'FFF9D8',6)
     skull=p.finish('Head and bill',neck,(.2,0,10.1))
-    pose(skull,[(0,-13,-5),(0,-4,9),(0,-31,0),(0,-81,0)])
+    pose(skull,[(0,-10,12) if hen else (0,-13,-5),(0,-4,9),(0,-31,0),(0,-81,0)])
 
 def folded(body,s,hen):
     p=Part()
@@ -256,7 +258,7 @@ def folded(body,s,hen):
     origin=(-5,s*6.53,5.48)
     p.loft([[Vector(origin)+Vector((12.35*cos(t)*cos(tau*j/24),3.37*cos(t)*sin(tau*j/24),4.21*sin(t)))
              for j in range(24)] for t in (-1.45,-1.03,-.65,-.34,0,.34,.65,1.03,1.45)],
-           '73462A' if hen else 'A29583')
+           '73462A' if hen else '827A70')
     for k in range(4):
         p.plume((-7,7.15*s,3+k),(-20.65+k*.5,(5.3+.35*k)*s,6.65+k*.46),.79,
                  '44342F' if hen else '49444A','987E67')
@@ -265,8 +267,8 @@ def folded(body,s,hen):
         return x,s*(6.53+3.37*sqrt(max(r,0))+.085),z
     for k in range(6):
         x=-13.5+k*1.65
-        z=4.07-.09*k
-        for bottom,top,c in [(-.3,.15,ivory),(.15,.48,'252437'),(.48,1.72,blue if k%2 else '3A4891'),
+        z=4.1-.115*k+.10*cos(k*1.8)
+        for bottom,top,c in [(-.3,.15,ivory),(.15,.48,'252437'),(.48,1.72,blue if k%2 else '364E7C'),
                              (1.72,2.02,ink),(2.02,2.5,ivory)]:
             p.marking([(x-1.3,z+bottom+.09),(x+.36,z+bottom),(x+top*.62+.36,z+top),
                        (x+top*.62-1.3,z+top+.09)],surf,c)

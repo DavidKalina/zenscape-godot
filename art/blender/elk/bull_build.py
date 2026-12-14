@@ -213,23 +213,31 @@ def coat(p):
     fleck=noise.noise(V((x*13, y*26, z*39)))
     wash=noise.noise(p*5)
     v=z+.035*wash+.023*fleck
-    c=rgb('b67a42').lerp(rgb('d6a465'),ramp(1.49,1.09,v))
-    c=c.lerp(rgb('f1d592'),ramp(1.06,.78,v)*ramp(.67,.19,x)*ramp(-.55,-.28,x))
+    c=rgb('99704b').lerp(rgb('bb946c'),ramp(1.49,1.09,v))
+    c=c.lerp(rgb('dec595'),ramp(1.06,.78,v)*ramp(.67,.19,x)*ramp(-.55,-.28,x))
     c=c.lerp(rgb('72502d'),ramp(1.43,1.66,v)*.78)
+    # Dark ridge along the spine, with a warmer band across the shoulder.
+    c=c.lerp(rgb('644936'),ramp(1.43,1.58,v)*ramp(.18,.045,abs(y))*.7)
+    shoulder=x-.32*(v-1.15)+.06*wash
+    c=c.lerp(rgb('d4b180'),ramp(.12,.35,shoulder)*ramp(.6,.39,shoulder)*ramp(.9,1.38,v)*.43)
     rump=ramp(-.78,-.89,x-.35*(v-1.28)+.028*fleck)*ramp(.90,1.13,v)
     c=c.lerp(rgb('71442b'),ramp(-.68,-.86,x-.35*(v-1.28))*.85)
-    c=c.lerp(rgb('f0d59a'),rump)
+    c=c.lerp(rgb('e3c999'),rump)
     c=c.lerp(rgb('764429'),ramp(.93,.65,v))
     c=c.lerp(rgb('3d2823'),ramp(.83,.38,v))
     c=c.lerp(rgb('a96d42'),ramp(.26,.09,v)*.7)
     mane=ramp(.41,.78,x+.47*(v-1.16)+.04*fleck)*ramp(.61,1.01,z)
-    c=c.lerp(rgb('472f28').lerp(rgb('704736'),ramp(1.38,1.97,v)),mane)
+    c=c.lerp(rgb('513a31').lerp(rgb('745440'),ramp(1.38,1.97,v)),mane)
+    guard=noise.noise(V(((x+.45*z)*22, y*17, z*5)))
+    c*=1+.32*guard*mane
     face=ramp(1.13,1.33,x+.3*(z-1.9))*ramp(1.49,1.69,z)
-    c=c.lerp(rgb('995835').lerp(rgb('b78654'),ramp(1.79,2.07,z)),face)
+    c=c.lerp(rgb('946342').lerp(rgb('b28c63'),ramp(1.79,2.07,z)),face)
     c=c.lerp(rgb('705044'),ramp(1.43,1.61,x))
     c=c.lerp(rgb('d6b17e'),ramp(1.42,1.65,x)*ramp(1.802,1.717,z-.2*abs(y)))
     c=c.lerp(rgb('3b2620'),ramp(1.577,1.68,x)*ramp(1.67,1.734,z))
-    return c*(1+.2*wash+.21*fleck)
+    cheek=ramp(1.13,1.27,x)*ramp(1.46,1.31,x)*ramp(.055,.13,abs(y))
+    c=c.lerp(rgb('d9b989'),cheek*ramp(.074,.007,abs(v+.3*(x-1.3)-1.84))*.65)
+    return c*(1+.25*wash+.27*fleck)
 
 
 colors=body.data.color_attributes.new(name='Coat',type='FLOAT_COLOR',domain='POINT')
