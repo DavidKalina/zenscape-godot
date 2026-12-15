@@ -5,6 +5,7 @@ const Build = preload("res://scripts/endless/rocks/rock_build.gd")
 const Field = preload("res://scripts/endless/land_field.gd")
 const RockShape = preload("res://scripts/endless/rock_shape.gd")
 const BANK = preload("res://scripts/endless/rocks/jointed_cliff.gd")
+const CRAGS = ["Rake", "Cleft", "Ledge"]
 const PIECES = ["Fin", "Bed", "Spur", "Bed"]
 
 ## Low broken toes and skerries against the two headlands. Leave a gap
@@ -96,11 +97,13 @@ static func build(spec: Dictionary) -> Dictionary:
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var indices := PackedInt32Array()
+	var far := PackedInt32Array()
+	var variants := CRAGS if kit.has("Rake") else PIECES
 	var faces := []
 	var solid := []
 	for p: Dictionary in spec.pillars:
 		var xf := _fit(p)
-		var key: String = PIECES[int(p.seed)%PIECES.size()]
+		var key: String = variants[int(p.seed)%variants.size()]
 		if xf.basis.y.y < 9.0: key = "Scree"
 		var piece: Dictionary = kit[key]
 		var normal_matrix := xf.basis.inverse().transposed()
@@ -114,6 +117,7 @@ static func build(spec: Dictionary) -> Dictionary:
 		for i: int in piece.indices:
 			indices.append(first+i)
 			collider.append(vertices[first+i])
+		for i: int in piece.get("far",[]): far.append(first+i)
 		faces.append(collider)
 		solid.append(_solid(xf,piece.slices))
 	var colors := PackedColorArray()
@@ -126,13 +130,18 @@ static func build(spec: Dictionary) -> Dictionary:
 	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_INDEX] = indices
 	RockShape.bake(arrays)
-	return {"spec":spec,"arrays":arrays,"lods":{},"faces":faces,"solid":solid,"tris":[indices.size()/3]}
+	var lods := {}
+	var tris := [indices.size()/3]
+	if not far.is_empty():
+		lods[0.58] = far
+		tris.append(far.size()/3)
+	return {"spec":spec,"arrays":arrays,"lods":lods,"faces":faces,"solid":solid,"tris":tris}
 
 ## A broken reef across the sheltered side, then thicker beds on the cape.
-static func meadow(isles: RefCounted, origin: Vector2) -> Dictionary:
+static func meadow(isles: RefCounted, origin: Vector2, crags := false) -> Dictionary:
 	var across: Vector2 = isles.world("coast/meadow",-1.0,0.0)-origin
 	var along: Vector2 = isles.world("coast/meadow",0.0,1.0)-origin
-	var bank := BANK.bank(origin,across,along,[
+	var rows := [
 		[-140,18,-32,8,5,-5,-1,38],[-103,29,-35,6,4,4,-2,-14],
 		[19,105,-33,4,5,-4,1,19],[33,117,-28,8,6,-3,-8,-17],
 		[26,120,-36,4,6,-6,-7,-6],[56,132,-34,6,3,-5,-3,18],
@@ -149,7 +158,8 @@ static func meadow(isles: RefCounted, origin: Vector2) -> Dictionary:
 		[181,271,11,9,10,-10,5,18],[173,277,-15,9,7,-15,7,-24],
 		# Spring in the split bed above the inlet. Keep the fall clear
 		# between the two flanking fins all the way down to the pool.
-		[166,132,37,13,15,-4,0,-17],[157,143,37,8,6,-7,2,16],
+		[170,132,37,11,15,-3,0,-17] if crags else [166,132,37,13,15,-4,0,-17],
+		[157,143,37,8,6,-7,2,16],
 		[158,121,35,9,8,-8,-4,-24],[154,112,18,8,10,-9,-3,9],
 		[146,149,-21,7,8,-7,5,-12],[148,116,-33,6,4,-4,2,4],
 		# Broken ribs taper down from the first bend into the sand.
@@ -159,6 +169,40 @@ static func meadow(isles: RefCounted, origin: Vector2) -> Dictionary:
 		[174,142,46,10,14,-6,3,27],[177,125,42,9,10,-7,-3,-24],
 		[168,118,39,9,7,-8,-4,15],[162,20,-8,10,12,-11,-3,-19],
 		[151,29,-24,7,8,-6,-5,18],[148,25,-34,6,5,-10,-5,12]
-	],-40.0,769,"coast/meadow_rocks")
-	bank["pieces"] = pieces()
+	]
+	if crags:
+		rows.append_array([
+			# The brow behind the spring, below the chapel pad.
+			[206,172,59,15,16,-16,-9,-25],[194,182,63,12,19,-21,-8,21],
+			[179,191,58,11,14,-19,-13,-15],[173,206,55,12,13,-15,-8,19],
+			[185,225,62,14,17,-25,2,-8],[171,237,50,10,10,-15,-2,28],
+			[172,255,57,13,16,-18,5,-27],[179,273,59,12,12,-17,8,19],
+			[172,284,37,9,11,-17,11,-21],[160,268,19,7,11,-16,5,-9],
+			[155,196,24,9,9,-12,-6,24],[144,185,10,7,12,-16,-8,-23],
+			# Folded wall beneath the first bend. Stagger the buttresses
+			# to keep deep slots between the broad faces.
+			[191,93,34,12,15,-12,-11,18],[182,80,22,11,12,-13,-9,-27],
+			[178,60,25,13,14,-16,-6,12],[175,43,18,11,16,-11,-7,-24],
+			[183,22,15,13,13,-17,-9,-32],[191,7,10,12,14,-16,-10,15],
+			[199,-13,2,14,18,-17,-14,-26],[208,-38,-5,15,18,-24,-16,14],
+			[204,-57,-18,13,19,-14,-14,28],[195,-74,-28,9,14,-14,-9,-14],
+			[168,3,-7,10,16,-11,-9,16],[168,-16,-19,7,11,-10,-6,-31],
+			[155,14,-24,9,9,-5,-3,26],[149,8,-31,6,8,-7,-3,19],
+			[162,68,6,8,8,-16,-4,11],[155,62,-12,7,8,-15,-5,-31],
+			[142,52,-27,6,10,-7,-6,18],[137,44,-32,5,6,-3,-4,-17],
+			[139,65,-33,5,8,-5,-2,23],[149,80,-28,6,6,-4,2,-28],
+			[144,88,-35,5,5,-2,3,12],[141,29,-33,4,5,-6,-4,14],
+			[154,-8,-24,9,13,-8,-9,28],[153,-19,-33,6,9,-9,-3,7],
+			[174,-34,-21,11,14,-11,-3,-23],[163,-39,-32,8,9,-9,-9,17],
+			[187,-49,-24,9,12,-12,-6,31],[174,-59,-30,8,11,-10,-8,18],
+			# Fallen blocks form little fans across the back of the beach.
+			[135,57,-31,7,6,-3,-2,26],[127,54,-35,4,5,-3,1,11],
+			[130,63,-36,3,3,-1,0,-34],[141,75,-33,5,7,-3,0,23],
+			[137,77,-36,4,3,-2,-1,-17],[133,16,-34,5,4,-4,-3,12],
+			[141,10,-29,7,7,-4,1,-29],[136,4,-35,4,5,-2,-1,19],
+			[147,-14,-35,5,4,-4,1,27],[149,-24,-34,6,5,-3,-1,-11]
+		])
+	var bank := BANK.bank(origin,across,along,rows,-40.0,769,"coast/meadow_rocks")
+	bank["pieces"] = JSON.parse_string(FileAccess.get_file_as_string(
+		"res://assets/models/meadow_crags.json")) if crags else pieces()
 	return bank

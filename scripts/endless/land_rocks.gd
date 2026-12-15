@@ -271,7 +271,8 @@ func _build_cell(key: Vector2i, field: RefCounted) -> Dictionary:
 		var meadow: Vector2 = isles.centre("coast/meadow")
 		if meadow != Vector2.INF and Plan.cell_of(meadow.x,meadow.y) == key:
 			const MeadowKit = preload("res://scripts/endless/rocks/coast_kit.gd")
-			var reef := MeadowKit.meadow(isles,meadow)
+			var crags: bool = field.world.id == "stunt_park" and not "--old-meadow-rocks" in LaunchArgs.user_args()
+			var reef := MeadowKit.meadow(isles,meadow,crags)
 			reef["mesher"] = MeadowKit
 			specs.append(reef)
 		var sound: Vector2 = isles.centre("coast/sound")
