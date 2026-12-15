@@ -262,6 +262,7 @@ uniform float glint_share = 1.0;
 // The sun's path broken into facets (0 the old soft path; see the fragment).
 uniform float path_break = 0.0;
 uniform float glitter = 1.0;
+uniform float distant_glitter = 0.0;
 uniform float cloud_shade = 1.0;
 // The clouds' shade map's square as drawn this frame (corner xz, side, on;
 // scripts/endless/endless_clouds.gd sets it). The sea draws with the see-
@@ -1372,6 +1373,21 @@ void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
+// At grazing angles one pixel can span several metres along a wave.
+// Crossfade two world-space scales of crest groups as individual waves
+// disappear. Keep the flashes within the reflected sun's azimuth.
+float distant_flashes(vec2 p, vec3 eye, vec3 n, vec3 sun, float t, float pixel) {
+	float facing = dot(reflect(-eye, vec3(0.0,1.0,0.0)), sun);
+	if (facing < 0.93 || pixel < 0.26) return 0.0;
+	vec2 along = normalize(sun.xz + vec2(0.0001));
+	float level = clamp(log2(pixel / 0.58), 0.0, 3.0);
+	float span = 3.6 * exp2(floor(level));
+	float a = zs_crest_flash(p, along, n.xz, t*0.61, pixel, span);
+	float b = zs_crest_flash(p, along, n.xz, t*0.61, pixel, span*2.0);
+	float streak = exp2(-105.0 * (1.0 - facing));
+	return mix(a, b, smoothstep(0.0, 1.0, fract(level))) * streak * smoothstep(0.26,0.75,pixel);
+}
+
 void fragment() {
 	for (int i = 0; i < dry_cuts; i++) {
 		vec2 from = dry_cut[i].xy;
@@ -1901,6 +1917,12 @@ void fragment() {
 	}
 	spark *= smoothstep(0.85, 0.97, dot(reflect(-eye, calm), source));
 	float flicker = zs_water_shimmer(rest_xz,eye,spark_normal,source,t,footprint);
+	float morning = 0.0;
+	if (distant_glitter > 0.0 && !lunar && sun.y < 0.36) {
+		morning = smoothstep(0.0,0.1,sun.y) * (1.0-smoothstep(0.19,0.36,sun.y));
+		flicker += distant_glitter * morning * 28.0 * distant_flashes(rest_xz,eye,spark_normal,source,t,footprint);
+		path.rgb = mix(path.rgb, vec3(1.0,0.88,0.68), morning);
+	}
 	spark = mix(spark, 0.84 * spark + 1.65 * flicker * (1.0 - rain_on), water_shimmer);
 	spark *= glitter * zs_celestial_clear * sparkle_gain * (1.0 - shaded) * (1.0 - foamed);
 	// The body: thin crests the sun shines through, glowing green-turquoise
@@ -1929,6 +1951,7 @@ void fragment() {
 	vec3 display_color = mix(zs_scene_to_display(lit), reflection, mirror_weight);
 	display_color = mix(display_color, path.rgb, (1.0 - 0.26 * water_shimmer) * path.a * (1.0 - foamed));
 	vec3 sparkle_color = lunar ? vec3(0.81, 0.91, 1.0) : zs_glint(mix(vec3(1.0, 0.62, 0.35), vec3(1.0, 0.98, 0.9), smoothstep(0.02, 0.5, sun.y)));
+	sparkle_color = mix(sparkle_color, vec3(1.0,0.97,0.86), morning);
 	display_color = mix(display_color, sparkle_color, clamp(spark, 0.0, 1.0));
 	display_color = zs_rain_beaten(display_color, reflection * 0.5 + vec3(0.45), rest_xz, rain_on, footprint, t); // weather lane rain
 	if (debug_view == 1) display_color = water_depth < 5.0 ? vec3(1.0, 0.0, 0.0) : (water_depth < 20.0 ? vec3(0.0, 1.0, 0.0) : (water_depth < 60.0 ? vec3(0.0, 0.0, 1.0) : vec3(1.0))) * (0.5 + 0.5 * known);
