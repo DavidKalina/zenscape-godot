@@ -1029,6 +1029,10 @@ func _ready() -> void:
 		wildlife = preload("res://scripts/endless/wilderness_wildlife.gd").new()
 		wildlife.name = "Wildlife"
 		add_child(wildlife)
+	if "--windfish" in preload("res://scripts/launch_args.gd").user_args() or _has_arg("--windfish="):
+		var festival := preload("res://scripts/endless/windfish.gd").new()
+		add_child(festival)
+		festival.setup(plane)
 	# --full-meter: a surge roll ready at once; again whenever the ship's plates
 	# come back (pirate_ship.gd `refill`).
 	if "--full-meter" in preload("res://scripts/launch_args.gd").user_args(): near.meter = 1.0
