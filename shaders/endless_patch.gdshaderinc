@@ -121,9 +121,9 @@ vec3 ep_wash(int k) {
 	if (k == 0) return vec3(0.815, 0.509, 0.018);   // buttercup
 	if (k == 1) return vec3(0.900, 0.880, 0.780);   // oxeye daisy
 	if (k == 2) return vec3(0.687, 0.064, 0.025);   // poppy
-	if (k == 3) return vec3(0.255, 0.140, 0.527);   // lupine
-	if (k == 4) return vec3(0.730, 0.188, 0.392);   // cosmos pink
-	if (k == 5) return vec3(0.480, 0.060, 0.250);   // cosmos magenta
+	if (k == 3) return vec3(0.254, 0.238, 0.413);   // lupine
+	if (k == 4) return vec3(0.610, 0.314, 0.279);   // cosmos pink
+	if (k == 5) return vec3(0.386, 0.145, 0.198);   // cosmos rose
 	return vec3(0.800, 0.480, 0.012);               // dandelion
 }
 
