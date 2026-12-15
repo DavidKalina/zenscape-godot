@@ -1,6 +1,7 @@
 extends RefCounted
 ## Blender templates (art/blender/coast/rock_kit.py). Assemble in the rock
 ## worker so each whole bank is one surface with the shared stone shader.
+const LaunchArgs = preload("res://scripts/launch_args.gd")
 const Build = preload("res://scripts/endless/rocks/rock_build.gd")
 const Field = preload("res://scripts/endless/land_field.gd")
 const RockShape = preload("res://scripts/endless/rock_shape.gd")
@@ -90,10 +91,14 @@ static func _solid(xf: Transform3D, slices: Array) -> Dictionary:
 		"size":minf(xf.basis.x.length(),xf.basis.z.length()),"base":xf.origin.y}
 
 static func pieces() -> Dictionary:
-	return JSON.parse_string(FileAccess.get_file_as_string("res://assets/models/coast_rocks.json"))
+	var path := "res://assets/models/coast_rocks.json"
+	if "--rock-light-b" in LaunchArgs.user_args(): path = "res://assets/models/fault_coast.json"
+	return JSON.parse_string(FileAccess.get_file_as_string(path))
 
 static func crag_pieces() -> Dictionary:
-	return JSON.parse_string(FileAccess.get_file_as_string("res://assets/models/meadow_crags.json"))
+	var path := "res://assets/models/meadow_crags.json"
+	if "--rock-light-b" in LaunchArgs.user_args(): path = "res://assets/models/fault_crags.json"
+	return JSON.parse_string(FileAccess.get_file_as_string(path))
 
 static func build(spec: Dictionary) -> Dictionary:
 	var kit: Dictionary = spec.pieces
