@@ -251,7 +251,24 @@ func _task(key: Vector2i) -> void:
 func _build_cell(key: Vector2i, field: RefCounted) -> Dictionary:
 	var began := Time.get_ticks_usec()
 	var built: Array = []
-	for spec: Dictionary in Plan.plan(field,key.x,key.y,densities):
+	var specs := Plan.plan(field,key.x,key.y,densities)
+	var isles: RefCounted = field.isles()
+	if isles != null and densities.get("boulders",0.0) > 0.0:
+		var sound: Vector2 = isles.centre("coast/sound")
+		if sound != Vector2.INF and Plan.cell_of(sound.x,sound.y) == key:
+			var banks := [_sound_boulders(field,isles,sound)]
+			if "--cliff-geometry" in LaunchArgs.user_args():
+				const Cliffs = preload("res://scripts/endless/rocks/jointed_cliff.gd")
+				banks.append(Cliffs.sound(isles,sound))
+			if "--coast-kit" in LaunchArgs.user_args() and "--split-coast" in LaunchArgs.user_args():
+				const Kit = preload("res://scripts/endless/rocks/coast_kit.gd")
+				banks.append(Kit.shore(isles,sound,"--coast-shelves" in LaunchArgs.user_args()))
+				var pieces := Kit.pieces()
+				for bank: Dictionary in banks:
+					bank["mesher"] = Kit
+					bank["pieces"] = pieces
+			specs.append_array(banks)
+	for spec: Dictionary in specs:
 		var b := Build.build(spec)
 		var shapes: Array = []
 		for f: PackedVector3Array in b.faces:
@@ -261,6 +278,25 @@ func _build_cell(key: Vector2i, field: RefCounted) -> Dictionary:
 		b["shapes"] = shapes
 		built.append(b)
 	return {"key":key,"groups":built,"ms":(Time.get_ticks_usec()-began)/1000.0}
+
+# A broken line of outcrops leading from the meadow up to the arcade.
+func _sound_boulders(field: RefCounted, isles: RefCounted, origin: Vector2) -> Dictionary:
+	const Blocks = preload("res://scripts/endless/rocks/peak_boulders.gd")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 513
+	var pos := Vector3(origin.x,42.0,origin.y)
+	var pillars := []
+	for sp: Vector4 in [
+		Vector4(-23,20,1.8,1.5),Vector4(-25,21,1.3,0.85),
+		Vector4(-25,34,2.1,1.3),Vector4(-24,36,1.7,1.1),Vector4(-31,39,1.2,1.0),
+		Vector4(-29,55,3.2,2.6),Vector4(-32,55,2.5,1.7),Vector4(-28,59,1.9,1.4),
+		Vector4(-38,90,4.5,3.0),Vector4(-42,93,3.5,2.3),Vector4(-36,98,2.8,1.8),
+		Vector4(-46,165,6.0,3.5),Vector4(-49,171,4.5,2.6),
+		Vector4(53,291,5.2,3.6),Vector4(59,295,3.5,2.2),Vector4(64,295,2.2,1.4)]:
+		var q: Vector2 = isles.world("coast/sound",sp.x,-sp.y)
+		pillars.append(Blocks._block(field,pos,q,sp.z,sp.w,rng))
+	return {"name":"coast/sound_rocks","kind":"boulders","pos":pos,"reach":320.0,
+		"pillars":pillars,"bare":true,"foot":[]}
 
 func _commit_one(done: Dictionary) -> void:
 	var key: Vector2i = done.key

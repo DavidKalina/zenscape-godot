@@ -28,6 +28,7 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 #define EP_FLOWER_FIELDS
 #include "res://shaders/endless_patch.gdshaderinc"
 #include "res://shaders/endless_rock.gdshaderinc"
+#include "res://shaders/split_cliff.gdshaderinc"
 
 // zs_noise's paint twin from a baked lattice (tools/bake_land_noise.py,
 // assets/textures/land_noise_2d.png, 256 cells a side, tiling): one filtered
@@ -1716,6 +1717,7 @@ void fragment() {
 	rock = mix(rock, moss_grass * 0.8, smoothstep(0.62, 0.74, n.y) * 0.35);
 	vec3 lit_n = n;
 	vec3 rock_glow = vec3(0.0);
+	float cliff = cliff_material && !old_rock ? 1.0 - smoothstep(0.45, 0.72, n.y) : 0.0;
 	if (!old_rock && rocky > 0.002) {
 		// (The Peak's beds: the same paint on a coordinate stretched up and folded,
 		// so a smooth face wears big tilted bands, not a stack of even plates.)
@@ -1732,11 +1734,24 @@ void fragment() {
 		// (A chunk baked only for the summits' snow has alpha under 0.9: no shape for the rock.)
 		vec4 rock_shape_in = land_shape;
 		if (land_shape.a < 0.9) rock_shape_in.a = 0.0;
-		rock = er_rock_shaped(bed_p, n, fp3, zs_sun_direction, moss_grass * 0.85, land_carve, rock_shape_in, 1.0 - smoothstep(ROCK_EASE.x, ROCK_EASE.y, distance(p, CAMERA_POSITION_WORLD)), simple, lit_n, rock_glow);
+		if (cliff < 1.0) {
+			rock = er_rock_shaped(bed_p, n, fp3, zs_sun_direction, moss_grass * 0.85, land_carve, rock_shape_in, 1.0 - smoothstep(ROCK_EASE.x, ROCK_EASE.y, distance(p, CAMERA_POSITION_WORLD)), simple, lit_n, rock_glow);
+		}
 		// Its bounce glow at the sky fill's strength (ER_REF_FILL its luma at
 		// the reference light), so it eases with the fill.
 		float fill_level = clamp(luma(zs_hemi_sky) * zs_hemi_energy / ER_REF_FILL, 0.25, 2.0);
 		rock_glow *= mix(1.0, fill_level, clamp(rock_follow * zs_light_follow, 0.0, 1.0));
+		if (cliff > 0.0) {
+			vec3 cliff_n;
+			vec3 stone = split_cliff(p, n, fp3, zs_sun_direction, cliff_n);
+			rock = mix(rock, stone, cliff);
+			lit_n = normalize(mix(lit_n, cliff_n, cliff));
+			// Cool bounce in the lee of the sound. Use the live sky so
+			// the fill dies away at dusk and stays dark in the joints.
+			float lee = 1.0 - smoothstep(-0.25, 0.48, dot(cliff_n, zs_sun_direction));
+			vec3 bounce = stone * zs_hemi_sky * zs_hemi_energy / PI;
+			rock_glow = mix(rock_glow, bounce * vec3(0.56, 0.80, 1.06) * lee, cliff);
+		}
 		lit_n = normalize(mix(n, lit_n, rocky * (1.0 - pk_scree)));
 	}
 	rock = hued(rock, rock_hue) * rock_tint * pow(PEAK_BASALT_TINT, vec3(pk_dark));
@@ -1858,7 +1873,9 @@ void fragment() {
 		grass *= trial_turf(p.xz);
 		// Cross-cut the vertical erosion with tilted beds. Break the seams
 		// into runs and let their shadow and pale lip fade below a pixel.
-		if (rocky > 0.01 && fp3 < 4.0) {
+		if (rocky > 0.01 && fp3 < 4.0 && cliff < 1.0) {
+			vec3 base_rock = rock;
+			vec3 base_n = lit_n;
 			float warp = er_tnoise(p / 17.0) + 0.32 * er_tnoise(p / 4.3);
 			float beds = dot(p, vec3(0.32, 1.0, -0.16)) + warp * 4.2;
 			float chip = er_tnoise(p / 1.55);
@@ -1872,6 +1889,8 @@ void fragment() {
 			float flake = smoothstep(0.27, 0.63, chip * 0.68 + 0.32 * er_tnoise(p / 0.53));
 			rock *= 1.0 + (flake - 0.58) * 0.42 * (1.0 - smoothstep(0.35, 1.45, fp3));
 			lit_n = normalize(lit_n + vec3(0.0, (lip - crack) * strength * rocky * 0.24, 0.0));
+			rock = mix(rock, base_rock, cliff);
+			lit_n = mix(lit_n, base_n, cliff);
 		}
 		// Broken swash line and patches of gravel on exposed shore.
 		if (over < 6.0 && over > -3.0 && sandy + banked > 0.0) {
