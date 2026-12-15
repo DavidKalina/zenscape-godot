@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="2560" height="1600" viewBox="0 0 1280 800">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#0c1521"/>
+      <stop offset=".54" stop-color="#20374b"/>
+      <stop offset=".88" stop-color="#937069"/>
+      <stop offset="1" stop-color="#e89f68"/>
+    </linearGradient>
+    <linearGradient id="lake" x2="0" y2="1">
+      <stop stop-color="#547280"/>
+      <stop offset="1" stop-color="#101e2a"/>
+    </linearGradient>
+    <path id="pine" d="M0 0l-5 21 3-1-7 15 5-2-9 17 6-2-10 18 15-4v9h4v-9l15 4-10-18 6 2-9-17 5 2-7-15 3 1Z"/>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1280v525H0Z"/>
+  <g fill="#ffe3af">
+    <circle cx="814" cy="369" r="66" fill="#ffc379"/>
+    <path d="M609 151l2 7 6 2-6 1-2 7-2-7-6-1 6-2ZM1006 219l1 5 5 1-5 1-1 5-1-5-5-1 5-1Z"/>
+    <circle cx="880" cy="86" r="1.4"/><circle cx="704" cy="255" r="1.5"/>
+    <circle cx="225" cy="253" r="1.2"/><circle cx="425" cy="190" r="1.4"/>
+    <circle cx="1152" cy="120" r="1.3"/><circle cx="783" cy="192" r="1"/>
+  </g>
+  <g fill="#ffd49b" opacity=".36">
+    <path d="M531 344q122-6 150-11t125 5Z M819 370q148-18 213-10Z M78 306l274-14-56 9Z"/>
+  </g>
+  <!-- Granite shoulders around the pass -->
+  <path fill="#555368" d="M0 402l139-54 60 24 120-55 122 83 94-32 74 44 68-25 60 41 80-26 29 8 130-94 58 20 97-86 149 99V533H0Z"/>
+  <path fill="#333f54" d="M0 387l107-29 48 15 68-33 43 4 80-83 23 13 24-12 37 44 16-6 96 108 54 11 90 63 108-29 43-22 48 1 101-76 45 11 129-76 120 78V534H0Z"/>
+  <path fill="#d9a77e" d="M346 261l23 13 24-12 37 44 16-6 96 108-97-85 15 24-68-63-29 28 6-25-43 19Z"/>
+  <path fill="#222f42" d="M0 310l177 98 82-19 73 39 72-13 175 63 122 24 90-19 101-27 75-42 57 3 134-79 122-28V538H0Z"/>
+  <path fill="url(#lake)" d="M0 518h1280v282H0Z"/>
+  <path fill="#ffcb89" opacity=".8" d="M752 520h125l-61 4Z M778 530h71l-48 3Z M799 542h59l-31 3Z M748 553h83l-56 3Z M814 566h36l-23 2Z M772 581h66l-38 2Z M810 604h34l-19 2Z"/>
+  <path fill="#172636" d="M0 358Q224 457 351 465T687 522L0 537ZM1280 362Q1100 458 1030 462T855 525L1280 549Z"/>
+  <g fill="#101c29">
+    <path d="M0 422Q186 493 274 507T596 572L0 599ZM1280 438Q1117 500 1077 529L894 574 1280 596Z"/>
+    <use xlink:href="#pine" transform="translate(1064 486) scale(.8)"/>
+    <use xlink:href="#pine" transform="translate(1086 465)"/>
+    <use xlink:href="#pine" transform="translate(1106 481) scale(.7)"/>
+    <use xlink:href="#pine" transform="translate(1171 401) scale(1.4)"/>
+    <use xlink:href="#pine" transform="translate(1202 412) scale(1.1)"/>
+  </g>
+  <g fill="#0b121c">
+    <path d="M0 452Q172 531 324 590T735 674Q1020 654 1280 508V800H0Z"/>
+    <use xlink:href="#pine" transform="translate(36 284) scale(3.4)"/>
+    <use xlink:href="#pine" transform="translate(86 351) scale(2.5)"/>
+    <use xlink:href="#pine" transform="translate(142 310) scale(3.6)"/>
+    <use xlink:href="#pine" transform="translate(197 413) scale(2.3)"/>
+    <use xlink:href="#pine" transform="translate(253 458) scale(1.9)"/>
+    <use xlink:href="#pine" transform="translate(280 496) scale(1.4)"/>
+    <use xlink:href="#pine" transform="translate(338 479) scale(2)"/>
+    <use xlink:href="#pine" transform="translate(370 535) scale(1.2)"/>
+    <use xlink:href="#pine" transform="translate(424 568)"/>
+    <use xlink:href="#pine" transform="translate(448 554) scale(1.3)"/>
+  </g>
+</svg>

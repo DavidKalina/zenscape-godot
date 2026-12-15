@@ -4,9 +4,8 @@ extends CanvasLayer
 
 const Kit = preload("res://scripts/endless/ui/ui_kit.gd")
 
-## The veil the title opens under (title_menu.gd VEIL_COL), so the title's
-## own veil takes over where this one leaves.
-const VEIL_COL := Color("0b0e12")
+const GAME_NAME: String = preload("res://scripts/endless/ui/menu_base.gd").GAME_NAME
+const VALLEY := preload("res://assets/ui/loading_valley.svg")
 const PROPELLER := preload("res://assets/ui/loading_propeller.svg")
 ## Settled: SETTLE_FRAMES frames running with none over SETTLE_MS and no
 ## pipeline compiled, after at least SETTLE_MIN s of frames.
@@ -151,7 +150,12 @@ func _draw_view() -> void:
 	var size := v.size
 	var s := Kit.scale_of(size)
 	var a := _fade
-	v.draw_rect(Rect2(Vector2.ZERO,size),Color(VEIL_COL,a))
+	# Cover the viewport without stretching the sun. Keep the name aligned
+	# with the menu that follows, independent of the illustration's crop.
+	var art := VALLEY.get_size()
+	art *= maxf(size.x/art.x,size.y/art.y)
+	v.draw_texture_rect(VALLEY,Rect2((size-art)*0.5,art),false,Color(Color.WHITE,a))
+	Kit.text(v,Kit.SERIF,GAME_NAME,Vector2(72,86)*s,46,s,0.2,Kit.CREAM,0.0,a)
 	var center := size-Vector2(113,106)*s
 	_draw_propeller(v,center,s,a)
 	Kit.text(v,Kit.MED,label,center+Vector2(0,59)*s,15,s,0.04,Kit.CREAM,0.5,a)
