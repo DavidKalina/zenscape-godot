@@ -108,6 +108,7 @@ render_mode use_half_res_pass;
         // meets sky of its own colour rather than the darker sky under the
         // horizon. The radiance map keeps the dome as it was.
         uniform float ground_horizon = 0.0;
+        uniform float sun_radius = 0.032;
         // Star colour by temperature, t in 0..1: hot blue-white through white
         // and yellow to orange and a rare ember red. Weighted toward white.
         vec3 star_tint(float t) {
@@ -398,14 +399,13 @@ render_mode use_half_res_pass;
           float sunVis = zs_celestial_clear * smoothstep(-0.06, 0.01, sE);
           float high = smoothstep(0.02, 0.4, sE);
           float sunAng = sqrt(max(2.0 * (1.0 - sd), 0.0));
-          const float SUN_R = 0.032;
-          float disc = 1.0 - smoothstep(SUN_R - pixel, SUN_R + pixel, sunAng);
-          float mu = sqrt(max(1.0 - (sunAng / SUN_R) * (sunAng / SUN_R), 0.0));
+          float disc = 1.0 - smoothstep(sun_radius - pixel, sun_radius + pixel, sunAng);
+          float mu = sqrt(max(1.0 - (sunAng / sun_radius) * (sunAng / sun_radius), 0.0));
           vec3 coreCol = mix(vec3(1.0, 0.92, 0.72), vec3(1.0, 0.98, 0.92), high);
           vec3 limbCol = mix(vec3(1.0, 0.66, 0.32), vec3(1.0, 0.9, 0.72), high);
           vec3 discCol = mix(limbCol, coreCol, pow(mu, 0.55)) * 0.98;
           vec3 glowCol = mix(vec3(1.0, 0.42, 0.12), vec3(1.0, 0.8, 0.52), high);
-          float beyond = max(sunAng - SUN_R, 0.0);
+          float beyond = max(sunAng - sun_radius, 0.0);
           float corona = exp(-beyond / 0.006) * 0.9 + exp(-beyond / 0.035) * 0.3;
           float aureole = exp(-sunAng / 0.16) * mix(0.16, 0.07, high);
           col += glowCol * (corona + aureole) * (1.0 - disc) * sunVis;

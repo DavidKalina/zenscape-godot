@@ -356,12 +356,14 @@ func setup(land_seed: int) -> void:
 	var day := -1
 	var day_length := DayCycle.LENGTH
 	var day_at := ""
+	var bearing := INF
 	var night_mode := "auto"
 	for a: String in LaunchArgs.user_args():
 		if a.begins_with("--hour="): hour = clampf(a.get_slice("=",1).to_float(),0.0,24.0)
 		elif a == "--day": day = 1
 		elif a.begins_with("--day="): day = 0 if a.get_slice("=",1) == "0" else 1
 		elif a.begins_with("--day-length="): day_length = maxf(a.get_slice("=",1).to_float(),1.0)
+		elif a.begins_with("--sun-bearing="): bearing = deg_to_rad(a.get_slice("=",1).to_float())
 		elif a.begins_with("--day-at="): day_at = a.get_slice("=",1)
 		elif a.begins_with("--night="): night_mode = a.get_slice("=",1)
 		elif a.begins_with("--key="): _key_arg = a.get_slice("=",1).to_float()
@@ -413,6 +415,9 @@ func setup(land_seed: int) -> void:
 		elif day_at.is_valid_float():
 			celestial.set_phase(clampf(day_at.to_float(),0.0,24.0)/24.0)
 			cycle.set_phase(celestial.phase)
+	# Compass bearing at launch. Rotate the entire sky once so a running
+	# clock, shadows and water reflections continue to share one sun.
+	if bearing != INF: _aim_sun(celestial.phase,bearing)
 	_exposure()
 	# The sky's own cloud deck off; the cloud volume comes later as a pass.
 	RenderingServer.global_shader_parameter_set("zs_cloud",Vector4(0.0,0.0,20.0,12.0))
@@ -423,6 +428,7 @@ func setup(land_seed: int) -> void:
 		var sky := environment.sky.sky_material as ShaderMaterial
 		sky.set_shader_parameter("ground_horizon",1.0)
 		sky.set_shader_parameter("flight_night",true)
+		sky.set_shader_parameter("sun_radius",lerpf(0.032,0.014,celestial.dawn_clarity))
 		if lighting.sky_objects != null:
 			var stars := lighting.sky_objects.stars.material_override as ShaderMaterial
 			stars.set_shader_parameter("flight_night",true)
@@ -970,14 +976,16 @@ func set_collar_sky(centre: Vector3, radius: float, lo: float, hi: float, hour :
 func turn_ring_to(way: Vector2) -> void:
 	var off := PEAK_SUN
 	for a: String in LaunchArgs.user_args():
-		if a == "--peak-sun=off": return
+		if a == "--peak-sun=off" or a.begins_with("--sun-bearing="): return
 		if a.begins_with("--peak-sun="): off = a.get_slice("=",1).to_float()
 	var hour := float(WorldProfile.current().paint.get("hour",HOUR))
 	if hour < 0.0: hour = HOUR
-	var at: Vector3 = celestial.floored(celestial.ring_at(hour/24.0))
-	var want := atan2(way.x,-way.y)+deg_to_rad(off)
-	celestial.room_yaw = wrapf(atan2(at.x,-at.z)-want,-PI,PI)
+	_aim_sun(hour/24.0,atan2(way.x,-way.y)+deg_to_rad(off))
 	celestial.update_rig()
+
+func _aim_sun(phase: float, want: float) -> void:
+	var at: Vector3 = celestial.floored(celestial.ring_at(phase))
+	celestial.room_yaw = wrapf(atan2(at.x,-at.z)-want,-PI,PI)
 
 ## The phase the sky shows at `eye`: the land's, turned the short way round
 ## toward the collar's by the lift.

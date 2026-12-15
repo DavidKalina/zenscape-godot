@@ -55,10 +55,25 @@ var _flash: MeshInstance3D
 var _flash_mat: StandardMaterial3D
 var _t := 0.0
 
+func _meadow_fall(isles: RefCounted) -> void:
+	const Waterfall = preload("res://scripts/endless/world/wilderness/waterfall.gd")
+	var lip: Vector2 = isles.world("coast/meadow",-Isles.FALL_U,Isles.FALL_S-285.0)
+	if lip == Vector2.INF: return
+	var out := Basis(Vector3.UP,isles.yaw("coast/meadow"))*Vector3.RIGHT
+	var foot := Vector3(lip.x,SEA_Y,lip.y)
+	var root := Node3D.new()
+	root.name = "MeadowFall"
+	add_child(root)
+	Waterfall.dress(root,{"lip":foot+Vector3.UP*Isles.FALL_HEIGHT,"out":out,
+		"pool":foot,"drop":Isles.FALL_HEIGHT,"half":4.6},
+		{"handle":"coast/meadow_fall","params":{"spread":2.0,"thread_gaps":0.32,
+			"fall":{"base_mist_height":9.0,"base_mist_reach":9.0,"wall_lean":4.0}}})
+
 func setup(game: Node) -> void:
 	_game = game
 	var isles: RefCounted = game.field.isles()
 	if isles == null: return
+	_meadow_fall(isles)
 	# The colours, with a fill so the shaded side reads as paint from the coast
 	# (the sun stands behind the sea; a stock material goes black there).
 	var sh := Shader.new()
