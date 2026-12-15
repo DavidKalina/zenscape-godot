@@ -7,6 +7,9 @@ const Build = preload("res://scripts/endless/rocks/rock_build.gd")
 const Kit = preload("res://scripts/endless/rocks/coast_kit.gd")
 const Bank = preload("res://scripts/endless/rocks/jointed_cliff.gd")
 const RockShape = preload("res://scripts/endless/rock_shape.gd")
+const Sculpt = preload("res://scripts/endless/rocks/drums_sculpt.gd")
+const LaunchArgs = preload("res://scripts/launch_args.gd")
+const Profile = preload("res://scripts/endless/world/world_profile.gd")
 const SEA := -40.0
 
 # Centre X,Z, roof height there, radii X,Z, rake of the foot X,Z, yaw.
@@ -70,6 +73,10 @@ static func banks(isles: RefCounted, origin: Vector2) -> Array:
 	var along := Vector2.DOWN.rotated(-yaw)
 	var stacks := {"name":"coast/drums_stacks","kind":"boulders","yaw":yaw,
 		"pos":Vector3(origin.x,SEA,origin.y),"mesher":new().get_script()}
+	if "--drums-sculpt" in LaunchArgs.user_args() and Profile.wanted_id() == "stunt_park":
+		stacks["sculpt"] = true
+		return [stacks,{"name":"coast/drums_feet","kind":"boulders","yaw":yaw,
+			"pos":stacks.pos,"mesher":Sculpt,"bare":true,"foot":[]}]
 	var rows := []
 	for bed: Array in TALUS:
 		var row := bed.duplicate()
@@ -109,6 +116,7 @@ var colors := PackedColorArray()
 var rng := RandomNumberGenerator.new()
 
 static func build(spec: Dictionary) -> Dictionary:
+	if spec.get("sculpt",false): return Sculpt.build(spec)
 	var bank := new()
 	bank.rng.seed = 6346
 	var solid := []

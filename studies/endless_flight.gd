@@ -620,6 +620,8 @@ func _ready() -> void:
 			"--coast-kit","--last-meadow","--drums","--no-ship","--bridge=0"]))
 		# Use the slate material and fractured kit together unless comparing a single pass.
 		var rock_args := Args.own_args()
+		if "--drums-e" in rock_args:
+			Args.defaults.append_array(PackedStringArray(["--crag-d","--drums-sculpt","--drums-bake"]))
 		if "--rock-light-original" not in rock_args and "--rock-light-a" not in rock_args and "--rock-light-b" not in rock_args:
 			Args.defaults.append_array(PackedStringArray(["--rock-light-a","--rock-light-b"]))
 	Engine.max_fps = GameSettings.frame_cap(GraphicsPreset.fps())
