@@ -27,6 +27,7 @@ func _init() -> void:
 	# XZ centre and reciprocal reach in metres. Use the same washes
 	# at every grass distance, fading out before the eastern mainland.
 	flora["turf_washes"] = {
+		"isles_green":"--isles-green" in LaunchArgs.user_args(),
 		"dune_wash":Vector4(3570,4260,1.0/650.0,1.0/1110.0),
 		"glen_wash":Vector4(2410,2230,1.0/1240.0,1.0/1130.0),
 		"meadow_wash":Vector4(1940,6290,1.0/940.0,1.0/910.0),
