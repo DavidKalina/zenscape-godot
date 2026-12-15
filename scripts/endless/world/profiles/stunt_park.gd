@@ -37,7 +37,7 @@ func _init() -> void:
 		# Fold. Long bands crossing the flanks of the trough.
 		{"kind":"buttercup","heart":1.18,"feather":10.0,"keep":0.54,"spine":[Vector3(2400,2610,14),Vector3(2530,2490,19)]},
 		{"kind":"pink","heart":1.10,"feather":9.0,"keep":0.49,"spine":[Vector3(2600,2570,17),Vector3(2660,2360,11)]},
-		{"kind":"lupine","heart":1.05,"feather":8.0,"keep":0.45,"spine":[Vector3(2350,2550,10),Vector3(2459,2420,13)]},
+		{"kind":"lupine","heart":1.05,"feather":8.0,"keep":0.45,"spine":[Vector3(1941,2683,10),Vector3(2002,2668,13)]},
 		# Last Meadow. Follow the brow of the landing strip toward the bay.
 		{"kind":"daisy","heart":1.15,"feather":6.0,"keep":0.62,"spine":[Vector3(2050,6252,9),Vector3(2090,6233,7)]},
 		{"kind":"buttercup","heart":1.22,"feather":7.0,"keep":0.65,"spine":[Vector3(2041,6280,9),Vector3(2072,6254,12)]},

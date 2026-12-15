@@ -240,6 +240,11 @@ static func _fold(x: float,z: float,h: float,broad: float,fold: float,fine: floa
 		stone = maxf(stone,_fin(u+11.0,v-15.0,14.0,22.0,79.0))
 		stone = maxf(stone,_fin(u-42.0,v+56.0,12.0,20.0,101.0))
 		stone = maxf(stone,_fin(u-9.0,v-26.0,13.0,21.0,50.0))
+		# Broken wedges against the feet leave both silhouettes visible
+		# on the approach and carry their bedding down to the scree.
+		stone = maxf(stone,_fin(u+16.0,v+21.0,12.0,19.0,54.0))
+		stone = maxf(stone,_fin(u-58.0,v+37.0,10.0,17.0,49.0))
+		stone = maxf(stone,_fin(u-24.0,v-14.0,11.0,17.0,39.0))
 		y += stone
 	# The southern rim breaks along several short steps, with grass
 	# between the cliff bands. Keep a level strip on the crest.

@@ -2113,8 +2113,9 @@ void fragment() {
 		float glance = 1.0 - clamp(ray.y,0.0,1.0);
 		float reflected = 0.76 * film * glance * glance * horizon.y;
 		float cloud = zs_cloud_volume_shade(p + ray * ((20.0 - p.y) / max(0.04,ray.y)));
-		vec3 blue = hemi * vec3(0.68,1.08,1.68);
-		vec3 bright = hemi * 1.48 + zs_key_irradiance * max(zs_key_direction.y,0.0) / PI;
+		ray.y = max(0.04,ray.y);
+		vec3 blue = scene_linear_for_display(clamp(zsSkyGradient(ray),vec3(0.0),vec3(0.94))) * vec3(0.81,1.0,0.95);
+		vec3 bright = hemi * 1.68 + zs_key_irradiance * max(zs_key_direction.y,0.0) * 1.56 / PI;
 		ALBEDO *= 1.0 - reflected;
 		EMISSION = mix(EMISSION, mix(blue,bright,smoothstep(0.04,0.83,cloud)),reflected);
 	}

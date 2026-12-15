@@ -9,6 +9,10 @@ Run `./run-stunt-park.command` on macOS or `run-stunt-park.cmd` on Windows. The 
 | strand | Northbound over the landing beach past the windsock |
 | fold | Northbound between the fins and the high grassy shelf |
 | drums | Through the breaking reef off the northwest shore |
+| keep | Eastbound through both arches of the Keep at Low Tide |
+| crown | Westbound across the Broken Crown court |
+| skylight | Northbound through the sea cave |
+| dive | Above the Skylight roof opening |
 | crossing | The earlier Three Regions flight |
 
 The park uses seed 1 and `--world=stunt_park`. The regular flight launcher is unchanged. The island runs roughly 6 km north to south. The headland and meadow retain their coordinates. The Drums moved to (950, 1300) in the park alone. The western ridge and Strand meet in the same field used for ground, horizon and flight. Coastal rocks use the boulder switch independently of the old Peak.
@@ -17,7 +21,7 @@ The two terrain lanes live in `scripts/endless/world/stunt_park/`. The profile c
 
 Headless import and 400-frame smoke passed. Real flight input cleared the Split, the Fold and the Drums. The Strand check sampled a 520 m by 48 m dry strip and landed with brake and pitch input. The sampled north–south line at x = 2110 stayed above water from z = 1550 through 6100. The terrain chart opened with M. Local drivers, captures and logs are under `scratch/park/`. No known broken tests identified. The full suite and Windows launcher were not run.
 
-The east is placeholder mountain terrain across the sound. The northern crown has a first contour only. The Skylight, the Keep at Low Tide and the eastern river valley still need dedicated passes. The five starts are launch shortcuts, with no changes to the title menu.
+The eastern mainland across the sound remains placeholder mountain terrain. The starts are launch shortcuts, with no changes to the title menu.
 
 ## Western Isles morning pass
 
@@ -42,3 +46,13 @@ At (1500, 1400) the Western Isles field carves the seabed for the three mouths. 
 The local gallery at `scratch/sky/index.html` compares matched cameras against 801ccdcb. The flight clips use the normal plane controller. Temporary drivers are in `scratch/park/` and logs in `scratch/sky/`. On an occluded Mac window the capture scripts request a draw from the renderer. The captured timings are unsuitable for frame rate measurements.
 
 Headless import, 400-frame smoke, northbound crossing, west exit, roof dive and the previous Broken Crown route passed. Some Godot resource and shader cleanup warnings remain at shutdown. No known test breakage. Windows and the full suite were not run.
+
+## The Keep at Low Tide and the Western Isles
+
+Run `./run-stunt-park.command keep`. Fly level along z = 6960 through the breached curtain and both tower arches at (2600, 6960). The fixed low tide exposes an S-shaped causeway. Its lowest sampled centreline is 1.23 m above mean sea level. The revised sandbank leaves an open pool below the chapel. For a parked departure from `meadow`, hold boost and pull back until airborne.
+
+The Fold now opens to the sound between two broken spires and a flat eastern shelf. Four banks of streamed jointed rocks run south from the Split. The Strand gained two curved sandbars and whitewashed cottages with stone bases, slate and chimneys. The two sandy bays use the sky gradient and the cloud shadow field for wet sand. The park chart was rebaked at 8 m spacing.
+
+The local gallery `scratch/isles/index.html` pairs eight paintings with rendered views and includes matched morning comparisons. The low flight in `scratch/keep/flight.mp4` uses the plane controller. The ocean around the Keep is calmer than the painting and the Fold spires remain smoother near their tips. Stationary cameras should start near a site so its grass and ruins stream in.
+
+Headless import and 400-frame smoke passed. The eight route checks covered the Strand landing, Meadow departure, Fold trough, Drums, Split, Skylight, Crown and Keep. M opened the new chart in a rendered capture. Godot still reports cleanup warnings at exit. No known broken tests. Windows and the full suite were not run.

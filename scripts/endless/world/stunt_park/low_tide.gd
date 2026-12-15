@@ -11,8 +11,8 @@ const RUN := TOE-HEAD
 # height. Small stones at their feet are part of the placed shore.
 const REEFS := [
 	Vector4(2014,6673,24,7),Vector4(2045,6660,13,4),Vector4(2078,6649,10,3),
-	Vector4(2171,6748,17,6),Vector4(2153,6758,9,3),Vector4(2210,6735,10,2),
-	Vector4(2290,6889,15,4),Vector4(2268,6898,8,2),
+	Vector4(2171,6748,17,6),Vector4(2153,6758,9,3),Vector4(2189,6728,10,2),
+	Vector4(2307,6851,15,4),Vector4(2286,6859,8,2),
 	Vector4(2374,6512,18,5),Vector4(2400,6504,11,4),
 	Vector4(2473,6666,34,13),Vector4(2520,6652,18,6),Vector4(2546,6639,9,3),
 	Vector4(2684,6791,16,6),Vector4(2723,6779,27,11),Vector4(2752,6765,9,2),
@@ -23,7 +23,7 @@ const REEFS := [
 
 # Cross-track displacement of the walk from the beach to the west gate.
 static func bend(t: float) -> float:
-	return 93.0*sin(t*TAU)+21.0*sin(t*TAU*2.0)
+	return 130.0*sin(t*TAU)-17.0*sin(t*TAU*2.0)
 
 static func walk(t: float) -> Vector2:
 	return HEAD+t*RUN+Vector2(RUN.y,-RUN.x).normalized()*bend(t)
@@ -36,8 +36,9 @@ static func surface(x: float,z: float,noise: FastNoiseLite) -> Vector2:
 	var q := p-CENTRE
 	var t := clampf((p-HEAD).dot(RUN)/RUN.length_squared(),0,1)
 	var across := p.distance_to(walk(t))
-	var width := 15.0+7.0*sin(22*t+0.2)+5.0*cos(13*t)+broad*9.0
-	width += 47.0*(1.0-smoothstep(0.07,0.32,t))
+	var width := 18.0+8.0*sin(22*t+0.2)+6.0*cos(13*t)+broad*10.0
+	width += 9.0*smoothstep(0.60,0.77,t)*(1.0-smoothstep(0.77,0.91,t))
+	width += 31.0*(1.0-smoothstep(0.07,0.32,t))
 	var sand := maxf(width,10.8)-across+fold*2.8+fine*0.87
 	# Shallow aprons at both ends. A darker channel loops between the
 	# central spit and the broken sandbanks closer to the meadow.
@@ -52,9 +53,11 @@ static func surface(x: float,z: float,noise: FastNoiseLite) -> Vector2:
 	bed -= 7.0*smoothstep(6740,7080,z)
 	var h := minf(1.55+fold*0.22+fine*0.08,0.156*sand)
 	h = maxf(h,bed)
-	var back := Vector2(x-2100.0-0.24*(z-6490),z-6490)
-	var bar := 62.0-Vector2(back.x+24.0*sin(back.y*0.028),back.y*0.35).length()+broad*26.0+fold*3.2
-	h = maxf(h,minf(2.05+0.4*broad,bar*0.092))
+	# Keep the open pool beneath the meadow. Only the broken tip of
+	# the sandbank clears the water, farther out towards the walk.
+	var back := Vector2(x-2161.0-0.24*(z-6490),z-6490)
+	var bar := 25.0-Vector2(back.x+20.0*sin(back.y*0.028),back.y*0.22).length()+broad*15.0+fold*3.2
+	h = maxf(h,minf(1.17+0.32*broad,bar*0.088))
 	var gut := absf(back.x-74.0-29.0*sin(back.y*0.026))
 	h -= 2.25*(1.0-smoothstep(0,42,gut))*(1.0-smoothstep(97,230,absf(back.y)))*smoothstep(25,80,across)
 	# Taper the shelf down to deep water before the edge of the stamp.
