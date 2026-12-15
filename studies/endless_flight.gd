@@ -333,7 +333,7 @@ var grass: Node3D
 ## The grass reacting to the wash and the gusts (scripts/endless/
 ## grass_react.gd), or null under --no-grass-react or --plain-look.
 var react: Node
-## The gusts as sweeping breeze ribbons (scripts/endless/endless_eddies.gd), or null under --gusts=rings.
+## The gusts as sweeping breeze ribbons (scripts/endless/endless_eddies.gd), only under --gusts=eddies or both.
 var eddies: Node3D
 ## The pollen and the grass the wash kicks up (scripts/endless/endless_motes.gd).
 var motes: Node3D
@@ -882,8 +882,8 @@ func _ready() -> void:
 			add_child(react)
 			react.setup(seed)
 			var gust_mode := EndlessEddies.mode()
-			react.rings_on = gust_mode != "eddies"
-			if gust_mode != "rings":
+			react.rings_on = gust_mode in ["rings", "both"]
+			if gust_mode in ["eddies", "both"]:
 				eddies = EndlessEddies.new()
 				add_child(eddies)
 				eddies.setup(seed,Callable(field,"height"),react)
