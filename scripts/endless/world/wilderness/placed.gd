@@ -20,6 +20,9 @@ extends RefCounted
 ##                     scripts/endless/placed_list.gd
 ##
 const SITES := [
+	["wild/split_arch","isle_ruin","aqueduct",1350.0,3840.0,0.0,
+	 {"on":"--split-coast","off":["--isles=0","--ruins=0"],"seed":31,"grow":1.55,"clear":52.0,
+	  "line":[[1330.0,3840.0],[1395.0,3840.0]],"runs":[[0.0,"SS><"]]}],
 	# The escarpment over the river bend north-east of the start, facing the
 	# meadow in the bend (north-west). The wall stands 80-115 m over the
 	# river's terrace; behind its crest a hollow in the high ground holds a

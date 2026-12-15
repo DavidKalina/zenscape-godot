@@ -26,6 +26,17 @@ const SEA_Y := -40.0
 const LONG := 0
 const LIGHT := 1
 const HORN := 2
+const SOUND := 3
+
+# --split-coast: the narrow sound looking north towards Light Rock.
+const SOUND_SITE := ["coast/sound",SOUND,1460.0,4140.0,0.0,635.0]
+# East, north, basal radius, height above water.
+const SKERRIES := [
+	Vector4(142,216,14,24), Vector4(155,251,11,15),
+	Vector4(169,308,21,26), Vector4(209,342,10,12),
+	Vector4(268,397,23,39), Vector4(217,433,12,21),
+	Vector4(261,514,30,48),
+]
 
 ## [handle, kind, x, z, yaw degrees (about up), reach m].
 const SPOTS := [
@@ -62,10 +73,11 @@ var last_lift := 0.0
 static func make(land_seed: int, world_id: String) -> RefCounted:
 	if land_seed != 1 or not world_id in ["wilderness","doors"]: return null
 	if "--isles=0" in LaunchArgs.user_args(): return null
-	return new()
+	return new(world_id == "wilderness" and "--split-coast" in LaunchArgs.user_args())
 
-func _init() -> void:
-	for s: Array in SPOTS:
+func _init(sound := false) -> void:
+	var spots := SPOTS + [SOUND_SITE] if sound else SPOTS
+	for s: Array in spots:
 		var a := deg_to_rad(float(s[4]))
 		var coded := Transform3D(Basis(Vector3.UP,a),Vector3(float(s[2]),0.0,float(s[3])))
 		if LayoutOverrides.deleted(String(s[0])): continue
@@ -134,6 +146,7 @@ func apply(got: Vector2, x: float, z: float) -> Vector2:
 		if _below(_kind[i],u,v,got.x): continue
 		var p: Vector2
 		match _kind[i]:
+			SOUND: p = _sound(u,-v,x,z)
 			LONG: p = _long(u,v,x,z)
 			LIGHT: p = _light(u,v,x,z)
 			_: p = _horn(u,v,x,z)
@@ -148,6 +161,7 @@ func apply(got: Vector2, x: float, z: float) -> Vector2:
 static func _below(kind: int, u: float, v: float, land: float) -> bool:
 	var d: float
 	match kind:
+		SOUND: return false
 		LONG:
 			var du := maxf(absf(u)-560.0,0.0)
 			d = 251.0-sqrt(du*du+v*v)
@@ -159,6 +173,50 @@ static func _below(kind: int, u: float, v: float, land: float) -> bool:
 	return (d*0.2 if d > -30.0 else -6.0+(d+30.0)*0.65)+SEA_Y <= land
 
 # --- The isles: (height over the sea, meadow) in each one's frame -----------------
+
+# Two sloping turf caps. The inshore faces share a straight fault,
+# with a longer run of slumped rock around the exposed eastern point.
+func _sound(u: float, s: float, x: float, z: float) -> Vector2:
+	var d: float
+	var top: float
+	var wall: float
+	if u < 5.0:
+		var cape := 1.0-Vector2((u+168.0)/215.0,(s-105.0)/317.0).length()
+		var recess := 13.0*smoothstep(16.0,97.0,s)+10.0*smoothstep(97.0,134.0,s)
+		recess *= 1.0-smoothstep(155.0,316.0,s)
+		d = minf(cape*215.0,-u-6.0-3.2*sin(s*0.038)-recess)
+		top = 81.0+0.046*s-0.054*u+9.0*smoothstep(216.0,353.0,s)
+		top += 23.0*smoothstep(49.0,154.0,-u)*(1.0-smoothstep(119.0,249.0,s))
+		wall = 12.0
+	else:
+		var outer := 129.0-0.12*(s-224.0)-0.0017*(s-275.0)*(s-275.0)
+		var fault := 14.0+2.0*sin(s*0.072)+14.0*(1.0-smoothstep(217.0,312.0,s))
+		var point := 212.0-0.47*(u-60.0)+0.18*absf(u-68.0)
+		d = minf(minf(u-fault,outer-u),minf(s-point,398.0-s))
+		top = 84.0+0.18*(s-220.0)-0.21*(u-24.0)
+		wall = 14.0+17.0*smoothstep(34.0,88.0,u)+34.0*(1.0-smoothstep(200.0,279.0,s))
+		if u > 100.0:
+			for rock: Vector4 in SKERRIES:
+				if absf(u-rock.x)>rock.z+42.0 or absf(s-rock.y)>rock.z+42.0: continue
+				var r := rock.z-Vector2(u-rock.x,(s-rock.y)*0.80).length()
+				if r <= d: continue
+				d = r
+				top = rock.w
+				wall = rock.z*0.94
+	if d < -62.0: return Vector2(-INF,0)
+	var warp := (_n(x*0.049,z*0.049)-0.5)*9.0+(_n(x*0.14,z*0.14)-0.5)*4.0
+	d += warp+(_n(x*0.014,z*0.014)-0.5)*minf(23.0,absf(u)*0.24)
+	if d <= 0.0: return Vector2(_shelf(d*3.6),0)
+	top += (_n(x*0.013,z*0.013)-0.5)*9.0+(_n(x*0.036,z*0.036)-0.5)*2.3
+	if u > 5.0 and u < 117.0 and s < 325.0:
+		var ridge := 1.0-absf(2.0*_n(x*0.052,z*0.028)-1.0)
+		d += (ridge-0.5)*minf(d*0.85,13.0)*(1.0-smoothstep(90.0,117.0,u))*(1.0-smoothstep(290.0,325.0,s))
+	var lip := smoothstep(wall*0.78,wall+3.0,d)
+	var y := _strata(top*pow(clampf(d/wall,0.0,1.0),1.18),10.0,0.64,x,z)
+	if u > 5.0 and u < 116.0 and s < 285.0:
+		var apron := (1.0-smoothstep(203.0,285.0,s))*smoothstep(5.0,28.0,u)*(1.0-smoothstep(90.0,116.0,u))
+		y = lerpf(y,_strata(y,22.0,0.78,x,z),apron)
+	return Vector2(lerpf(y,top,lip),lip*0.97)
 
 ## Long Isle: beach, a low turf back, the strip down it, a bluff at the east.
 func _long(u: float, v: float, x: float, z: float) -> Vector2:
@@ -222,6 +280,7 @@ func open_at(x: float, z: float) -> bool:
 		var dx := x-_cx[i]
 		var dz := z-_cz[i]
 		if dx*dx+dz*dz >= _r[i]*_r[i]: continue
+		if _kind[i] == SOUND: return true
 		var f: Array = STRIP_LONG if _kind[i] == LONG else STRIP_LIGHT
 		if _strip(dx*_ca[i]+dz*_sa[i],dz*_ca[i]-dx*_sa[i],f) > 0.0: return true
 	return false
