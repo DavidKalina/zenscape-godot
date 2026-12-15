@@ -215,6 +215,8 @@ uniform float sea_level = -40.0;
 // The water's colour by depth (m of water under the surface).
 // Centre XZ and radius of the sheltered shell-sand bay.
 uniform vec3 shell_bay = vec3(0.0);
+#include "res://shaders/skylight.gdshaderinc"
+uniform vec2 skylight = vec2(0.0);
 uniform vec3 strand_bay = vec3(0.0);
 uniform vec3 tint_shallow : source_color = vec3(0.42, 0.90, 0.82);
 uniform vec3 tint_mid : source_color = vec3(0.07, 0.52, 0.66);
@@ -2015,6 +2017,24 @@ void fragment() {
 	vec3 sparkle_color = lunar ? vec3(0.81, 0.91, 1.0) : zs_glint(mix(vec3(1.0, 0.62, 0.35), vec3(1.0, 0.98, 0.9), smoothstep(0.02, 0.5, sun.y)));
 	sparkle_color = mix(sparkle_color, vec3(1.0,0.97,0.86), morning);
 	display_color = mix(display_color, sparkle_color, clamp(spark, 0.0, 1.0));
+	// The sea normally mirrors open sky. Below the Skylight the rock
+	// vault cuts the reflection and light spills through the opening.
+	if (skylight.x > 0.0 && distance(rest_xz,skylight)<248.0) {
+		vec2 q = rest_xz - skylight;
+		float r = length(q / vec2(165.0, q.y>0.0 ? 132.0 : 210.0));
+		float cave = 1.0-smoothstep(0.80,1.16,r);
+		float day = smoothstep(0.01,0.39,sun.y)*zs_celestial_clear;
+		float shaft = 1.0-smoothstep(17.0,51.0,length((q+81.0*skylight_slope(sun))*vec2(0.94,1.06)));
+		float pool = 1.0-smoothstep(37.0,108.0,length(q));
+		vec2 cells = q*0.21 + detail*1.32;
+		float folds = zs_noise_exact(cells+vec2(t*0.18,0.0)) + zs_noise_exact(1.7*cells.yx-0.19*t)*0.44;
+		float caustic = (1.0-smoothstep(0.008,0.068,abs(folds-0.72)))*(1.0-smoothstep(0.3,1.9,footprint));
+		vec3 glow_water = display_color*vec3(0.31,0.52,0.66) + vec3(0.0,0.065,0.115)*day;
+		glow_water += day*(0.33*pool+shaft)*(vec3(0.0,0.36,0.25)*(0.48+0.48*folds)+vec3(0.36,0.33,0.13)*caustic);
+		float wash = (1.0-smoothstep(0.35,3.4,near_bed))*smoothstep(0.27,0.65,fleck);
+		glow_water = mix(glow_water,vec3(0.64,0.87,0.96)*day,max(wash,foamed)*0.75);
+		display_color = mix(display_color,glow_water,cave);
+	}
 	display_color = zs_rain_beaten(display_color, reflection * 0.5 + vec3(0.45), rest_xz, rain_on, footprint, t); // weather lane rain
 	if (debug_view == 1) display_color = water_depth < 5.0 ? vec3(1.0, 0.0, 0.0) : (water_depth < 20.0 ? vec3(0.0, 1.0, 0.0) : (water_depth < 60.0 ? vec3(0.0, 0.0, 1.0) : vec3(1.0))) * (0.5 + 0.5 * known);
 	if (debug_view == 3) display_color = zs_scene_to_display(lit);

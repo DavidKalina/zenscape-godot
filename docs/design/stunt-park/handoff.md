@@ -32,3 +32,13 @@ Run `./run-stunt-park.command crown` or `run-stunt-park.cmd crown` for the westb
 The hill fort uses the ruin kit, convex stone hulls and a flight collision grid. The two worn tracks share a bend in western_isles.gd and endless_ground.gdshader. Local lupine patches use the meadow meshes without consuming more flower spans. The terrain chart was rebaked with the same bounds.
 
 Headless import, 400-frame smoke, gate clearance and landing checks passed. A boosted flight cleared the lawn by 8.89 m and continued offshore. A separate approach from (1830, 1230) at altitude 23 stopped at x = 1705. Local captures and flight logs are under `scratch/crown/` with comparisons against 521acec8 in `index.html`. Rendered captures logged shader cleanup warnings on exit. No known broken tests. Windows and the full suite were not run.
+
+## The Skylight
+
+The Stunt Park launchers take `skylight` for a level approach from the south or `dive` to start above the lip. For the dive, pitch down immediately, hold roughly 63° down and begin to pull out about 50 m above the water. Keep heading north. From the pool the third exit runs west at z = 1426. The fort remains accessible with `crown`.
+
+At (1500, 1400) the Western Isles field carves the seabed for the three mouths. The placed shell supplies the roof, rock ribs, planted ledges, triangle collision and approximate flight volumes. The sea shader and light volume share the sun projection. The sea shading is a local approximation of the opening. Rebuild the chart with `python3 tools/map_bake.py --park --step 8 --px 2040`. The dump includes the roof surface.
+
+The local gallery at `scratch/sky/index.html` compares matched cameras against 801ccdcb. The flight clips use the normal plane controller. Temporary drivers are in `scratch/park/` and logs in `scratch/sky/`. On an occluded Mac window the capture scripts request a draw from the renderer. The captured timings are unsuitable for frame rate measurements.
+
+Headless import, 400-frame smoke, northbound crossing, west exit, roof dive and the previous Broken Crown route passed. Some Godot resource and shader cleanup warnings remain at shutdown. No known test breakage. Windows and the full suite were not run.

@@ -80,16 +80,17 @@ func surface(x: float, z: float) -> Vector2:
 	var split := 1.0-smoothstep(95.0,290.0,absf(z-3860.0))
 	var strand := smoothstep(3230.0,3550.0,z)*(1.0-smoothstep(4930.0,5280.0,z))
 	var d := raw+edge*(1.0-0.77*(split if west < east else strand))
-	# A flooded cleft beside the fort, with a wider pool under the
-	# broken southern rim. Its narrow western end opens to the sea.
+	# Keep the seabed continuous through all three mouths. The placed
+	# rock shell supplies the daylight opening and the overhanging land.
 	var cleft := 0.0
-	if x < 1790.0 and z > 1320.0 and z < 1580.0:
-		var v := z-1428.0
-		var u := x-1570.0
-		var pool := Vector2(u+0.35*v,v*1.22).length()-75.0
-		var throat := maxf(u,absf(v+0.13*u+10.0*sin(u*0.047))-24.0)
-		var cut := minf(pool,throat)+fold*6.0+fine*2.0
-		cleft = (1.0-smoothstep(78.0,106.0,absf(v)))*(1.0-smoothstep(102.0,177.0,u))
+	if x < 1740.0 and z > 1010.0 and z < 1710.0:
+		var v := z-1400.0
+		var u := x-1500.0
+		var pool := Vector2(u+0.17*v,v*1.16).length()-124.0
+		var through := absf(u+60.0+5.0*sin(v*0.046))-lerpf(53.0,42.0,smoothstep(-136,60,v))
+		var west_gate := maxf(u,absf(v-26.0+4.0*sin(u*0.05))-43.0)
+		var cut := minf(pool,minf(through,west_gate))+fold*6.0+fine*2.0
+		cleft = (1.0-smoothstep(18.0,60.0,cut))*smoothstep(-390.0,-339.0,v)*(1.0-smoothstep(250.0,307.0,v))
 		d = lerpf(d,minf(d,cut),cleft)
 	var hollow := 0.0
 	if z > 2650.0 and z < 3650.0 and x > 2050.0:
@@ -147,6 +148,11 @@ func surface(x: float, z: float) -> Vector2:
 		h = lerpf(h,39.0+7.0*broad+2.0*fold,smoothstep(5860.0,6060.0,z))
 		h = lerpf(h,29.0+0.018*(3250.0-x)+6.0*fold+2.0*broad,strand*smoothstep(2820.0,3210.0,x))
 	h = lerpf(h,6.0+fold*3.0,hollow)
+	# Tuck the remaining land on the western gate shoulders under the
+	# vault so narrow slivers of the old cliff cannot pierce its turf.
+	var toe := Vector2((x-1360.0)*1.52,z-1380.0).length()
+	if toe < 152.0:
+		h = lerpf(minf(h,87.0+fold*7.0),h,smoothstep(85.0,152.0,toe))
 	var wall := lerpf(31.0,98.0,across)+15.0*broad+10.0*fold
 	wall = lerpf(wall,46.0+fold*8.0,split*(1.0-across))
 	wall = lerpf(wall,31.0,strand*across)

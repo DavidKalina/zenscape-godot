@@ -95,6 +95,7 @@ var _park := false
 const PARK_BOX := Rect2(-1800,-100,13600,8000)
 const PARK_PICTURE := "res://assets/ui/map/land_stunt_park.png"
 const PARK_PLACES := [
+	{"name":"The Skylight","neighbour":Vector2(1650,1230),"kind":"coast","glyph":"arch","at":Vector2(1500,1400)},
 	{"name":"The Broken Crown","kind":"coast","glyph":"arch","at":Vector2(1650,1230)},
 	{"name":"The Fold","kind":"coast","glyph":"peak","at":Vector2(2550,2260)},
 	{"name":"The Drums","kind":"coast","glyph":"peak","at":Vector2(950,1300)},
@@ -625,6 +626,17 @@ func _draw_line(v: Control, line: Array, k: float) -> void:
 			v.draw_line(a.lerp(b,t/run),a.lerp(b,minf(t+dash,run)/run),Color(Kit.INK,0.75),maxf(1.6*k,1.0),true)
 			t += dash*1.8
 
+# Separate the two adjacent cliff markers at chart scale. At flight
+# scale the marks return to their exact positions.
+func _place_mark(p: Dictionary,k: float) -> Vector2:
+	var at := to_screen(p.at)
+	if p.has("neighbour"):
+		var other := to_screen(p.neighbour)
+		var offset := at-other
+		var gap := (MARK_D+2.0*RIM+2.0)*k
+		if offset.length()<gap: return other+offset.normalized()*gap
+	return at
+
 func _draw_places(v: Control, k: float) -> void:
 	var taken: Array[Rect2] = []
 	if not old_marks:
@@ -635,7 +647,7 @@ func _draw_places(v: Control, k: float) -> void:
 	# The Peak's name first, then the rest by kind.
 	order.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return _rank(p) < _rank(q))
 	for p: Dictionary in order:
-		var at := to_screen(p.at)
+		var at := _place_mark(p,k)
 		if not old_marks:
 			var d := _mark_d(p)
 			if d > 0.0:
@@ -661,7 +673,7 @@ func _draw_places(v: Control, k: float) -> void:
 		if not pinned(): taken.append(_mark_rect(to_screen(plane_at()),PLANE_D*0.8,k))
 		order.push_front({"name":"Start","kind":"start","at":_start()})
 	for p: Dictionary in order:
-		var at := to_screen(p.at)
+		var at := _place_mark(p,k)
 		var kind := str(p.kind)
 		var px := 11.0
 		var face := Kit.MED
