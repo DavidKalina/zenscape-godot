@@ -32,9 +32,9 @@ extends Node3D
 ## The day cycle (scripts/endless/day_cycle.gd, day-cycle-handoff.md) runs
 ## by default from the opening hour: --day=0 stops it (--day or --day=1
 ## runs it from --hour=H too), --day-length=S (seconds a cycle, 900),
-## --day-at=dawn|noon|dusk|blue (where it starts), --night=1 (the full night
-## under the horizon instead of the blue hour). T sweeps to the next stop
-## (dawn, noon, dusk, blue hour), ] and [ speed time up and back, L steps
+## --day-at=dawn|noon|dusk|blue (where it starts), --night=0 (hold at blue
+## hour) or --night=1 (full night without the blue-hour transition).
+## T sweeps to the next stop (dawn, noon, dusk, midnight), ] and [ speed time up and back, L steps
 ## to the next mood.
 
 const LandscapeLighting = preload("res://scripts/landscape_lighting.gd")
@@ -356,14 +356,14 @@ func setup(land_seed: int) -> void:
 	var day := -1
 	var day_length := DayCycle.LENGTH
 	var day_at := ""
-	var full_night := false
+	var night_mode := "auto"
 	for a: String in LaunchArgs.user_args():
 		if a.begins_with("--hour="): hour = clampf(a.get_slice("=",1).to_float(),0.0,24.0)
 		elif a == "--day": day = 1
 		elif a.begins_with("--day="): day = 0 if a.get_slice("=",1) == "0" else 1
 		elif a.begins_with("--day-length="): day_length = maxf(a.get_slice("=",1).to_float(),1.0)
 		elif a.begins_with("--day-at="): day_at = a.get_slice("=",1)
-		elif a.begins_with("--night="): full_night = a.get_slice("=",1) != "0"
+		elif a.begins_with("--night="): night_mode = a.get_slice("=",1)
 		elif a.begins_with("--key="): _key_arg = a.get_slice("=",1).to_float()
 		elif a.begins_with("--fill="): _fill_arg = a.get_slice("=",1).to_float()
 		elif a.begins_with("--mood=") and a.get_slice("=",1) in MOODS: mood = a.get_slice("=",1)
@@ -399,7 +399,8 @@ func setup(land_seed: int) -> void:
 	show_mood(mood,false)
 	# The cycle owns the phase (celestial's own 480 s loop stays off).
 	celestial.cycling = false
-	if not full_night: celestial.night_floor = DayCycle.FLOOR
+	if night_mode == "0": celestial.night_floor = DayCycle.FLOOR
+	celestial.flight_twilight = night_mode == "auto"
 	if hour >= 0.0: celestial.set_phase(hour/24.0)
 	cycle = DayCycle.new(day_length)
 	# A one-profile world whose paint says `still` holds its hour (the
@@ -419,7 +420,12 @@ func setup(land_seed: int) -> void:
 	# colour, so from high up the far land's haze meets sky of its colour
 	# (shaders/reference_sky.gdshader ground_horizon).
 	if environment.sky != null and environment.sky.sky_material is ShaderMaterial:
-		(environment.sky.sky_material as ShaderMaterial).set_shader_parameter("ground_horizon",1.0)
+		var sky := environment.sky.sky_material as ShaderMaterial
+		sky.set_shader_parameter("ground_horizon",1.0)
+		sky.set_shader_parameter("flight_night",true)
+		if lighting.sky_objects != null:
+			var stars := lighting.sky_objects.stars.material_override as ShaderMaterial
+			stars.set_shader_parameter("flight_night",true)
 	environment.fog_enabled = true
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
 	# Depth fog's density scales its curve: 1 runs it to all sky.
@@ -1062,7 +1068,7 @@ static func _scene_linear(display: Vector3, exposure: float) -> Color:
 	var lin := input.inverse()*x/(1.8*exposure)
 	return Color(maxf(lin.x,0.0),maxf(lin.y,0.0),maxf(lin.z,0.0))
 
-## The next stop of the day (dawn, noon, dusk, the blue hour), swept to
+## The next stop of the day (dawn, noon, dusk, midnight), swept to
 ## through the hours between.
 func next_hour() -> void:
 	_hour_taken = true

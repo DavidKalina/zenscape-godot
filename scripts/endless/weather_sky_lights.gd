@@ -22,9 +22,8 @@ extends RefCounted
 ## front of far cloud and its lower arc shows against the land from the air.
 ##
 ## THE AURORA. Endless flight has no world clock (celestial's own roll never
-## fires), and its night is only a blue hour (celestial night_floor), whose
-## zs_night never reached the shader's gate. Each night (from the afterglow
-## through the blue hour, counted by the day cycle) rolls once (on the
+## fires). The blue-hour gate also lets auroras appear under --night=0.
+## Each night counted by the day cycle rolls once (on the
 ## launch's clock, or --weather-seed=N): AURORA_CHANCE of them glow, at a strength in AURORA_STRENGTH, from an
 ## onset a little way into the dark. It rises and falls with the blue hour's
 ## depth, eased over AURORA_EASE s, faded by cloud cover and gone in rain.

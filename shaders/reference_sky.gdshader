@@ -18,6 +18,58 @@ render_mode use_half_res_pass;
         
         
         
+#include "res://shaders/flight_night.gdshaderinc"
+        float lunar_crater(vec2 p, vec2 center, float radius, float blur) {
+          float rim = length(p - center) / radius - 1.0;
+          float edge = 0.22 + blur / radius;
+          float relief = exp(-rim * rim / (edge * edge)) - 0.8 * (1.0 - smoothstep(-0.6, 0.0, rim));
+          return relief * (1.0 - smoothstep(0.25, 1.0, blur / radius));
+        }
+
+        // Broad basalt plains with irregular edges. The smaller crater rims
+        // fade with the angular footprint so they hold up in a banked turn.
+        float lunar_surface(vec2 p, float blur) {
+          vec3 q = vec3(p, 0.73);
+          float coast = zs_night_fbm(q * 5.2, 4, blur * 5.2);
+          float west = length((p - vec2(-0.39, 0.24)) * vec2(0.84, 1.05)) - 0.40;
+          float east = length((p - vec2(0.29, 0.14)) * vec2(1.0, 1.18)) - 0.27;
+          float north = length(p - vec2(0.09, 0.50)) - 0.18;
+          float basin = min(min(west, east), min(north, length(p - vec2(0.62, 0.35)) - 0.105));
+          float sea = 1.0 - smoothstep(-0.07, 0.06, basin + (coast - 0.5) * 0.94);
+          float grain = zs_night_fbm(q * 13.0, 4, blur * 13.0);
+          float rock = 0.88 - sea * 0.26 + (coast - 0.5) * 0.32 + (grain - 0.5) * 0.52;
+          vec2 surface = p + (grain - 0.5) * vec2(0.028, -0.023);
+          float relief = lunar_crater(surface, vec2(-0.21, -0.57), 0.089, blur)
+            + lunar_crater(surface, vec2(0.49, -0.34), 0.052, blur)
+            + lunar_crater(surface, vec2(-0.44, 0.09), 0.063, blur)
+            + lunar_crater(surface, vec2(-0.58, -0.36), 0.036, blur)
+            + lunar_crater(surface, vec2(0.56, 0.45), 0.043, blur);
+          rock += relief * 0.135;
+          return clamp(rock, 0.39, 1.0);
+        }
+
+        // Same galactic plane as SkyObjects. A broken dust lane crosses
+        // cold outer wisps and a denser, warmer knot of starlight.
+        vec3 flight_galaxy(vec3 room, float pixel) {
+          vec3 pole = normalize(vec3(0.6, 0.25, 0.75));
+          float d = dot(room, pole);
+          if (abs(d) > 0.54) return vec3(0.0);
+          float core = smoothstep(-0.45, 0.94, dot(room, normalize(cross(pole, vec3(0.0,1.0,0.0)))));
+          vec3 p = room + pole * d * 1.65;
+          float warp = zs_night_noise(p * 3.2) * 0.08;
+          float width = mix(0.116, 0.195, core);
+          float x = (d + warp) / width;
+          float band = exp(-x*x);
+          float glow = zs_night_fbm(p * 6.0, 5, pixel * 11.0);
+          float knots = zs_night_fbm(p * 28.0 + 7.3, 4, pixel * 48.0);
+          float dust = d + warp * 0.5 + (glow - 0.5) * 0.32 + (knots - 0.5) * 0.13;
+          float lane = 1.0 - smoothstep(0.002, 0.049, abs(dust));
+          float light = smoothstep(0.28, 0.82, glow * 0.62 + knots * 0.38);
+          vec3 tint = mix(vec3(0.37,0.56,1.0), vec3(1.0,0.72,0.56), core * light);
+          vec3 fringe = vec3(0.045,0.042,0.12) * exp(-0.45*x*x);
+          return (fringe + tint * band * (0.06 + 0.52 * light * light)) * (1.0 - 0.67 * lane);
+        }
+
         float hash(vec3 p) {
           return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);
         }
@@ -250,7 +302,8 @@ render_mode use_half_res_pass;
             // The Milky Way and the style's veils.
             // Only well into the night: at dusk and in the blue hour the
             // stars come out first (scripts/shared/celestial.gd BLUE_NIGHT).
-            col += zs_night_light(room, pixel) * starK * smoothstep(0.4, 0.8, zs_night);
+            vec3 galaxy = flight_night ? flight_galaxy(room, pixel) : zs_night_light(room, pixel);
+            col += galaxy * starK * smoothstep(0.4, 0.8, zs_night);
           }
           if (starK > 0.001) {
             float veil = 1.0;
@@ -374,16 +427,20 @@ render_mode use_half_res_pass;
           float moonAng = sqrt(max(2.0 * (1.0 - md), 0.0));
           float moonVis = zs_celestial_clear * smoothstep(-0.04, 0.03, zs_moon_direction.y) * mix(0.15, 1.0, zs_night);
           float moonLit = 0.5 - 0.5 * dot(zs_moon_direction, zs_sun_direction);
-          const float MOON_R = 0.024;
-          float moonEdge = max(pixel * 1.5, 0.002);
-          float moon = 1.0 - smoothstep(MOON_R - moonEdge, MOON_R + moonEdge, moonAng);
+          float moon_radius = zs_moon_radius();
+          float moonEdge = flight_night ? pixel * 0.75 : max(pixel * 1.5, 0.002);
+          float moon = 1.0 - smoothstep(moon_radius - moonEdge, moon_radius + moonEdge, moonAng);
           if (moon > 0.0 && moonVis > 0.0) {
             vec3 mSide = normalize(cross(zs_moon_direction, vec3(0.0, 1.0, 0.0)));
             vec3 mUp = cross(mSide, zs_moon_direction);
-            vec2 mo = vec2(dot(dir, mSide), dot(dir, mUp)) / MOON_R;
+            vec2 mo = vec2(dot(dir, mSide), dot(dir, mUp)) / moon_radius;
             vec3 mN = mSide * mo.x + mUp * mo.y - zs_moon_direction * sqrt(max(1.0 - dot(mo, mo), 0.0));
             float lit = smoothstep(-0.06, 0.1, dot(mN, zs_sun_direction));
             float seas = 1.0 - 0.3 * smoothstep(0.45, 0.75, vnoise(vec3(mo * 2.6, 3.7)));
+            if (flight_night) {
+              seas = lunar_surface(mo, pixel / moon_radius);
+              col *= 1.0 - moon * moonVis * zs_night;
+            }
             float face = mix(0.035, seas, lit);
             // Kept under the display ceiling so the seas survive; only a
             // breath of HDR on the lit part, for the glow.
@@ -392,7 +449,7 @@ render_mode use_half_res_pass;
           }
           col += vec3(0.5, 0.6, 0.8) * 0.06 * pow(max(md, 0.0), 160.0) * moonVis * zs_night * moonLit;
           // A thin silver corona hugging the disc.
-          col += vec3(0.7, 0.8, 1.0) * exp(-max(moonAng - 0.019, 0.0) / 0.006) * 0.22 * (1.0 - moon) * moonVis * zs_night * moonLit;
+          col += vec3(0.7, 0.8, 1.0) * exp(-max(moonAng - (moon_radius - 0.005), 0.0) / 0.006) * 0.22 * (1.0 - moon) * moonVis * zs_night * moonLit;
           // With the real stars, a wide soft glow, faintly rose, that the
           // moon lights round itself in the air.
           if (real_stars)

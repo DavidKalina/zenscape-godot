@@ -90,14 +90,15 @@ var _yaw := atan2(20.0, 12.0)
 ## the source put it (`--classic-orbit`, the studies, the captures).
 var room_yaw := 0.0
 ## How deep the sun may sink (sun height under the horizon), or 0 for no floor
-## (a full night, the isles' and studies' own). Endless flight's day cycle
-## (scripts/endless/day_cycle.gd) sets it, so night is only a blue hour: the
+## (a full night, the isles' and studies' own). Endless flight's --night=0
+## sets it, so night is only a blue hour: the
 ## sun goes down as ever, then eases toward this depth instead of falling to
 ## the bottom of its ring, and runs along under the horizon at it, keeping
 ## its ring's bearing, to where it rises (as the sun does on a midsummer
 ## night in the far north). The ring's own height is unchanged above the
 ## horizon, so a day's light is as it was.
 var night_floor := 0.0
+var flight_twilight := false
 ## The blue hour (with a night floor): as the sun sinks from BLUE_E.x to .y
 ## (the floor's depth), after the afterglow's rose, the sky turns a deep
 ## clear blue (BLUE_UP overhead, BLUE_DOWN low) instead of going on to the
@@ -418,8 +419,10 @@ func update_rig() -> void:
 	sun_height = e
 	var day := smoothstep(-0.06, 0.28, e)
 	daylight = day
-	var blue := smoothstep(BLUE_E.x, BLUE_E.y, e) if night_floor > 0.0 else 0.0
+	var blue := smoothstep(BLUE_E.x, BLUE_E.y, e) if night_floor > 0.0 or flight_twilight else 0.0
+	# Aurora scheduling uses the depth of night, even after twilight ends.
 	blue_hour = blue
+	if flight_twilight: blue *= 1.0 - smoothstep(0.09,0.35,-e)
 	# (The land's night fill keeps the whole night's: the blue hour's sky
 	# lights it as the night's would.)
 	var night_full := 1.0 - smoothstep(-0.16, 0.02, e)
