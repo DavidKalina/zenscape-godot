@@ -52,6 +52,10 @@ func setup(game: Node) -> void:
 	for i: int in _fin_falls_of(field): _fin_fall(field,rows,i)
 	var falls: PackedFloat32Array = (field.world.land as Dictionary).get("vale_falls",PackedFloat32Array())
 	for i in falls.size()/VALE_FALL_ROW: _vale_fall(field,falls,i)
+	if field.world.id == "nahanni" and field.seed == 1 and game.look != null and game.look.ground != null:
+		var rapid := preload("res://scripts/endless/world/nahanni/rapid.gd").new()
+		add_child(rapid)
+		rapid.setup(game)
 
 func _fall(field: RefCounted, ps: RefCounted, i: int, d: Dictionary) -> void:
 	var tall: float = ps.tall_of(i)
