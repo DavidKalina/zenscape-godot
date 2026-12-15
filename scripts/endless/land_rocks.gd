@@ -256,10 +256,18 @@ func _build_cell(key: Vector2i, field: RefCounted) -> Dictionary:
 	if isles != null and densities.get("boulders",0.0) > 0.0:
 		var sound: Vector2 = isles.centre("coast/sound")
 		if sound != Vector2.INF and Plan.cell_of(sound.x,sound.y) == key:
-			specs.append(_sound_boulders(field,isles,sound))
+			var banks := [_sound_boulders(field,isles,sound)]
 			if "--cliff-geometry" in LaunchArgs.user_args():
 				const Cliffs = preload("res://scripts/endless/rocks/jointed_cliff.gd")
-				specs.append(Cliffs.sound(isles,sound))
+				banks.append(Cliffs.sound(isles,sound))
+			if "--coast-kit" in LaunchArgs.user_args() and "--split-coast" in LaunchArgs.user_args():
+				const Kit = preload("res://scripts/endless/rocks/coast_kit.gd")
+				banks.append(Kit.shore(isles,sound))
+				var pieces := Kit.pieces()
+				for bank: Dictionary in banks:
+					bank["mesher"] = Kit
+					bank["pieces"] = pieces
+			specs.append_array(banks)
 	for spec: Dictionary in specs:
 		var b := Build.build(spec)
 		var shapes: Array = []
