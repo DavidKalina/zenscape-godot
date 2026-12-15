@@ -410,7 +410,8 @@ func _hint_step(dt: float, flying: bool) -> void:
 	_was_flying = flying
 	_hint_age += dt
 	var on := hints_on()
-	_hint_a = move_toward(_hint_a,1.0 if on and not staged and _hint_age < HINT_HOLD else 0.0,dt/FADE)
+	var trying_pass := game.get("crossing") != null and game.crossing.get("spectator") != null
+	_hint_a = move_toward(_hint_a,1.0 if on and not staged and (_hint_age < HINT_HOLD or trying_pass) else 0.0,dt/FADE)
 	var cue: Label = game.get("_stop_cue")
 	var cued := on and cue != null and cue.visible and not cue.text.is_empty()
 	if cued: _stop_text = cue.text
@@ -525,6 +526,8 @@ func _draw_hint(k: float) -> void:
 		var cues := HINTS
 		if game.get("crossing") != null:
 			cues = HINTS.slice(0,5)+[["Z","A","roll"],["U","↓","mark line"],["I","←","retry"]]
+			if game.crossing.get("spectator") != null:
+				cues = [["1","","roll start"],["2","","arch start"],["3","","low pass"],["Z","A","roll"],["W S","L stick","pitch"]]
 		Kit.prompts(self,Kit.pick(cues),at,k,false,true,_hint_a*m)
 	# Over the hint while it shows, in its place once it has gone.
 	at.y -= 30.0*k*smoothstep(0.0,1.0,_hint_a)

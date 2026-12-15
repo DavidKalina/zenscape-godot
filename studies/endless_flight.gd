@@ -1657,7 +1657,7 @@ func tick(delta: float) -> void:
 	FrameLog.mark(&"figure")
 	_events = events
 	tallies.step(delta,self,events)
-	if crossing != null and replay == null:
+	if crossing != null and crossing.spectator == null and replay == null:
 		crossing.needle.step(delta,plane.position,events,tallies.landed)
 	if freestyle != null and freestyle.active: freestyle.step(delta,events)
 	FrameLog.mark(&"tallies")
@@ -1687,6 +1687,8 @@ func tick(delta: float) -> void:
 	if doors != null: doors.step(delta)
 	FrameLog.mark(&"doors")
 	_frame(delta)
+	if crossing != null and crossing.spectator != null and replay == null:
+		crossing.spectator.step(delta,events)
 	if replay != null: replay.frame(delta,self)
 	_bury(camera.global_position)
 	FrameLog.mark(&"camera")
@@ -2286,6 +2288,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"fly_roll") and not event.is_echo(): roll_button()
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match (event as InputEventKey).keycode:
+			KEY_1, KEY_2, KEY_3:
+				if crossing != null and crossing.spectator != null:
+					crossing.spectator.restart(event.keycode-KEY_1)
 			KEY_F: _land_key()
 			KEY_F1: _hud.visible = not _hud.visible
 			KEY_F2: _next_scale()

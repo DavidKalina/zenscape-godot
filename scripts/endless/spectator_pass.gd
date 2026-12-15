@@ -1,0 +1,137 @@
+extends "res://scripts/endless/spectator_actor.gd"
+## One optional encounter at the main Three Regions crossing.
+const HOME := Vector3(-534,69,7506.4)
+const STARTS := [
+	Vector3(-546,77,7728), Vector3(-537,23,7728), Vector3(-534,72.8,7728)
+]
+const SignalView = preload("res://studies/spectator_overlay.gd")
+var game
+var cue := SignalView.new()
+var portrait := preload("res://scripts/endless/spectator_view.gd").new()
+var wanted := ""
+var age := 0.0
+var celebration := 0.0
+var answered := false
+var dodging := false
+var stride := 0.0
+var running := 0.0
+var facing := 0.0
+var escape_x := 0.0
+var main_arch := false
+
+func setup(host: Node3D) -> void:
+	game = host
+	build_actor(0.01)
+	cue.controls = false
+	cue.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(cue)
+	cue.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(portrait)
+	portrait.setup()
+	reset()
+
+func reset() -> void:
+	position = HOME
+	facing = 0.0
+	wanted = ""
+	age = 0.0
+	celebration = 0.0
+	answered = false
+	main_arch = false
+	dodging = false
+	stride = 0.0
+	running = 0.0
+	cue.hide()
+	portrait.dismiss()
+	if applause: applause.stop()
+	pose_actor(0.0,0)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED and is_node_ready():
+		cue.hide()
+		portrait.dismiss()
+
+func restart(index: int) -> void:
+	game.tallies.moved_parked()
+	game._fly_look = Vector2.ZERO
+	game._roll_asked = 0.0
+	game._fade_left = 0.0
+	game._shake = 0.0
+	game._punch = 0.0
+	game._punch_want = 0.0
+	game._launch(STARTS[index],0.0)
+
+func step(dt: float, events: Dictionary) -> void:
+	var plane = game.plane
+	var p: Vector3 = plane.position
+	var offset := p-HOME
+	var distance := offset.length()
+	var leaving := offset.dot(plane.velocity)>0.0
+	# A wide turn back toward the bridge can start another request.
+	if events.has("crash") or distance > 340.0 or (leaving and distance > 175.0 and (not answered or celebration>=PERIOD)):
+		if visible: reset()
+		hide()
+		return
+	show()
+	if wanted.is_empty() and distance < 254.0 and offset.dot(plane.velocity) < 0.0:
+		wanted = "arch" if offset.y < -10.0 else "roll"
+	if wanted.is_empty(): return
+	age += dt
+	var scored: Dictionary = events.get("near",{})
+	var roll: bool = scored.get("of","") == "barrel roll"
+	if not answered and age > 0.4 and distance < 260.0 and game.hand_landing.flying():
+		if (wanted == "arch" and main_arch) or (wanted == "roll" and roll):
+			answered = true
+			celebration = 4.46
+	main_arch = false
+	_evade(dt,p,plane.velocity)
+	var t := minf(age,2.5)
+	if answered:
+		var before := celebration
+		if running < 0.2 or celebration > 4.7:
+			celebration = minf(PERIOD,celebration+dt)
+		play_claps(before,celebration)
+		t = celebration
+	elif plane.rolling and wanted == "roll":
+		t = 3.55
+	elif age > 2.5:
+		t = 2.5-3.0*TAU/10.5+fmod(age-2.5,3.0*TAU/10.5)
+	pose_actor(t,0,running,stride)
+	visitor.rotation.y = facing
+	visitor.head.rotation.x -= clampf((p.y-position.y-2.3)/maxf(distance,1.0),-0.5,0.45)*(1.0-running)
+	_show_reaction(t,distance,dt)
+
+func _evade(dt: float, p: Vector3, velocity: Vector3) -> void:
+	# Look ahead to the closest point on the flight path, including height.
+	# Commit to one side until clear so a turning pilot can't flip the runner.
+	var time := clampf((HOME-p).dot(velocity)/maxf(velocity.length_squared(),1.0),0.0,1.18)
+	var miss := p+velocity*time-HOME
+	var threat := absf(miss.y-1.3)<4.8 and absf(miss.z)<5.0 and absf(miss.x)<7.0
+	if threat and not dodging:
+		dodging = true
+		escape_x = HOME.x+(-9.0 if miss.x>0 else 9.0)
+	if dodging and not threat and p.distance_to(position)>25.0:
+		dodging = false
+	var dest := escape_x if dodging else HOME.x
+	var x := move_toward(position.x,dest,(9.0 if dodging else 3.8)*dt)
+	var travel := x-position.x
+	var moving := absf(travel)>0.0001
+	var aim := signf(travel)*PI*0.5 if moving else atan2(p.x-position.x,p.z-position.z)
+	facing = lerp_angle(facing,aim,1.0-exp(-dt*(15.0 if moving else 6.0)))
+	position.x = x
+	running = move_toward(running,1.0 if moving else 0.0,dt*7.5)
+	stride += absf(travel)*2.6
+
+func _show_reaction(t: float, distance: float, dt: float) -> void:
+	var camera: Camera3D = game.camera
+	var top := visitor.head.to_global(Vector3(0,39,0))
+	var hud: bool = game.overlay == null and game.stage == null
+	cue.visible = hud and not answered and not camera.is_position_behind(top) and distance < 266.0
+	if cue.visible:
+		var point := camera.unproject_position(top)+Vector2.DOWN*cue.size.y*0.033
+		cue.update_view(point,wanted,minf(age,2.0),false,distance>65.0)
+	var reacting := (age < 1.95 or running>0.0 or dodging or (answered and celebration<6.9))
+	if not hud:
+		portrait.dismiss()
+	else:
+		portrait.follow(dt,position,facing,t if answered else 0.0,reacting,running)
