@@ -254,6 +254,12 @@ func _build_cell(key: Vector2i, field: RefCounted) -> Dictionary:
 	var specs := Plan.plan(field,key.x,key.y,densities)
 	var isles: RefCounted = field.isles()
 	if isles != null and densities.get("boulders",0.0) > 0.0:
+		var meadow: Vector2 = isles.centre("coast/meadow")
+		if meadow != Vector2.INF and Plan.cell_of(meadow.x,meadow.y) == key:
+			const MeadowKit = preload("res://scripts/endless/rocks/coast_kit.gd")
+			var reef := MeadowKit.meadow(isles,meadow)
+			reef["mesher"] = MeadowKit
+			specs.append(reef)
 		var sound: Vector2 = isles.centre("coast/sound")
 		if sound != Vector2.INF and Plan.cell_of(sound.x,sound.y) == key:
 			var banks := [_sound_boulders(field,isles,sound)]

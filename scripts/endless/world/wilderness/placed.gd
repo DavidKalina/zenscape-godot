@@ -20,6 +20,9 @@ extends RefCounted
 ##                     scripts/endless/placed_list.gd
 ##
 const SITES := [
+	["wild/meadow_gate","isle_ruin","arcade",1841.0,6725.0,0.0,
+	 {"on":"--last-meadow","off":["--isles=0","--ruins=0"],"seed":79,"grow":1.85,"clear":45.0,
+	  "line":[[1841.0,6725.0],[1801.0,6825.0]],"items":[[0,0,"arch"],[6,14,"fallen_pier",38],[-4,-14,"buttress",15]]}],
 	["wild/split_arch","isle_ruin","aqueduct",1350.0,3840.0,0.0,
 	 {"on":"--split-coast","off":["--isles=0","--ruins=0"],"seed":31,"grow":1.55,"clear":52.0,
 	  "line":[[1330.0,3840.0],[1395.0,3840.0]],"runs":[[0.0,"SS><"]]}],
