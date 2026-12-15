@@ -16,20 +16,45 @@ const ROCKS := [
 ]
 const WATER = preload("res://shaders/nahanni_rapid.gdshader")
 
-static func point(x: float, s: float) -> Vector2:
-	return START+Vector2(x+0.045*s,-s)
+var _start := START
+var _across := Vector2.RIGHT
+var _down := Vector2.UP
+var _skew := 0.045
+
+func point(x: float, s: float) -> Vector2:
+	return _start+_across*(x+_skew*s)+_down*s
+
+func _offset(x: float, y: float, s: float) -> Vector3:
+	var d := _across*x+_down*s
+	return Vector3(d.x,y,d.y)
 
 func setup(game: Node) -> void:
 	name = "UpperRapids"
 	var field: RefCounted = game.field
 	var grain: Texture2D = game.look.ground.get_shader_parameter("river_live_height")
-	if grain == null: return
+	if grain != null: _build(field,grain,ROCKS,HALF,SUB,1.0,false)
+
+## A rotated reach can stop in mid-channel. Feather both sides there,
+## unlike the original upper rapid where terrain clips the sheet.
+func setup_reach(field: RefCounted, grain: Texture2D, origin: Vector2, downstream: Vector2,
+		layout: Array, half_width: int, subdivisions: int, energy: float) -> void:
+	_start = origin
+	_down = downstream.normalized()
+	_across = Vector2(-_down.y,_down.x)
+	_skew = 0.0
+	_build(field,grain,layout,half_width,subdivisions,energy,true)
+
+func _build(field: RefCounted, grain: Texture2D, layout: Array, half_width: int,
+		subdivisions: int, energy: float, feather: bool) -> void:
+	assert(layout.size() == 12) # Uniform array and hydraulic loop in nahanni_rapid.
 	var mat := ShaderMaterial.new()
 	mat.shader = WATER
 	mat.set_shader_parameter("grain",grain)
-	mat.set_shader_parameter("rocks",PackedVector4Array(ROCKS))
+	mat.set_shader_parameter("rocks",PackedVector4Array(layout))
+	mat.set_shader_parameter("downstream",_down)
+	mat.set_shader_parameter("wave_scale",energy)
 	var patch := MeshInstance3D.new()
-	patch.mesh = _sheet(field)
+	patch.mesh = _sheet(field,half_width,subdivisions,feather)
 	patch.material_override = mat
 	patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	patch.extra_cull_margin = 3.0
@@ -40,17 +65,17 @@ func setup(game: Node) -> void:
 	var stone := SurfaceTool.new()
 	stone.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var shoulders := PackedVector4Array()
-	for r: Vector4 in ROCKS:
+	for r: Vector4 in layout:
 		var at := point(r.x,r.y)
 		var y: float = field.river_y(at.x,at.y)
 		if not is_finite(y): continue
 		var center := Vector3(at.x,y,at.y)
 		_rock(stone,rng,center,r.z,r.w*1.32)
-		_rock(stone,rng,center+Vector3(signf(r.x)*r.z*0.88,0,-0.55),r.z*0.52,r.w*0.59)
+		_rock(stone,rng,center+_offset(signf(r.x)*r.z*0.88,0,0.55),r.z*0.52,r.w*0.59)
 		if r.z > 1.6:
-			_rock(stone,rng,center+Vector3(-signf(r.x)*r.z*0.58,0,-r.z*0.64),r.z*0.57,r.w*0.87)
+			_rock(stone,rng,center+_offset(-signf(r.x)*r.z*0.58,0,r.z*0.64),r.z*0.57,r.w*0.87)
 		for side in [-1,1]:
-			var launch := center+Vector3(side*r.z*0.88,0.88,r.z*0.48)
+			var launch := center+_offset(side*r.z*0.88,0.88*energy,-r.z*0.48)
 			shoulders.append(Vector4(launch.x,launch.y,launch.z,r.y))
 	var group := MeshInstance3D.new()
 	group.mesh = stone.commit()
@@ -78,6 +103,7 @@ func _spray(shoulders: PackedVector4Array, rng: RandomNumberGenerator, grain: Te
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://shaders/nahanni_rapid_spray.gdshader")
 	mat.render_priority = 1
+	mat.set_shader_parameter("downstream",_down)
 	mat.set_shader_parameter("grain",grain)
 	spray.multimesh = batch
 	spray.material_override = mat
@@ -109,11 +135,11 @@ func _roar(field: RefCounted) -> void:
 
 # Sample the same metre lattice as the close terrain, then subdivide it for
 # the standing waves. UV2 carries distance inside the channel and bed depth.
-func _sheet(field: RefCounted) -> ArrayMesh:
+func _sheet(field: RefCounted, half_width: int, subdivisions: int, feather: bool) -> ArrayMesh:
 	var samples := PackedVector3Array()
-	var stride := HALF*2+1
+	var stride := half_width*2+1
 	for s in LENGTH+2:
-		for x in range(-HALF,HALF+1):
+		for x in range(-half_width,half_width+1):
 			var p := point(x,s)
 			var bed: float = field.height(p.x,p.y)
 			var y: float = field.last_river_y
@@ -122,18 +148,24 @@ func _sheet(field: RefCounted) -> ArrayMesh:
 	var uv := PackedVector2Array()
 	var uv2 := PackedVector2Array()
 	var tris := PackedInt32Array()
-	var row := (stride-1)*SUB+1
-	for j in LENGTH*SUB+1:
+	var row := (stride-1)*subdivisions+1
+	for j in LENGTH*subdivisions+1:
 		for i in row:
-			var s := float(j)/SUB
-			var u := float(i)/SUB
+			var s := float(j)/subdivisions
+			var u := float(i)/subdivisions
 			var k := mini(floori(u),stride-2)
 			var a := floori(s)*stride+k
 			var b := a+stride
 			var v := samples[a].lerp(samples[a+1],u-k).lerp(samples[b].lerp(samples[b+1],u-k),s-floorf(s))
-			var p := point(u-HALF,s)
+			var across := u-half_width
+			var p := point(across,s)
+			if feather:
+				# Treat the outer 5–8 metres as a winding bank, using the
+				# same mask that already softens height and alpha ashore.
+				var reach := 6.7+1.2*sin(0.28*s+across*0.16)+0.65*sin(0.55*s)
+				v.y = minf(v.y,1.8*(half_width-absf(across))/reach)
 			pos.append(Vector3(p.x,v.x,p.y))
-			uv.append(Vector2(u-HALF,s))
+			uv.append(Vector2(across,s))
 			uv2.append(Vector2(v.y,v.z))
 			if i>0 and j>0:
 				var end := pos.size()-1
