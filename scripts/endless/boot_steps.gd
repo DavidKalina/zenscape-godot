@@ -2,7 +2,7 @@ class_name BootSteps
 extends RefCounted
 ## The flight's `_ready` cut into steps under the loading screen
 ## (scripts/endless/ui/loading_screen.gd): between two steps a frame is drawn,
-## so the plane can animate between steps and the window
+## so the propeller can animate between steps and the window
 ## keeps answering the system. While it builds, the scene doesn't process
 ## (what `_ready` has added so far waits for the rest); `finish` gives it back
 ## and hands the screen over to settling.

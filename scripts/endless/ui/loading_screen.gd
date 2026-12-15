@@ -1,13 +1,13 @@
 extends CanvasLayer
 ## The boot overlay stays up through the world build and shader warmup.
-## Its plane keeps moving while the amount of work left is unknown.
+## Its propeller keeps moving while the amount of work left is unknown.
 
 const Kit = preload("res://scripts/endless/ui/ui_kit.gd")
 
 ## The veil the title opens under (title_menu.gd VEIL_COL), so the title's
 ## own veil takes over where this one leaves.
 const VEIL_COL := Color("0b0e12")
-const PLANE := preload("res://assets/ui/loading_plane.svg")
+const PROPELLER := preload("res://assets/ui/loading_propeller.svg")
 ## Settled: SETTLE_FRAMES frames running with none over SETTLE_MS and no
 ## pipeline compiled, after at least SETTLE_MIN s of frames.
 const SETTLE_FRAMES := 30
@@ -29,7 +29,7 @@ var phase := "load"
 var label := "Loading"
 var detail := ""
 var progress := 0.0
-var _fly := 0.0
+var _spin_time := 0.0
 var _fade := 1.0
 var _leaving := false
 var _settling := false
@@ -110,8 +110,8 @@ func _process(delta: float) -> void:
 	var now := Time.get_ticks_usec()
 	var ms := (now-_last_us)/1000.0 if _last_us > 0 else 0.0
 	_last_us = now
-	# Keep the plane from jumping ahead across long build frames.
-	_fly += minf(ms/1000.0,0.05)
+	# Keep the propeller from jumping ahead across long build frames.
+	_spin_time += minf(ms/1000.0,0.05)
 	if _settling and not _leaving:
 		_settle_age += minf(delta,0.1)
 		var c := _compiles()
@@ -152,23 +152,26 @@ func _draw_view() -> void:
 	var s := Kit.scale_of(size)
 	var a := _fade
 	v.draw_rect(Rect2(Vector2.ZERO,size),Color(VEIL_COL,a))
-	var center := size-Vector2(113,96)*s
-	_draw_plane(v,center,s,a)
-	Kit.text(v,Kit.MED,label,center+Vector2(0,49)*s,15,s,0.04,Kit.CREAM,0.5,a)
+	var center := size-Vector2(113,106)*s
+	_draw_propeller(v,center,s,a)
+	Kit.text(v,Kit.MED,label,center+Vector2(0,59)*s,15,s,0.04,Kit.CREAM,0.5,a)
 
-func _draw_plane(v: Control, center: Vector2, s: float, a: float) -> void:
-	var t := _fly
-	# Short gusts drift past the tail.
+func _draw_propeller(v: Control, center: Vector2, s: float, a: float) -> void:
+	var t := _spin_time
+	var spin := t*4.2
+	v.draw_set_transform(center,spin,Vector2.ONE*s)
+	# Thin wakes follow the three tips.
 	for i in 3:
-		var f := fmod(t*1.3+i/3.0,1.0)
-		var start := center+Vector2(-47-31*f,12*sin(i*4.0))*s
-		v.draw_line(start,start+Vector2.RIGHT*14*s,Color(Kit.CREAM,0.5*sin(PI*f)*a),1.5*s,true)
-	var bob := Vector2(3*sin(t*2.0),5*sin(t*3.0))
-	v.draw_set_transform(center+bob*s,0.1*cos(t*3.0),Vector2.ONE*s)
-	v.draw_texture_rect(PLANE,Rect2(-48,-28,96,56),false,Color(Color.WHITE,a))
-	# The propeller turns edge-on, projected onto the side view.
-	var blade := Vector2(1.5*cos(t*22),16*sin(t*22))
-	var hub := Vector2(37,-1)
-	v.draw_line(hub-blade,hub+blade,Color(Kit.CREAM,0.86*a),3.0,true)
-	v.draw_circle(hub,3.1,Color(Kit.GOLD,a),true,-1.0,true)
+		var tip := i*TAU/3.0-PI/2.0
+		v.draw_arc(Vector2.ZERO,31,tip-0.95,tip-0.16,16,Color(Kit.GOLD,0.45*a),1.2,true)
+	v.draw_texture_rect(PROPELLER,Rect2(-32,-32,64,64),false,Color(Color.WHITE,a))
 	v.draw_set_transform(Vector2.ZERO)
+
+	# Stagger the sparks. Each leaves a blade tip and falls behind as it drifts out.
+	for i in 15:
+		var age := fmod(t/0.72+i/15.0,1.0)
+		var angle := spin+(i%3)*TAU/3.0-PI/2.0-age*(1.4+0.09*i)
+		var pos := center+Vector2.from_angle(angle)*(29+age*(10+i%5*3))*s
+		var radius := (1.2+0.4*(i%4))*(1.0-age)*s
+		var ink := Kit.CREAM if i%3 == 0 else Color("ffbd62")
+		v.draw_circle(pos,radius,Color(ink,a*(1.0-age)),true,-1.0,true)
