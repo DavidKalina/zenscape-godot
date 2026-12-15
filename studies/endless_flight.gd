@@ -618,6 +618,10 @@ func _ready() -> void:
 		Args.defaults.append_array(PackedStringArray([
 			"--split-coast","--cliff-geometry","--cliff-material","--coast-shelves",
 			"--coast-kit","--last-meadow","--drums","--no-ship","--bridge=0"]))
+		# Use the slate material and fractured kit together unless comparing a single pass.
+		var rock_args := Args.own_args()
+		if "--rock-light-original" not in rock_args and "--rock-light-a" not in rock_args and "--rock-light-b" not in rock_args:
+			Args.defaults.append_array(PackedStringArray(["--rock-light-a","--rock-light-b"]))
 	Engine.max_fps = GameSettings.frame_cap(GraphicsPreset.fps())
 	var rr := preload("res://scripts/render_resolution.gd")
 	rr.native_scale = NATIVE_3D
