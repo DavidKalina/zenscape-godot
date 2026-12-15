@@ -23,10 +23,11 @@ The uninterrupted marked flight banked 2,956 SP. Reviewed rendered views of
 the approach, breach and both decks. No known broken tests. Full suite,
 Windows launcher and physical controller unverified.
 
-## Bridge visitors
+## Bridge runner
 
-Use `run-bridge-flyby.command` for the higher approach, or launch the same
-route with `--alt=101`. Six decorative visitors stand on the main deck edges.
-They have no collision. They face the plane and wave as it approaches.
-Checked idle, wave and turn through the flight loop and reviewed the deck,
-approach and close view. No known broken tests.
+Use `run-bridge-flyby.command` or launch the route with `--alt=101`.
+One decorative runner at (-534, 69, 7506.4) replaces the six visitors.
+Fly straight and look just right of the nose. The runner tracks the plane
+and waves with a jointed arm. No collision. Headless smoke and all five
+flyby checks passed. Reviewed rendered approach and reverse views.
+No known broken tests. Full suite unrun.
