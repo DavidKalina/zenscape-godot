@@ -48,6 +48,7 @@ var light_at := Vector3.INF
 var ships: Array[Node3D] = []
 var ship: Node3D
 var _game: Node
+var _breakers: Node3D
 ## The sites' solids: [{inv, oy, g, reach}].
 var _solids: Array = []
 var _beam: Node3D
@@ -74,6 +75,13 @@ func setup(game: Node) -> void:
 	var isles: RefCounted = game.field.isles()
 	if isles == null: return
 	_meadow_fall(isles)
+	var mouth: Vector2 = isles.centre("coast/drums")
+	if mouth != Vector2.INF and game.look != null and game.look.water != null:
+		_breakers = preload("res://scripts/endless/drums_impact.gd").new()
+		_breakers.name = "DrumsImpact"
+		add_child(_breakers)
+		_breakers.setup(Vector3(mouth.x,SEA_Y,mouth.y))
+		_breakers.rotation.y = isles.yaw("coast/drums")
 	# The colours, with a fill so the shaded side reads as paint from the coast
 	# (the sun stands behind the sea; a stock material goes black there).
 	var sh := Shader.new()
@@ -111,6 +119,11 @@ func _sail(game: Node, at: Vector2, label: String, leg: float, turn: float) -> N
 
 ## One turn of the beam, the lamp's flash as it comes round on the eye.
 func step(delta: float, game: Node) -> void:
+	if _breakers != null:
+		var mouth := _breakers.global_position
+		_breakers.visible = game.camera.global_position.distance_squared_to(mouth) < 1800.0*1800.0
+		if _breakers.visible:
+			_breakers.step(delta,game.look.water.height_at(mouth.x,mouth.z))
 	if _beam == null: return
 	_t += delta
 	var a := _t*TAU/TURN

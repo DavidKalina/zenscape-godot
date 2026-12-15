@@ -368,11 +368,45 @@ const SURGE_TOP := 22.7
 var _surge_edge := Vector4.ZERO
 
 ## Gives the sea its surge, round `edge` (x, z, half side, corner radius).
-func set_edge(edge: Vector4) -> void:
+func set_edge(edge: Vector4, isles: RefCounted = null) -> void:
 	if edge.z <= 0.0 or int(_knob("sea_body")) == 0 or "--surge=0" in LaunchArgs.user_args(): return
 	_surge_edge = edge
 	material.set_shader_parameter("surge_edge",edge)
 	_shore_start(edge)
+	if isles != null:
+		_surf = isles.centre("coast/drums")
+		if _surf != Vector2.INF:
+			material.set_shader_parameter("surf_at",Vector3(_surf.x,_surf.y,SURF_RADIUS))
+			var yaw: float = isles.yaw("coast/drums")
+			material.set_shader_parameter("reef_axis",Vector2.RIGHT.rotated(-yaw))
+			for i in 3:
+				material.set_shader_parameter(["surf_a","surf_b","surf_c"][i],SURF[i])
+
+# An exposed reef catches a shorter, steeper swell from the open east.
+# Wave vectors (radians per metre), amplitude in metres, initial phase.
+# The sea and its airborne spray take these same trains in zs_surge.
+const SURF_RADIUS := 540.0
+const SURF := [
+	Vector4(-0.062,-0.053,4.3,2.68),
+	Vector4(-0.105,-0.022,1.9,1.5),
+	Vector4(-0.038,-0.148,1.18,4.2)]
+var _surf := Vector2.INF
+
+func _surf_weight(p: Vector2) -> float:
+	if _surf == Vector2.INF: return 0.0
+	return 1.0-smoothstep(SURF_RADIUS*0.55,SURF_RADIUS,p.distance_to(_surf))
+
+## Shift and height at a rest point, mirrored by zs_surf in endless_surge.
+func _surf_shift(p: Vector2) -> Vector3:
+	var shift := Vector3.ZERO
+	var r := p-_surf
+	var bend := 0.47*sin(r.dot(Vector2(0.037,-0.052))+_now*0.42) + 0.23*sin(r.dot(Vector2(0.081,-0.061))-_now*0.55)
+	for wave: Vector4 in SURF:
+		var k := Vector2(wave.x,wave.y)
+		var phase := r.dot(k)-sqrt(GRAVITY*k.length())*_now+wave.w+bend
+		var push := k.normalized()*(wave.z*cos(phase)*0.91)
+		shift += Vector3(push.x,push.y,wave.z*sin(phase))
+	return shift
 
 # --- The surge's shore: where it dies off before the land
 #
@@ -603,9 +637,11 @@ func surge_room(x: float, z: float) -> float:
 	if _surge_edge.z <= 0.0: return 0.0
 	var belt: Vector4 = _knob("surge_belt")
 	var off: float = Field.GDField.edge_off(_surge_edge,x,z)
-	if off <= belt.x: return 0.0
+	var reef := _surf != Vector2.INF and Vector2(x,z).distance_to(_surf) < SURF_RADIUS+20.0
+	if off <= belt.x: return 8.0 if reef else 0.0
 	var fade := minf(1.0,shore_fade(x,z)+SHORE_ROOM_SLACK) if shore_at.w > 0.5 else 0.0
-	return SURGE_TOP*float(_knob("surge_size"))*smoothstep(belt.x,belt.y,off)*fade
+	var room := SURGE_TOP*float(_knob("surge_size"))*smoothstep(belt.x,belt.y,off)*fade
+	return maxf(room,8.0) if reef else room
 
 ## The sheet's point over world `x`,`z`: Vector3(rest x, rest z, the surge's
 ## rise there, m). The sheet shoves its points far enough here that Newton
@@ -615,7 +651,24 @@ func surge_at(x: float, z: float) -> Vector3:
 	if _surge_edge.z <= 0.0: return Vector3(x,z,0.0)
 	var belt: Vector4 = _knob("surge_belt")
 	var target := Vector2(x,z)
-	if Field.GDField.edge_off(_surge_edge,x,z) <= belt.x or shore_at.w < 0.5: return Vector3(x,z,0.0)
+	# The inner reef is independent of the shore map. Leave room for
+	# horizontal displacement at the boundary of its full-strength patch.
+	if _surf != Vector2.INF and target.distance_to(_surf) < SURF_RADIUS*0.55-8.0:
+		var rest := target
+		for i in 16:
+			var move := _surf_shift(rest)
+			var next := target-Vector2(move.x,move.y)
+			if next.distance_squared_to(rest) < 0.0001: return Vector3(rest.x,rest.y,move.z)
+			rest = next
+		return Vector3(rest.x,rest.y,_surf_shift(rest).z)
+	if Field.GDField.edge_off(_surge_edge,x,z) <= belt.x or shore_at.w < 0.5:
+		if _surf_weight(target) <= 0.0: return Vector3(x,z,0.0)
+		# With no outer swell, blend the reef's displacement into flat water.
+		var rest := target
+		for i in 10:
+			var move := _surf_shift(rest)*_surf_weight(rest)
+			rest = target-Vector2(move.x,move.y)
+		return Vector3(rest.x,rest.y,_surf_shift(rest).z*_surf_weight(rest))
 	var t := _now
 	var size_knob: float = _knob("surge_size")
 	var peak: float = _knob("surge_peak")
@@ -662,6 +715,14 @@ func surge_at(x: float, z: float) -> Vector3:
 			jxx -= way.x*way.x*squeeze
 			jzz -= way.y*way.y*squeeze
 			jxz -= way.x*way.y*squeeze
+		var surf := _surf_weight(p)
+		if surf > 0.0:
+			var local := _surf_shift(p)
+			shift = shift.lerp(Vector2(local.x,local.y),surf)
+			y = lerpf(y,local.z,surf)
+			jxx = lerpf(jxx,1.0,surf)
+			jzz = lerpf(jzz,1.0,surf)
+			jxz *= 1.0-surf
 		var miss := p+shift-target
 		if miss.length_squared() < 0.0025: break
 		var det := maxf(jxx*jzz-jxz*jxz,0.1)

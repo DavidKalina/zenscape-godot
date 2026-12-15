@@ -711,6 +711,32 @@ void zs_surge_white(vec2 p, float t, float footprint, float breaks, float off, f
 	}
 }
 
+uniform vec2 reef_axis = vec2(1.0,0.0);
+
+// Broken water skirts the two freestanding feet and the diagonal reef.
+// Distance is measured on the displaced sheet so the wash stays by the
+// rock while the bubble texture travels with the water.
+float zs_reef_wash(vec2 at, vec2 p, float t, float pixel, float lift) {
+	vec2 rel = at - surf_at.xy;
+	vec2 r = vec2(dot(rel,reef_axis),dot(rel,vec2(-reef_axis.y,reef_axis.x)));
+	if (abs(r.x) > 175.0 || abs(r.y-55.0) > 125.0) return 0.0;
+	vec2 tooth = vec2(-72.0,110.0);
+	vec2 v = r-vec2(-12.0,40.0);
+	float reef = length(v-tooth*clamp(dot(v,tooth)/dot(tooth,tooth),0.0,1.0))-4.0;
+	float left = length((r-vec2(-78.0,6.0))*vec2(0.82,1.0))-44.0;
+	float right = length((r-vec2(76.0,4.0))*vec2(1.04,1.0))-40.0;
+	float wall = min(left,right);
+	float boil = length((r-vec2(1.0,8.0))*vec2(0.55,1.0))-14.0;
+	float dist = min(boil,min(wall,reef*1.48));
+	if (dist > 36.0) return 0.0;
+	float wash = zs_body_noise(p*0.13-t*0.11) + zs_body_noise(p*0.29+t*0.21)*0.46;
+	float fringe = dist + 6.0*(wash-0.73) - lift*4.0;
+	float density = (1.0-smoothstep(0.0,18.0,fringe)) * (0.49+0.56*wash);
+	float inside;
+	return max(zs_surge_lace(p+t*vec2(0.46,0.21),min(1.0,density),pixel,inside),
+		0.78*(1.0-smoothstep(-1.5,6.0,fringe)));
+}
+
 // The surge's breakers at rest xz `p`, from `crest` (zs_surge): only tall
 // waves break, in sections along the crest that ride with it. `cap`: the white
 // water at the crest, in fingers down the face, how much of `laid` is that,
@@ -735,6 +761,13 @@ void zs_surge_foam(vec2 p, float t, float footprint, vec3 crest, out float cap, 
 		zs_surge_white(p, t, footprint, breaks, off, zs_surge_across(along), back, thick2, left2);
 		thick = mix(thick, thick2, seam);
 		left = mix(left, left2, seam);
+	}
+	float reef = zs_surf_weight(p);
+	if (reef > 0.0) {
+		float torn = zs_body_noise(p*0.39+vec2(t*0.35,0.0))*0.55 + zs_body_noise(p*1.18-t*0.18)*0.45;
+		thick *= mix(1.0,0.17 + 0.83*smoothstep(0.32,0.72,torn),reef);
+		left *= mix(1.0,0.4+0.7*torn,reef);
+		aired *= 1.0-0.66*reef;
 	}
 	float density = max(thick, left);
 	if (density <= 0.004) return;
@@ -1769,6 +1802,23 @@ void fragment() {
 		foamed = max(foamed, laced * foam);
 		foamed = max(foamed, surge_laid * foam);
 	}
+	if (surf_at.z > 0.0 && sea_foam > 0) {
+		float reef = zs_surf_weight(rest_xz);
+		if (reef > 0.0) {
+			// Stretch old foam across the backs of successive waves.
+			vec2 flow = rest_xz+vec2(0.42,0.26)*t;
+			float eddy = zs_body_noise(flow*0.18)-0.5;
+			vec2 trail = vec2(dot(flow,vec2(0.11,-0.14)), dot(flow,vec2(0.24,0.31)));
+			trail += vec2(eddy,eddy*2.2)+0.49*zs_body_noise(flow*0.63);
+			float web = 1.0-smoothstep(0.01,0.14,zs_surge_cells(trail));
+			float thin = web * smoothstep(0.41,0.74,zs_body_noise(flow*0.16)+eddy*0.63);
+			float flecks = smoothstep(0.42,0.77,zs_body_noise(flow*1.38));
+			float churn = (0.015+0.52*flecks)*thin*(1.0-smoothstep(0.4,2.1,footprint));
+			float froth = zs_reef_wash(world_position.xz,rest_xz,t,footprint,surge_lift);
+			float crest = smoothstep(0.81,0.99,surge_lift)*smoothstep(0.24,0.54,1.0-jac);
+			foamed = max(foamed, foam*reef*max(froth,churn + crest*flecks*0.66));
+		}
+	}
 	foamed = clamp(foamed, 0.0, 1.0) * float(depth > 0.0 || known > 0.0 || waked > 0.0);
 	float lip = (1.0 - smoothstep(0.0, 0.15, bed_depth)) * float(depth > 0.0) * (1.0 - still) * (1.0 - max(swim_over, swim_hit));
 	vec3 white = vec3(0.9, 0.96, 1.0) * (ambient * 1.1 + key * 0.8);
@@ -1949,6 +1999,16 @@ void fragment() {
 	// (On the surge's great backs the mirror is the chop's only show: keep it.)
 	float mirror_weight = fresnel * (1.0 - foamed) * (1.0 - clamp(glow, 0.0, 0.6) * mix(1.0, 0.3, surge_share));
 	vec3 display_color = mix(zs_scene_to_display(lit), reflection, mirror_weight);
+	// Blue light scattered back from deeper ocean and green light through
+	// the last few metres below a steep crest. Keep daylight out at night.
+	float reef_light = zs_surf_weight(rest_xz) * smoothstep(-0.04,0.19,sun.y);
+	if (reef_light > 0.0) {
+		float flakes = zs_body_noise(rest_xz*0.19+t*0.14)*0.4 + zs_body_noise(rest_xz*0.61-t*0.21)*0.6;
+		float rim = smoothstep(0.61,1.0,surge_lift)*smoothstep(0.05,0.45,1.0-jac);
+		vec3 scattered = vec3(0.014,0.109,0.183)*(0.57+0.93*flakes);
+		scattered += vec3(0.0,0.32,0.13)*rim*flakes;
+		display_color = mix(display_color, display_color*vec3(0.45,0.64,0.9)+scattered, reef_light*(1.0-foamed));
+	}
 	display_color = mix(display_color, path.rgb, (1.0 - 0.26 * water_shimmer) * path.a * (1.0 - foamed));
 	vec3 sparkle_color = lunar ? vec3(0.81, 0.91, 1.0) : zs_glint(mix(vec3(1.0, 0.62, 0.35), vec3(1.0, 0.98, 0.9), smoothstep(0.02, 0.5, sun.y)));
 	sparkle_color = mix(sparkle_color, vec3(1.0,0.97,0.86), morning);

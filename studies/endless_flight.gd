@@ -827,7 +827,7 @@ func _ready() -> void:
 		tunnels.clouds = look.clouds
 		if look.water != null:
 			tunnels.sea = look.water.material
-			look.water.set_edge(field.edge())
+			look.water.set_edge(field.edge(),field.isles())
 			if look.water._surge_edge.z > 0.0 and SurgeSpray.wanted():
 				spray = SurgeSpray.new()
 				add_child(spray)

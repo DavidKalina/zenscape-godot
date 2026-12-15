@@ -167,6 +167,8 @@ uniform float summit_tone : hint_range(0.0, 1.0) = 0.5;
 // The normal's up below which the grass gives way to rock (with a ragged
 // edge), and where the turf starts to thin to dry olive.
 uniform float rock_up = 0.80;
+// Authored cliff meshes can mark turf explicitly in the meadow channel.
+uniform bool sod_mask = false;
 uniform float thin_up = 0.93;
 // How much the patches swing, the velvet sheen at grazing angles and the
 // wind's crests.
@@ -1247,6 +1249,7 @@ void fragment() {
 	}
 	// (The rock's own faces, before the high ground's broken rock: the summit
 	// caps keep off them.)
+	if (sod_mask) rocky = max(rocky,1.0-meadow);
 	float rock_face = rocky;
 	// More rock breaking through the high ground.
 	rocky = max(rocky, smoothstep(0.88, 0.80, n.y + rock_edge) * alpine * (old_rock ? 1.0 : 0.6));
@@ -1670,6 +1673,7 @@ void fragment() {
 		}
 		// The meadow's tone (distance_read): off lime, one pull for ground and tufts.
 		grass = zs_meadow_tone(grass);
+		if (sod_mask) grass *= vec3(1.42,1.28,0.74);
 		// The flower drifts past the drawn flowers: heads of their colour dotted
 		// over the turf (two lattices, more of them at a drift's heart), which
 		// average to a wash of it as a pixel grows past a head; a light wash
@@ -2023,6 +2027,11 @@ void fragment() {
 	// (Not the bed under the sea: glossed there, it shone through shallow
 	// water as a pale cyan-white sheet.)
 	float soak = zs_weather.w * (1.0 - snowy) * smoothstep(-0.5, 0.1, over);
+	if (sod_mask) {
+		float brine = (1.0-smoothstep(5.0,11.0,over+mid*3.0))*rocky;
+		soak = max(soak,brine);
+		albedo *= mix(vec3(1.0),vec3(0.52,0.62,0.77),brine);
+	}
 	if (soak > 0.0) albedo = mix(albedo, mix(vec3(luma(albedo)), albedo, ZS_SOAK_RICH) * mix(ZS_SOAK_DARK.x, ZS_SOAK_DARK.y, rocky), soak);
 	// Under a cloud's shadow the sun's share goes (the albedo the sun
 	// lights), the sky's fill (the emission below) stays.

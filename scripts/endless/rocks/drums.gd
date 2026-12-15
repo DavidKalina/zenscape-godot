@@ -48,10 +48,10 @@ const TALUS := [
 
 # The exposed points of one diagonal reef. Leave deep cuts between them.
 const TEETH := [
-	[-84,150,4,8,5,3,2,-7],[-76,140,5,8,6,3,1,4],
-	[-68,128,2,6,5,2,1,9],[-58,115,6,10,7,4,2,10],
-	[-51,102,3,7,5,2,0,-3],[-44,90,4,8,6,3,2,6],
-	[-35,77,2,6,5,2,1,-6],[-26,62,5,9,6,4,2,7],
+	[-84,150,4,8,5,3,2,-7],[-78,140,2,6,5,3,1,21],
+	[-68,128,2,6,5,2,1,9],[-58,115,6,10,7,4,2,30],
+	[-50,103,2,6,5,2,0,-19],[-44,90,4,8,6,3,2,6],
+	[-35,77,1,5,4,2,1,-16],[-26,62,4,9,6,4,2,28],
 	[-19,51,2,5,4,2,1,-4],[-12,40,3,6,5,2,0,8],
 ]
 
@@ -95,7 +95,9 @@ static func turf(ground: ShaderMaterial) -> ShaderMaterial:
 	mat.set_shader_parameter("alpine_lift",94.0)
 	mat.set_shader_parameter("vertex_hue",0.90)
 	mat.set_shader_parameter("rock_up",0.70)
-	mat.set_shader_parameter("thin_up",0.83)
+	mat.set_shader_parameter("thin_up",0.81)
+	mat.set_shader_parameter("sod_mask",true)
+	mat.set_shader_parameter("beach",-12.0)
 	mat.set_shader_parameter("bloom_amount",0.0)
 	mat.set_shader_parameter("velvet",0.78)
 	mat.set_shader_parameter("rock_tint",Vector3(0.76,0.78,0.84))
@@ -240,9 +242,9 @@ func _wedge(row: Array, yaw: float, base: float) -> Dictionary:
 		centres.append(c)
 		var ring := PackedVector2Array()
 		var curr := PackedVector3Array()
-		var scale := Vector2(1.24,1.22).lerp(Vector2(0.06,0.26),t)
+		var scale := Vector2(1.16,1.12).lerp(Vector2(0.19,0.32),t*t)
 		for point: Vector2 in CUTS:
-			var d := (point*size*scale*rng.randf_range(0.78,1.16)).rotated(angle)
+			var d := (point*size*scale*rng.randf_range(0.69,1.21)).rotated(angle)
 			ring.append(d)
 			reach = maxf(reach,mid.distance_to(c)+d.length())
 			curr.append(Vector3(c.x+d.x,lerpf(bottom,top,t),c.y+d.y))
