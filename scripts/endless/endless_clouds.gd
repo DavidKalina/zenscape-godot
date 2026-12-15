@@ -27,6 +27,8 @@ extends Node3D
 ## Default is --cloud-rays (all stages). Use --cloud-classic for the
 ## original clouds or select an earlier stage for comparison.
 ## --cloud-lighting includes --cloud-towers and changes the daylight composite.
+## Lighting and rays use long banks with occasional towers (--cloud-streams).
+## Use --cloud-sweeps for the first banks or --cloud-columns for the previous shapes.
 ## --cloud-towers adds offset crowns and breaks in the high layer.
 ## --cloud-formations includes --cloud-study and adds high banks, grouped
 ## towers and a drifting cirrus layer on the sky.
@@ -328,7 +330,8 @@ func setup(seed_value: int, sky: RefCounted, haze: Vector4, sun_scatter: float) 
 	var lighting := rays != null or "--cloud-lighting" in args
 	material.set_shader_parameter("cloud_lighting",lighting)
 	towers = lighting or "--cloud-towers" in args
-	streams = towers and "--cloud-streams" in args
+	var long_banks := lighting and "--cloud-sweeps" not in args and "--cloud-columns" not in args
+	streams = long_banks or (towers and "--cloud-streams" in args)
 	sweeps = streams or (towers and "--cloud-sweeps" in args)
 	formations = towers or "--cloud-formations" in args
 	cloud_study = formations or "--cloud-study" in args
