@@ -166,11 +166,11 @@ void ep_drift_layer(vec2 q, float cell, float chance, vec2 rad, int salt, inout 
 // kind; the box (x0, z0, x1, z1) round them all.
 uniform int flower_field_count = 0;
 uniform vec4 flower_field_box = vec4(0.0);
-uniform vec4 flower_field_seg[16];
-uniform vec4 flower_field_arg[16];
-uniform float flower_field_kind[16];
+uniform vec4 flower_field_seg[24];
+uniform vec4 flower_field_arg[24];
+uniform float flower_field_kind[24];
 // How strongly each piece's kind paints the ground (1 as set; endless_grass.gd).
-uniform float flower_field_paint[16];
+uniform float flower_field_paint[24];
 #endif
 
 // ep_bloom, and `field` the strongest placed field's weight there (x, 0 none)
@@ -195,6 +195,7 @@ vec2 ep_bloom_field(vec2 p, float amount, vec2 off, out vec2 field) {
 			vec4 arg = flower_field_arg[s];
 			vec2 a = seg.xy;
 			vec2 ab = seg.zw - a;
+			if (any(greaterThan(abs(w - a), abs(ab) + vec2(max(arg.x, arg.y))))) continue;
 			float t = clamp(dot(w - a, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
 			float d = length(w - (a + ab * t));
 			float r = mix(arg.x, arg.y, t);

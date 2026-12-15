@@ -373,7 +373,7 @@ const FIELD_KINDS := {"buttercup":0,"daisy":1,"poppy":2,"lupine":3,"pink":4,"mag
 ## the feather (m), the heart's weight, the kind (KINDS' index).
 const FIELD_ROW := 9
 ## The most pieces (the shader's arrays).
-const FIELD_MOST := 16
+const FIELD_MOST := 24
 ## A field's weight at its edge's inner side, as a share of its heart's.
 const FIELD_EDGE := 0.65
 ## How much the drifts' clumps thin a field (their share where thinnest).

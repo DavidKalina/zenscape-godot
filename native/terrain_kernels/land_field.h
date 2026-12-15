@@ -135,7 +135,7 @@ public:
 	double RIM_TALL = 0.0, RIM_RAMP = 1.0;
 	// land_field.gd `r_vale`: rows of 9 floats (x, z, floor, half-width, new line, wall left, wall right, way along, spurs).
 	std::vector<float> vale, vale_widths;
-	double VALE_SHORE = 0.0, vale_width = 0.0;
+	double GARDEN = 0.0, VALE_SHORE = 0.0, vale_width = 0.0;
 	double VALE_SLOPE = 0.3, VALE_EASE = 400.0, VALE_KEEP = 0.12, VALE_WARP = 0.0, VALE_RIVER = 0.0;
 	// Set by vale_at: the signed distance from the nearest line, its way down.
 	double vale_r = INF, vale_dx = 0.0, vale_dz = 0.0, vale_rock = 0.0, vale_wedge = 0.0, vale_busy = 0.0;
@@ -356,6 +356,78 @@ public:
 				s.x = float(double(s.x) + b);
 				s.y = float(double(s.y) * (1.0 - block_rock));
 			}
+		}
+		if (GARDEN > 0.0 && std::abs(x-9620.0) < 500.0 && std::abs(z-2410.0) < 550.0) return garden(x,z,s);
+		return s;
+	}
+
+	// LandField._garden, after carving, before chunk and collision sampling.
+	V2 garden(double x, double z, V2 s) {
+		// Map frame: u points over the lip, v along the meadow toward the divide.
+		const double u = -0.28*(x-9620.0)-0.96*(z-2410.0);
+		const double v = -0.96*(x-9620.0)+0.28*(z-2410.0);
+		const double blend = smoothstep(-438.0,-236.0,u)*(1.0-smoothstep(95.0,246.0,u))*(1.0-smoothstep(158.0,362.0,absf(v)));
+		if (blend <= 0.0) return s;
+		// Sheared steps break up the edge, leaving a straight sill across the water.
+		const double rough = smoothstep(5.0,29.0,absf(v));
+		const double edge = rough*(0.44*v-0.0016*v*v+4.2*std::sin(v*0.079)+1.4*std::sin(v*0.37)+0.51*std::sin(v*0.81));
+		const double face = u-edge;
+		const double rounded = face*(1.0+rough*(smoothstep(-2.0,10.0,face)-1.0));
+		const double drop = smoothstep(0.0,12.0+rough*(7.0+3.0*std::sin(v*0.24)),rounded);
+		// Shallow tarn, then a crooked runnel that goes quiet at the sill.
+		const double a = (u+89.0)*1.05;
+		const double b = (v-71.0)*0.91;
+		const double lake = std::sqrt(a*a+b*b)+1.65*std::sin(v*0.17)+2.1*std::cos(u*0.21)+0.83*std::sin((u+v)*0.37)-41.0;
+		const double run = clampf(-u/64.0,0.0,1.0);
+		const double bend = smoothstep(0.0,1.0,run)*48.0+std::sin(run*12.56)*6.2*std::sin(run*3.14159);
+		const double w = 3.6+1.2*std::sin(run*14.0)+1.8*run+2.6*smoothstep(0.0,0.26,run);
+		const double dv = (v-bend)/(1.0+0.33*std::sin(run*3.14159));
+		const double tail = maxf(-64.0-u,0.0);
+		const double channel = std::sqrt(dv*dv+tail*tail)-w;
+		const double tarn = smoothstep(-4.0,4.0,channel-lake);
+		const double bank = lerpf(channel,lake,tarn)-2.0*tarn*(1.0-tarn);
+		const double width = lerpf(w,47.0,tarn);
+		const double level = 518.0+2.0*smoothstep(0.0,0.77,run);
+		const double wave = 1.55*std::sin(u*0.048+v*0.021)+0.95*std::cos(v*0.094-u*0.027)+0.26*std::sin(v*0.23+u*0.13);
+		const double strip = (1.0-smoothstep(16.0,39.0,absf(u+157.0)))*(1.0-smoothstep(86.0,125.0,absf(v+42.0)));
+		const double roll = 3.25+wave+0.00039*u*u+0.00023*v*v;
+		const double top = level+smoothstep(0.0,4.0,bank)*0.43+smoothstep(1.0,33.0,bank)*roll-1.68*smoothstep(0.0,3.4,-bank);
+		const double flat = lerpf(top,532.0-0.027*v,strip);
+		// Blend only the hollows below the lip into the natural branch. The
+		// waterfall itself is a separate moving sheet spanning the dry face.
+		const double pool_v = maxf(0.0,v);
+		const double pool_u = 26.0+0.56*pool_v+0.0013*pool_v*pool_v;
+		const double across = u-pool_u;
+		const double behind = minf(v,0.0);
+		const double dist = std::sqrt(across*across+behind*behind);
+		const double radius = 18.7+2.1*std::sin(v*0.13);
+		const double pool_level = 368.0-2.0*smoothstep(0.0,155.0,pool_v);
+		const double soil = pool_level-1.55+2.88*smoothstep(-4.5,4.5,dist-radius)+0.19*maxf(dist-radius-3.0,0.0);
+		const double lower = (1.0-smoothstep(62.0,170.0,absf(v)))*(1.0-smoothstep(42.0,113.0,dist));
+		const double amount = blend*lerpf(1.0,lower,drop);
+		if (amount <= 0.0) return s;
+		const double local_y = lerpf(flat,soil,drop);
+		s.x = float(lerpf(s.x,local_y-40.0,amount));
+		const double grove = smoothstep(34.0,58.0,bank)*(1.0-strip);
+		s.y = float(lerpf(s.y,lerpf(0.97-0.67*grove,0.19,drop),amount));
+		if (amount > 0.5) {
+			if (drop < 0.01) {
+				last_river_r = maxf(0.0,bank+width);
+				last_river_w = width;
+				last_river_y = level-40.0;
+				last_river_flow = V2::of(float(-0.84*(1.0-tarn)),float(-2.88*(1.0-tarn)));
+			} else if (drop > 0.96) {
+				last_river_r = dist;
+				last_river_w = radius;
+				last_river_y = pool_level-40.0;
+				last_river_flow = V2::of(-2.5f,-0.55f);
+			} else {
+				last_river_r = 32.0;
+				last_river_w = 0.0;
+				last_river_y = local_y-40.0;
+				last_river_flow = V2();
+			}
+			last_river = last_river_r-last_river_w;
 		}
 		return s;
 	}

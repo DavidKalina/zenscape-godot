@@ -365,6 +365,26 @@ func mask(field: RefCounted, x: float, z: float, s: Dictionary, up: float) -> Ve
 		var c := bare*smoothstep(on-COPSE_SOFT,on+COPSE_SOFT,_copse.get_noise_2d(x,z))
 		out.y += c
 		last_scatter = bare-c
+	# Mirror the Hanging Garden stands and forest belt in tree_cell.h.
+	if upland_from_x > 0.0 and x > 7470.0 and x < 10050.0 and z > 1450.0 and z < 3040.0:
+		var u := -0.28*(x-9620.0)-0.96*(z-2410.0)
+		var v := -0.96*(x-9620.0)+0.28*(z-2410.0)
+		var over := float(s.height)-Field.SEA_Y
+		var site := smoothstep(0.79,0.94,up)*smoothstep(5.0,13.0,float(s.river))
+		if over > 504.0 and u > -198.0 and u < 50.0 and v > -195.0 and v < 173.0:
+			var group := minf(Vector2(u+101,v+38).length()-16,Vector2(u+128,v-86).length()-19)
+			group = minf(group,Vector2(u+81,v-139).length()-22)
+			group = minf(group,Vector2(u-7,v-96).length()-15)
+			group = minf(group,Vector2(u+31,v-145).length()-11)
+			var weight := site*(1.0-smoothstep(-3.0,4.0,group))
+			last_scatter = 0.0
+			return Vector3(weight*0.25,weight*0.75,0)
+		var belt := smoothstep(56.0,175.0,v)*(1.0-smoothstep(1450.0,1980.0,v))*(1.0-smoothstep(380.0,752.0,absf(u-225.0)))
+		var canopy := site*belt*(1.0-smoothstep(426.0,566.0,over))
+		if canopy > 0.0:
+			var wood := smoothstep(-0.48,0.02,_forest.get_noise_2d(x,z))
+			last_scatter *= 1.0-canopy
+			out = out.lerp(Vector3(wood*0.84,wood*0.16,0),canopy)
 	return out
 
 ## Whether a grove's clump stands at a point (0..1).

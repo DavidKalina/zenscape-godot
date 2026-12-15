@@ -370,7 +370,7 @@ static func recipe_defaults() -> Dictionary:
 ## 8: fins with a waterfall, knolls in cells, scarps, the rim's relief.
 ## 9: blocks and scars (vale_blocks). 10: gorges (a vale row's wall over 1)
 ## and falls down a line (vale_falls).
-const NATIVE_VERSION := 13
+const NATIVE_VERSION := 14
 const V3_KEYS := ["ridge_crisp","notch","notch_scale","notch_width","terrace","terrace_step","terrace_flat","terrace_scale","terrace_band",
 	"mesa","mesa_tall","mesa_scale","mesa_level","mesa_edge","mesa_steps","mesa_gap","mesa_keep","mesa_mask_scale","mesa_band"]
 ## The recipe's sharp forms (gable crests, notches, terraces, mesas): their
@@ -713,6 +713,7 @@ static func _stock(k: Dictionary) -> bool:
 ## (vale_scarps) and the rim's relief (rim_relief), 9 blocks and scars
 ## (vale_blocks), 10 gorges (a vale row's wall over 1) and falls (vale_falls).
 static func _need(k: Dictionary) -> int:
+	if float(k.get("hanging_garden",0.0)) > 0.0: return 14
 	# The shore mask protects islands from the off-valley uplift. A kernel
 	# without this support would fill in the sound.
 	if float(k.get("vale_shore",0.0)) != 0.0 or k.has("vale_widths"): return 13
@@ -1668,6 +1669,7 @@ class GDField extends RefCounted:
 	var _vale_width := 0.0
 	## Western extent of a coastal watershed (0 leaves the vale unbounded).
 	var r_vale_shore := 0.0
+	var r_garden := false
 	const VALE_RIVER_DROP := 2.4
 	const VALE_RIVER_FLOW := 2.6
 	## Set by `_vale`: the point's signed distance (m) from the nearest line and
@@ -2062,6 +2064,7 @@ class GDField extends RefCounted:
 		r_mesa_band = Vector2(k.get("mesa_band",r_mesa_band))
 		r_vale = k.get("vale",PackedFloat32Array())
 		r_vale_shore = float(k.get("vale_shore",0.0))
+		r_garden = float(k.get("hanging_garden",0.0)) > 0.0
 		r_vale_widths = k.get("vale_widths",PackedFloat32Array())
 		if r_vale_widths.size()*VALE_ROW != r_vale.size(): r_vale_widths = PackedFloat32Array()
 		r_vale_slope = float(k.get("vale_slope",r_vale_slope))
@@ -2185,6 +2188,75 @@ class GDField extends RefCounted:
 			if b != 0.0:
 				s.x += b
 				s.y *= 1.0-_block_rock
+		if r_garden and absf(x-9620.0) < 500.0 and absf(z-2410.0) < 550.0: return _garden(x,z,s)
+		return s
+
+	## Hanging Garden shelf. Keep the native sampler in land_field.h in sync.
+	func _garden(x: float, z: float, s: Vector2) -> Vector2:
+		# Map frame: u points over the lip, v along the meadow toward the divide.
+		var u := -0.28*(x-9620.0)-0.96*(z-2410.0)
+		var v := -0.96*(x-9620.0)+0.28*(z-2410.0)
+		var blend := smoothstep(-438.0,-236.0,u)*(1.0-smoothstep(95.0,246.0,u))*(1.0-smoothstep(158.0,362.0,absf(v)))
+		if (blend <= 0.0): return s
+		# Sheared steps break up the edge, leaving a straight sill across the water.
+		var rough := smoothstep(5.0,29.0,absf(v))
+		var edge := rough*(0.44*v-0.0016*v*v+4.2*sin(v*0.079)+1.4*sin(v*0.37)+0.51*sin(v*0.81))
+		var face := u-edge
+		var rounded := face*lerpf(1.0,smoothstep(-2.0,10.0,face),rough)
+		var drop := smoothstep(0.0,12.0+rough*(7.0+3.0*sin(v*0.24)),rounded)
+		# Shallow tarn, then a crooked runnel that goes quiet at the sill.
+		var a := (u+89.0)*1.05
+		var b := (v-71.0)*0.91
+		var lake := sqrt(a*a+b*b)+1.65*sin(v*0.17)+2.1*cos(u*0.21)+0.83*sin((u+v)*0.37)-41.0
+		var run := clampf(-u/64.0,0.0,1.0)
+		var bend := smoothstep(0.0,1.0,run)*48.0+sin(run*12.56)*6.2*sin(run*3.14159)
+		var w := 3.6+1.2*sin(run*14.0)+1.8*run+2.6*smoothstep(0.0,0.26,run)
+		var dv := (v-bend)/(1.0+0.33*sin(run*3.14159))
+		var tail := maxf(-64.0-u,0.0)
+		var channel := sqrt(dv*dv+tail*tail)-w
+		var tarn := smoothstep(-4.0,4.0,channel-lake)
+		var bank := lerpf(channel,lake,tarn)-2.0*tarn*(1.0-tarn)
+		var width := lerpf(w,47.0,tarn)
+		var level := 518.0+2.0*smoothstep(0.0,0.77,run)
+		var wave := 1.55*sin(u*0.048+v*0.021)+0.95*cos(v*0.094-u*0.027)+0.26*sin(v*0.23+u*0.13)
+		var strip := (1.0-smoothstep(16.0,39.0,absf(u+157.0)))*(1.0-smoothstep(86.0,125.0,absf(v+42.0)))
+		var roll := 3.25+wave+0.00039*u*u+0.00023*v*v
+		var top := level+smoothstep(0.0,4.0,bank)*0.43+smoothstep(1.0,33.0,bank)*roll-1.68*smoothstep(0.0,3.4,-bank)
+		var flat := lerpf(top,532.0-0.027*v,strip)
+		# Blend only the hollows below the lip into the natural branch. The
+		# waterfall itself is a separate moving sheet spanning the dry face.
+		var pool_v := maxf(0.0,v)
+		var pool_u := 26.0+0.56*pool_v+0.0013*pool_v*pool_v
+		var across := u-pool_u
+		var behind := minf(v,0.0)
+		var dist := sqrt(across*across+behind*behind)
+		var radius := 18.7+2.1*sin(v*0.13)
+		var pool_level := 368.0-2.0*smoothstep(0.0,155.0,pool_v)
+		var soil := pool_level-1.55+2.88*smoothstep(-4.5,4.5,dist-radius)+0.19*maxf(dist-radius-3.0,0.0)
+		var lower := (1.0-smoothstep(62.0,170.0,absf(v)))*(1.0-smoothstep(42.0,113.0,dist))
+		var amount := blend*lerpf(1.0,lower,drop)
+		if (amount <= 0.0): return s
+		var local_y := lerpf(flat,soil,drop)
+		s.x = lerpf(s.x,local_y-40.0,amount)
+		var grove := smoothstep(34.0,58.0,bank)*(1.0-strip)
+		s.y = lerpf(s.y,lerpf(0.97-0.67*grove,0.19,drop),amount)
+		if amount > 0.5:
+			if drop < 0.01:
+				last_river_r = maxf(0.0,bank+width)
+				last_river_w = width
+				last_river_y = level-40.0
+				last_river_flow = Vector2(-0.84*(1.0-tarn),-2.88*(1.0-tarn))
+			elif drop > 0.96:
+				last_river_r = dist
+				last_river_w = radius
+				last_river_y = pool_level-40.0
+				last_river_flow = Vector2(-2.5,-0.55)
+			else:
+				last_river_r = 32.0
+				last_river_w = 0.0
+				last_river_y = local_y-40.0
+				last_river_flow = Vector2.ZERO
+			last_river = last_river_r-last_river_w
 		return s
 
 	## The river's channel at a point whose land (after the carve) is `h`

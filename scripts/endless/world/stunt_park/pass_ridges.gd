@@ -34,12 +34,12 @@ const FINS := [
 	{"at":Vector2(9730,3150),"heading":109,"length":1460,"width":318,"top":68,
 		"tall":204,"bend":-46,"face":-1,"notch_at":0.29,"notch_half":42,"notch_floor":0.18},
 
-	# The two summits across the valley from the Garden, over a common
-	# lower step. Stagger their toes along the bend above Great Falls.
-	{"at":Vector2(6780,2920),"heading":26,"length":1630,"width":417,"top":74,
-		"tall":314,"bend":61,"face":1},
-	{"at":Vector2(6550,1920),"heading":344,"length":1140,"width":312,"top":46,
-		"tall":247,"bend":-35,"face":1},
+	# Edge-on from the Garden, the taller slab rises above a broad shoulder
+	# and breaks off into the saddle. The northern blade leans the other way.
+	{"at":Vector2(6770,2390),"heading":54,"length":1030,"width":477,"top":78,
+		"tall":588,"bend":-48,"face":0},
+	{"at":Vector2(6420,1560),"heading":294,"length":915,"width":415,"top":52,
+		"tall":516,"bend":25,"face":1},
 	{"at":Vector2(7140,2690),"heading":308,"length":830,"width":202,"top":51,
 		"tall":116,"bend":-22,"face":1},
 
@@ -51,6 +51,18 @@ const FINS := [
 		"tall":363,"bend":-42,"face":1},
 	{"at":Vector2(9320,265),"heading":337,"length":1120,"width":337,"top":44,
 		"tall":289,"bend":45,"face":-1},
+	# Stepped ribs below the two summits. Keep the far pass indices fixed
+	# since fin crown variation is seeded by row number.
+	{"at":Vector2(6590,2650),"heading":16,"length":1210,"width":485,"top":132,
+		"tall":402,"bend":46,"face":0},
+	{"at":Vector2(6830,1530),"heading":335,"length":850,"width":389,"top":92,
+		"tall":340,"bend":-32,"face":0},
+	{"at":Vector2(6650,2020),"heading":21,"length":1150,"width":472,"top":83,
+		"tall":232,"bend":-31,"face":0},
+	{"at":Vector2(6780,2920),"heading":26,"length":1630,"width":417,"top":74,
+		"tall":314,"bend":61,"face":1},
+	{"at":Vector2(6550,1920),"heading":344,"length":1140,"width":312,"top":46,
+		"tall":247,"bend":-35,"face":1},
 ]
 
 # The heading points uphill. Gather the slope into ledges below the
@@ -61,7 +73,8 @@ const SCARPS := [
 	{"at":Vector2(8080,4646),"heading":151,"half":229,"tall":62,"front":123,"back":293},
 	{"at":Vector2(10000,3890),"heading":348,"half":253,"tall":49,"front":115,"back":321},
 	{"at":Vector2(10130,2780),"heading":162,"half":240,"tall":81,"front":125,"back":347},
-	{"at":Vector2(6970,2480),"heading":277,"half":501,"tall":116,"front":161,"back":511},
+	{"at":Vector2(7010,2290),"heading":277,"half":727,"tall":169,"front":148,"back":650},
+	{"at":Vector2(6770,1500),"heading":243,"half":411,"tall":95,"front":130,"back":540},
 ]
 
 static func apply(land: Dictionary) -> void:

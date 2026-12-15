@@ -123,7 +123,8 @@ public:
 	// (a vale row's wall over 1) and falls down a line (vale_falls); 11: a fin's
 	// notch; 12: hill country (vale_hills, vale_hills_keep).
 	// 13: coastal watersheds and per-row channel widths.
-	int64_t version() const { return 13; }
+	// 14: the Hanging Garden terrace, tarn and outlet.
+	int64_t version() const { return 14; }
 
 	// The flags LandField parsed (see land_field.gd), then the noises built.
 	void configure(int64_t seed, double floor_half, const Dictionary &knobs) {
@@ -211,6 +212,7 @@ public:
 		ZS_RECIPE("vale_warp", VALE_WARP);
 		ZS_RECIPE("vale_river", VALE_RIVER);
 		ZS_RECIPE("vale_shore", VALE_SHORE);
+		ZS_RECIPE("hanging_garden", GARDEN);
 		ZS_RECIPE("vale_wall", VALE_WALL);
 		ZS_RECIPE("vale_knoll", VALE_KNOLL);
 		{

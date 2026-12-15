@@ -42,13 +42,13 @@ func _init() -> void:
 	# at every grass distance, fading out before the eastern mainland.
 	flora["turf_washes"] = {
 		"isles_green":"--no-isles-green" not in LaunchArgs.user_args(),
+		"garden_wash":Vector4(9620,2480,1.0/490.0,1.0/380.0),
 		"dune_wash":Vector4(3570,4260,1.0/650.0,1.0/1110.0),
 		"glen_wash":Vector4(2410,2230,1.0/1240.0,1.0/1130.0),
 		"meadow_wash":Vector4(1940,6290,1.0/940.0,1.0/910.0),
 	}
 	var flowers: Array = flora.get("flower_fields",[])
-	# The native grower and the turf shader share 16 spans. The Split
-	# and the Meadow use seven, leaving three for each planting below.
+	# Sixteen spans in the Isles and seven at the Hanging Garden.
 	flowers.append_array([
 		# Strand. A pink seam in the lee of the dunes, white near the sand.
 		{"kind":"pink","heart":1.12,"feather":7.0,"keep":0.54,"spine":[Vector3(3372,4343,10),Vector3(3418,4292,8)]},
@@ -63,13 +63,14 @@ func _init() -> void:
 		{"kind":"buttercup","heart":1.22,"feather":7.0,"keep":0.65,"spine":[Vector3(2041,6280,9),Vector3(2072,6254,12)]},
 		{"kind":"lupine","heart":1.08,"feather":5.0,"keep":0.49,"spine":[Vector3(2070,6231,6),Vector3(2094,6216,8)]},
 	])
+	preload("res://scripts/endless/world/stunt_park/hanging_garden.gd").plant(flowers)
 	flora["flower_fields"] = flowers
 	land.merge({"coast_x":9620.0,"coast_z":4050.0,"coast_half":5500.0,
 		"coast_corner":1100.0,"coast_ramp":1100.0,"coast_depth":630.0,
 		"coast_wobble":345.0,"continent_lift":65.0,"continent_swing":45.0,
 		"range_width":0.54,"range_band":Vector2(-0.68,-0.16),"peak_tall":Vector2(220,460),
 		"ridge_crisp":0.36,"hill_tall":24.0,"snow":800.0,"outer_edge":Vector4(6200,4150,8100,2000),
-		"ponds":0.0,"rivers":1.0,"vale_shore":MAINLAND},true)
+		"ponds":0.0,"rivers":1.0,"vale_shore":MAINLAND,"hanging_garden":1.0},true)
 	preload("res://scripts/endless/world/stunt_park/pass_river.gd").apply(land)
 	preload("res://scripts/endless/world/stunt_park/pass_ridges.gd").apply(land)
 	layers.merge({"peak":false,"splits":0.0,"arches":0.0,"tunnels":0.0,"stacks":0.0},true)

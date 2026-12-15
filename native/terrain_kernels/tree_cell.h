@@ -427,6 +427,28 @@ struct Planner {
 			out.y += float(c);
 			last_scatter = bare - c;
 		}
+		// On the shelf keep the landing meadow open between small spruce stands.
+		// Below it, close the canopy except on river bars and steep scree.
+		if (cfg.upland_from_x > 0.0 && x > 7470.0 && x < 10050.0 && z > 1450.0 && z < 3040.0) {
+			const double u = -0.28*(x-9620.0)-0.96*(z-2410.0);
+			const double v = -0.96*(x-9620.0)+0.28*(z-2410.0);
+			const double over = s.height - SEA_Y;
+			const double site = smoothstep(0.79,0.94,up) * smoothstep(5.0,13.0,s.river);
+			if (over > 504.0 && u > -198.0 && u < 50.0 && v > -195.0 && v < 173.0) {
+				const double group = std::min({std::hypot(u+101.0,v+38.0)-16.0, std::hypot(u+128.0,v-86.0)-19.0,
+						std::hypot(u+81.0,v-139.0)-22.0, std::hypot(u-7.0,v-96.0)-15.0, std::hypot(u+31.0,v-145.0)-11.0});
+				const double w = site*(1.0-smoothstep(-3.0,4.0,group));
+				last_scatter = 0.0;
+				return Vector3(float(w*0.25),float(w*0.75),0.0f);
+			}
+			const double belt = smoothstep(56.0,175.0,v)*(1.0-smoothstep(1450.0,1980.0,v))*(1.0-smoothstep(380.0,752.0,std::abs(u-225.0)));
+			const double canopy = site*belt*(1.0-smoothstep(426.0,566.0,over));
+			if (canopy > 0.0) {
+				const double wood = smoothstep(-0.48,0.02,zsgrass::nz(cfg.forest,x,z));
+				last_scatter *= 1.0-canopy;
+				out = out.lerp(Vector3(float(wood*0.84),float(wood*0.16),0.0f),float(canopy));
+			}
+		}
 		return out;
 	}
 
