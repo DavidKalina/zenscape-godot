@@ -57,7 +57,12 @@ static func noise(px: float, pz: float) -> float:
 ## 3.5), so the grass stops where the stones start.
 static func river_bank(x: float, z: float) -> float:
 	var n := noise(x/55.0+11.0,z/55.0+11.0)*0.45+noise(x/19.0+5.0,z/19.0+5.0)*0.55
-	return 3.5*lerpf(0.0,1.8,smoothstep(0.42,0.62,n))
+	var width := 3.5*lerpf(0.0,1.8,smoothstep(0.42,0.62,n))
+	# Long Narrows gravel, mirrored by grass_cell.h and endless_ground.
+	if upland_from_x > 0.0 and x > 7200.0 and x < 7460.0 and z > 4540.0 and z < 4694.0-0.25*(x-7300.0):
+		var bar := smoothstep(7200.0,7225.0,x)*(1.0-smoothstep(7435.0,7460.0,x))
+		width = lerpf(width,8.0+3.0*n,bar)
+	return width
 
 ## ep_fade and ep_patch near the eye (no fade).
 static func fade(x: float, z: float, scale: float) -> float:

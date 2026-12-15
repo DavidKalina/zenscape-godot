@@ -256,6 +256,9 @@ func _build_cell(key: Vector2i, field: RefCounted) -> Dictionary:
 	var began := Time.get_ticks_usec()
 	var built: Array = []
 	var specs := Plan.plan(field,key.x,key.y,densities)
+	const Narrows = preload("res://scripts/endless/world/stunt_park/narrows.gd")
+	if field.world.id == "stunt_park" and Plan.cell_of(Narrows.CENTRE.x,Narrows.CENTRE.y) == key:
+		specs.append_array(Narrows.banks(field))
 	var isles: RefCounted = field.isles()
 	if isles != null and _coast_rocks:
 		var drums: Vector2 = isles.centre("coast/drums")

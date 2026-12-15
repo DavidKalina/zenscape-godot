@@ -135,7 +135,7 @@ public:
 	double RIM_TALL = 0.0, RIM_RAMP = 1.0;
 	// land_field.gd `r_vale`: rows of 9 floats (x, z, floor, half-width, new line, wall left, wall right, way along, spurs).
 	std::vector<float> vale, vale_widths;
-	double GARDEN = 0.0, VALE_SHORE = 0.0, vale_width = 0.0;
+	double NARROWS = 0.0, GARDEN = 0.0, VALE_SHORE = 0.0, vale_width = 0.0;
 	double VALE_SLOPE = 0.3, VALE_EASE = 400.0, VALE_KEEP = 0.12, VALE_WARP = 0.0, VALE_RIVER = 0.0;
 	// Set by vale_at: the signed distance from the nearest line, its way down.
 	double vale_r = INF, vale_dx = 0.0, vale_dz = 0.0, vale_rock = 0.0, vale_wedge = 0.0, vale_busy = 0.0;
@@ -316,9 +316,10 @@ public:
 		V2 s = broad(x, z);
 		last_cavity = 0.0;
 		last_ridge = 0.0;
-		const double rr = last_river_r, rw = last_river_w, ry = last_river_y;
+		const double rr = last_river_r, ry = last_river_y;
+		double rw = last_river_w, rb = river_bed;
 		const V2 rf = last_river_flow;
-		const double rtop = river_top, rk = river_k, rm = river_mouth_s, rb = river_bed, rbk = river_bank, rg = river_gorge;
+		const double rtop = river_top, rk = river_k, rm = river_mouth_s, rbk = river_bank, rg = river_gorge;
 		// A mesa's walls are carved as a range's are (`rock_`; 0 without mesas).
 		const double rock = maxf(last_mountain, rock_);
 		if (carve > 0.0 && rock > double(CARVE_MOUNTAIN_X) && detail < CARVE_DETAIL_OFF) {
@@ -332,6 +333,16 @@ public:
 			last_half = k_half;
 			last_side = k_side;
 			last_across = k_across;
+		}
+		// Long Narrows point bar. Mirror GDField.sample.
+		double terrace = 0.0;
+		if (NARROWS > 0.0 && x > 7190.0 && x < 7480.0 && z > 4520.0 && z < 4800.0 && rw > 0.0) {
+			const double along = smoothstep(7190.0,7255.0,x)*(1.0-smoothstep(7410.0,7480.0,x));
+			const double left = smoothstep(0.0,18.0,4694.0-0.25*(x-7300.0)-z);
+			terrace = along*left;
+			const double bar = 1.0-smoothstep(0.0,54.0,std::abs(x-7352.0));
+			rw -= terrace*(8.3*bar+0.9*std::sin(x*0.13)+0.4*std::sin(x*0.32));
+			rb += along*(1.0-left)*4.2;
 		}
 		last_river_r = rr;
 		last_river_w = rw;
@@ -356,6 +367,10 @@ public:
 				s.x = float(double(s.x) + b);
 				s.y = float(double(s.y) * (1.0 - block_rock));
 			}
+		}
+		if (terrace > 0.0 && last_river > 4.0 && last_river < 70.0) {
+			const double rise = 10.0+1.8*std::sin(x*0.095)+1.1*std::sin(x*0.17+z*0.18);
+			s.x += float(terrace*rise*smoothstep(4.0,37.0,last_river)*(1.0-smoothstep(38.0,70.0,last_river)));
 		}
 		if (GARDEN > 0.0 && std::abs(x-9620.0) < 500.0 && std::abs(z-2410.0) < 550.0) return garden(x,z,s);
 		return s;

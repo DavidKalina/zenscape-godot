@@ -370,7 +370,7 @@ static func recipe_defaults() -> Dictionary:
 ## 8: fins with a waterfall, knolls in cells, scarps, the rim's relief.
 ## 9: blocks and scars (vale_blocks). 10: gorges (a vale row's wall over 1)
 ## and falls down a line (vale_falls).
-const NATIVE_VERSION := 14
+const NATIVE_VERSION := 15
 const V3_KEYS := ["ridge_crisp","notch","notch_scale","notch_width","terrace","terrace_step","terrace_flat","terrace_scale","terrace_band",
 	"mesa","mesa_tall","mesa_scale","mesa_level","mesa_edge","mesa_steps","mesa_gap","mesa_keep","mesa_mask_scale","mesa_band"]
 ## The recipe's sharp forms (gable crests, notches, terraces, mesas): their
@@ -713,6 +713,7 @@ static func _stock(k: Dictionary) -> bool:
 ## (vale_scarps) and the rim's relief (rim_relief), 9 blocks and scars
 ## (vale_blocks), 10 gorges (a vale row's wall over 1) and falls (vale_falls).
 static func _need(k: Dictionary) -> int:
+	if float(k.get("long_narrows",0.0)) > 0.0: return 15
 	if float(k.get("hanging_garden",0.0)) > 0.0: return 14
 	# The shore mask protects islands from the off-valley uplift. A kernel
 	# without this support would fill in the sound.
@@ -1669,6 +1670,7 @@ class GDField extends RefCounted:
 	var _vale_width := 0.0
 	## Western extent of a coastal watershed (0 leaves the vale unbounded).
 	var r_vale_shore := 0.0
+	var r_narrows := false
 	var r_garden := false
 	const VALE_RIVER_DROP := 2.4
 	const VALE_RIVER_FLOW := 2.6
@@ -2064,6 +2066,7 @@ class GDField extends RefCounted:
 		r_mesa_band = Vector2(k.get("mesa_band",r_mesa_band))
 		r_vale = k.get("vale",PackedFloat32Array())
 		r_vale_shore = float(k.get("vale_shore",0.0))
+		r_narrows = float(k.get("long_narrows",0.0)) > 0.0
 		r_garden = float(k.get("hanging_garden",0.0)) > 0.0
 		r_vale_widths = k.get("vale_widths",PackedFloat32Array())
 		if r_vale_widths.size()*VALE_ROW != r_vale.size(): r_vale_widths = PackedFloat32Array()
@@ -2166,6 +2169,16 @@ class GDField extends RefCounted:
 			last_half = k_half
 			last_side = k_side
 			last_across = k_across
+		# Gravel point on the inside bank. The reach and the opposite toe
+		# stay fixed. Cut the bed deeper below the projecting rock.
+		var terrace := 0.0
+		if r_narrows and x > 7190.0 and x < 7480.0 and z > 4520.0 and z < 4800.0 and rw > 0.0:
+			var along := smoothstep(7190.0,7255.0,x)*(1.0-smoothstep(7410.0,7480.0,x))
+			var left := smoothstep(0.0,18.0,4694.0-0.25*(x-7300.0)-z)
+			terrace = along*left
+			var bar := 1.0-smoothstep(0.0,54.0,absf(x-7352.0))
+			rw -= terrace*(8.3*bar+0.9*sin(x*0.13)+0.4*sin(x*0.32))
+			rb += along*(1.0-left)*4.2
 		last_river_r = rr
 		last_river_w = rw
 		last_river_y = ry
@@ -2188,6 +2201,9 @@ class GDField extends RefCounted:
 			if b != 0.0:
 				s.x += b
 				s.y *= 1.0-_block_rock
+		if terrace > 0.0 and last_river > 4.0 and last_river < 70.0:
+			var rise := 10.0+1.8*sin(x*0.095)+1.1*sin(x*0.17+z*0.18)
+			s.x += terrace*rise*smoothstep(4.0,37.0,last_river)*(1.0-smoothstep(38.0,70.0,last_river))
 		if r_garden and absf(x-9620.0) < 500.0 and absf(z-2410.0) < 550.0: return _garden(x,z,s)
 		return s
 

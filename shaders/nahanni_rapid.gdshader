@@ -6,6 +6,8 @@ render_mode cull_disabled, unshaded, depth_draw_never;
 
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
 uniform vec4 rocks[12];
+uniform vec2 downstream = vec2(0.0,-1.0);
+uniform float wave_scale = 1.0;
 varying vec3 world;
 varying vec4 hydraulic;
 varying vec2 drift;
@@ -99,12 +101,14 @@ void vertex() {
 	// Foam persists after the water falls. Carry it past the new lip.
 	float wash = drop*(1.0-refill)*strength*active_flow;
 	tumble = vec2(roller,wash*(0.5+0.5*cos(front-0.56)));
-	wave_normal = normalize(vec3(-slope.x,1.0,slope.y));
+	vec2 across = vec2(-downstream.y,downstream.x);
+	vec2 normal_xz = -(across*slope.x+downstream*slope.y)*wave_scale;
+	wave_normal = normalize(vec3(normal_xz.x,1.0,normal_xz.y));
 	// Soften only the highest peaks where a lip meets a rock cushion.
 	float excess = max(0.0,rise-1.42);
-	lift = edge*(min(rise,1.42)+excess/(1.0+0.92*excess));
+	lift = wave_scale*edge*(min(rise,1.42)+excess/(1.0+0.92*excess));
 	VERTEX.y += lift;
-	VERTEX.z -= edge*(spill*(0.12+0.19*pitch*strength)+0.08*roller+0.21*breaker);
+	VERTEX.xz += downstream*wave_scale*edge*(spill*(0.12+0.19*pitch*strength)+0.08*roller+0.21*breaker);
 	world = VERTEX;
 	hydraulic = vec4(edge,cap,wake,lee);
 	drift = vec2(q,s+0.44*sin(x*0.79+s*0.36));
@@ -138,7 +142,8 @@ void fragment() {
 	// Keep a rim of tiny bubbles along each gap as the raft pulls apart.
 	float range_to_eye = distance(world,CAMERA_POSITION_WORLD);
 	float detail = 1.0-smoothstep(7.0,32.0,range_to_eye);
-	vec2 sheet = vec2(world.x,-world.z-5.3*t)+0.24*(vec2(b,c)-0.5);
+	vec2 cross_flow = vec2(-downstream.y,downstream.x);
+	vec2 sheet = vec2(dot(world.xz,cross_flow),dot(world.xz,downstream)-5.3*t)+0.24*(vec2(b,c)-0.5);
 	float raft = texture(grain,sheet/vec2(3.7,4.9)).r;
 	float coverage = 0.63*raft+0.21*c+0.16*bubbles;
 	float gaps = 1.0-smoothstep(0.32,0.58,coverage);

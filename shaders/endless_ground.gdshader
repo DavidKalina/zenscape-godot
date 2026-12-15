@@ -1235,9 +1235,16 @@ void fragment() {
 	// river is wide, so its two sides seldom match (no kerb down both).
 	// (endless_patch's noise, which the grass mirrors (EndlessPatch.river_bank),
 	// so the tufts stop where the stones start.)
-	float bank_w = river_bank.x * mix(0.0, 1.8, smoothstep(0.42, 0.62, ep_noise(p.xz / 55.0 + 11.0) * 0.45 + ep_noise(p.xz / 19.0 + 5.0) * 0.55));
+	float bank_noise = ep_noise(p.xz / 55.0 + 11.0) * 0.45 + ep_noise(p.xz / 19.0 + 5.0) * 0.55;
+	float bank_w = river_bank.x * mix(0.0, 1.8, smoothstep(0.42, 0.62, bank_noise));
 	bank_w = max(bank_w, mix(river_bank_rim.x, river_bank_rim.y, smoothstep(18.0, 30.0, r_w)) * mix(0.5, 1.6, zs_noise(p.xz / 4.7 + 9.0)));
 	if (bank_study) bank_w *= mix(0.14, 0.89, bar);
+	// Long Narrows left shore. Keep the turf boundary in sync with EndlessPatch.
+	float narrows_bar = 0.0;
+	if (upland_from_x > 0.0 && p.z > 4540.0 && p.z < 4694.0 - 0.25 * (p.x - 7300.0)) {
+		narrows_bar = smoothstep(7200.0, 7225.0, p.x) * (1.0 - smoothstep(7435.0, 7460.0, p.x));
+		bank_w = mix(bank_w, 8.0 + 3.0 * bank_noise, narrows_bar);
+	}
 	float banked = r_here * (1.0 - smoothstep(bank_w * 0.55, bank_w + r_aa, r_out + (zs_noise(p.xz / 6.1 + 3.0) - 0.5) * 2.0 * min(bank_w, 2.5) * (1.0 - smoothstep(1.0, 4.0, fp))));
 
 	// --- The grass carpet ---------------------------------------------------
@@ -1895,6 +1902,10 @@ void fragment() {
 			vec3 gravel = mix(vec3(0.13, 0.115, 0.10), vec3(0.44, 0.42, 0.36), 0.45 + 0.5 * fine);
 			gravel *= (1.0 + 0.75 * cobbles - 0.45 * stones) * (1.0 - 0.55 * damp);
 			bank_c = mix(bank_c, gravel, 0.28 * stream + 0.7 * shoal);
+		}
+		if (narrows_bar > 0.0) {
+			vec3 shingle = vec3(0.41, 0.34, 0.26) * (1.0 + fine * 0.33 + 0.84 * cobbles - 0.52 * stones);
+			bank_c = mix(bank_c, shingle * (1.0 - 0.56 * damp), narrows_bar * 0.86);
 		}
 	}
 	lit_n = normalize(lit_n + vec3(-bank_tilt.x, 0.0, -bank_tilt.y) * banked + vec3(-sand_tilt.x, 0.0, -sand_tilt.y) * sandy * (1.0 - banked));

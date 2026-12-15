@@ -243,7 +243,13 @@ struct Patch {
 	}
 	static double river_bank(double x, double z) {
 		const double n = noise(x / 55.0 + 11.0, z / 55.0 + 11.0) * 0.45 + noise(x / 19.0 + 5.0, z / 19.0 + 5.0) * 0.55;
-		return 3.5 * lerpf(0.0, 1.8, smoothstep(0.42, 0.62, n));
+		const double width = 3.5 * lerpf(0.0, 1.8, smoothstep(0.42, 0.62, n));
+		// Long Narrows gravel. Mirror EndlessPatch.river_bank.
+		if (g_upland_from_x > 0.0 && x > 7200.0 && x < 7460.0 && z > 4540.0 && z < 4694.0 - 0.25 * (x - 7300.0)) {
+			const double bar = smoothstep(7200.0, 7225.0, x) * (1.0 - smoothstep(7435.0, 7460.0, x));
+			return lerpf(width, 8.0 + 3.0 * n, bar);
+		}
+		return width;
 	}
 	static double fade(double x, double z, double scale) { return noise(x / scale, z / scale) - 0.5; }
 	static double patch(double x, double z, double scale) { return smoothstep(0.43, 0.57, noise(x / scale, z / scale)) - 0.5; }

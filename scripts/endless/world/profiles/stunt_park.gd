@@ -70,7 +70,7 @@ func _init() -> void:
 		"coast_wobble":345.0,"continent_lift":65.0,"continent_swing":45.0,
 		"range_width":0.54,"range_band":Vector2(-0.68,-0.16),"peak_tall":Vector2(220,460),
 		"ridge_crisp":0.36,"hill_tall":24.0,"snow":800.0,"outer_edge":Vector4(6200,4150,8100,2000),
-		"ponds":0.0,"rivers":1.0,"vale_shore":MAINLAND,"hanging_garden":1.0},true)
+		"ponds":0.0,"rivers":1.0,"vale_shore":MAINLAND,"hanging_garden":1.0,"long_narrows":1.0},true)
 	preload("res://scripts/endless/world/stunt_park/pass_river.gd").apply(land)
 	preload("res://scripts/endless/world/stunt_park/pass_ridges.gd").apply(land)
 	layers.merge({"peak":false,"splits":0.0,"arches":0.0,"tunnels":0.0,"stacks":0.0},true)
