@@ -92,6 +92,9 @@ static func _solid(xf: Transform3D, slices: Array) -> Dictionary:
 static func pieces() -> Dictionary:
 	return JSON.parse_string(FileAccess.get_file_as_string("res://assets/models/coast_rocks.json"))
 
+static func crag_pieces() -> Dictionary:
+	return JSON.parse_string(FileAccess.get_file_as_string("res://assets/models/meadow_crags.json"))
+
 static func build(spec: Dictionary) -> Dictionary:
 	var kit: Dictionary = spec.pieces
 	spec.erase("pieces")
@@ -223,6 +226,5 @@ static func meadow(isles: RefCounted, origin: Vector2, crags := false) -> Dictio
 	for i in range(first_crag, rows.size()):
 		if rows[i][2] <= -28:
 			bank.pillars[i]["fallen"] = true
-	bank["pieces"] = JSON.parse_string(FileAccess.get_file_as_string(
-		"res://assets/models/meadow_crags.json")) if crags else pieces()
+	bank["pieces"] = crag_pieces() if crags else pieces()
 	return bank

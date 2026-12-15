@@ -264,6 +264,11 @@ func _build_cell(key: Vector2i, field: RefCounted) -> Dictionary:
 		if field.world.id == "stunt_park" and Plan.cell_of(2600.0,6960.0) == key:
 			specs.append_array(preload("res://scripts/endless/rocks/keep_rocks.gd").banks())
 		if field.world.id == "stunt_park":
+			if "--old-north-rocks" not in LaunchArgs.user_args():
+				const North = preload("res://scripts/endless/rocks/north_crags.gd")
+				for site: Vector2 in North.SITES:
+					if Plan.cell_of(site.x,site.y) == key:
+						specs.append(North.bank(site))
 			const Ribs = preload("res://scripts/endless/rocks/west_ribs.gd")
 			for site: Vector2 in Ribs.SITES:
 				if Plan.cell_of(site.x,site.y) == key:

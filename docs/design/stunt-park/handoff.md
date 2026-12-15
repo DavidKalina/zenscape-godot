@@ -70,3 +70,9 @@ Headless import and 400-frame smoke passed. Godot still reports shader cleanup a
 At `meadow`, two tapered Blender shapes and 18 additional pieces form the fallen beds. The bare rock material retains sand on flatter ledges and darkens wet stone within the Meadow bay. The kit is now 35,136 near and 14,184 far triangles. The Western Isles grass loses the extra broad accent over 220–720 m. Original switches still apply.
 
 Compare 11 angles in `scratch/cliffgrass/second.html`. First pass is 9b1a879b. Two clean flights matched all 960 positions in the original timing run. FPS went from 46.83 to 46.81. Import, smoke, mesh data checks, chapel and launch clearance passed. One of 621 waterfall probes still touches rock as before. The low terrain shelf beneath the waterfall retains its pale band. Same platform and test limits as above.
+
+## The Fold and Broken Crown
+
+Run `./run-stunt-park.command fold` or `./run-stunt-park.command crown`. Append `--old-north-rocks` for the original banks. The Fold has 84 pieces in three banks on the spires, western steps and east shelf. Another 40 break up the north-west face beneath Broken Crown. All four reuse the Meadow meshes and their collision slices. They add 41,750 near or 16,886 distant triangles together. No changes to terrain heights, grass or launch settings.
+
+See `scratch/cliffgrass/north.html` for matched views. All 124 pieces intersect the terrain. Headless import, 400-frame smoke, the Fold trough, the breach and gate, a landing inside the fort and the Skylight transit passed. Two 480-frame passes per version matched every recorded position. Full 1440×810, 4× MSAA on M5 Pro gave 33.36 to 33.63 FPS at the Fold and 14.44 to 14.42 at the Crown. Both changes fall within run variation. A previous draft had occluded frames and was excluded. Crown still needs profiling at low altitude. Godot reported cleanup warnings at shutdown. No known test breaks. Windows and the full suite were not run.
