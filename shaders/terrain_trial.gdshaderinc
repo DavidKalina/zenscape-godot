@@ -2,6 +2,16 @@
 // damp hollows and straw patches, sampled at the plant root in metres.
 uniform bool terrain_trial = false;
 
+// Optional soft patches, in world metres, shared by blades and painted turf.
+uniform vec4 dune_wash = vec4(0.0);
+uniform vec4 glen_wash = vec4(0.0);
+uniform vec4 meadow_wash = vec4(0.0);
+
+float turf_wash(vec2 p, vec4 area) {
+	vec2 d = (p - area.xy) * area.zw;
+	return 1.0 - smoothstep(0.13, 1.0, dot(d,d));
+}
+
 float trial_field(vec2 q) {
 	vec2 cell = floor(q);
 	vec2 t = smoothstep(vec2(0.0), vec2(1.0), fract(q));
@@ -17,5 +27,14 @@ vec3 trial_turf(vec2 p) {
 	float patchiness = trial_field(q / vec2(34.0, 18.0)) * 0.58
 		+ trial_field(q / vec2(10.0, 6.0)) * 0.28 + trial_field(q / 2.6) * 0.14;
 	vec3 green = mix(vec3(0.48, 0.77, 0.91), vec3(1.0), smoothstep(0.24, 0.53, patchiness));
-	return mix(green, vec3(1.62, 1.16, 0.64), smoothstep(0.51, 0.78, patchiness));
+	vec3 turf = mix(green, vec3(1.62, 1.16, 0.64), smoothstep(0.51, 0.78, patchiness));
+	if (dune_wash.z > 0.0) {
+		// Pale marram by the sand. Keep the green seams between ridges.
+		float sun = smoothstep(0.32, 0.68, patchiness);
+		turf *= mix(vec3(1.0), vec3(1.15, 1.06, 0.93), turf_wash(p, dune_wash));
+		vec3 fold = mix(vec3(0.78, 0.90, 0.88), vec3(1.13, 1.04, 0.80), sun);
+		turf *= mix(vec3(1.0), fold, turf_wash(p, glen_wash));
+		turf *= mix(vec3(1.0), vec3(1.01, 1.08, 0.89), turf_wash(p, meadow_wash));
+	}
+	return turf;
 }

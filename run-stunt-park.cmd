@@ -10,7 +10,7 @@ if /I "%~1"=="meadow" set "start=--start-parked --at=2070,6220 --heading=238"
 if /I "%~1"=="strand" set "start=--at=3550,4560 --alt=14 --heading=0"
 if /I "%~1"=="split" set "start=--at=1446,4140 --alt=7 --heading=2.4"
 if /I "%~1"=="fold" set "start=--at=2570,2780 --alt=55 --heading=350"
-set "park=--no-title --world=stunt_park --seed=1 --hour=8.28 --day=0 --sun-bearing=60 --mood=alpine_morning --weather=off --cloud-cover=0.62 --cloud-clock=49 --cloud-lighting --preset=full --fill=1.34 --dawn-clarity=0.85 --haze-end=1.35 --grass=1.18 --flower-head=1.45"
+set "park=--no-title --world=stunt_park --seed=1 --hour=9.28 --day=0 --sun-bearing=96 --mood=alpine_morning --weather=off --cloud-cover=0.66 --cloud-clock=49 --cloud-lighting --preset=full --key=1.04 --fill=1.04 --haze-end=0.82"
 if defined start (
     call "%~dp0run-endless-flight.cmd" %park% %start% %2 %3 %4 %5 %6 %7 %8 %9
 ) else (

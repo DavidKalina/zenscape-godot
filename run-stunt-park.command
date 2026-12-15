@@ -11,6 +11,6 @@ case "${1:-}" in
     split) shift; set -- --at=1446,4140 --alt=7 --heading=2.4 "$@" ;;
 esac
 exec python3 tools/play.py --no-pull -- --no-title --world=stunt_park --seed=1 \
-    --hour=8.28 --day=0 --sun-bearing=60 --mood=alpine_morning \
-    --weather=off --cloud-cover=0.62 --cloud-clock=49 --cloud-lighting \
-    --preset=full --fill=1.34 --dawn-clarity=0.85 --haze-end=1.35 --grass=1.18 --flower-head=1.45 "$@"
+    --hour=9.28 --day=0 --sun-bearing=96 --mood=alpine_morning \
+    --weather=off --cloud-cover=0.66 --cloud-clock=49 --cloud-lighting \
+    --preset=full --key=1.04 --fill=1.04 --haze-end=0.82 "$@"

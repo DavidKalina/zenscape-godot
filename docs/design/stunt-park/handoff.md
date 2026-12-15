@@ -18,3 +18,9 @@ The two terrain lanes live in `scripts/endless/world/stunt_park/`. The profile c
 Headless import and 400-frame smoke passed. Real flight input cleared the Split, the Fold and the Drums. The Strand check sampled a 520 m by 48 m dry strip and landed with brake and pitch input. The sampled north–south line at x = 2110 stayed above water from z = 1550 through 6100. The terrain chart opened with M. Local drivers, captures and logs are under `scratch/park/`. No known broken tests identified. The full suite and Windows launcher were not run.
 
 The east is placeholder mountain terrain across the sound. The northern crown has a first contour only. The Skylight, the Keep at Low Tide and the eastern river valley still need dedicated passes. The five starts are launch shortcuts, with no changes to the title menu.
+
+## Western Isles morning pass
+
+The two park launchers use a 9.28 hour morning and sun bearing of 96 degrees. The Stunt Park profile sets the grass height, density, silver and colour. Three local tints share world coordinates across the ground, near blades and distant tufts. These tints follow the terrain material switch. The flower list uses all 16 spans supported by the native grower and ground shader, including the seven inherited from the Split and Last Meadow. Extending a polyline uses another span.
+
+For the local comparison, open `scratch/park/paint/index.html`. Baseline is 2caed895. Both sets use the same cameras, seed and native 1440 × 810 resolution with 4× MSAA. Morning lighting, vegetation and atmosphere vary together. Wildlife and waves move independently. The biplane is posed in the first view. The headless 400-frame smoke and boosted pass through the Split passed. The flight check also matched seven baseline heights and verified all 16 spans were active. No known test breakage. Windows and the full suite were not run.

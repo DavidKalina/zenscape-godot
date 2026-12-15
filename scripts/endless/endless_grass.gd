@@ -550,6 +550,11 @@ func setup(land_seed: int, ground_material: ShaderMaterial = null) -> void:
 			tier["grass_wind_study"] = true
 	_sets.grass["terrain_trial"] = terrain_materials
 	_sets.far["terrain_trial"] = terrain_materials
+	silver = float(world.flora_value("grass_silver",silver))
+	var washes: Dictionary = world.flora_value("turf_washes",{})
+	if not washes.is_empty():
+		for tier in [_sets.grass, _sets.far, _sets.ground]:
+			tier.merge(washes)
 	var stock := {"share":share,"tall":tall,"flowers":flowers}
 	share = float(world.flora_value("grass",share))
 	flowers = bool(world.flora_value("flowers",flowers))

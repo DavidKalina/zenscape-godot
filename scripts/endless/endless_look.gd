@@ -444,7 +444,7 @@ func setup(land_seed: int) -> void:
 	environment.fog_depth_curve = _fog_curve
 	_aerial = DistanceRead.aerial(AERIAL)
 	environment.fog_aerial_perspective = _aerial
-	DistanceRead.publish()
+	DistanceRead.publish(world.paint.get("meadow_tint",DistanceRead.MEADOW_TINT))
 	environment.fog_sky_affect = 0.0
 	environment.fog_sun_scatter = SUN_SCATTER
 	environment.fog_light_energy = 1.0

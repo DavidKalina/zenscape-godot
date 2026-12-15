@@ -10,15 +10,33 @@ func _init() -> void:
 	paint["alpine_lift"] = 180.0
 	(paint.ground as Dictionary).merge({"alpine_lift":180.0,"turf_high":Vector2(215,245),
 		"alpine_stone":Vector2(240,285),"summit_snow":Vector2(255,290)},true)
-	flora["grass_tall"] = 1.25
+	flora["grass_tall"] = 2.6
+	flora["grass"] = 1.25
+	flora["grass_silver"] = 0.36
+	paint["meadow_tint"] = Vector3(0.98,0.16,0.85)
+	# XZ centre and reciprocal reach in metres. Use the same washes
+	# at every grass distance, fading out before the eastern mainland.
+	flora["turf_washes"] = {
+		"dune_wash":Vector4(3570,4260,1.0/650.0,1.0/1110.0),
+		"glen_wash":Vector4(2410,2230,1.0/1240.0,1.0/1130.0),
+		"meadow_wash":Vector4(1940,6290,1.0/940.0,1.0/910.0),
+	}
 	var flowers: Array = flora.get("flower_fields",[])
+	# The native grower and the turf shader share 16 spans. The Split
+	# and the Meadow use seven, leaving three for each planting below.
 	flowers.append_array([
-		{"kind":"pink","heart":1.1,"feather":7.0,"keep":0.50,"spine":[Vector3(3371,4343,8),Vector3(3403,4322,11),Vector3(3418,4292,5)]},
-		{"kind":"buttercup","heart":1.16,"feather":6.0,"keep":0.64,"spine":[Vector3(3381,4306,6),Vector3(3414,4274,8)]},
-		{"kind":"daisy","heart":1.2,"feather":5.0,"keep":0.57,"spine":[Vector3(3418,4253,5),Vector3(3446,4259,4)]},
-		{"kind":"lupine","heart":1.1,"feather":7.0,"keep":0.52,"spine":[Vector3(3390,4221,6),Vector3(3411,4193,7)]},
-		{"kind":"buttercup","heart":1.18,"feather":11.0,"keep":0.55,"spine":[Vector3(2400,2610,11),Vector3(2530,2490,16)]},
-		{"kind":"pink","heart":1.1,"feather":9.0,"keep":0.49,"spine":[Vector3(2600,2570,17),Vector3(2660,2360,8)]},
+		# Strand. A pink seam in the lee of the dunes, white near the sand.
+		{"kind":"pink","heart":1.12,"feather":7.0,"keep":0.54,"spine":[Vector3(3372,4343,10),Vector3(3418,4292,8)]},
+		{"kind":"daisy","heart":1.16,"feather":6.0,"keep":0.56,"spine":[Vector3(3418,4253,10),Vector3(3446,4259,7)]},
+		{"kind":"lupine","heart":1.10,"feather":6.0,"keep":0.46,"spine":[Vector3(3390,4221,9),Vector3(3411,4193,8)]},
+		# Fold. Long bands crossing the flanks of the trough.
+		{"kind":"buttercup","heart":1.18,"feather":10.0,"keep":0.54,"spine":[Vector3(2400,2610,14),Vector3(2530,2490,19)]},
+		{"kind":"pink","heart":1.10,"feather":9.0,"keep":0.49,"spine":[Vector3(2600,2570,17),Vector3(2660,2360,11)]},
+		{"kind":"lupine","heart":1.05,"feather":8.0,"keep":0.45,"spine":[Vector3(2350,2550,10),Vector3(2459,2420,13)]},
+		# Last Meadow. Follow the brow of the landing strip toward the bay.
+		{"kind":"daisy","heart":1.15,"feather":6.0,"keep":0.62,"spine":[Vector3(2050,6252,9),Vector3(2090,6233,7)]},
+		{"kind":"buttercup","heart":1.22,"feather":7.0,"keep":0.65,"spine":[Vector3(2041,6280,9),Vector3(2072,6254,12)]},
+		{"kind":"lupine","heart":1.08,"feather":5.0,"keep":0.49,"spine":[Vector3(2070,6231,6),Vector3(2094,6216,8)]},
 	])
 	flora["flower_fields"] = flowers
 	land.merge({"coast_x":9620.0,"coast_z":4050.0,"coast_half":5500.0,
