@@ -87,7 +87,9 @@ static func banks(isles: RefCounted, origin: Vector2) -> Array:
 	# The templates end at a single point. Keep the flight envelope
 	# around the shoulders of each ledge as the section shrinks rapidly
 	# over the last two slices. The wheels still meet the exact triangles.
-	var pieces := Kit.pieces()
+	var args := LaunchArgs.user_args()
+	var d := Profile.wanted_id() == "stunt_park" and "--crag-d" in args
+	var pieces := Kit.pieces(d and "--drums-cut" in args, d and "--drums-transfer" in args)
 	for piece: Dictionary in pieces.values():
 		var slices: Array = piece.slices
 		slices[-1] = slices[-2]

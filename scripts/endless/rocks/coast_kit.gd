@@ -95,9 +95,13 @@ static func _crag_kit() -> bool:
 	var args := LaunchArgs.user_args()
 	return ("--crag-a" in args or "--crag-c" in args or "--crag-d" in args) and WorldProfile.wanted_id() == "stunt_park"
 
-static func pieces() -> Dictionary:
+static func pieces(cut := false, transfer := false) -> Dictionary:
 	var path := "res://assets/models/coast_rocks.json"
-	if _crag_kit(): path = "res://assets/models/crag_coast.json"
+	if _crag_kit():
+		if cut and transfer: path = "res://assets/models/crag_coast_lite.json"
+		elif cut: path = "res://assets/models/crag_coast_cut.json"
+		elif transfer: path = "res://assets/models/crag_coast_transfer.json"
+		else: path = "res://assets/models/crag_coast.json"
 	elif "--rock-light-b" in LaunchArgs.user_args(): path = "res://assets/models/fault_coast.json"
 	return JSON.parse_string(FileAccess.get_file_as_string(path))
 
@@ -115,6 +119,8 @@ static func build(spec: Dictionary) -> Dictionary:
 	var indices := PackedInt32Array()
 	var far := PackedInt32Array()
 	var variants := CRAGS if kit.has("Rake") else PIECES
+	var colors := PackedColorArray()
+	var baked: bool = kit[variants[0]].has("ao")
 	var faces := []
 	var solid := []
 	for p: Dictionary in spec.pillars:
@@ -132,6 +138,12 @@ static func build(spec: Dictionary) -> Dictionary:
 		for i in range(0,v.size(),3):
 			vertices.append(xf*Vector3(v[i],v[i+1],v[i+2]))
 			normals.append((normal_matrix*Vector3(n[i],n[i+1],n[i+2])).normalized())
+		if baked:
+			# On bare stones the existing colour stream can carry linear
+			# visibility, leaving the three world-scale shape channels intact.
+			var visibility: Array = piece.ao
+			for value: float in visibility:
+				colors.append(Color(value,value,value,0.0))
 		var collider := PackedVector3Array()
 		for i: int in piece.indices:
 			indices.append(first+i)
@@ -139,9 +151,11 @@ static func build(spec: Dictionary) -> Dictionary:
 		for i: int in piece.get("far",[]): far.append(first+i)
 		faces.append(collider)
 		solid.append(_solid(xf,piece.slices))
-	var colors := PackedColorArray()
-	colors.resize(vertices.size())
-	colors.fill(Color(Field.ROCK.r*0.82,Field.ROCK.g*0.82,Field.ROCK.b*0.8,0.0))
+	if baked:
+		spec["crag_vertex_ao"] = true
+	else:
+		colors.resize(vertices.size())
+		colors.fill(Color(Field.ROCK.r*0.82,Field.ROCK.g*0.82,Field.ROCK.b*0.8,0.0))
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices

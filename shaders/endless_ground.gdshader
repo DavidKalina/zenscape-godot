@@ -600,6 +600,7 @@ const vec3 SNOW = vec3(0.860, 0.890, 0.950);
 varying float land_specular_share;
 varying vec3 world_position;
 varying vec3 world_normal;
+uniform bool crag_vertex_ao = false;
 varying vec4 land_colour;
 // The land's carve (land_field.gd, via land_stream's CUSTOM0): x how deep
 // in a groove or a ledge's inner corner, y a buttress crest or ledge lip.
@@ -622,7 +623,7 @@ void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	// The vertex colour is sRGB; its alpha the meadow.
-	land_colour = vec4(pow(COLOR.rgb, vec3(2.2)), COLOR.a);
+	land_colour = crag_vertex_ao ? COLOR : vec4(pow(COLOR.rgb, vec3(2.2)), COLOR.a);
 	land_carve = CUSTOM0.xy;
 	dry_low = 1.0 - smoothstep(sea_y - 300.0, sea_y - 200.0, CUSTOM1.z);
 	river = CUSTOM1.xyz;
@@ -2002,6 +2003,8 @@ void fragment() {
 	if (crag_basalt && !drums_bake && rocky > 0.002 && p.x < 4800.0) {
 		float west = 1.0 - smoothstep(4300.0, 4800.0, p.x);
 		rock = mix(rock, crag_basalt_color(rock, n, lit_n, zs_sun_direction, over, mid), west);
+		// Small recesses baked on the original template, before the bank is assembled.
+		if (crag_vertex_ao) rock *= mix(0.72, 1.0, land_colour.r);
 	}
 	vec3 albedo = mix(grass, rock, rocky);
 	// High ground above the grass: scree, lichened stone and short turf in

@@ -357,6 +357,10 @@ func _commit_one(done: Dictionary) -> void:
 			stone.set_shader_parameter("drums_bake",true)
 			stone.set_shader_parameter("crag_tex",load("res://assets/textures/drums_stone.png"))
 			surface = stone
+		if spec.get("crag_vertex_ao",false) and surface is ShaderMaterial:
+			var shaded := surface.duplicate() as ShaderMaterial
+			shaded.set_shader_parameter("crag_vertex_ao",true)
+			surface = shaded
 		mesh.surface_set_material(0,surface)
 		var mi := MeshInstance3D.new()
 		mi.name = "Mesh"

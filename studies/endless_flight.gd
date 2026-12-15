@@ -622,6 +622,8 @@ func _ready() -> void:
 		var rock_args := Args.own_args()
 		if "--drums-e" in rock_args:
 			Args.defaults.append_array(PackedStringArray(["--crag-d","--drums-sculpt","--drums-bake"]))
+		elif "--drums-lite" in rock_args:
+			Args.defaults.append_array(PackedStringArray(["--crag-d","--drums-cut","--drums-transfer"]))
 		if "--rock-light-original" not in rock_args and "--rock-light-a" not in rock_args and "--rock-light-b" not in rock_args:
 			Args.defaults.append_array(PackedStringArray(["--rock-light-a","--rock-light-b"]))
 	Engine.max_fps = GameSettings.frame_cap(GraphicsPreset.fps())
