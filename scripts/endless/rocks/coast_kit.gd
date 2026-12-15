@@ -2,6 +2,7 @@ extends RefCounted
 ## Blender templates (art/blender/coast/rock_kit.py). Assemble in the rock
 ## worker so each whole bank is one surface with the shared stone shader.
 const LaunchArgs = preload("res://scripts/launch_args.gd")
+const WorldProfile = preload("res://scripts/endless/world/world_profile.gd")
 const Build = preload("res://scripts/endless/rocks/rock_build.gd")
 const Field = preload("res://scripts/endless/land_field.gd")
 const RockShape = preload("res://scripts/endless/rock_shape.gd")
@@ -90,14 +91,20 @@ static func _solid(xf: Transform3D, slices: Array) -> Dictionary:
 		"rings":slices.size(),"top":xf.origin.y+xf.basis.y.y,"mid":mid,"reach":reach,
 		"size":minf(xf.basis.x.length(),xf.basis.z.length()),"base":xf.origin.y}
 
+static func _crag_kit() -> bool:
+	var args := LaunchArgs.user_args()
+	return ("--crag-a" in args or "--crag-c" in args) and WorldProfile.wanted_id() == "stunt_park"
+
 static func pieces() -> Dictionary:
 	var path := "res://assets/models/coast_rocks.json"
-	if "--rock-light-b" in LaunchArgs.user_args(): path = "res://assets/models/fault_coast.json"
+	if _crag_kit(): path = "res://assets/models/crag_coast.json"
+	elif "--rock-light-b" in LaunchArgs.user_args(): path = "res://assets/models/fault_coast.json"
 	return JSON.parse_string(FileAccess.get_file_as_string(path))
 
 static func crag_pieces() -> Dictionary:
 	var path := "res://assets/models/meadow_crags.json"
-	if "--rock-light-b" in LaunchArgs.user_args(): path = "res://assets/models/fault_crags.json"
+	if _crag_kit(): path = "res://assets/models/crag_meadow.json"
+	elif "--rock-light-b" in LaunchArgs.user_args(): path = "res://assets/models/fault_crags.json"
 	return JSON.parse_string(FileAccess.get_file_as_string(path))
 
 static func build(spec: Dictionary) -> Dictionary:

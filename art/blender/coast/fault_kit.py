@@ -110,6 +110,11 @@ def fractured(name, outline, profile, seed, near):
         f.smooth = True
     for e in bm.edges:
         e.smooth = e.calc_face_angle() < .32
+    bpy.data.meshes.remove(base)
+    return validate(name, near, bm)
+
+
+def validate(name, near, bm):
     assert all(e.is_manifold and e.is_contiguous for e in bm.edges)
     mesh = bpy.data.meshes.new(name)
     bm.to_mesh(mesh)
@@ -122,19 +127,18 @@ def fractured(name, outline, profile, seed, near):
     collisions = [(a,b) for a,b in tree.overlap(tree)
                   if a < b and not set(faces[a]).intersection(faces[b])]
     assert not collisions, (name, near, collisions)
-    bpy.data.meshes.remove(base)
     return mesh
 
 
-def library(source, start, file_name, y):
+def library(source, start, file_name, y, sculpt=fractured):
     kit = {}
     for i, (name, args) in enumerate(source.items()):
-        mesh = fractured(name, *args, start+i, True)
+        mesh = sculpt(name, *args, start+i, True)
         obj = bpy.data.objects.new(name, mesh)
         bpy.context.collection.objects.link(obj)
         obj.location = (i*3, y, 0)
         data = bake(mesh)
-        low = fractured(name, *args, start+i, False)
+        low = sculpt(name, *args, start+i, False)
         distant = bake(low)
         bpy.data.meshes.remove(low)
         offset = len(data["vertices"])//3
