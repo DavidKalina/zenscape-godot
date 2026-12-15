@@ -14,15 +14,25 @@ static func build(site: Dictionary) -> Node3D:
 	b.settle = 0.24
 	b.course = 4.5
 	b.drop_floating = true
-	b.stone = Color("d6c4a5")
-	var mat := Growth.lifted(Color(1.24,1.19,1.11),10.0,0.12)
-	mat.set_shader_parameter("moss",0.55)
-	mat.set_shader_parameter("moss_tongue",0.23)
-	mat.set_shader_parameter("moss_low",3.8)
-	mat.set_shader_parameter("moss_olive",Color("666629"))
-	mat.set_shader_parameter("moss_grey",Color("5f6044"))
-	mat.set_shader_parameter("moss_ochre",Color("82744b"))
-	mat.set_shader_parameter("moss_deep",Color("383c22"))
+	b.stone = Color("dec59c")
+	var mat := Growth.lifted(Color(1.53,1.35,1.15),13.0,0.15)
+	# Bring the baked masonry closer to the scale of the blocks.
+	mat.set_shader_parameter("stone_tile_size",4.2)
+	mat.set_shader_parameter("stone_tile_ao",0.54)
+	mat.set_shader_parameter("stone_tile_mortar",0.27)
+	mat.set_shader_parameter("stone_weather",0.53)
+	mat.set_shader_parameter("stone_knee",0.46)
+	mat.set_shader_parameter("stone_cap",0.68)
+	mat.set_shader_parameter("shade_lift",10.5)
+	# Moss collects on ledges and the lower courses. The windward
+	# ashlar stays pale between the dark joints.
+	mat.set_shader_parameter("moss",0.47)
+	mat.set_shader_parameter("moss_tongue",0.67)
+	mat.set_shader_parameter("moss_low",2.1)
+	mat.set_shader_parameter("moss_olive",Color("56593a"))
+	mat.set_shader_parameter("moss_grey",Color("57584e"))
+	mat.set_shader_parameter("moss_ochre",Color("817553"))
+	mat.set_shader_parameter("moss_deep",Color("383c2b"))
 	b.stone_look = mat
 	for side: float in [-1.0,1.0]:
 		_portal(b,side)

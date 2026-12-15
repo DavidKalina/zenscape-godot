@@ -204,30 +204,22 @@ func inside(p: Vector3, pad := 0.4) -> bool:
 	return false
 
 # Whitewash and slate on the sheltered side of the Strand.
-static func _cottage_paint(colour: Color, at: Vector3, surface: String) -> Color:
-	match surface:
-		"log", "wood_cut": return Color(0.91,0.86,0.71)*lerpf(0.54,1.0,smoothstep(0.0,0.6,at.y))
-		"roof", "roof_under": return Color(0.072,0.093,0.116)
-		"glow": return Color(0.06,0.11,0.16)
-	return colour
-
 func _strand(field: RefCounted, mat: Material) -> void:
 	const Strand = preload("res://scripts/endless/world/stunt_park/strand.gd")
 	_sheepfold(field,mat)
-	var cottage := _bake(load("res://assets/models/cabin.glb") as PackedScene,_cottage_paint,mat)
+	const Croft = preload("res://scripts/endless/world/stunt_park/croft.gd")
 	const FACING := [62,102,72]
 	for i in FACING.size():
 		var site: Vector3 = Strand.CROFTS[i]
 		var t := Transform3D(Basis(Vector3.UP,deg_to_rad(FACING[i])),Vector3(site.x,field.height(site.x,site.z)-0.16,site.z))
 		var house := MeshInstance3D.new()
-		house.mesh = cottage
-		# Scale only the child mesh. Ground and flight probes stay in metres.
+		house.mesh = Croft.build(i,mat)
 		var shell := Node3D.new()
 		shell.transform = t
 		add_child(shell)
 		shell.add_child(house)
-		house.transform = Transform3D(Basis.from_scale(Vector3(2.0,1.63,2.7)),Vector3.ZERO)
-		_add_solid(t,[[-2.7,-0.4,-4.3,2.7,4.1,4.3],[-1.55,4.1,-4.3,1.55,5.45,4.3]],shell)
+		_add_solid(t,[[-2.7,-0.4,-4.3,2.7,4.1,4.3],[-1.55,4.1,-4.3,1.55,5.53,4.3],
+			[-0.46,5.53,3.53,0.46,6.57,4.29],[-0.46,5.53,-4.29,0.46,6.57,-3.53]],shell)
 	var mast := Node3D.new()
 	var at: Vector3 = Strand.CROFTS[3]
 	mast.position = Vector3(at.x,field.height(at.x,at.z),at.z)
