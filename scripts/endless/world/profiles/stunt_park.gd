@@ -7,6 +7,7 @@ func _init() -> void:
 	title = "Stunt Park"
 	paint.sea["strand_bay"] = Vector3(3840,4270,850)
 	paint.ground["strand_bay"] = paint.sea.strand_bay
+	paint.ground["fort_track"] = Vector2(1650.0,1230.0)
 	paint["alpine_lift"] = 180.0
 	(paint.ground as Dictionary).merge({"alpine_lift":180.0,"turf_high":Vector2(215,245),
 		"alpine_stone":Vector2(240,285),"summit_snow":Vector2(255,290)},true)

@@ -24,3 +24,11 @@ The east is placeholder mountain terrain across the sound. The northern crown ha
 The two park launchers use a 9.28 hour morning and sun bearing of 96 degrees. The Stunt Park profile sets the grass height, density, silver and colour. Three local tints share world coordinates across the ground, near blades and distant tufts. These tints follow the terrain material switch. The flower list uses all 16 spans supported by the native grower and ground shader, including the seven inherited from the Split and Last Meadow. Extending a polyline uses another span.
 
 For the local comparison, open `scratch/park/paint/index.html`. Baseline is 2caed895. Both sets use the same cameras, seed and native 1440 × 810 resolution with 4× MSAA. Morning lighting, vegetation and atmosphere vary together. Wildlife and waves move independently. The biplane is posed in the first view. The headless 400-frame smoke and boosted pass through the Split passed. The flight check also matched seven baseline heights and verified all 16 spans were active. No known test breakage. Windows and the full suite were not run.
+
+## The Broken Crown
+
+Run `./run-stunt-park.command crown` or `run-stunt-park.cmd crown` for the westbound approach. The fort sits at (1650, 1230) above the Drums. The fallen east wall, 176 × 24 m landing lawn and west arch line up along z = 1230. The arch has a 23 m span. The sea cut south of the fort is open to the sky. The Skylight remains separate.
+
+The hill fort uses the ruin kit, convex stone hulls and a flight collision grid. The two worn tracks share a bend in western_isles.gd and endless_ground.gdshader. Local lupine patches use the meadow meshes without consuming more flower spans. The terrain chart was rebaked with the same bounds.
+
+Headless import, 400-frame smoke, gate clearance and landing checks passed. A boosted flight cleared the lawn by 8.89 m and continued offshore. A separate approach from (1830, 1230) at altitude 23 stopped at x = 1705. Local captures and flight logs are under `scratch/crown/` with comparisons against 521acec8 in `index.html`. Rendered captures logged shader cleanup warnings on exit. No known broken tests. Windows and the full suite were not run.

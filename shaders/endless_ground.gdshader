@@ -140,6 +140,7 @@ uniform float sea_y = -40.0;
 #include "res://shaders/peak_tarn.gdshaderinc"
 uniform float beach = 2.2;
 uniform vec3 strand_bay = vec3(0.0);
+uniform vec2 fort_track = vec2(0.0);
 uniform float snow_line = 95.0;
 // High ground and summits (docs/design/endless-flight/summits-handoff.md).
 // summit_mode 0 is the look before it (--summits=old). Above the grass the
@@ -1880,6 +1881,19 @@ void fragment() {
 
 	if (terrain_trial) {
 		grass *= trial_turf(p.xz);
+		// Parallel worn strips through the gate, with grass in the middle.
+		// Same bend as western_isles.gd. Weather the edges in world space.
+		vec2 path = p.xz - fort_track;
+		if (fort_track.x > 0.0 && abs(path.y)<80.0 && abs(path.x)<290.0) {
+			float t = (path.x + 96.0) / 196.0;
+			float bend = 7.0*sin(t*6.2831853) + 34.0*smoothstep(0.94,1.99,t);
+			float side = abs(path.y-bend+0.32*mid);
+			float rut = abs(side-1.18);
+			float worn = 1.0-smoothstep(0.08,1.13+0.52*wide+0.28*mid,rut);
+			worn += 0.18*(1.0-smoothstep(1.5,3.8,side));
+			worn *= smoothstep(-0.24,-0.06,t)*(1.0-smoothstep(1.5,1.96,t));
+			grass = mix(grass,vec3(0.44,0.29,0.125)*(0.95+0.24*mid+0.2*wide),clamp(worn*(0.77+0.35*wide),0.0,0.86));
+		}
 		// Cross-cut the vertical erosion with tilted beds. Break the seams
 		// into runs and let their shadow and pale lip fade below a pixel.
 		if (rocky > 0.01 && fp3 < 4.0 && cliff < 1.0) {

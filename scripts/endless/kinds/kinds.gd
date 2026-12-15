@@ -19,6 +19,7 @@ extends RefCounted
 
 const KINDS := {
 	"marker": preload("res://scripts/endless/kinds/marker.gd"),
+	"hill_fort": preload("res://scripts/endless/kinds/hill_fort.gd"),
 	"curtain": preload("res://scripts/endless/kinds/curtain.gd"),
 	"megalith": preload("res://scripts/endless/kinds/megalith.gd"),
 	"temple_ruin": preload("res://scripts/endless/kinds/temple_ruin.gd"),

@@ -1,3 +1,6 @@
 extends RefCounted
 
-const SITES := preload("res://scripts/endless/world/wilderness/placed.gd").COAST
+const SITES := preload("res://scripts/endless/world/wilderness/placed.gd").COAST + [
+	["park/broken_crown","hill_fort","",1650.0,1230.0,0.0,
+	 {"off":["--isles=0","--ruins=0"],"clear":127.0,"reach":18000.0}],
+]

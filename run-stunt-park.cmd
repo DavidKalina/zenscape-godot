@@ -5,6 +5,7 @@ if /I "%~1"=="crossing" (
     exit /b
 )
 set "start="
+if /I "%~1"=="crown" set "start=--at=1920,1230 --alt=24 --heading=270"
 if /I "%~1"=="drums" set "start=--at=938,1528 --alt=19 --heading=3.01"
 if /I "%~1"=="meadow" set "start=--start-parked --at=2070,6220 --heading=238"
 if /I "%~1"=="strand" set "start=--at=3550,4560 --alt=14 --heading=0"

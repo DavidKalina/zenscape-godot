@@ -95,6 +95,7 @@ var _park := false
 const PARK_BOX := Rect2(-1800,-100,13600,8000)
 const PARK_PICTURE := "res://assets/ui/map/land_stunt_park.png"
 const PARK_PLACES := [
+	{"name":"The Broken Crown","kind":"coast","glyph":"arch","at":Vector2(1650,1230)},
 	{"name":"The Fold","kind":"coast","glyph":"peak","at":Vector2(2550,2260)},
 	{"name":"The Drums","kind":"coast","glyph":"peak","at":Vector2(950,1300)},
 	{"name":"The Split Headland","kind":"coast","glyph":"arch","at":Vector2(1460,3900)},

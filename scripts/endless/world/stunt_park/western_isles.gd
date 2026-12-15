@@ -27,6 +27,20 @@ const PROFILES := [
 static var _shore := _sections()
 static var _noise := _make_noise()
 
+# Worn turf across the meadow and out the breach. Keep the blades
+# between tracks where the grade allows. See endless_ground.gdshader.
+static func clear_track(grid: Dictionary,x0: float,z0: float,n: int,pad: int) -> void:
+	if x0-pad+n < 1510 or x0-pad > 1936 or z0-pad+n < 1218 or z0-pad > 1278: return
+	var bare: PackedFloat32Array = grid.river
+	for i in n:
+		var t := (x0-pad+i-1554.0)/196.0
+		if t < -0.15 or t > 1.80: continue
+		var bend := 1230.0+7.0*sin(t*TAU)+34.0*smoothstep(0.94,1.99,t)
+		var middle := bend-z0+pad
+		for j in range(maxi(0,floori(middle)-2),mini(n,ceili(middle)+3)):
+			if absf(absf(j-middle)-1.18) < 0.83: bare[j*n+i] = -1.0
+	grid.river = bare
+
 static func _sections() -> PackedVector3Array:
 	var rows := PackedVector3Array()
 	var i := 0
@@ -66,6 +80,17 @@ func surface(x: float, z: float) -> Vector2:
 	var split := 1.0-smoothstep(95.0,290.0,absf(z-3860.0))
 	var strand := smoothstep(3230.0,3550.0,z)*(1.0-smoothstep(4930.0,5280.0,z))
 	var d := raw+edge*(1.0-0.77*(split if west < east else strand))
+	# A flooded cleft beside the fort, with a wider pool under the
+	# broken southern rim. Its narrow western end opens to the sea.
+	var cleft := 0.0
+	if x < 1790.0 and z > 1320.0 and z < 1580.0:
+		var v := z-1428.0
+		var u := x-1570.0
+		var pool := Vector2(u+0.35*v,v*1.22).length()-75.0
+		var throat := maxf(u,absf(v+0.13*u+10.0*sin(u*0.047))-24.0)
+		var cut := minf(pool,throat)+fold*6.0+fine*2.0
+		cleft = (1.0-smoothstep(78.0,106.0,absf(v)))*(1.0-smoothstep(102.0,177.0,u))
+		d = lerpf(d,minf(d,cut),cleft)
 	var hollow := 0.0
 	if z > 2650.0 and z < 3650.0 and x > 2050.0:
 		# A brackish basin in the saddle immediately north of the Strand.
@@ -89,11 +114,26 @@ func surface(x: float, z: float) -> Vector2:
 	var along := x+0.43*z+37.0*fold
 	if z < 3080.0:
 		# Broken Crown on the sea rim, stepping down to a grassy pass.
-		var crown := Vector2(x-1930.0,(z-1240.0)*1.4).length()+fold*18.0
-		h += 39.0*(1.0-smoothstep(215.0,460.0,crown))
-		h = lerpf(h,166.0+fold*2.1+fine*0.42,1.0-smoothstep(96.0,222.0,crown))
+		var crown := Vector2(x-1650.0,(z-1230.0)*1.08).length()
+		var rim_noise := fold*15.0+broad*18.0+fine*3.0
+		var shoulder := 1.0-smoothstep(110.0,369.0,crown+rim_noise)
+		h += 24.0*shoulder
+		# An almost level landing lawn inside the ring, rolling out
+		# into the windward slope beyond its collapsed eastern gate.
+		var rough := smoothstep(24.0,80.0,absf(z-1230.0))
+		var lawn := 164.0+rough*(0.30*broad+0.21*fold+0.10*fine)
+		h = lerpf(lawn,h,smoothstep(114.0,258.0,crown+rim_noise*0.4))
+		if x > 1750.0:
+			var run := smoothstep(1750.0,1880.0,x)*(1.0-smoothstep(1930.0,2160.0,x))
+			var lane := 1.0-smoothstep(25.0,112.0,absf(z-1230.0))
+			h = lerpf(h,150.0+3.0*broad+1.5*fold,run*lane)
 		if z > 1400.0:
 			h = _fold(x,z,h,broad,fold,fine)
+		# A tilted ridge south of the collapsed roof. The approach is
+		# sheltered on one side and open to the Atlantic on the other.
+		var bank := Vector2(x-1860.0+0.53*(z-1490.0),(z-1490.0)*1.32)
+		var outcrop := 1.0-smoothstep(0.0,214.0,bank.length())
+		h = lerpf(h,187.0+8.0*broad+4.0*fold+fine,outcrop)
 	else:
 		# Three offset scarps, their ends lowered into rolling saddles.
 		var prom := 1.0-smoothstep(100.0,540.0,absf(z-3990.0))
@@ -110,6 +150,7 @@ func surface(x: float, z: float) -> Vector2:
 	var wall := lerpf(31.0,98.0,across)+15.0*broad+10.0*fold
 	wall = lerpf(wall,46.0+fold*8.0,split*(1.0-across))
 	wall = lerpf(wall,31.0,strand*across)
+	wall = lerpf(wall,28.0+4.0*fold,cleft)
 	var rim := clampf(d/wall,0.0,1.0)
 	var meadow := smoothstep(0.58,1.0,rim)
 	# Successive slips expose shelves under the western cliff. Their
@@ -117,7 +158,7 @@ func surface(x: float, z: float) -> Vector2:
 	if west < 196.0 and z < 5990.0 and west < east:
 		var reach := smoothstep(0.1,0.68,sin(z*0.0107+x*0.0041)+0.62*broad)
 		reach *= smoothstep(290.0,640.0,absf(z-3860.0))*(1.0-smoothstep(5800.0,5990.0,z))
-		reach *= smoothstep(80.0,220.0,east-west)
+		reach *= smoothstep(80.0,220.0,east-west)*(1.0-cleft)
 		var ledge := maxf(28.0,65.0+fold*19.0+broad*27.0)
 		var slip := 0.44+0.08*broad
 		var lower := clampf(d/20.0,0.0,1.0)
