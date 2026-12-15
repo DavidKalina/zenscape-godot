@@ -56,3 +56,11 @@ The Fold now opens to the sound between two broken spires and a flat eastern she
 The local gallery `scratch/isles/index.html` pairs eight paintings with rendered views and includes matched morning comparisons. The low flight in `scratch/keep/flight.mp4` uses the plane controller. The ocean around the Keep is calmer than the painting and the Fold spires remain smoother near their tips. Stationary cameras should start near a site so its grass and ruins stream in.
 
 Headless import and 400-frame smoke passed. The eight route checks covered the Strand landing, Meadow departure, Fold trough, Drums, Split, Skylight, Crown and Keep. M opened the new chart in a rendered capture. Godot still reports cleanup warnings at exit. No known broken tests. Windows and the full suite were not run.
+
+## Last Meadow crags and Western Isles grass
+
+Run `./run-stunt-park.command meadow` or use `fold` for the grass. Append `--old-meadow-rocks` and/or `--old-isles-grass` for the controls. The three Blender shapes add 50 placements at Last Meadow. The bank goes from 10,460 triangles to 37,112 near and 15,180 far. Distance selection depends on the view. The Western Isles use a baked three-scale grass pattern with wind-lit tips. Blade geometry and range are unchanged.
+
+Local gallery `scratch/cliffgrass/index.html` has 16 matched views and a 275-frame flight. Check Waterline for repeated shore blocks and The Fold for any excess mottling. The distant camera cuts can lack streamed foreground assets. Two boosted 480-frame passes per version matched all sampled positions and cleared the cliff. On M5 Pro at 1440×810 Full 4× MSAA with VSync off, original took 21.53 ms per frame, rocks 21.25, grass 21.34 and both 21.35. The combined timing uses both2 after occlusion forced draws in the initial take. No clear change on this route. No isolated GPU timings.
+
+Headless import and 400-frame smoke passed. Godot still reports shader cleanup at exit. No known broken tests. Windows and the full suite were not run.
