@@ -861,6 +861,7 @@ func step(delta: float, eye: Vector3, facing := Vector3.FORWARD, view: Camera3D 
 
 func _publish(delta: float) -> void:
 	_time += delta
+	celestial.sample_sky_motion(_time,_land_seed)
 	# The wind wanders a little round its heading, its strength breathing.
 	var angle := _wind_angle+0.35*sin(_time*0.013)
 	var strength := _wind*(0.85+0.15*sin(_time*0.21)*sin(_time*0.077))

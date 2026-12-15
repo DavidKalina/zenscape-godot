@@ -43,3 +43,26 @@ float zs_water_shimmer(vec2 p, vec3 eye, vec3 n, vec3 sun, float t, float fp) {
 	return lobe * (fleck*4.2 + fine*5.9 + mid*6.4*smoothstep(0.002,0.019,fp)
 		+ far_glint*6.5*smoothstep(0.025,0.13,fp));
 }
+
+// Both the broad reflection and the flashes have to follow the same light.
+// Fade out at moonset, and leave the warm daytime response unchanged.
+vec4 zs_water_path(vec3 eye, vec3 smooth_n, vec3 facet, float breakup, float share,
+		out vec3 source, out float sparkle_gain, out bool lunar) {
+	vec3 sun = zs_sun_direction;
+	vec3 moon = zs_moon_direction;
+	float day = smoothstep(-0.03, 0.12, sun.y);
+	lunar = day <= 0.01; // Same threshold as zs_lake_glint.
+	source = lunar ? moon : sun;
+	sparkle_gain = day;
+	vec4 path = zs_lake_glint(reflect(-eye, smooth_n), sun, moon, zs_celestial_clear, 0.0, share);
+	if (lunar) {
+		path.rgb = vec3(0.70, 0.83, 1.0);
+		// The shared glint already includes lunar phase.
+		float rise = smoothstep(0.0, 0.14, moon.y) * zs_night;
+		path.a *= 2.45 * rise;
+		sparkle_gain = 0.78 * rise * (0.5 - 0.5 * dot(moon, sun));
+	}
+	float hit = dot(reflect(-eye, facet), source);
+	path.a *= mix(1.0, smoothstep(0.99, 0.998, hit) * 1.6, breakup);
+	return path;
+}

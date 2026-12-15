@@ -374,16 +374,16 @@ render_mode use_half_res_pass;
               // the trail is wide, which blanked the middle of the trail.
               vec3 cp = normalize(mTail + seg * u);
               float dd = length(dir - cp);
-              float width = max(mix(0.0006, 0.0024, u), pixel * 0.9);
+              float width = max(mix(0.0003, 0.00145, u), pixel * 0.52);
               float streak = exp(-dd * dd / (2.0 * width * width));
               float env = zs_meteor_head.w;
-              float flicker = 0.75 + 0.25 * sin(u * 110.0 - zs_motion_time * 45.0);
-              vec3 trail = mix(vec3(0.25, 0.9, 0.55), vec3(0.85, 0.95, 1.0), smoothstep(0.6, 1.0, u));
+              float flicker = 0.9 + 0.1 * sin(u * 110.0 - zs_motion_time * 45.0);
+              vec3 trail = mix(vec3(0.36, 0.73, 0.86), vec3(0.94, 0.98, 1.0), smoothstep(0.6, 1.0, u));
               float along = smoothstep(0.0, 0.5, u) * (0.4 + 0.6 * u) * flicker * env * starK;
               col += trail * streak * along * 0.7;
               skyHdr += trail * streak * along * 2.2;
               float headAway = length(dir - mHead);
-              float headSig = max(pixel * 1.4, 0.0009);
+              float headSig = max(pixel * 1.05, 0.0009);
               skyHdr += vec3(0.9, 0.97, 1.0) * (exp(-headAway * headAway / (2.0 * headSig * headSig)) * 6.0
                 + exp(-headAway / 0.005) * 0.5) * env * starK;
             }

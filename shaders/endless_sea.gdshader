@@ -1861,18 +1861,15 @@ void fragment() {
 	// chop's own (hard-edged spots, fewer and finer far off).
 	float shaded = cloud_shade > 0.0 ? zs_sea_cloud_shade(world_position) * cloud_shade : 0.0;
 	vec3 smooth_n = normalize(vec3(-(slope.x + detail.x * path_share), 1.0, -(slope.y + detail.y * path_share)));
-	vec4 path = zs_lake_glint(reflect(-eye, smooth_n), sun, zs_moon_direction, zs_celestial_clear, 0.0, glint_share);
+	vec3 source;
+	float sparkle_gain;
+	bool lunar;
+	vec4 path = zs_water_path(eye, smooth_n, normal, path_break, glint_share, source, sparkle_gain, lunar);
 	path.a *= 1.0 - shaded;
-	// The path broken into the facets that catch the sun (path_break, the
-	// water look): its lobe off the full normal is wide enough to paint the
-	// ripples as soft white blobs, a wet gel's sheen; water's path is the
-	// envelope of many small bright facets.
-	if (path_break > 0.0) path.a *= mix(1.0, smoothstep(0.99, 0.998, dot(reflect(-eye, normal), sun)) * 1.6, path_break);
-	float sunlight = smoothstep(-0.03, 0.12, sun.y);
 	// (Not off a swimming fish's hump: a slope that broad lights as one hard
 	// white sheet.)
 	vec3 spark_normal = swim_count > 0 ? normalize(normal / max(normal.y, 1e-3) + vec3(swim_slope.x, 0.0, swim_slope.y)) : normal;
-	float spark_dot = dot(reflect(-eye, spark_normal), sun);
+	float spark_dot = dot(reflect(-eye, spark_normal), source);
 	float spark;
 	if (sea_motion > 0) {
 		// The crisp glints hold their size; what the layers lost to the
@@ -1883,7 +1880,7 @@ void fragment() {
 		float lost = (swell_rough + chop_rough) * glitter_filter;
 		const float SPOT = 0.0025;
 		float keep = SPOT / (SPOT + lost);
-		vec3 half_way = normalize(eye + sun);
+		vec3 half_way = normalize(eye + source);
 		float tilt = max(1.0 - dot(half_way, spark_normal), 0.0) * 2.0;
 		// The same light spread over the wider lobe: dimmer as it widens.
 		float sheen = exp(-tilt / (SPOT + lost)) * min(keep * 2.5, 0.45);
@@ -1892,10 +1889,10 @@ void fragment() {
 		float spark_edge = mix(0.9993, 0.99, smoothstep(0.5, 6.0, footprint));
 		spark = smoothstep(spark_edge, spark_edge + (1.0 - spark_edge) * 0.35, spark_dot);
 	}
-	spark *= smoothstep(0.85, 0.97, dot(reflect(-eye, calm), sun));
-	float flicker = zs_water_shimmer(rest_xz,eye,spark_normal,sun,t,footprint);
+	spark *= smoothstep(0.85, 0.97, dot(reflect(-eye, calm), source));
+	float flicker = zs_water_shimmer(rest_xz,eye,spark_normal,source,t,footprint);
 	spark = mix(spark, 0.84 * spark + 1.65 * flicker * (1.0 - rain_on), water_shimmer);
-	spark *= glitter * zs_celestial_clear * sunlight * (1.0 - shaded) * (1.0 - foamed);
+	spark *= glitter * zs_celestial_clear * sparkle_gain * (1.0 - shaded) * (1.0 - foamed);
 	// The body: thin crests the sun shines through, glowing green-turquoise
 	// when the eye looks toward it (strongest on the faces turned this way).
 	float glow = 0.0;
@@ -1921,8 +1918,8 @@ void fragment() {
 	float mirror_weight = fresnel * (1.0 - foamed) * (1.0 - clamp(glow, 0.0, 0.6) * mix(1.0, 0.3, surge_share));
 	vec3 display_color = mix(zs_scene_to_display(lit), reflection, mirror_weight);
 	display_color = mix(display_color, path.rgb, (1.0 - 0.26 * water_shimmer) * path.a * (1.0 - foamed));
-	vec3 warm = zs_glint(mix(vec3(1.0, 0.62, 0.35), vec3(1.0, 0.98, 0.9), smoothstep(0.02, 0.5, sun.y)));
-	display_color = mix(display_color, warm, clamp(spark, 0.0, 1.0));
+	vec3 sparkle_color = lunar ? vec3(0.81, 0.91, 1.0) : zs_glint(mix(vec3(1.0, 0.62, 0.35), vec3(1.0, 0.98, 0.9), smoothstep(0.02, 0.5, sun.y)));
+	display_color = mix(display_color, sparkle_color, clamp(spark, 0.0, 1.0));
 	display_color = zs_rain_beaten(display_color, reflection * 0.5 + vec3(0.45), rest_xz, rain_on, footprint, t); // weather lane rain
 	if (debug_view == 1) display_color = water_depth < 5.0 ? vec3(1.0, 0.0, 0.0) : (water_depth < 20.0 ? vec3(0.0, 1.0, 0.0) : (water_depth < 60.0 ? vec3(0.0, 0.0, 1.0) : vec3(1.0))) * (0.5 + 0.5 * known);
 	if (debug_view == 3) display_color = zs_scene_to_display(lit);

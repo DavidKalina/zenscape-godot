@@ -2513,15 +2513,17 @@ void fragment() {
 		// (The water look: the path off the calmer normal, broken into the
 		// facets of the full one that catch the sun, not soft white blobs.)
 		vec3 path_n = normalize(mix(vec3(0.0, 1.0, 0.0), calm, 1.0 - river_path_break * 0.7));
-		vec4 path = zs_lake_glint(reflect(-eye, path_n), zs_sun_direction, zs_moon_direction, zs_celestial_clear, 0.0, 1.0);
-		if (river_path_break > 0.0) path.a *= mix(1.0, smoothstep(0.99, 0.998, dot(reflect(-eye, wn), zs_sun_direction)) * 1.6, river_path_break);
+		vec3 source;
+		float sparkle_gain;
+		bool lunar;
+		vec4 path = zs_water_path(eye, path_n, wn, river_path_break, 1.0, source, sparkle_gain, lunar);
 		disp = mix(disp, path.rgb, (1.0 - 0.3 * water_shimmer) * path.a * (1.0 - shaded) * (1.0 - skin) * (1.0 - pad) * (1.0 - 0.6 * paw));
-		float spark = smoothstep(0.9993, 0.99955, dot(reflect(-eye, wn), zs_sun_direction)) * (0.0025 / (0.0025 + rough));
-		float flicker = zs_water_shimmer(p.xz,eye,wn,zs_sun_direction,t,r_fp);
+		float spark = smoothstep(0.9993, 0.99955, dot(reflect(-eye, wn), source)) * (0.0025 / (0.0025 + rough));
+		float flicker = zs_water_shimmer(p.xz,eye,wn,source,t,r_fp);
 		spark = mix(spark, 0.63 * spark + flicker * (1.0 - rain_on), water_shimmer);
-		spark *= zs_celestial_clear * smoothstep(-0.03, 0.12, zs_sun_direction.y) * (1.0 - shaded) * (1.0 - skin) * (1.0 - pad);
-		vec3 warm_c = zs_glint(mix(vec3(1.0, 0.62, 0.35), vec3(1.0, 0.98, 0.9), smoothstep(0.02, 0.5, zs_sun_direction.y)));
-		disp = mix(disp, warm_c, clamp(spark, 0.0, 1.0));
+		spark *= zs_celestial_clear * sparkle_gain * (1.0 - shaded) * (1.0 - skin) * (1.0 - pad);
+		vec3 glint_c = lunar ? vec3(0.81, 0.91, 1.0) : zs_glint(mix(vec3(1.0, 0.62, 0.35), vec3(1.0, 0.98, 0.9), smoothstep(0.02, 0.5, zs_sun_direction.y)));
+		disp = mix(disp, glint_c, clamp(spark, 0.0, 1.0));
 		disp = zs_rain_beaten(disp, sky * 0.5 + vec3(0.45), p.xz, rain_on, r_fp, t); // weather lane rain
 #ifdef ZS_LAND_OLD
 		if (peak_tarn.w > 0.5) disp = mix(disp, peak_tarn_water(p, eye, r_fp, t, ambient, key, shaded), peak_tarn_in(p.xz));

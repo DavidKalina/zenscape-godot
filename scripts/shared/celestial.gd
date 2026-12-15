@@ -718,21 +718,41 @@ var _meteor_window := -1
 var _meteor_start := Vector3.ZERO
 var _meteor_tangent := Vector3.ZERO
 var _meteor_fires := false
-func sample_sky_motion(time: float) -> void:
-	var window := floori(time/5.0)
+var _meteor_delay := 0.0
+var _meteor_active := true
+
+func sample_sky_motion(time: float, flight_seed: int = -1) -> void:
+	var flight := flight_seed != -1
+	var span := 18.0 if flight else 5.0
+	var window := floori(time/span)
 	if window != _meteor_window:
 		_meteor_window = window
 		var rng := RandomNumberGenerator.new()
-		rng.seed = window*7919+19237
+		rng.seed = window*7919+19237 + (flight_seed*1031 if flight else 0)
 		_meteor_fires = rng.randf()>0.45
-		_meteor_start = Vector3(rng.randf()-0.5,rng.randf_range(-0.35,0.5),rng.randf()-0.5).normalized()
-		_meteor_tangent = _meteor_start.cross(Vector3(rng.randf()-0.5,rng.randf()-0.5,rng.randf()-0.5)).normalized()
-	var progress := (time-window*5.0)/0.9
+		if flight:
+			# A short descending arc, fixed to the sky rather than the camera.
+			_meteor_delay = rng.randf_range(1.5,span-1.5)
+			var bearing := rng.randf_range(-PI,PI)
+			var elevation := rng.randf_range(0.36,1.1)
+			var horizontal := Vector3(sin(bearing),0.0,cos(bearing))
+			_meteor_start = horizontal*cos(elevation) + Vector3.UP*sin(elevation)
+			var side := horizontal.cross(Vector3.UP) * (-1.0 if rng.randf()<0.5 else 1.0)
+			var down := horizontal*sin(elevation)-Vector3.UP*cos(elevation)
+			_meteor_tangent = (side+down*rng.randf_range(0.25,0.85)).normalized()
+		else:
+			_meteor_start = Vector3(rng.randf()-0.5,rng.randf_range(-0.35,0.5),rng.randf()-0.5).normalized()
+			_meteor_tangent = _meteor_start.cross(Vector3(rng.randf()-0.5,rng.randf()-0.5,rng.randf()-0.5)).normalized()
+	var progress := (time-window*span-_meteor_delay)/0.9
+	# Once the trail has gone, leave the globals at zero until the next event.
+	if flight and (not _meteor_fires or progress<0.0 or progress>=1.0) and not _meteor_active:
+		return
+	_meteor_active = _meteor_fires and progress>=0.0 and progress<1.0
 	meteor = {}
 	var head := Vector3.ZERO
 	var tail := Vector3.ZERO
 	var envelope := 0.0
-	if _meteor_fires and progress<1.0:
+	if _meteor_active:
 		# The streak crosses the room's sky, so it turns with the room.
 		head = (_meteor_start+_meteor_tangent*progress*0.45).normalized().rotated(Vector3.UP,room_yaw)
 		tail = (_meteor_start+_meteor_tangent*maxf(progress-0.22,0.0)*0.45).normalized().rotated(Vector3.UP,room_yaw)

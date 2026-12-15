@@ -74,9 +74,9 @@ const AURORA_SEED := 0x4a7012
 ## x a floor under the shader's night gate (the blue hour's depth stands in
 ## for a full night), y how far the curtains' feet stand raised (in dir.y),
 ## z their height's scale, w the light's scale.
-const AURORA_LIFT := 0.3
-const AURORA_TALL := 0.8
-const AURORA_GAIN := 0.7
+const AURORA_LIFT := 0.61
+const AURORA_TALL := 1.08
+const AURORA_GAIN := 1.75
 
 var bow := 0.0
 var bow_target := 0.0
