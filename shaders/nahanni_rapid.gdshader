@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled, unshaded, depth_prepass_alpha;
+render_mode cull_disabled, unshaded, depth_draw_never;
 #include "res://shaders/reference_globals.gdshaderinc"
 
 #include "res://shaders/nahanni_surge.gdshaderinc"
@@ -9,6 +9,8 @@ uniform vec4 rocks[12];
 varying vec3 world;
 varying vec4 hydraulic;
 varying vec2 drift;
+varying vec3 wave_normal;
+varying float lift;
 
 float bell(float d) { return exp(-d*d); }
 
@@ -25,6 +27,7 @@ void vertex() {
 	float bend = 0.0;
 	float breaker = 0.0;
 	float lee = 0.0;
+	vec2 slope = vec2(0.0,-0.15);
 	for (int i=0; i<12; i++) {
 		vec3 d = vec3(UV-rocks[i].xy,rocks[i].z);
 		float r = d.z;
@@ -34,10 +37,16 @@ void vertex() {
 		float surge = rapid_surge(rocks[i].y,t);
 		float shoulder = bell((abs(d.x)-r*0.87)/0.86);
 		float lip = d.y+r*0.48-0.48*surge-0.29*side;
-		breaker += shoulder*bell(lip/0.74)*(0.28+0.68*surge);
+		float impact = shoulder*bell(lip/0.74)*(0.28+0.68*surge);
+		breaker += impact;
+		vec2 lip_gradient = vec2(-0.29*sign(d.x),1.0);
+		slope -= 1.66*impact*(lip*lip_gradient/0.5476+vec2(sign(d.x)*(abs(d.x)-r*0.87)/0.7396,0.0));
 		lee += bell(d.x/(r*0.78))*bell((d.y-r*0.83)/1.6);
 		wake += fan*(bell(side/0.78)+0.44*bell(d.x/r));
-		pillow += 0.54*bell((d.y+r*0.76+0.16*abs(d.x))/0.96)*bell(d.x/(r*1.24));
+		float bow = d.y+r*0.76+0.16*abs(d.x);
+		float cushion = 0.54*bell(bow/0.96)*bell(d.x/(r*1.24));
+		pillow += cushion;
+		slope -= 2.0*cushion*vec2(d.x/(r*r*1.5376),bow/0.9216);
 		bend += d.x*bell(d.x/(1.6*r))*bell(d.y/3.8)*0.63;
 	}
 	// Steeper upstream faces, long turbulent backs. Water moves through
@@ -49,17 +58,30 @@ void vertex() {
 	float ledge = sin(0.48*s+1.35*sin(q*0.54))+0.63*sin(0.67*q-0.32*s);
 	float phase = s*1.24 + ledge*1.24 + 1.18*sin(0.53*q+0.17*s) + 0.62*sin(q*1.22-s*0.42)
 		+ 0.36*sin(2.7*t-s*1.6+q);
-	float wave = pow(0.5+0.5*cos(phase+0.26*sin(phase)),1.6);
-	float boil = textureLod(grain,vec2(q,s-4.8*t)/13.0,1.8).r;
+	float angle = phase+0.20*sin(phase);
+	float profile = 0.5+0.5*cos(angle);
+	float wave = pow(profile,1.45);
+	// Differentiate the broad profile in stream coordinates. Interpolating
+	// these slopes keeps lighting continuous across the mesh diagonals.
+	vec2 gradient = vec2(0.0,1.24)
+		+1.24*cos(0.48*s+1.35*sin(q*0.54))*vec2(0.729*cos(q*0.54),0.48)
+		+0.7812*cos(0.67*q-0.32*s)*vec2(0.67,-0.32)
+		+1.18*cos(0.53*q+0.17*s)*vec2(0.53,0.17)
+		+0.62*cos(q*1.22-s*0.42)*vec2(1.22,-0.42)
+		+0.36*cos(2.7*t-s*1.6+q)*vec2(1.0,-1.6);
+	float boil = textureLod(grain,vec2(q,s-4.8*t)/13.0,1.9).r;
 	float active_flow = (0.31+0.66*chute)*(0.76+0.29*smoothstep(-1.3,0.6,ledge))+0.52*min(wake,1.0);
 	// Fold the top of the wave downstream as a surge spills over it.
 	float spill = smoothstep(0.41,0.95,wave)*active_flow;
 	float roll = 0.5+0.5*sin(4.3*t+0.81*q-1.14*s+boil*2.0);
 	float cap = wave*active_flow + pillow + wake*0.28 + breaker;
 	float rise = 0.15+pillow+active_flow*(0.91*wave+0.22*boil)+wake*0.19;
-	rise += (boil-0.5)*(0.10+0.27*cap);
+	rise += (boil-0.5)*(0.09+0.31*cap);
 	rise += breaker*(0.64+0.38*boil)+spill*(0.30*roll-0.13);
-	VERTEX.y += edge*rise;
+	slope -= gradient*(0.66*active_flow*pow(profile,0.45)*sin(angle)*(1.0+0.20*cos(phase)));
+	wave_normal = normalize(vec3(-slope.x,1.0,slope.y));
+	lift = edge*rise;
+	VERTEX.y += lift;
 	VERTEX.z -= edge*(0.23*spill*(0.52+roll)+0.21*breaker);
 	world = VERTEX;
 	hydraulic = vec4(edge,cap,wake,lee);
@@ -69,31 +91,40 @@ void vertex() {
 void fragment() {
 	float t = zs_flow_time;
 	vec2 flow = drift-vec2(0.0,t*5.3);
-	vec2 swirl = vec2(texture(grain,flow/vec2(11.0,16.0)).r,texture(grain,flow/13.0+0.46).r)-0.5;
-	vec2 p = flow + swirl*vec2(0.55,0.95);
-	float a = texture(grain,p/vec2(4.1,12.5)).r;
-	float b = texture(grain,(p+vec2(0.14*t,-0.86*t))/vec2(2.1,3.8)).r;
-	float c = texture(grain,(p+vec2(-0.12*t,0.75*t))/vec2(0.69,1.25)).r;
-	float churn = a*0.49 + b*0.34 + c*0.17;
+	// Keep the long filaments in stream coordinates. On steep faces,
+	// project finer froth across the height of the moving water.
+	vec2 p = flow+0.16*(vec2(texture(grain,flow/7.5).r,texture(grain,flow/5.8+0.46).r)-0.5);
+	float a = texture(grain,p/vec2(3.4,8.8)).r;
+	float b = texture(grain,(p-vec2(0.0,0.81*t))/vec2(1.33,2.55)).r;
+	vec3 normal = normalize(wave_normal);
+	vec2 face = vec2(dot(world.xz,vec2(0.81,0.59))+t*2.9, lift-0.75*t);
+	float steep = 1.0-smoothstep(0.42,0.91,normal.y);
+	float c = mix(texture(grain,p/vec2(0.81,1.02)).r,texture(grain,face/0.91).r,steep);
+	float bubbles = mix(texture(grain,p/0.26).r,texture(grain,face/0.23).r,steep);
 	float crest = hydraulic.y;
 	float wake = hydraulic.z;
-	float froth = 0.79*crest+0.32*wake-0.28*hydraulic.w;
-	float fringe = 1.0-smoothstep(0.01,0.09,abs(a+b*0.32-0.67));
-	float foam = smoothstep(0.59,0.83,churn+froth*0.35+fringe*0.10);
-	float bubbles = texture(grain,p/vec2(0.32,0.48)).r;
-	foam *= 0.70+0.30*smoothstep(0.19,0.68,0.57*c+0.43*bubbles);
-	vec3 normal = normalize(cross(dFdx(world),dFdy(world)));
-	if (normal.y<0.0) normal = -normal;
-	normal.xz += vec2(a-0.5,b-0.5)*0.42;
+	float froth = 0.70*crest+0.39*wake-0.21*hydraulic.w;
+	float churn = 0.30*a+0.29*b+0.29*c+0.12*bubbles;
+	// Broken rafts leave the cap and stretch into trails through the trough.
+	float trail = texture(grain,(p+vec2(0.17*b,0.39*t))/vec2(1.26,6.9)).r;
+	float lace = smoothstep(0.52,0.79,0.57*trail+0.25*c+0.18*bubbles);
+	float foam = smoothstep(0.56,0.83,churn+0.37*min(froth,1.08)+0.12*(b-0.5));
+	foam = max(foam,lace*(0.58+0.31*min(wake,1.0)));
+	foam *= 0.52+0.48*smoothstep(0.18,0.62,0.54*c+0.46*bubbles);
+	normal.xz += vec2(b-0.5,c-0.5)*0.37;
 	normal = normalize(normal);
 	vec3 eye = normalize(CAMERA_POSITION_WORLD-world);
 	float fres = pow(1.0-clamp(dot(eye,normal),0.0,1.0),3.0);
 	vec3 sky = zs_hemi_sky*zs_hemi_energy/PI;
 	vec3 light = sky*1.35 + zs_key_irradiance/PI*(0.39+0.61*max(0.0,dot(normal,zs_key_direction)));
-	vec3 body = mix(vec3(0.026,0.128,0.132),vec3(0.13,0.39,0.36),clamp(0.12+0.78*crest+0.44*wake+(a-0.5)*0.52,0.0,1.0));
-	vec3 water = body*light + sky*(0.06+0.61*fres);
+	// Dark channels with a band of light transmitted through thin lips.
+	float thin = smoothstep(0.42,1.58,lift);
+	float scatter = clamp(0.19*crest+0.22*wake+0.48*thin+0.33*(a-0.5),0.0,1.0);
+	vec3 body = mix(vec3(0.015,0.087,0.083),vec3(0.095,0.44,0.32),scatter);
+	vec3 water = body*light+sky*(0.045+0.37*fres);
+	water += vec3(0.018,0.135,0.085)*thin*zs_key_irradiance/PI;
 	water += zs_key_irradiance*pow(max(0.0,dot(reflect(-eye,normal),zs_key_direction)),140.0)*0.32;
-	vec3 white = vec3(0.83,0.94,0.98)*light*(0.31+0.31*b+0.21*c+0.17*bubbles);
+	vec3 white = vec3(0.83,0.94,0.98)*light*(0.19+0.28*b+0.32*c+0.34*bubbles);
 	float shade = 1.0-0.29*clamp(hydraulic.w,0.0,1.0);
 	ALBEDO = mix(water,white,foam)*shade;
 	ALPHA = hydraulic.x * (0.78+0.22*smoothstep(0.45,0.84,foam)) * (1.0-smoothstep(300.0,750.0,distance(world,CAMERA_POSITION_WORLD)));
