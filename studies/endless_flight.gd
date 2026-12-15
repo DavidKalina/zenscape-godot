@@ -1029,6 +1029,10 @@ func _ready() -> void:
 		wildlife = preload("res://scripts/endless/wilderness_wildlife.gd").new()
 		wildlife.name = "Wildlife"
 		add_child(wildlife)
+	if "--low-flight" in preload("res://scripts/launch_args.gd").user_args():
+		var low_flight := preload("res://scripts/endless/low_flight.gd").new()
+		add_child(low_flight)
+		low_flight.setup(self)
 	if "--windfish" in preload("res://scripts/launch_args.gd").user_args() or _has_arg("--windfish="):
 		var festival := preload("res://scripts/endless/windfish.gd").new()
 		add_child(festival)
