@@ -8,6 +8,7 @@ uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
 uniform vec4 rocks[12];
 uniform vec2 downstream = vec2(0.0,-1.0);
 uniform float wave_scale = 1.0;
+uniform bool shoal = false;
 varying vec3 world;
 varying vec4 hydraulic;
 varying vec2 drift;
@@ -27,6 +28,7 @@ void vertex() {
 	// face, and two diverging tongues of aerated water in its lee.
 	float wake = 0.0;
 	float pillow = 0.0;
+	float shoal_flow = 0.0;
 	float bend = 0.0;
 	float breaker = 0.0;
 	float lee = 0.0;
@@ -35,6 +37,11 @@ void vertex() {
 		vec3 d = vec3(UV-rocks[i].xy,rocks[i].z);
 		float r = d.z;
 		float aft = max(0.0,d.y);
+		if (shoal) {
+			// Each boulder stirs its own tongue in the wide plunge pool.
+			vec2 scaled = vec2(d.x, (d.y-2.0)*0.64) / (r+5.8);
+			shoal_flow = max(shoal_flow, 1.0-smoothstep(0.32,1.5,dot(scaled,scaled)));
+		}
 		float side = abs(d.x)-r*0.83-aft*0.20;
 		float fan = smoothstep(-r,0.0,d.y)*exp(-aft*0.145);
 		float surge = rapid_surge(rocks[i].y,t);
@@ -54,6 +61,7 @@ void vertex() {
 	}
 	// Steeper upstream faces, long turbulent backs. Water moves through
 	// these trains while the main crests stay over the same bed features.
+	if (shoal) edge *= shoal_flow;
 	float q = x-bend;
 	float chute = 0.5+0.5*sin(q*0.92+0.27*s+sin(s*0.53));
 	// Offset the crest spacing over broad submerged ledges, leaving
@@ -166,6 +174,10 @@ void fragment() {
 	water += zs_key_irradiance*pow(max(0.0,dot(reflect(-eye,normal),zs_key_direction)),140.0)*0.32;
 	vec3 white = vec3(0.83,0.94,0.98)*light*(0.19+0.28*b+0.32*c+0.34*bubbles);
 	float shade = 1.0-0.29*clamp(hydraulic.w,0.0,1.0);
+	if (shoal) {
+		water *= vec3(0.94,1.06,1.30);
+		white *= vec3(0.85,0.99,1.10);
+	}
 	ALBEDO = mix(water,white,foam)*shade;
 	ALPHA = hydraulic.x * (0.78+0.22*smoothstep(0.45,0.84,foam)) * (1.0-smoothstep(300.0,750.0,range_to_eye));
 }

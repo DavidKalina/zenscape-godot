@@ -18,6 +18,7 @@ const WATER = preload("res://shaders/nahanni_rapid.gdshader")
 
 ## A broken, water-worn section with pale blue-grey faces for limestone reaches.
 var limestone := false
+var shoal := false
 var _start := START
 var _across := Vector2.RIGHT
 var _down := Vector2.UP
@@ -55,6 +56,7 @@ func _build(field: RefCounted, grain: Texture2D, layout: Array, half_width: int,
 	mat.set_shader_parameter("rocks",PackedVector4Array(layout))
 	mat.set_shader_parameter("downstream",_down)
 	mat.set_shader_parameter("wave_scale",energy)
+	mat.set_shader_parameter("shoal",shoal)
 	var patch := MeshInstance3D.new()
 	patch.mesh = _sheet(field,half_width,subdivisions,feather)
 	patch.material_override = mat

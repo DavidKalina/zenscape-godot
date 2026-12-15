@@ -48,7 +48,7 @@ func _init() -> void:
 		"meadow_wash":Vector4(1940,6290,1.0/940.0,1.0/910.0),
 	}
 	var flowers: Array = flora.get("flower_fields",[])
-	# Sixteen spans in the Isles and seven at the Hanging Garden.
+	# Sixteen spans in the Isles, seven at the Garden and one by the Falls.
 	flowers.append_array([
 		# Strand. A pink seam in the lee of the dunes, white near the sand.
 		{"kind":"pink","heart":1.12,"feather":7.0,"keep":0.54,"spine":[Vector3(3372,4343,10),Vector3(3418,4292,8)]},
@@ -64,6 +64,8 @@ func _init() -> void:
 		{"kind":"lupine","heart":1.08,"feather":5.0,"keep":0.49,"spine":[Vector3(2070,6231,6),Vector3(2094,6216,8)]},
 	])
 	preload("res://scripts/endless/world/stunt_park/hanging_garden.gd").plant(flowers)
+	# The Great Falls. Follow the low bank below the rapids.
+	flowers.append({"kind":"lupine","heart":1.20,"feather":4.0,"keep":0.62,"spine":[Vector3(8374,3345,5),Vector3(8402,3403,6)]})
 	flora["flower_fields"] = flowers
 	land.merge({"coast_x":9620.0,"coast_z":4050.0,"coast_half":5500.0,
 		"coast_corner":1100.0,"coast_ramp":1100.0,"coast_depth":630.0,

@@ -58,7 +58,16 @@ func setup(game: Node) -> void:
 	var rows: PackedFloat32Array = (field.world.land as Dictionary).get("vale_fins",PackedFloat32Array())
 	for i: int in _fin_falls_of(field): _fin_fall(field,rows,i)
 	var falls: PackedFloat32Array = (field.world.land as Dictionary).get("vale_falls",PackedFloat32Array())
-	for i in falls.size()/VALE_FALL_ROW: _vale_fall(field,falls,i)
+	if field.world.id == "stunt_park" and field.seed == 1:
+		var grain: Texture2D
+		if game.look != null and game.look.ground != null:
+			grain = game.look.ground.get_shader_parameter("river_live_height")
+		preload("res://scripts/endless/world/stunt_park/falls_spire.gd").dress(self,field)
+		preload("res://scripts/endless/world/stunt_park/falls_banks.gd").dress(self,field)
+		preload("res://scripts/endless/world/stunt_park/falls_torrent.gd").build(self,field,grain)
+		preload("res://scripts/endless/world/stunt_park/falls_pool.gd").build(self,field,grain)
+	else:
+		for i in falls.size()/VALE_FALL_ROW: _vale_fall(field,falls,i)
 	if field.world.id == "nahanni" and field.seed == 1 and game.look != null and game.look.ground != null:
 		var rapid := preload("res://scripts/endless/world/nahanni/rapid.gd").new()
 		add_child(rapid)

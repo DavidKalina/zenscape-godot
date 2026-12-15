@@ -1208,6 +1208,16 @@ void fragment() {
 		vec2 r_zd = vec2(dFdx(river.z), dFdy(river.z));
 		vec2 r_zg = abs(r_bdet) > 1e-9 ? vec2(r_zd.x * dpy.y - dpx.y * r_zd.y, dpx.x * r_zd.y - r_zd.x * dpy.x) / r_bdet : vec2(0.0);
 		r_grade = length(r_zg);
+		// The Falls step is packed into a few metres of relief. A
+		// triangle's slope there produces bars across the full river.
+		if (upland_from_x > 0.0) {
+			vec2 delta = p.xz - vec2(8385.928,3156.951);
+			float reach = 1.0 - smoothstep(134.0, 228.0, length(delta));
+			if (reach > 0.0) {
+				float riffle = ZS_EP_T(delta / 27.0);
+				r_grade = mix(r_grade, 0.018 + 0.046 * riffle, reach);
+			}
+		}
 	}
 	// (At a mouth the paint goes on under the sea's still water, giving way
 	// to the bed as it sinks.)

@@ -259,6 +259,9 @@ func _build_cell(key: Vector2i, field: RefCounted) -> Dictionary:
 	const Narrows = preload("res://scripts/endless/world/stunt_park/narrows.gd")
 	if field.world.id == "stunt_park" and Plan.cell_of(Narrows.CENTRE.x,Narrows.CENTRE.y) == key:
 		specs.append_array(Narrows.banks(field))
+	const Spire = preload("res://scripts/endless/world/stunt_park/falls_spire.gd")
+	if field.world.id == "stunt_park" and field.seed == 1 and Plan.cell_of(Spire.CENTRE.x,Spire.CENTRE.y) == key:
+		specs.append_array(Spire.banks(field))
 	var isles: RefCounted = field.isles()
 	if isles != null and _coast_rocks:
 		var drums: Vector2 = isles.centre("coast/drums")
@@ -355,7 +358,7 @@ func _commit_one(done: Dictionary) -> void:
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,b.arrays,[],b.lods if lod else {},RockShape.format(b.arrays))
 		var surface := ice if spec.has("ice") and ice != null else (bare if bool(spec.get("bare",false)) else material)
-		if spec.get("mesher") == Drums and material is ShaderMaterial:
+		if (spec.get("mesher") == Drums or spec.get("drums_turf",false)) and material is ShaderMaterial:
 			surface = Drums.turf(material)
 		if spec.get("drums_bake",false) and surface is ShaderMaterial:
 			# The bare foot material is shared by unrelated banks.
