@@ -7,6 +7,8 @@ func _init() -> void:
 	if "--old-isles-grass" not in LaunchArgs.user_args():
 		paint.ground["isles_sward"] = true
 		paint.ground["isles_strokes"] = load("res://assets/textures/isles_sward.png")
+	if "--old-meadow-rocks" not in LaunchArgs.user_args():
+		paint.ground["tidal_rocks"] = Vector3(1920,6590,260)
 	title = "Stunt Park"
 	paint.sea["shell_bay"] = Vector3(2365,6730,633)
 	paint.ground["shell_bay"] = paint.sea.shell_bay

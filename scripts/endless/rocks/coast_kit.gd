@@ -6,6 +6,7 @@ const Field = preload("res://scripts/endless/land_field.gd")
 const RockShape = preload("res://scripts/endless/rock_shape.gd")
 const BANK = preload("res://scripts/endless/rocks/jointed_cliff.gd")
 const CRAGS = ["Rake", "Cleft", "Ledge"]
+const TALUS = ["ScreeWedge", "ScreeShard", "Scree", "ScreeWedge", "ScreeShard"]
 const PIECES = ["Fin", "Bed", "Spur", "Bed"]
 
 ## Low broken toes and skerries against the two headlands. Leave a gap
@@ -104,7 +105,10 @@ static func build(spec: Dictionary) -> Dictionary:
 	for p: Dictionary in spec.pillars:
 		var xf := _fit(p)
 		var key: String = variants[int(p.seed)%variants.size()]
-		if xf.basis.y.y < 9.0: key = "Scree"
+		if p.get("fallen", false):
+			key = TALUS[int(p.seed)%TALUS.size()]
+		elif xf.basis.y.y < 9.0:
+			key = "Scree"
 		var piece: Dictionary = kit[key]
 		var normal_matrix := xf.basis.inverse().transposed()
 		var first := vertices.size()
@@ -170,6 +174,7 @@ static func meadow(isles: RefCounted, origin: Vector2, crags := false) -> Dictio
 		[168,118,39,9,7,-8,-4,15],[162,20,-8,10,12,-11,-3,-19],
 		[151,29,-24,7,8,-6,-5,18],[148,25,-34,6,5,-10,-5,12]
 	]
+	var first_crag := rows.size()
 	if crags:
 		rows.append_array([
 			# The brow behind the spring, below the chapel pad.
@@ -195,14 +200,29 @@ static func meadow(isles: RefCounted, origin: Vector2, crags := false) -> Dictio
 			[154,-8,-24,9,13,-8,-9,28],[153,-19,-33,6,9,-9,-3,7],
 			[174,-34,-21,11,14,-11,-3,-23],[163,-39,-32,8,9,-9,-9,17],
 			[187,-49,-24,9,12,-12,-6,31],[174,-59,-30,8,11,-10,-8,18],
-			# Fallen blocks form little fans across the back of the beach.
-			[135,57,-31,7,6,-3,-2,26],[127,54,-35,4,5,-3,1,11],
-			[130,63,-36,3,3,-1,0,-34],[141,75,-33,5,7,-3,0,23],
-			[137,77,-36,4,3,-2,-1,-17],[133,16,-34,5,4,-4,-3,12],
-			[141,10,-29,7,7,-4,1,-29],[136,4,-35,4,5,-2,-1,19],
-			[147,-14,-35,5,4,-4,1,27],[149,-24,-34,6,5,-3,-1,-11]
+			# Fallen beds break into two fans with an open stretch of sand between.
+			[136,57,-30,10,5,-5,-2,23],[126,53,-36,6,3,-2,1,8],
+			[131,66,-35,4,3,-1,0,-32],[143,75,-34,4,8,-4,0,20],
+			[135,78,-36,5,2,-2,-1,-12],[134,16,-35,8,3,-2,-3,32],
+			[143,11,-31,11,5,-8,4,-38],[136,4,-35,6,3,-2,-1,26],
+			[150,-14,-34,6,3,-4,1,24],[149,-24,-35,7,4,-3,-1,-15],
+			# Splinters of the same beds run out to the wet sand.
+			[122,57,-38,3,2,-1,0,23],[124,60,-37,2,3,-1,0,-36],
+			[127,64,-38,2,1,0,0,34],[132,72,-37,4,2,-1,0,-18],
+			[136,70,-36,2,2,0,-1,40],[139,40,-36,5,2,-2,0,18],
+			[135,43,-37,2,1,-1,0,26],[131,47,-38,2,2,-1,0,53],
+			[132,10,-36,3,5,-1,0,8],[128,15,-37,4,1,-1,0,31],
+			[131,6,-37,3,2,-1,0,12],[141,1,-36,4,2,-2,1,-24],
+			[143,-4,-37,2,1,0,0,45],[146,-18,-36,3,3,-1,0,26],
+			[129,9,-38,2,2,0,0,-23],[133,2,-37,4,2,-1,0,26],
+			[138,-3,-36,6,3,-2,0,-20],[137,-8,-37,2,3,-1,0,11]
 		])
 	var bank := BANK.bank(origin,across,along,rows,-40.0,769,"coast/meadow_rocks")
+	# Classify the fallen beds by their exposed lip. The foot is buried
+	# seven metres below the waterline, even on the smallest chips.
+	for i in range(first_crag, rows.size()):
+		if rows[i][2] <= -28:
+			bank.pillars[i]["fallen"] = true
 	bank["pieces"] = JSON.parse_string(FileAccess.get_file_as_string(
 		"res://assets/models/meadow_crags.json")) if crags else pieces()
 	return bank

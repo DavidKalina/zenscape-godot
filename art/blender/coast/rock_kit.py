@@ -35,7 +35,7 @@ def make(name, perimeter, profile, seed, bevel=.037):
     rng = random.Random(seed)
     bm = bmesh.new()
     prev = []
-    height = 4 if name != "Scree" else 1.6
+    height = 1.6 if name.startswith("Scree") else 4
     for i, (z, sx, sy, dx, dy) in enumerate(profile):
         ring = []
         for x, y in perimeter:

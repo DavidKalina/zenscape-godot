@@ -64,3 +64,9 @@ Run `./run-stunt-park.command meadow` or use `fold` for the grass. Append `--old
 Local gallery `scratch/cliffgrass/index.html` has 16 matched views and a 275-frame flight. Check Waterline for repeated shore blocks and The Fold for any excess mottling. The distant camera cuts can lack streamed foreground assets. Two boosted 480-frame passes per version matched all sampled positions and cleared the cliff. On M5 Pro at 1440×810 Full 4× MSAA with VSync off, original took 21.53 ms per frame, rocks 21.25, grass 21.34 and both 21.35. The combined timing uses both2 after occlusion forced draws in the initial take. No clear change on this route. No isolated GPU timings.
 
 Headless import and 400-frame smoke passed. Godot still reports shader cleanup at exit. No known broken tests. Windows and the full suite were not run.
+
+### Shore and grass, second pass
+
+At `meadow`, two tapered Blender shapes and 18 additional pieces form the fallen beds. The bare rock material retains sand on flatter ledges and darkens wet stone within the Meadow bay. The kit is now 35,136 near and 14,184 far triangles. The Western Isles grass loses the extra broad accent over 220–720 m. Original switches still apply.
+
+Compare 11 angles in `scratch/cliffgrass/second.html`. First pass is 9b1a879b. Two clean flights matched all 960 positions in the original timing run. FPS went from 46.83 to 46.81. Import, smoke, mesh data checks, chapel and launch clearance passed. One of 621 waterfall probes still touches rock as before. The low terrain shelf beneath the waterfall retains its pale band. Same platform and test limits as above.

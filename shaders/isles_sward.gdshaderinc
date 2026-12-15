@@ -16,6 +16,10 @@ vec3 isles_grass(vec3 g, vec2 p, vec2 dx, vec2 dy, float dist, float gust, float
 	float sweep = isles_grain(q, dx, dy, zs_lawn_turn(2.52), 341.0);
 	float grain = mix(blade, clump, smoothstep(45.0, 195.0, dist));
 	grain = mix(grain, sweep, smoothstep(155.0, 530.0, dist));
-	float value = grain * (1.37 + 0.30 * gust) + 0.27 * sweep;
+	// Once sweep becomes the main grain, ease out its extra accent.
+	// Keep the wind cue visible across the valley.
+	float far_field = smoothstep(220.0, 720.0, dist);
+	float value = grain * (1.37 - 0.23 * far_field + 0.30 * gust)
+			+ 0.27 * (1.0 - far_field) * sweep;
 	return g * max(vec3(0.24), vec3(0.82, 0.91, 0.69) + value * vec3(1.16, 0.88, 0.48));
 }

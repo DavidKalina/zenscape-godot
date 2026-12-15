@@ -142,6 +142,7 @@ uniform float sea_y = -40.0;
 uniform float beach = 2.2;
 uniform vec3 strand_bay = vec3(0.0);
 uniform vec3 shell_bay = vec3(0.0);
+uniform vec3 tidal_rocks = vec3(0.0); // xz centre and radius
 uniform vec2 keep_track = vec2(0.0);
 uniform vec2 fort_track = vec2(0.0);
 uniform float snow_line = 95.0;
@@ -1274,6 +1275,14 @@ void fragment() {
 	if (shell_bay.z > 0.0) shells = max(shells,1.0-smoothstep(0.72,1.0,length((p.xz-shell_bay.xy)*vec2(1.14,0.87))/shell_bay.z));
 	float sand_limit = mix(beach * 0.7,3.83,shells);
 	float sandy = 1.0 - smoothstep(sand_limit - sand_soft, sand_limit + sand_soft, over + sand_edge);
+	// Bare rock meshes share the beach material. Leave sand on the
+	// flatter shelves and let the stone darken in the splash zone.
+	float tidal_wet = 0.0;
+	if (peak_ice_solid < -0.5 && tidal_rocks.z > 0.0) {
+		float coast = 1.0 - smoothstep(0.8, 1.0, length(p.xz - tidal_rocks.xy) / tidal_rocks.z);
+		sandy *= mix(1.0, 0.24 * smoothstep(0.64, 0.96, n.y), coast);
+		tidal_wet = coast * (1.0 - smoothstep(0.3, 2.8, over + sand_edge * 1.6));
+	}
 	float snow_edge = (zs_noise(gxz / 23.0) - 0.5) * 16.0 + mid * 10.0;
 	float snowy = smoothstep(snow_line - 14.0, snow_line + 2.0, over + snow_edge)
 		* smoothstep(0.55, 0.72, n.y + rock_edge);
@@ -2094,10 +2103,12 @@ void fragment() {
 	// ragged edge, so the band's top wanders).
 	float r_damp = r_steep * r_here * r_level * (1.0 - smoothstep(-r_aa, r_aa, r_out)) * (1.0 - smoothstep(0.0, river_wall_damp.x * (1.0 + r_ragged), r_rise - river_wall.z));
 	albedo *= 1.0 - river_wall_damp.y * r_damp;
+	albedo *= 1.0 - 0.31 * tidal_wet;
 	ALBEDO = (albedo + ps_glit * snowy * ps_on) * (1.0 - shaded) * horizon.x;
 	// (The bank's damp band with grit: dull, not a wet sheen.)
 	float wet_sand = max(sandy * smoothstep(0.7, 0.0, over) * step(-0.5, over) * mix(1.0, 0.45, sand_grit), damp * banked * mix(1.0, 0.25, river_bank_grit));
 	ROUGHNESS = mix(mix(mix(mix(0.92, 0.82, rocky), 0.6, snowy), 0.35, wet_sand), 0.4, pk.y);
+	ROUGHNESS = mix(ROUGHNESS, 0.39, tidal_wet);
 	wet_sand = max(wet_sand,film);
 	ROUGHNESS = mix(ROUGHNESS, 0.21, film);
 	ROUGHNESS = mix(ROUGHNESS, pt_rw.x, pt_rw.y);
