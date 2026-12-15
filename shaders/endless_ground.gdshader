@@ -1790,6 +1790,16 @@ void fragment() {
 		}
 	}
 	sand = mix(sand, SAND_WET, smoothstep(0.7, -0.1, over));
+	// On the two shell beaches the ebb leaves a shallow film. The
+	// high-water mark breaks into ponds along narrow bands of sand.
+	float film = 0.0;
+	if (shells > 0.0 && sandy > 0.0 && over < 3.2 && over > -1.0) {
+		float streak = zs_fade(p.xz * vec2(2.7,0.64), 13.0, fp) + mid * 0.5;
+		float line = over + 1.02 * streak + 0.15 * sin(over * 14.0 + mid * 3.0);
+		film = shells * sandy * smoothstep(-1.0,-0.04,over)
+			* (1.0 - smoothstep(0.86,2.44,line)) * smoothstep(0.88,0.995,n.y);
+		sand = mix(sand,vec3(0.67,0.52,0.39) * (1.0+0.16*streak),film * 0.77);
+	}
 	// The seabed: the sand darkening and greying with depth.
 	sand = mix(sand, SEABED * (1.0 + wide), smoothstep(-0.5, -12.0, over));
 
@@ -1934,7 +1944,7 @@ void fragment() {
 			float gravel = smoothstep(-0.12, 0.32, drift) * smoothstep(-1.2, 0.0, over);
 			float chips = zs_fade(p.xz, 0.54, fp) + zs_fade(p.xz, 0.21, fp);
 			float stones = smoothstep(0.10, 0.25, chips) * gravel;
-			vec3 strand = mix(vec3(1.16, 1.08, 0.94), vec3(0.48, 0.62, 0.67), wet);
+			vec3 strand = mix(vec3(1.16, 1.08, 0.94), vec3(0.48, 0.62, 0.67), wet * (1.0 - film));
 			strand *= 1.0 + drift * 0.28 + gravel * (chips * 0.54 - 0.14);
 			strand = mix(strand, vec3(0.33, 0.43, 0.52) + 0.65 * smoothstep(0.26, 0.43, chips), stones);
 			sand *= mix(vec3(1.0), strand, smoothstep(-3.0, -0.5, over) * (1.0 - smoothstep(4.0, 6.0, over)));
@@ -2079,6 +2089,8 @@ void fragment() {
 	// (The bank's damp band with grit: dull, not a wet sheen.)
 	float wet_sand = max(sandy * smoothstep(0.7, 0.0, over) * step(-0.5, over) * mix(1.0, 0.45, sand_grit), damp * banked * mix(1.0, 0.25, river_bank_grit));
 	ROUGHNESS = mix(mix(mix(mix(0.92, 0.82, rocky), 0.6, snowy), 0.35, wet_sand), 0.4, pk.y);
+	wet_sand = max(wet_sand,film);
+	ROUGHNESS = mix(ROUGHNESS, 0.21, film);
 	ROUGHNESS = mix(ROUGHNESS, pt_rw.x, pt_rw.y);
 	SPECULAR = mix(mix(0.25, 0.35, rocky), 0.5, max(max(snowy, wet_sand), pk.y)) * (1.0 - shaded) * horizon.x;
 	if (soak > 0.0) {
@@ -2095,6 +2107,17 @@ void fragment() {
 	float hollow = 0.85 + 0.15 * fill_y;
 	// A cloud overhead takes a little of the sky's fill too.
 	EMISSION = albedo * hemi * hollow * horizon.y * (1.0 - 0.2 * shade) + rock_glow * rocky * (1.0 - snowy) * (1.0 - pk.y) * (1.0 - pk_rock * 0.6);
+	if (film > 0.0) {
+		// Project the reflected view into the same cloud field as the sea.
+		vec3 ray = reflect(normalize(p-CAMERA_POSITION_WORLD), normalize(mix(vec3(0.0,1.0,0.0),lit_n,0.26)));
+		float glance = 1.0 - clamp(ray.y,0.0,1.0);
+		float reflected = 0.76 * film * glance * glance * horizon.y;
+		float cloud = zs_cloud_volume_shade(p + ray * ((20.0 - p.y) / max(0.04,ray.y)));
+		vec3 blue = hemi * vec3(0.68,1.08,1.68);
+		vec3 bright = hemi * 1.48 + zs_key_irradiance * max(zs_key_direction.y,0.0) / PI;
+		ALBEDO *= 1.0 - reflected;
+		EMISSION = mix(EMISSION, mix(blue,bright,smoothstep(0.04,0.83,cloud)),reflected);
+	}
 	// The rock's glow goes by its own face's turn from the sun, and knows nothing of
 	// another wall's shadow: a Peak wall facing the sun in one fell to black.
 	EMISSION += albedo * hemi * PEAK_CAST_FILL * rocky * pk_rock * (1.0 - snowy) * (1.0 - pk.y) * smoothstep(-0.05, 0.45, dot(lit_n, zs_sun_direction));

@@ -263,6 +263,11 @@ func _build_cell(key: Vector2i, field: RefCounted) -> Dictionary:
 			specs.append_array(Drums.banks(isles,drums))
 		if field.world.id == "stunt_park" and Plan.cell_of(2600.0,6960.0) == key:
 			specs.append_array(preload("res://scripts/endless/rocks/keep_rocks.gd").banks())
+		if field.world.id == "stunt_park":
+			const Ribs = preload("res://scripts/endless/rocks/west_ribs.gd")
+			for site: Vector2 in Ribs.SITES:
+				if Plan.cell_of(site.x,site.y) == key:
+					specs.append(Ribs.bank(site))
 		var meadow: Vector2 = isles.centre("coast/meadow")
 		if meadow != Vector2.INF and Plan.cell_of(meadow.x,meadow.y) == key:
 			const MeadowKit = preload("res://scripts/endless/rocks/coast_kit.gd")

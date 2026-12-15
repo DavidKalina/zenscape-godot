@@ -70,6 +70,13 @@ func surface(x: float, z: float) -> Vector2:
 	var strip := maxf(absf(x-3550.0)-24.0,absf(s)-262.0)
 	var free := smoothstep(0.0,34.0,strip)
 	y = lerpf(2.12-0.009*(x-3550.0),y,free)
+	# Shallow tongues of water reach inland between the runway and
+	# the surf. Taper to zero depth where the land meets the sea.
+	if x > 3574.0 and absf(s) < 440.0:
+		var tongue := absf(d-14.0-broad*9.0-5.0*sin(s*0.047))
+		var wet := smoothstep(3574.0,3596.0,x)*smoothstep(0.0,8.0,d)
+		wet *= 1.0-smoothstep(300.0,440.0,absf(s))
+		y -= wet*(0.47+0.28*fold)*(1.0-smoothstep(0.0,18.0,tongue))
 	grass *= free
 	# Ease the entire hillside down to a single pasture. Individual
 	# foundations follow the grade instead of cutting holes in the dune.
@@ -105,18 +112,27 @@ static func grass_off(grid: Dictionary, x0: float, z0: float, n: int, pad: int) 
 						break
 	grid.river = bare
 
-# A winding tidal runnel divides the dry beach from a low sandbar.
+# A winding tidal runnel divides the dry beach from two curling spits.
 # The shelf deepens between the rocks and falls away into the sound.
 func _shallows(x: float, z: float, d: float, bluff: float, broad: float, fold: float, rough: float) -> Vector2:
 	var deep := -d
 	var y := -deep*(0.020+bluff*0.46)
 	var grass := 0.0
 	if x > 3510.0 and z > 3640.0 and z < 4900.0:
-		var tide := 1.0-smoothstep(50.0,320.0,absf(z-4305.0))
-		var bar := absf(deep-195.0-broad*41.0-0.24*(z-4305.0))
-		y += (4.8+fold*0.42)*tide*(1.0-smoothstep(6.0,68.0,bar))
-		var runnel := absf(deep-96.0-fold*10.0-broad*19.0)
+		# Work in metres along the bay. Distance to the nearest shore
+		# folds over in the middle of the sound and would fork the bars.
+		var s := z-4280.0
+		var runnel := absf(deep-87.0-fold*10.0-broad*19.0)
 		y -= (2.8+1.9*broad)*(1.0-smoothstep(0.0,65.0,runnel))*smoothstep(0.0,35.0,deep)
+		var u := x-3770.0-57.0*sin((s+105.0)*0.012)-0.18*s
+		var v := x-4050.0+66.0*sin((s-64.0)*0.009)+0.14*s
+		var inner := Vector2(u+broad*17.0+fold*5.0,s*0.16).length()
+		var outer := Vector2(v+broad*24.0+fold*8.0,(s-30.0)*0.21).length()
+		var bar := minf(inner,outer+9.0)
+		if bar < 102.0:
+			var top := 1.27+fold*0.26-6.4*smoothstep(10.0,102.0,bar)
+			var taper := smoothstep(0.0,39.0,deep)*(1.0-smoothstep(74.0,102.0,bar))
+			y = lerpf(y,maxf(y,top),taper)
 		# Long axes all follow the bedding of each rib. The shallower,
 		# sloping ends of the rocks turn into separate topographic reefs.
 		var rocks: Array = NORTH if z < 4300.0 else SOUTH

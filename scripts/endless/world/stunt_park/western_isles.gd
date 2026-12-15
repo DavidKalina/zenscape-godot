@@ -175,6 +175,14 @@ func _spine(x: float,z: float,west: float,east: float,raw: float,altitude: float
 		reach *= smoothstep(80.0,220.0,east-west)*(1.0-cleft)
 		var ledge := maxf(28.0,65.0+fold*19.0+broad*27.0)
 		var slip := 0.44+0.08*broad
+		# A second set of staggered terraces catches the light on the
+		# long south-facing sweep. Leave coves between the shelves.
+		if z > 4490.0 and z < 5780.0:
+			var band := smoothstep(4490.0,4630.0,z)*(1.0-smoothstep(5620.0,5780.0,z))
+			var bench := smoothstep(-0.45,0.48,cos(z*0.031+2.1*broad)+fold)
+			reach = maxf(reach,band*bench)
+			ledge += band*(23.0*bench+12.0*fine)
+			slip += band*(0.13*sin(z*0.043)+0.09*fold)
 		var lower := clampf(d/20.0,0.0,1.0)
 		var high := clampf((d-ledge)/22.0,0.0,1.0)
 		rim = lerpf(rim,slip*lower+(1.0-slip)*high,reach)
