@@ -11,6 +11,7 @@ varying vec4 hydraulic;
 varying vec2 drift;
 varying vec3 wave_normal;
 varying float lift;
+varying vec2 tumble;
 
 float bell(float d) { return exp(-d*d); }
 
@@ -71,18 +72,39 @@ void vertex() {
 		+0.36*cos(2.7*t-s*1.6+q)*vec2(1.0,-1.6);
 	float boil = textureLod(grain,vec2(q,s-4.8*t)/13.0,1.9).r;
 	float active_flow = (0.31+0.66*chute)*(0.76+0.29*smoothstep(-1.3,0.6,ledge))+0.52*min(wake,1.0);
-	// Fold the top of the wave downstream as a surge spills over it.
-	float spill = smoothstep(0.41,0.95,wave)*active_flow;
-	float roll = 0.5+0.5*sin(4.3*t+0.81*q-1.14*s+boil*2.0);
-	float cap = wave*active_flow + pillow + wake*0.28 + breaker;
-	float rise = 0.15+pillow+active_flow*(0.91*wave+0.22*boil)+wake*0.19;
+	// The bed holds the standing wave in place. Individual sections build
+	// slowly, pitch forward, then shed a shorter roller into the trough.
+	// Keep frequency independent of position to prevent shearing over time.
+	float cycle = fract(0.63*t-0.087*s+0.10*sin(x*0.91+s*0.46)
+		+0.075*sin(2.21*t+0.56*x-0.61*s)+0.04*sin(1.73*t-1.13*x));
+	float build = smoothstep(0.0,0.43,cycle);
+	float drop = smoothstep(0.41,0.69,cycle);
+	float refill = smoothstep(0.68,1.0,cycle);
+	float pitch = smoothstep(0.27,0.53,cycle)*(1.0-smoothstep(0.53,0.71,cycle));
+	float strength = smoothstep(0.28,0.94,active_flow);
+	float height = 1.0+strength*(0.23*build-0.68*drop+0.45*refill);
+	float spill = smoothstep(0.27,0.98,wave)*active_flow;
+	float travel = smoothstep(0.39,0.96,cycle);
+	float front = angle-0.34-1.83*travel;
+	float breaking = smoothstep(0.37,0.56,cycle)*(1.0-smoothstep(0.63,0.96,cycle));
+	float band = breaking*strength*min(active_flow,1.0)*mix(0.40,1.0,drop);
+	float roller = pow(0.5+0.5*cos(front),2.0)*band;
+	float cap = wave*active_flow*height + pillow + wake*0.28 + breaker + 0.58*roller;
+	float rise = 0.15+pillow+active_flow*(0.91*wave*height+0.22*boil)+wake*0.19;
 	rise += (boil-0.5)*(0.09+0.31*cap);
-	rise += breaker*(0.64+0.38*boil)+spill*(0.30*roll-0.13);
-	slope -= gradient*(0.66*active_flow*pow(profile,0.45)*sin(angle)*(1.0+0.20*cos(phase)));
+	rise += breaker*(0.64+0.38*boil)+roller*(0.18+0.29*boil);
+	float slope_wave = 0.66*active_flow*height*pow(profile,0.45)*sin(angle);
+	float slope_roll = 0.325*band*(0.5+0.5*cos(front))*sin(front);
+	slope -= gradient*((slope_wave+slope_roll)*(1.0+0.20*cos(phase)));
+	// Foam persists after the water falls. Carry it past the new lip.
+	float wash = drop*(1.0-refill)*strength*active_flow;
+	tumble = vec2(roller,wash*(0.5+0.5*cos(front-0.56)));
 	wave_normal = normalize(vec3(-slope.x,1.0,slope.y));
-	lift = edge*rise;
+	// Soften only the highest peaks where a lip meets a rock cushion.
+	float excess = max(0.0,rise-1.42);
+	lift = edge*(min(rise,1.42)+excess/(1.0+0.92*excess));
 	VERTEX.y += lift;
-	VERTEX.z -= edge*(0.23*spill*(0.52+roll)+0.21*breaker);
+	VERTEX.z -= edge*(spill*(0.12+0.19*pitch*strength)+0.08*roller+0.21*breaker);
 	world = VERTEX;
 	hydraulic = vec4(edge,cap,wake,lee);
 	drift = vec2(q,s+0.44*sin(x*0.79+s*0.36));
@@ -91,6 +113,7 @@ void vertex() {
 void fragment() {
 	float t = zs_flow_time;
 	vec2 flow = drift-vec2(0.0,t*5.3);
+	flow += vec2(0.13*sin(4.5*drift.x+drift.y-6.0*t),-0.48)*tumble.x;
 	// Keep the long filaments in stream coordinates. On steep faces,
 	// project finer froth across the height of the moving water.
 	vec2 p = flow+0.16*(vec2(texture(grain,flow/7.5).r,texture(grain,flow/5.8+0.46).r)-0.5);
@@ -103,7 +126,7 @@ void fragment() {
 	float bubbles = mix(texture(grain,p/0.26).r,texture(grain,face/0.23).r,steep);
 	float crest = hydraulic.y;
 	float wake = hydraulic.z;
-	float froth = 0.70*crest+0.39*wake-0.21*hydraulic.w;
+	float froth = 0.70*crest+0.39*wake-0.21*hydraulic.w+0.56*tumble.y;
 	float churn = 0.30*a+0.29*b+0.29*c+0.12*bubbles;
 	// Broken rafts leave the cap and stretch into trails through the trough.
 	float trail = texture(grain,(p+vec2(0.17*b,0.39*t))/vec2(1.26,6.9)).r;
@@ -111,7 +134,7 @@ void fragment() {
 	float foam = smoothstep(0.56,0.83,churn+0.37*min(froth,1.08)+0.12*(b-0.5));
 	foam = max(foam,lace*(0.58+0.31*min(wake,1.0)));
 	foam *= 0.52+0.48*smoothstep(0.18,0.62,0.54*c+0.46*bubbles);
-	normal.xz += vec2(b-0.5,c-0.5)*0.37;
+	normal.xz += vec2(b-0.5,c-0.5)*(0.37+0.46*tumble.x);
 	normal = normalize(normal);
 	vec3 eye = normalize(CAMERA_POSITION_WORLD-world);
 	float fres = pow(1.0-clamp(dot(eye,normal),0.0,1.0),3.0);
