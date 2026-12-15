@@ -16,6 +16,8 @@ const ROCKS := [
 ]
 const WATER = preload("res://shaders/nahanni_rapid.gdshader")
 
+## A broken, water-worn section with pale blue-grey faces for limestone reaches.
+var limestone := false
 var _start := START
 var _across := Vector2.RIGHT
 var _down := Vector2.UP
@@ -184,20 +186,26 @@ func _rock(st: SurfaceTool, rng: RandomNumberGenerator, at: Vector3, width: floa
 	var ring := PackedVector3Array()
 	var rot := rng.randf()*TAU
 	var lean := Vector3(rng.randf_range(-0.3,0.3),0,0.15)*width
-	var tint := Color("605953").lerp(Color("495463"),rng.randf()).srgb_to_linear()
+	var variation := rng.randf()
+	var tint := Color("605953").lerp(Color("495463"),variation).srgb_to_linear()
+	var widths := [1.16,1.0,0.95,0.72,0.0]
+	if limestone:
+		tint = Color("77859a").lerp(Color("596880"),variation).srgb_to_linear()
+		widths = [1.17,1.0,0.82,0.40,0.0]
 	# Tilt a fractured slab, keeping its bedding continuous across the bevel.
 	var tilt := rng.randf_range(-0.36,0.36)
 	var outline := PackedVector3Array()
 	for i in 8:
 		var a := i*TAU/8.0+0.32
 		var corner := Vector3(cos(a),0,sin(a))
-		corner /= maxf(absf(corner.x),absf(corner.z))
+		var bevel := maxf(absf(corner.x),absf(corner.z))
+		corner /= lerpf(bevel,1.0,0.75) if limestone else bevel
 		corner.z *= 0.75
 		outline.append(corner.rotated(Vector3.UP,rot)*width*rng.randf_range(0.76,1.04))
 	for level in 5:
 		var next := PackedVector3Array()
 		for i in 8:
-			var r: float = [1.16,1.0,0.95,0.72,0.0][level]*rng.randf_range(0.88,1.10)
+			var r: float = widths[level]*rng.randf_range(0.88,1.10)
 			var p := outline[i]*r
 			p.y = [-2.2,0.17*height,0.64*height,0.94*height,height][level]
 			p.y += (tilt*p.x+0.11*p.z)*height/width
@@ -215,5 +223,9 @@ func _face(st: SurfaceTool, pts: Array, at: Vector3, tint: Color) -> void:
 		var c := tint*lerpf(0.42,1.35,smoothstep(0.15,1.2,p.y-at.y))
 		st.set_color(Color(c.r,c.g,c.b,1))
 		st.set_uv(Vector2(p.y-at.y,0))
-		st.set_normal(normal)
+		var n := normal
+		if limestone:
+			# Keep the fracture planes, soften their corners in the spray.
+			n = n.lerp((p-at).normalized(),0.32).normalized()
+		st.set_normal(n)
 		st.add_vertex(p)

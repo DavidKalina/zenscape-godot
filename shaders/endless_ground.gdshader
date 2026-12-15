@@ -1089,6 +1089,7 @@ float peak_rim(vec3 p) {
 	return smoothstep(0.0, 0.5, bump) * (1.0 - hd) * (1.0 - lane);
 }
 
+#include "res://shaders/narrows_limestone.gdshaderinc"
 #include "res://shaders/peak_ice.gdshaderinc"
 #include "res://shaders/peak_snow.gdshaderinc"
 
@@ -1132,6 +1133,7 @@ void fragment() {
 	// Steep ground: the paint's xz noise would stretch down a wall, so it
 	// samples a point sheared by height (gxz), and a pixel's size is its 3D one.
 	float fp3 = er_footprint(p);
+	vec3 face_cross = cross(dFdx(p), dFdy(p));
 	float shear = old_rock ? 0.0 : smoothstep(0.93, 0.55, n.y);
 	// (The Peak's paint share, here for the shear below.)
 	vec4 pk = peak_paint(p);
@@ -1807,13 +1809,33 @@ void fragment() {
 					tidal_wet = max(tidal_wet, splash * smoothstep(-0.5, 0.2, over) * cliff * coast * rocky);
 				}
 			}
+			float limestone = 0.0;
+			if (upland_from_x > 0.0 && !drums_bake && abs(p.x - 7360.0) < 760.0) {
+				limestone = narrows_limestone_area(p.xz);
+				if (limestone > 0.0) {
+					// Bring back some of the bed faces lost to smooth vertex normals.
+					vec3 plane = face_cross * inversesqrt(max(dot(face_cross, face_cross), 1e-14));
+					if (dot(plane, n) < 0.0) plane = -plane;
+					cliff_n = normalize(cliff_n + 0.4 * limestone * (plane - n));
+					narrows_limestone(p, n, fp3, zs_sun_direction, limestone, stone, cliff_n);
+				}
+			}
 			rock = mix(rock, stone, cliff);
 			lit_n = normalize(mix(lit_n, cliff_n, cliff));
 			// Cool bounce in the lee of the sound. Use the live sky so
 			// the fill dies away at dusk and stays dark in the joints.
 			float lee = 1.0 - smoothstep(-0.25, 0.48, dot(cliff_n, zs_sun_direction));
 			vec3 bounce = stone * zs_hemi_sky * zs_hemi_energy / PI;
-			rock_glow = mix(rock_glow, bounce * vec3(0.56, 0.80, 1.06) * lee, cliff);
+			vec3 reflected_sky = vec3(0.56, 0.80, 1.06) * lee;
+			if (limestone > 0.0) {
+				// Blue fill up under the roof. Both the sky and the water's
+				// reflected light dim with the live hemisphere at dusk.
+				float water_fill = (1.0 - smoothstep(102.0, 145.0, p.y)) * (1.0 - smoothstep(-0.8, 0.1, n.y));
+				float distance_fill = smoothstep(95.0, 520.0, distance(p, CAMERA_POSITION_WORLD));
+				reflected_sky += limestone * (vec3(0.43, 0.54, 0.63)
+					+ vec3(0.55, 0.76, 0.78) * water_fill + vec3(0.45, 0.62, 0.88) * distance_fill);
+			}
+			rock_glow = mix(rock_glow, bounce * reflected_sky, cliff);
 		}
 		lit_n = normalize(mix(n, lit_n, rocky * (1.0 - pk_scree)));
 	}

@@ -34,6 +34,7 @@ static func banks(field: RefCounted) -> Array:
 		var y: float = field.river_y(x,z)-BASE
 		var foot := maxf(lip+4.0,22.0+rng.randf_range(-2.0,2.0))
 		var lip_y := 25.0+sin(x*0.044)*1.6
+		var seam := lip_y+8.0+0.9*cos(x*0.11)
 		var profile := []
 		# Inner face and rear are independent. Bury the rear in the
 		# terrain, even where the ceiling projects beyond the toe.
@@ -41,8 +42,8 @@ static func banks(field: RefCounted) -> Array:
 				[-13.0,foot-4.0],[0.0,foot],[6.0,foot+3.0],[11.0,foot+1.0],
 				[16.0,lerpf(foot,lip,0.18)],[20.0,lerpf(foot,lip,0.44)],
 				[lip_y-1.0,lip+2.0],[lip_y+1.0,lip],[lip_y+6.0,lip+0.3],
-				[lip_y+7.8,lip+4.6],[lip_y+10.0,lip+1.1],[lip_y+17.0,lip+3.4],
-				[lip_y+20.0,lip+10.0],[lip_y+22.0,lip+5.3],
+				[seam,lip+5.2],[seam+1.35,lip+1.8],[seam+9.5,lip+3.4],
+				[seam+11.4,lip+9.0],[seam+13.0,lip+6.5],
 				[height-5.0,lip+16.0],[height,lip+23.0]]:
 			var near := float(s[1])
 			var far := maxf(101.0,near+26.0)
@@ -50,9 +51,9 @@ static func banks(field: RefCounted) -> Array:
 			profile.append([y+s[0],along,(far-near)*0.5,offset.x,offset.y])
 		var pos := Vector2(x,z)+right*52.0-CENTRE
 		ribs.append({"at":Vector3(pos.x,0,pos.y),"profile":profile,
-			"yaw":yaw,"square":0.33,"segments":32,"ring_every":1.65,"dome":0.8,
-			"lump":21.0,"lumps":0.019,"grain":0.011,"ledges":0.009,"bed":8.0,
-			"flutes":0.017,"tint":Color(1.1,1.09,1.08),"seed":rng.randi()})
+			"yaw":yaw,"square":0.20,"segments":32,"ring_every":1.65,"dome":0.8,
+			"lump":22.0,"lumps":0.015,"grain":0.008,"ledges":0.005,"bed":8.0,
+			"flutes":0.010,"seed":rng.randi()})
 	var roof := {"name":"narrows/undercut","kind":"boulders",
 		"pos":Vector3(CENTRE.x,BASE,CENTRE.y),"reach":270.0,
 		"pillars":ribs,"bare":true,"foot":[]}

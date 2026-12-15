@@ -2,7 +2,7 @@ extends RefCounted
 ## The west-facing run into the Long Narrows. Distance across the gravel
 ## bar is measured from the warped waterline, positive inland on river left.
 const Detail = preload("res://scripts/endless/bank_details.gd")
-const Hero = preload("res://scripts/hero_trees.gd")
+const Birch = preload("res://scripts/endless/world/stunt_park/narrows_birch.gd")
 const Wood = preload("res://shaders/layered_tree_wood.gdshader")
 const BEGIN := 7220
 const END := 7440
@@ -19,8 +19,8 @@ static func build(parent: Node3D, field: RefCounted) -> void:
 	for x in range(BEGIN,END,CHUNK):
 		_bar(root,field,stone,x,rng)
 	_snags(root,field,rng)
-	_grove(root,field,rng,false)
-	_grove(root,field,rng,true)
+	_spruce(root,field,rng)
+	_birches(root,field,rng)
 
 # Solve for the bank by walking the field's signed distance. The survey
 # gives a starting point inside the channel even above the bend.
@@ -143,35 +143,42 @@ const BIRCH := [
 	Vector3(7337,21,9),Vector3(7389,16,13),Vector3(7394,21,10),
 ]
 
-static func _grove(parent: Node3D, field: RefCounted, rng: RandomNumberGenerator, birch: bool) -> void:
+static func _birches(parent: Node3D, field: RefCounted, rng: RandomNumberGenerator) -> void:
+	for v in 2:
+		var parts := Birch.new().grow(v)
+		var poses: Array[Transform3D] = []
+		var tones: Array[Color] = []
+		var bark: Array[Color] = []
+		for i in range(v,BIRCH.size(),2):
+			var q: Vector3 = BIRCH[i]
+			var p := _ground(field,q.x,q.y)-Vector3.UP*0.45
+			var k := q.z/parts[1].get_aabb().end.y
+			var turn := Basis(Vector3.UP,rng.randf()*TAU)
+			turn = turn.rotated(Vector3.FORWARD,rng.randf_range(-0.09,0.09))
+			var width := k*rng.randf_range(0.87,1.08)
+			poses.append(Transform3D(turn.scaled_local(Vector3(width,k,width)),p))
+			tones.append(Color(1.0,rng.randf_range(0.93,1.0),0.9))
+			bark.append(Color.WHITE)
+		_batch(parent,"BirchBark%d"%v,parts[0],poses,bark,680.0)
+		_batch(parent,"BirchCrown%d"%v,parts[1],poses,tones,680.0)
+
+static func _spruce(parent: Node3D, field: RefCounted, rng: RandomNumberGenerator) -> void:
 	var sky_islets: GDScript = load("res://scripts/sky_islets.gd")
-	var bark: Mesh
-	var leaves: Mesh
-	var name := "Birch" if birch else "Spruce"
-	if birch:
-		bark = Hero.species_mesh("birch-trunk")
-		leaves = Hero.species_mesh("birch-canopies")
-		for mesh: Mesh in [bark,leaves]:
-			(mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("plant_growth",false)
-	else:
-		var parts: Array = sky_islets.call("_tree_parts",0)
-		bark = parts[0]
-		leaves = parts[1]
+	var parts: Array = sky_islets.call("_tree_parts",0)
+	var bark: Mesh = parts[0]
+	var leaves: Mesh = parts[1]
 	var height := leaves.get_aabb().end.y
 	var poses: Array[Transform3D] = []
 	var crowns: Array[Color] = []
 	var trunks: Array[Color] = []
-	for q: Vector3 in (BIRCH if birch else SPRUCE):
+	for q: Vector3 in SPRUCE:
 		var k := q.z/height
 		var breadth := k*rng.randf_range(0.94,1.25)
 		var turn := Basis(Vector3.UP,rng.randf()*TAU)
 		var p := _ground(field,q.x,q.y)-Vector3.UP*0.45
 		poses.append(Transform3D(turn.scaled_local(Vector3(breadth,k,breadth)),p))
-		trunks.append(Color.WHITE if birch else Color("7b5c49").srgb_to_linear())
-		if birch:
-			crowns.append(Color("e59621").lerp(Color("ffcf41"),rng.randf()).srgb_to_linear())
-		else:
-			var needle: Color = sky_islets.get("_canopy_tint")
-			crowns.append(needle*rng.randf_range(0.8,1.13))
-	_batch(parent,name+"Bark",bark,poses,trunks,1000.0)
-	_batch(parent,name+"Crown",leaves,poses,crowns,1000.0)
+		trunks.append(Color("7b5c49").srgb_to_linear())
+		var needle: Color = sky_islets.get("_canopy_tint")
+		crowns.append(needle*rng.randf_range(0.8,1.13))
+	_batch(parent,"SpruceBark",bark,poses,trunks,1000.0)
+	_batch(parent,"SpruceCrown",leaves,poses,crowns,1000.0)

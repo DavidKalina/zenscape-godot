@@ -24,10 +24,12 @@ const UPPER := [
 static func build(parent: Node3D, field: RefCounted, grain: Texture2D) -> void:
 	if grain == null: return
 	var near_sill := Rapid.new()
+	near_sill.limestone = true
 	near_sill.name = "NarrowsGravelRapid"
 	parent.add_child(near_sill)
 	near_sill.setup_reach(field,grain,Vector2(7317,4679),Vector2(-1,0.135),LOWER,15,4,0.56)
 	var far_sill := Rapid.new()
+	far_sill.limestone = true
 	far_sill.name = "NarrowsBendRapid"
 	parent.add_child(far_sill)
 	far_sill.setup_reach(field,grain,Vector2(7506,4624),Vector2(-1,0.431),UPPER,23,4,0.93)
