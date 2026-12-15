@@ -218,6 +218,7 @@ uniform vec3 shell_bay = vec3(0.0);
 #include "res://shaders/skylight.gdshaderinc"
 uniform vec2 skylight = vec2(0.0);
 uniform vec3 strand_bay = vec3(0.0);
+uniform bool isles_blue = false;
 uniform vec3 tint_shallow : source_color = vec3(0.42, 0.90, 0.82);
 uniform vec3 tint_mid : source_color = vec3(0.07, 0.52, 0.66);
 uniform vec3 tint_deep : source_color = vec3(0.04, 0.27, 0.55);
@@ -1679,11 +1680,23 @@ void fragment() {
 	column = mix(column, tint_deep, smoothstep(tint_depths.y * 0.6, tint_depths.z, water_depth));
 	column = mix(column, tint_abyss, smoothstep(tint_depths.z, tint_depths.w, water_depth));
 	column = mix(tint_sh, column, smoothstep(0.0, tint_depths.x, water_depth) * 0.6 + 0.4);
+	// Western Isles shelf. Leave river mouths, the eastern mainland and
+	// the first metre over the sand on their usual palette.
+	float shelf = 0.0;
+	if (isles_blue) {
+		shelf = (1.0 - smoothstep(4300.0, 4800.0, rest_xz.x)) * (1.0 - still);
+		shelf *= smoothstep(1.0, 7.5, water_depth);
+		// Keep some blue light in the deep troughs as the green falls away.
+		vec3 marine = column * vec3(0.42, 0.48, 0.98) + vec3(0.0, 0.002, 0.020);
+		column = mix(column, marine, shelf);
+	}
 	float lagoon = 0.0;
 	if (shell_bay.z > 0.0 || strand_bay.z > 0.0) {
 		if (shell_bay.z > 0.0) lagoon = 1.0 - smoothstep(0.68, 1.0, length((rest_xz - shell_bay.xy) * vec2(1.14, 0.87)) / shell_bay.z);
 		if (strand_bay.z > 0.0) lagoon = max(lagoon, 1.0 - smoothstep(0.68, 1.0, length((rest_xz - strand_bay.xy) * vec2(1.14, 0.87)) / strand_bay.z));
 		float clear = lagoon * (1.0 - smoothstep(6.0, 25.0, water_depth));
+		// Keep the turquoise along the sandbars, with blue between them.
+		clear *= 1.0 - shelf * smoothstep(1.5, 14.0, water_depth);
 		vec3 shoal = mix(vec3(0.14, 0.87, 0.69), vec3(0.004, 0.34, 0.36), smoothstep(0.0, 9.0, water_depth));
 		column = mix(column, shoal, clear);
 		seen *= mix(vec3(1.0), vec3(0.35, 0.76, 0.81), clear * smoothstep(0.0, 1.8, water_depth));
@@ -2002,6 +2015,9 @@ void fragment() {
 
 	// (On the surge's great backs the mirror is the chop's only show: keep it.)
 	float mirror_weight = fresnel * (1.0 - foamed) * (1.0 - clamp(glow, 0.0, 0.6) * mix(1.0, 0.3, surge_share));
+	// Show more of the water through the sky, retaining cliff reflections
+	// and the bright grazing band at the horizon.
+	mirror_weight *= 1.0 - 0.36 * shelf * (1.0 - mirrored) * smoothstep(0.015, 0.19, eye.y);
 	vec3 display_color = mix(zs_scene_to_display(lit), reflection, mirror_weight);
 	// Blue light scattered back from deeper ocean and green light through
 	// the last few metres below a steep crest. Keep daylight out at night.

@@ -10,6 +10,7 @@ func _init() -> void:
 	if "--old-meadow-rocks" not in LaunchArgs.user_args():
 		paint.ground["tidal_rocks"] = Vector3(1920,6590,260)
 	title = "Stunt Park"
+	paint.sea["isles_blue"] = "--isles-blue" in LaunchArgs.user_args()
 	paint.sea["shell_bay"] = Vector3(2365,6730,633)
 	paint.ground["shell_bay"] = paint.sea.shell_bay
 	paint.ground["keep_track"] = Vector2(2600.0,6960.0)
