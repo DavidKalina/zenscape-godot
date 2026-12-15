@@ -1,6 +1,6 @@
 # Western Isles cliff comparison
 
-Run `./run-stunt-park.command meadow` for production. Add `--crag-a` for the [Blender library](crag-a.md), `--crag-b` for [weathering](crag-b.md) or `--crag-c` for both. Other starts are `split`, `drums` and `skylight`. The production selection is unchanged.
+Run `./run-stunt-park.command meadow` for the [reduced basalt default](isles-rock-kit.md). Add `--crag-a` for the [Blender library](crag-a.md), `--crag-b` for [weathering](crag-b.md) or `--crag-c` for both. Other starts are `split`, `drums` and `skylight`.
 
 The local gallery at `scratch/crag/index.html` shows 28 camera stops in all four modes. Use Detail for synchronized zoom, select an image for the comparison wipe or press 1–4 to switch between full frames. 0 returns to the grid. The temporary driver checks terrain, seabed, grass and rock loading. Camera pose, field of view, nearby rock groups and settle ticks match across the four sets. Seed 1, hour 9.28, bearing 96, Full preset, 1440 × 810, 4× MSAA. Spray, vegetation and wildlife can move between takes.
 

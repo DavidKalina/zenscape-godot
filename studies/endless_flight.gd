@@ -618,13 +618,18 @@ func _ready() -> void:
 		Args.defaults.append_array(PackedStringArray([
 			"--split-coast","--cliff-geometry","--cliff-material","--coast-shelves",
 			"--coast-kit","--last-meadow","--drums","--no-ship","--bridge=0"]))
-		# Use the slate material and fractured kit together unless comparing a single pass.
+		# The reduced basalt kit is the island default. Preserve the original
+		# geometry and lighting studies when an explicit comparison is requested.
 		var rock_args := Args.own_args()
+		var light_study := "--rock-light-original" in rock_args or "--rock-light-a" in rock_args or "--rock-light-b" in rock_args
+		var crag_study := "--crag-a" in rock_args or "--crag-b" in rock_args or "--crag-c" in rock_args or "--crag-d" in rock_args
 		if "--drums-e" in rock_args:
 			Args.defaults.append_array(PackedStringArray(["--crag-d","--drums-sculpt","--drums-bake"]))
 		elif "--drums-lite" in rock_args:
 			Args.defaults.append_array(PackedStringArray(["--crag-d","--drums-cut","--drums-transfer"]))
-		if "--rock-light-original" not in rock_args and "--rock-light-a" not in rock_args and "--rock-light-b" not in rock_args:
+		elif not light_study and not crag_study:
+			Args.defaults.append_array(PackedStringArray(["--crag-d","--crag-cut"]))
+		if not light_study:
 			Args.defaults.append_array(PackedStringArray(["--rock-light-a","--rock-light-b"]))
 	Engine.max_fps = GameSettings.frame_cap(GraphicsPreset.fps())
 	var rr := preload("res://scripts/render_resolution.gd")

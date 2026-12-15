@@ -1,11 +1,11 @@
-"""Regenerate the simplified D foot library via tools/blender.py run art/blender/coast/cut_crag.py."""
+"""Regenerate the reduced Western Isles libraries via tools/blender.py run art/blender/coast/cut_crag.py."""
 import json
 
 import bmesh
 import bpy
 from mathutils.bvhtree import BVHTree
 
-from crag_kit import ROOT, STONES, sculpt, validate
+from crag_kit import CRAGS, ROOT, STONES, sculpt, validate
 from rock_kit import bake
 
 
@@ -71,5 +71,7 @@ def reduce_kit(source, shapes, seed):
 if __name__ == "__main__":
     bpy.ops.wm.read_factory_settings(use_empty=True)
     models = ROOT / "assets/models"
-    result = reduce_kit(json.loads((models / "crag_coast.json").read_text()), STONES, 51)
-    (models / "crag_coast_cut.json").write_text(json.dumps(result, separators=(",", ":")) + "\n")
+    for name, shapes, seed in (("coast", STONES, 51), ("meadow", CRAGS, 630)):
+        source = json.loads((models / f"crag_{name}.json").read_text())
+        result = reduce_kit(source, shapes, seed)
+        (models / f"crag_{name}_cut.json").write_text(json.dumps(result, separators=(",", ":")) + "\n")

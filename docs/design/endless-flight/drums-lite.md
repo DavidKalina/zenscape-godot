@@ -1,6 +1,6 @@
 # The Drums · Keeping D at lower triangle counts
 
-Start with `./run-stunt-park.command drums` and append the flags below. Only the foot rocks get new templates. D, E and normal launch choices remain available.
+Start with `./run-stunt-park.command drums` and append the flags below. The flags below reproduce the Drums-only experiments. With no study flags, [the reduced kit](isles-rock-kit.md) now covers the Western Isles. D, E and normal launch choices remain available.
 
 | Version | Flags | Near | Distant |
 | --- | --- | ---: | ---: |

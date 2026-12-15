@@ -98,6 +98,7 @@ static func _crag_kit() -> bool:
 static func pieces(cut := false, transfer := false) -> Dictionary:
 	var path := "res://assets/models/coast_rocks.json"
 	if _crag_kit():
+		cut = cut or "--crag-cut" in LaunchArgs.user_args()
 		if cut and transfer: path = "res://assets/models/crag_coast_lite.json"
 		elif cut: path = "res://assets/models/crag_coast_cut.json"
 		elif transfer: path = "res://assets/models/crag_coast_transfer.json"
@@ -107,7 +108,8 @@ static func pieces(cut := false, transfer := false) -> Dictionary:
 
 static func crag_pieces() -> Dictionary:
 	var path := "res://assets/models/meadow_crags.json"
-	if _crag_kit(): path = "res://assets/models/crag_meadow.json"
+	if _crag_kit():
+		path = "res://assets/models/crag_meadow_cut.json" if "--crag-cut" in LaunchArgs.user_args() else "res://assets/models/crag_meadow.json"
 	elif "--rock-light-b" in LaunchArgs.user_args(): path = "res://assets/models/fault_crags.json"
 	return JSON.parse_string(FileAccess.get_file_as_string(path))
 
