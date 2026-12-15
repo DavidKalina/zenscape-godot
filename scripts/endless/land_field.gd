@@ -370,7 +370,7 @@ static func recipe_defaults() -> Dictionary:
 ## 8: fins with a waterfall, knolls in cells, scarps, the rim's relief.
 ## 9: blocks and scars (vale_blocks). 10: gorges (a vale row's wall over 1)
 ## and falls down a line (vale_falls).
-const NATIVE_VERSION := 12
+const NATIVE_VERSION := 13
 const V3_KEYS := ["ridge_crisp","notch","notch_scale","notch_width","terrace","terrace_step","terrace_flat","terrace_scale","terrace_band",
 	"mesa","mesa_tall","mesa_scale","mesa_level","mesa_edge","mesa_steps","mesa_gap","mesa_keep","mesa_mask_scale","mesa_band"]
 ## The recipe's sharp forms (gable crests, notches, terraces, mesas): their
@@ -713,6 +713,9 @@ static func _stock(k: Dictionary) -> bool:
 ## (vale_scarps) and the rim's relief (rim_relief), 9 blocks and scars
 ## (vale_blocks), 10 gorges (a vale row's wall over 1) and falls (vale_falls).
 static func _need(k: Dictionary) -> int:
+	# The shore mask protects islands from the off-valley uplift. A kernel
+	# without this support would fill in the sound.
+	if float(k.get("vale_shore",0.0)) != 0.0 or k.has("vale_widths"): return 13
 	# Hill country (version 12).
 	if float(k.get("vale_hills",0.0)) > 0.0: return 12
 	# A fin's notch made ground (version 11).
@@ -1660,6 +1663,11 @@ class GDField extends RefCounted:
 	## A river down each placed valley's line, this half-width (m; 0 none): the
 	## noise valleys' own river (`_river`, the ground's water) fed from the line.
 	var r_vale_river := 0.0
+	## Optional channel half-width in metres per vale row, separate from floor width.
+	var r_vale_widths := PackedFloat32Array()
+	var _vale_width := 0.0
+	## Western extent of a coastal watershed (0 leaves the vale unbounded).
+	var r_vale_shore := 0.0
 	const VALE_RIVER_DROP := 2.4
 	const VALE_RIVER_FLOW := 2.6
 	## Set by `_vale`: the point's signed distance (m) from the nearest line and
@@ -2053,6 +2061,9 @@ class GDField extends RefCounted:
 		r_mesa_mask = float(k.get("mesa_mask_scale",r_mesa_mask))
 		r_mesa_band = Vector2(k.get("mesa_band",r_mesa_band))
 		r_vale = k.get("vale",PackedFloat32Array())
+		r_vale_shore = float(k.get("vale_shore",0.0))
+		r_vale_widths = k.get("vale_widths",PackedFloat32Array())
+		if r_vale_widths.size()*VALE_ROW != r_vale.size(): r_vale_widths = PackedFloat32Array()
 		r_vale_slope = float(k.get("vale_slope",r_vale_slope))
 		r_vale_ease = maxf(float(k.get("vale_ease",r_vale_ease)),1.0)
 		r_vale_keep = float(k.get("vale_keep",r_vale_keep))
@@ -2276,6 +2287,7 @@ class GDField extends RefCounted:
 		var best_rock := 0.0
 		var near := INF
 		_vale_r = INF
+		_vale_width = r_vale_river
 		_vale_busy = 0.0
 		_vale_gorge = 0.0
 		_vale_lift = 0.0
@@ -2350,6 +2362,7 @@ class GDField extends RefCounted:
 					var el := maxf(sqrt(ex*ex+ez*ez),1e-6)
 					_vale_dir = Vector2(ex/el,ez/el)
 					_vale_r = dc if left else -dc
+					if not r_vale_widths.is_empty(): _vale_width = lerpf(r_vale_widths[i-1],r_vale_widths[i],t)
 					_vale_busy = busy
 					_vale_line = line
 					_vale_way = lerpf(float(r_vale[p+7]),float(r_vale[q+7]),t)
@@ -2466,7 +2479,7 @@ class GDField extends RefCounted:
 	## among the fins, more toward a valley's sides.
 	func _hills_roll(x: float, z: float, vx: float) -> float:
 		var ar := absf(_vale_r)
-		var w := smoothstep(r_vale_river+20.0,r_vale_river+100.0,ar)*smoothstep(2.0,12.0,vx)*(1.0-_vale_gorge)*(1.0-smoothstep(0.0,10.0,_vale_wedge))
+		var w := smoothstep(_vale_width+20.0,_vale_width+100.0,ar)*smoothstep(2.0,12.0,vx)*(1.0-_vale_gorge)*(1.0-smoothstep(0.0,10.0,_vale_wedge))
 		if w <= 0.0: return 0.0
 		for fb in _fin_box.size()/4:
 			var o := fb*4
@@ -2931,7 +2944,8 @@ class GDField extends RefCounted:
 	## The land before the carve: continents, hills, ranges, meadows, valleys.
 	func _broad(x: float, z: float) -> Vector2:
 		var base := _continent.get_noise_2d(x,z)*r_continent_swing*2.0+r_continent_lift
-		if _coast_edge.z > 0.0: base -= _coast_sink(x,z)
+		var sink := _coast_sink(x,z) if _coast_edge.z > 0.0 else 0.0
+		base -= sink
 		# Inland the continents level off at r_lowland m: the peaks come from
 		# the ranges, not from the continents.
 		if base > 0.0: base = r_lowland*(1.0-exp(-base/r_lowland))
@@ -3063,7 +3077,7 @@ class GDField extends RefCounted:
 		_river_bed = RIVER_BED
 		_river_bank = RIVER_BANK
 		_river_gorge = 0.0
-		if inland > 0.0 and valleys > 0.0:
+		if inland > 0.0 and valleys > 0.0 and (r_vale_shore == 0.0 or x < r_vale_shore+420.0):
 			var vx := x+_valley_warp.get_noise_2d(x,z)*r_valley_warp_move
 			var vz := z+_valley_warp.get_noise_2d(x-4111.0,z+2027.0)*r_valley_warp_move
 			var v := _valley.get_noise_2d(vx,vz)
@@ -3082,7 +3096,7 @@ class GDField extends RefCounted:
 			last_floor = SEA_Y+floor_y
 			if d < half+side:
 				var fill := 0.0
-				if rivers > 0.0:
+				if rivers > 0.0 and r_vale_shore == 0.0:
 					# The river down the floor: its line, width, banks and level,
 					# worked out only within its reach of the floor (RIVER_REACH
 					# past the floor's edge, more near a coast for the plain).
@@ -3176,7 +3190,7 @@ class GDField extends RefCounted:
 				# up the sides it goes back to the cut as it was by
 				# RIVER_CUT_SIDE of their width.
 				var cut_in := inland
-				if rivers > 0.0 and river_cut > 0.0:
+				if rivers > 0.0 and r_vale_shore == 0.0 and river_cut > 0.0:
 					var tc := clampf((d-half)/(side*RIVER_CUT_SIDE),0.0,1.0)
 					cut_in = lerpf(inland,lerpf(smoothstep(0.0,RIVER_INLAND,inland),inland,tc*tc*(3.0-2.0*tc)),minf(river_cut,1.0))
 				keep = lerpf(1.0,keep,minf(valleys,1.0)*cut_in)
@@ -3192,17 +3206,19 @@ class GDField extends RefCounted:
 				meadow = maxf(meadow,floor_meadow)
 		# The placed valleys: their land, the rest riding on it (little of it on
 		# a floor, all of it VALE_FULL m off one); a floor is a meadow.
-		if not r_vale.is_empty():
+		if not r_vale.is_empty() and (r_vale_shore == 0.0 or x > r_vale_shore):
+			var natural := h
 			var vale := _vale(x,z)
 			# (Under the rim its foot's push moves where the land comes back too.)
 			var keep := r_vale_keep+(1.0-r_vale_keep)*smoothstep(0.0,VALE_FULL,vale.y+_foot_push)
-			if r_vale_river > 0.0:
+			if _vale_width > 0.0:
 				# The river down the line: the floor dead level by it (its banks'
 				# top), the water VALE_RIVER_DROP under that, running the line's way.
-				var reach := r_vale_river+RIVER_BANK+RIVER_RAMP
+				# Keep a common plain between neighbouring channels of unequal width.
+				var reach := maxf(r_vale_river,_vale_width)+RIVER_BANK+RIVER_RAMP
 				keep *= smoothstep(reach*0.5,reach*1.5,absf(_vale_r))
 				last_river_r = _vale_r
-				last_river_w = r_vale_river
+				last_river_w = _vale_width
 				_river_top = SEA_Y+vale.x
 				# Never under the lake's water (the sea's level): there it eases
 				# into it flat, and where the floor sinks under it `_river` ends
@@ -3214,7 +3230,9 @@ class GDField extends RefCounted:
 				_river_bed = RIVER_BED+0.8
 				_river_bank = RIVER_BANK
 				_river_gorge = _vale_gorge
-				last_river_flow = _vale_dir*VALE_RIVER_FLOW
+				var speed := VALE_RIVER_FLOW
+				if not r_vale_widths.is_empty(): speed *= 1.0-smoothstep(70.0,172.0,_vale_width)
+				last_river_flow = _vale_dir*speed
 			var vx: float = vale.x
 			var hills_w := _hills_k(x,z,rim_p) if r_vale_hills > 0.0 else 0.0
 			if hills_w > 0.0:
@@ -3263,6 +3281,10 @@ class GDField extends RefCounted:
 			_rock = maxf(_rock,_vale_rock)
 			meadow *= 1.0-smoothstep(0.2,0.6,_vale_rock)
 			meadow = maxf(meadow*smoothstep(0.0,300.0,vale.y),1.0-smoothstep(0.0,60.0,vale.y))
+			# Taper uplift at other shores too, leaving the mouth free to reach sea.
+			if r_vale_shore != 0.0:
+				var coast := smoothstep(r_vale_shore,r_vale_shore+420.0,x)*(1.0-smoothstep(15.0,240.0,sink)*smoothstep(0.0,320.0,vale.y))
+				if coast < 1.0: h = lerpf(natural,h,coast)
 		# The coast: the land eases flat into the sea (a beach), not a step.
 		if absf(h) < BEACH*2.0: h = h*lerpf(0.45,1.0,smoothstep(0.0,BEACH*2.0,absf(h)))
 		last_mountain = mountain

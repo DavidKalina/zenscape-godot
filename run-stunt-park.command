@@ -1,9 +1,15 @@
 #!/bin/zsh
-# Fly the Western Isles in Stunt Park. The previous challenge remains available.
+# Fly the Western Isles and Nahanni Pass in Stunt Park. The previous challenge remains available.
 set -eu
 cd "${0:A:h}"
 case "${1:-}" in
     crossing) shift; exec ./run-endless-flight.command --no-title --world=three_regions --seed=1 --bush-plane --at=-537,7800 --heading=0 --alt=48 "$@" ;;
+    pass) shift; set -- --at=4800,7090 --alt=49 --heading=71 "$@" ;;
+    narrows) shift; set -- --at=7050,4720 --alt=49 --heading=78 "$@" ;;
+    falls) shift; set -- --at=8620,3540 --alt=115 --heading=328 "$@" ;;
+    hidden) shift; set -- --at=9390,4310 --alt=118 --heading=99 "$@" ;;
+    garden) shift; set -- --at=10520,2110 --alt=125 --heading=259 "$@" ;;
+    saddle) shift; set -- --at=9050,1210 --alt=190 --heading=340 "$@" ;;
     keep) shift; set -- --at=1990,6960 --alt=49 --heading=90 "$@" ;;
     dive) shift; set -- --at=1460,1502 --alt=205 --heading=0 "$@" ;;
     skylight) shift; set -- --at=1440,1780 --alt=16 --heading=0 "$@" ;;

@@ -122,7 +122,8 @@ public:
 	// rim's relief (rim_relief); 9: blocks and scars (vale_blocks); 10: gorges
 	// (a vale row's wall over 1) and falls down a line (vale_falls); 11: a fin's
 	// notch; 12: hill country (vale_hills, vale_hills_keep).
-	int64_t version() const { return 12; }
+	// 13: coastal watersheds and per-row channel widths.
+	int64_t version() const { return 13; }
 
 	// The flags LandField parsed (see land_field.gd), then the noises built.
 	void configure(int64_t seed, double floor_half, const Dictionary &knobs) {
@@ -209,6 +210,7 @@ public:
 		ZS_RECIPE("vale_keep", VALE_KEEP);
 		ZS_RECIPE("vale_warp", VALE_WARP);
 		ZS_RECIPE("vale_river", VALE_RIVER);
+		ZS_RECIPE("vale_shore", VALE_SHORE);
 		ZS_RECIPE("vale_wall", VALE_WALL);
 		ZS_RECIPE("vale_knoll", VALE_KNOLL);
 		{
@@ -243,6 +245,9 @@ public:
 		{
 			const PackedFloat32Array vale = knobs.get("vale", PackedFloat32Array());
 			f.vale.assign(vale.ptr(), vale.ptr() + vale.size());
+			const PackedFloat32Array widths = knobs.get("vale_widths", PackedFloat32Array());
+			f.vale_widths.clear();
+			if (!widths.is_empty() && widths.size() * 9 == vale.size()) f.vale_widths.assign(widths.ptr(), widths.ptr() + widths.size());
 		}
 		ZS_RECIPE2("mesa_band", MESA_BAND_X, MESA_BAND_Y);
 #undef ZS_RECIPE

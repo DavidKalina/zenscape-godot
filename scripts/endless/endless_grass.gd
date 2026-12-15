@@ -1100,6 +1100,7 @@ static func native_config(site_values: Dictionary, far_share: float, rings: Vect
 		if site_values.has(k): c[k] = site_values[k]
 	c.sub = site_values.get("sub",0.0)
 	c.alpine_lift = Patch.alpine_lift
+	c.upland_from_x = Patch.upland_from_x
 	c.flowers = bool(site_values.get("flowers",true)) and far_share < 1.0
 	c.flower_tries = (BLOOM_TRIES if c.flowers else 0.0001) if Patch.bloom_amount > 0.0 else KitFlora.FLOWER_TRIES
 	c.high = HIGH
@@ -2196,7 +2197,7 @@ static func grow_cell(land_seed: int, key: Vector2i, site_values: Dictionary, ri
 			var bx := clampf((p.x-x0)/CELL,0.0,1.0)
 			var bz := clampf((p.y-z0)/CELL,0.0,1.0)
 			var broad := lerpf(lerpf(b00,b10,bx),lerpf(b01,b11,bx),bz)
-			high = 1.0-smoothstep(alp.x,alp.y,Patch.alpine_of(over,broad))
+			high = 1.0-smoothstep(alp.x,alp.y,Patch.alpine_of(over,broad,p.x))
 			if high <= 0.0: return NAN
 		# Near the rock (not with --grass-cover=old): its edge as the ground
 		# paints it, ragged (EndlessPatch.rock_ragged, kept per node), so the

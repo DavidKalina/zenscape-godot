@@ -56,7 +56,7 @@ def dump(box, step, park=False):
     cmd = [sys.executable, os.path.join(ROOT, "tools", "drive.py"), "tools/harness/site_dump.gd", "--",
            "--box=" + box, "--step=%g" % step, "--out=" + jpath.replace("\\", "/"), "--timeout=480"]
     if park:
-        cmd.extend(["--scene-args", "--world=stunt_park", "--seed=1"])
+        cmd.extend(["--water=yes", "--scene-args", "--no-title", "--world=stunt_park", "--seed=1"])
     r = subprocess.run(cmd, cwd=ROOT)
     if r.returncode != 0:
         sys.exit(r.returncode)
@@ -113,6 +113,11 @@ def bake(data, px):
     # Ponds: water discs at their level (the dump's sites).
     yy, xx = np.mgrid[0:rows * 2, 0:big]
     pond = np.zeros(h.shape, dtype=bool)
+    if data.get("wet"):
+        river = np.zeros(nx * nz, dtype=np.uint8)
+        river[data["wet"]] = 255
+        mask = Image.fromarray(river.reshape(nz, nx)).resize((big, rows * 2), Image.BILINEAR)
+        pond |= np.asarray(mask) >= 128
     for s in data["sites"]:
         if s["kind"] != "pond":
             continue

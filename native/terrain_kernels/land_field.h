@@ -134,7 +134,8 @@ public:
 	double COAST_X = 0.0, COAST_Z = 0.0, COAST_HALF = 0.0, COAST_CORNER = 0.0, COAST_RAMP = 1.0, COAST_DEPTH = 0.0, COAST_WOBBLE = 0.0;
 	double RIM_TALL = 0.0, RIM_RAMP = 1.0;
 	// land_field.gd `r_vale`: rows of 9 floats (x, z, floor, half-width, new line, wall left, wall right, way along, spurs).
-	std::vector<float> vale;
+	std::vector<float> vale, vale_widths;
+	double VALE_SHORE = 0.0, vale_width = 0.0;
 	double VALE_SLOPE = 0.3, VALE_EASE = 400.0, VALE_KEEP = 0.12, VALE_WARP = 0.0, VALE_RIVER = 0.0;
 	// Set by vale_at: the signed distance from the nearest line, its way down.
 	double vale_r = INF, vale_dx = 0.0, vale_dz = 0.0, vale_rock = 0.0, vale_wedge = 0.0, vale_busy = 0.0;
@@ -697,7 +698,7 @@ private:
 	// land_field.gd `_hills_roll`: swells and round hills, off the rivers, shores, gorges, wedge and fins.
 	double hills_roll(double x, double z, double vx) const {
 		const double ar = absf(vale_r);
-		double w = smoothstep(VALE_RIVER + 20.0, VALE_RIVER + 100.0, ar) * smoothstep(2.0, 12.0, vx) * (1.0 - vale_gorge) * (1.0 - smoothstep(0.0, 10.0, vale_wedge));
+		double w = smoothstep(vale_width + 20.0, vale_width + 100.0, ar) * smoothstep(2.0, 12.0, vx) * (1.0 - vale_gorge) * (1.0 - smoothstep(0.0, 10.0, vale_wedge));
 		if (w <= 0.0) return 0.0;
 		const int64_t nb = int64_t(fin_box.size()) / 4;
 		for (int64_t fb = 0; fb < nb; ++fb) {
@@ -727,6 +728,7 @@ private:
 		}
 		double best = INF, best_s = INF, best_rock = 0.0, near = INF;
 		vale_r = INF;
+		vale_width = VALE_RIVER;
 		vale_busy = 0.0;
 		vale_gorge = 0.0;
 		vale_lift = 0.0;
@@ -804,6 +806,7 @@ private:
 					vale_dx = ex / el;
 					vale_dz = ez / el;
 					vale_r = left ? dc : -dc;
+					if (!vale_widths.empty()) vale_width = lerpf(vale_widths[p / ROW], vale_widths[q / ROW], t);
 					vale_busy = busy;
 					vale_line_i = line;
 					vale_way = lerpf(double(vale[p + 7]), double(vale[q + 7]), t);
@@ -1253,7 +1256,8 @@ private:
 
 	V2 broad(double x, double z) {
 		double base = nz(n_continent, x, z) * CONTINENT_SWING * 2.0 + CONTINENT_LIFT;
-		if (COAST_HALF > 0.0) base -= coast_sink(x, z);
+		const double sink = COAST_HALF > 0.0 ? coast_sink(x, z) : 0.0;
+		base -= sink;
 		if (base > 0.0) base = LOWLAND * (1.0 - EXP(-base / LOWLAND));
 		const double inland = smoothstep(-6.0, 18.0, base);
 		const double hills = nz(n_hills, x, z) * HILL_TALL * 2.0 * (0.35 + 0.65 * inland);
@@ -1385,7 +1389,8 @@ private:
 		river_bed = RIVER_BED;
 		river_bank = RIVER_BANK;
 		river_gorge = 0.0;
-		if (inland > 0.0 && valleys > 0.0) {
+		// Keep the old relief beyond the watershed but do not seed stray rivers.
+		if (inland > 0.0 && valleys > 0.0 && (VALE_SHORE == 0.0 || x < VALE_SHORE + 420.0)) {
 			const double vx = x + nz(n_valley_warp, x, z) * VALLEY_WARP_MOVE;
 			const double vz = z + nz(n_valley_warp, x - 4111.0, z + 2027.0) * VALLEY_WARP_MOVE;
 			const double v = nz(n_valley, vx, vz);
@@ -1403,7 +1408,7 @@ private:
 			last_floor = SEA_Y + floor_y;
 			if (d < half + side) {
 				double fill = 0.0;
-				if (rivers > 0.0) {
+				if (rivers > 0.0 && VALE_SHORE == 0.0) {
 					double k = smoothstep(0.0, 0.12, inland) * minf(valleys, 1.0) * minf(rivers, 1.0);
 					if (rim_p > 0.0) k *= 1.0 - smoothstep(0.08, 0.3, rim_p);
 					const double ds = v / maxf(std::sqrt(gx * gx + gz * gz), 0.25 / VALLEYS);
@@ -1471,7 +1476,7 @@ private:
 				const double t = clampf((d - half) / side, 0.0, 1.0);
 				double keep = t * t * (3.0 - 2.0 * t);
 				double cut_in = inland;
-				if (rivers > 0.0 && river_cut > 0.0) {
+				if (rivers > 0.0 && VALE_SHORE == 0.0 && river_cut > 0.0) {
 					const double tc = clampf((d - half) / (side * RIVER_CUT_SIDE), 0.0, 1.0);
 					cut_in = lerpf(inland, lerpf(smoothstep(0.0, RIVER_INLAND, inland), inland, tc * tc * (3.0 - 2.0 * tc)), minf(river_cut, 1.0));
 				}
@@ -1487,14 +1492,19 @@ private:
 				meadow = maxf(meadow, floor_meadow);
 			}
 		}
-		if (!vale.empty()) {
+		// A coastal watershed is bounded on the west. At other shores fade the
+		// off-floor uplift, leaving the channel free to cut through to sea.
+		if (!vale.empty() && (VALE_SHORE == 0.0 || x > VALE_SHORE)) {
+			const double natural = h;
 			const V2 va = vale_at(x, z);
 			double keep = VALE_KEEP + (1.0 - VALE_KEEP) * smoothstep(0.0, 700.0, double(va.y) + foot_push);
-			if (VALE_RIVER > 0.0) {
-				const double reach = VALE_RIVER + RIVER_BANK + RIVER_RAMP;
+			if (vale_width > 0.0) {
+				// Same floodplain on both sides of a braid, even when the
+				// closest channel switches from a wide one to a narrow one.
+				const double reach = maxf(VALE_RIVER, vale_width) + RIVER_BANK + RIVER_RAMP;
 				keep *= smoothstep(reach * 0.5, reach * 1.5, absf(vale_r));
 				last_river_r = vale_r;
-				last_river_w = VALE_RIVER;
+				last_river_w = vale_width;
 				river_top = SEA_Y + double(va.x);
 				// Never under the lake's water (LandField: the vale river).
 				last_river_y = SEA_Y + mouth_level(double(va.x) - 2.4);
@@ -1503,7 +1513,9 @@ private:
 				river_bed = RIVER_BED + 0.8;
 				river_bank = RIVER_BANK;
 				river_gorge = vale_gorge;
-				last_river_flow = V2::of(float(vale_dx * 2.6), float(vale_dz * 2.6));
+				// Let the current die away smoothly as a channel opens into a basin.
+				const double speed = vale_widths.empty() ? 2.6 : 2.6 * (1.0 - smoothstep(70.0, 172.0, vale_width));
+				last_river_flow = V2::of(float(vale_dx * speed), float(vale_dz * speed));
 			}
 			double vx = double(va.x);
 			const double hills_w = VALE_HILLS > 0.0 ? hills_k(x, z, rim_p) : 0.0;
@@ -1562,6 +1574,11 @@ private:
 			rock_ = maxf(rock_, vale_rock);
 			meadow *= 1.0 - smoothstep(0.2, 0.6, vale_rock);
 			meadow = maxf(meadow * smoothstep(0.0, 300.0, double(va.y)), 1.0 - smoothstep(0.0, 60.0, double(va.y)));
+			if (VALE_SHORE != 0.0) {
+				const double coast = smoothstep(VALE_SHORE, VALE_SHORE + 420.0, x) *
+						(1.0 - smoothstep(15.0, 240.0, sink) * smoothstep(0.0, 320.0, va.y));
+				if (coast < 1.0) h = lerpf(natural, h, coast);
+			}
 		}
 		if (absf(h) < BEACH * 2.0) h = h * lerpf(0.45, 1.0, smoothstep(0.0, BEACH * 2.0, absf(h)));
 		last_mountain = mountain;

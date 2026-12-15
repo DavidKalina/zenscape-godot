@@ -95,7 +95,7 @@ static func grass(x: float, z: float, meadow: float, over: float, up: float, hue
 	var dry_far := smoothstep(0.05,0.32,broad+wide*0.6+0.1)
 	var dry := clampf(DRY_NEAR*0.6+dry_far*0.55,0.0,1.0)*(1.0-meadow*0.6)
 	g = g.lerp(DRY,dry*0.4)
-	var alpine := smoothstep(42.0,78.0,over-alpine_lift+broad*30.0)
+	var alpine := alpine_of(over,broad,x)
 	g = g.lerp(TUNDRA*(1.0+mid*0.6),alpine*0.8)
 	var thin := smoothstep(THIN_UP,ROCK_UP,up)
 	g = g.lerp(OLIVE,thin*0.7)
@@ -143,16 +143,19 @@ static func rock_ragged(p: Vector3, lattice := {}) -> float:
 ## How far the paint has turned to tundra at a world point (0..1; the
 ## shader's `alpine`), `over` m over the sea.
 static func alpine(x: float, z: float, over: float) -> float:
-	return alpine_of(over,broad(x,z))
+	return alpine_of(over,broad(x,z),x)
 
 ## The same from the broad patch there (`broad`).
-static func alpine_of(over: float, broad_patch: float) -> float:
-	return smoothstep(42.0,78.0,over-alpine_lift+broad_patch*30.0)
+static func alpine_of(over: float, broad_patch: float, x := INF) -> float:
+	# Match the coastal bands in endless_ground and the native grass grower.
+	var lift := 180.0 if upland_from_x > 0.0 and x < upland_from_x else alpine_lift
+	return smoothstep(42.0,78.0,over-lift+broad_patch*30.0)
 
 ## A world whose land stands higher: the turf turns to tundra this many m
 ## higher (the world's paint `alpine_lift`, set by EndlessLook.setup before
 ## any patch is asked; the ground shader's and the native grass's too).
 static var alpine_lift := 0.0
+static var upland_from_x := 0.0
 
 ## Under this over the sea (m) alpine is 0 whatever the broad patch.
 const ALPINE_FROM := 42.0-15.0

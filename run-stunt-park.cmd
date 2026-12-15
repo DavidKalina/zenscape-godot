@@ -5,6 +5,12 @@ if /I "%~1"=="crossing" (
     exit /b
 )
 set "start="
+if /I "%~1"=="pass" set "start=--at=4800,7090 --alt=49 --heading=71"
+if /I "%~1"=="narrows" set "start=--at=7050,4720 --alt=49 --heading=78"
+if /I "%~1"=="falls" set "start=--at=8620,3540 --alt=115 --heading=328"
+if /I "%~1"=="hidden" set "start=--at=9390,4310 --alt=118 --heading=99"
+if /I "%~1"=="garden" set "start=--at=10520,2110 --alt=125 --heading=259"
+if /I "%~1"=="saddle" set "start=--at=9050,1210 --alt=190 --heading=340"
 if /I "%~1"=="keep" set "start=--at=1990,6960 --alt=49 --heading=90"
 if /I "%~1"=="dive" set "start=--at=1460,1502 --alt=205 --heading=0"
 if /I "%~1"=="skylight" set "start=--at=1440,1780 --alt=16 --heading=0"

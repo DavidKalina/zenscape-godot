@@ -349,6 +349,7 @@ func setup(land_seed: int) -> void:
 	# The world's mood and hour (its paint), then the flags over them.
 	var world: RefCounted = WorldProfile.current()
 	preload("res://scripts/endless/endless_patch.gd").alpine_lift = float(world.paint.get("alpine_lift",0.0))
+	preload("res://scripts/endless/endless_patch.gd").upland_from_x = float(world.flora_value("upland_from_x",0.0))
 	var world_mood := str(world.paint.get("mood",MOOD))
 	if world_mood in MOODS: mood = world_mood
 	var hour := -1.0

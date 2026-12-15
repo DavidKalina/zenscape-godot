@@ -1,6 +1,7 @@
 extends "res://scripts/endless/world/profiles/wilderness.gd"
-## The west is an authored island. The eastern mainland uses the original
-## mountain recipe while its river valley and passes are being laid out.
+## The Western Isles and the Nahanni watershed share one sea and terrain field.
+const MAINLAND := 4600.0
+
 func _init() -> void:
 	super()
 	id = "stunt_park"
@@ -23,9 +24,16 @@ func _init() -> void:
 	paint.sea["strand_bay"] = Vector3(3840,4270,850)
 	paint.ground["strand_bay"] = paint.sea.strand_bay
 	paint.ground["fort_track"] = Vector2(1650.0,1230.0)
-	paint["alpine_lift"] = 180.0
-	(paint.ground as Dictionary).merge({"alpine_lift":180.0,"turf_high":Vector2(215,245),
-		"alpine_stone":Vector2(240,285),"summit_snow":Vector2(255,290)},true)
+	paint["alpine_lift"] = 566.0
+	paint["river_rush"] = 1.0
+	paint["river_silt"] = 1.0
+	(paint.ground as Dictionary).merge({"alpine_lift":566.0,"turf_high":Vector2(510,690),
+		"alpine_stone":Vector2(540,790),"summit_snow":Vector2(700,950)},true)
+	flora["tree_line"] = Vector2(440,585)
+	flora["upland_from_x"] = MAINLAND
+	flora["scatter"] = 1.25
+	flora["scatter_lone"] = 0.54
+	paint.ground["upland_from_x"] = MAINLAND
 	flora["grass_tall"] = 3.2
 	flora["grass"] = 1.25
 	flora["grass_silver"] = 0.6
@@ -60,7 +68,9 @@ func _init() -> void:
 		"coast_corner":1100.0,"coast_ramp":1100.0,"coast_depth":630.0,
 		"coast_wobble":345.0,"continent_lift":65.0,"continent_swing":45.0,
 		"range_width":0.54,"range_band":Vector2(-0.68,-0.16),"peak_tall":Vector2(220,460),
-		"ridge_crisp":0.36,"hill_tall":24.0,"snow":305.0,"outer_edge":Vector4(6200,4150,8100,2000),
-		"ponds":0.0,"rivers":0.0},true)
+		"ridge_crisp":0.36,"hill_tall":24.0,"snow":800.0,"outer_edge":Vector4(6200,4150,8100,2000),
+		"ponds":0.0,"rivers":1.0,"vale_shore":MAINLAND},true)
+	preload("res://scripts/endless/world/stunt_park/pass_river.gd").apply(land)
+	preload("res://scripts/endless/world/stunt_park/pass_ridges.gd").apply(land)
 	layers.merge({"peak":false,"splits":0.0,"arches":0.0,"tunnels":0.0,"stacks":0.0},true)
 	spawn = {"at":Vector2(1466,4360),"alt":35.0,"heading":0.0}

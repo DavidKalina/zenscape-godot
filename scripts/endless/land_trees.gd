@@ -455,6 +455,7 @@ func _native_config(r := -1) -> Dictionary:
 	var weights: PackedFloat32Array = Plan.variant_weights() if r < 0 else regional[r].weights
 	return {"seed":seed,"share":share if r < 0 else float(regional[r].share),"meadows":meadows if r < 0 else float(regional[r].meadows),"gap":WorldScale.opening(Plan.TOY_GAP),"lane_open":WorldScale.opening(Plan.TOY_LANE),
 		"dims":PackedVector3Array(_dims),"weights":weights,"tint":_tint,"crown_fit":PackedVector3Array(_crown_fit),"detail":_detail >= 0.0,"rings":_rings,
+		"upland_from_x":world.flora_value("upland_from_x",0.0) if r < 0 else 0.0,
 		"tree_line":world.flora_value("tree_line",Plan.TREE_LINE) if r < 0 else Plan.TREE_LINE,
 		"scatter":scatter if r < 0 else float(regional[r].scatter),"scatter_lone":scatter_lone if r < 0 else float(regional[r].lone),
 		"gap_dense":Plan.GAP_DENSE*_woods_gap(),"dense_per":Plan.DENSITY.x*Plan.dense_ratio_of(_dims,_woods_gap())}
@@ -551,6 +552,7 @@ func _plan_for(r := -1) -> RefCounted:
 		p.meadows = meadows
 		p.scatter = scatter
 		p.lone = scatter_lone
+		p.upland_from_x = world.flora_value("upland_from_x",0.0)
 		p.tree_line = world.flora_value("tree_line",Plan.TREE_LINE)
 		return p
 	var g: Dictionary = regional[r]
