@@ -1089,6 +1089,7 @@ float peak_rim(vec3 p) {
 	return smoothstep(0.0, 0.5, bump) * (1.0 - hd) * (1.0 - lane);
 }
 
+#include "res://shaders/narrows_limestone.gdshaderinc"
 #include "res://shaders/peak_ice.gdshaderinc"
 #include "res://shaders/peak_snow.gdshaderinc"
 
@@ -1807,13 +1808,25 @@ void fragment() {
 					tidal_wet = max(tidal_wet, splash * smoothstep(-0.5, 0.2, over) * cliff * coast * rocky);
 				}
 			}
+			float limestone = 0.0;
+			if (upland_from_x > 0.0 && !drums_bake && abs(p.x - 7360.0) < 640.0) {
+				limestone = narrows_limestone_area(p.xz);
+				if (limestone > 0.0) narrows_limestone(p, n, fp3, zs_sun_direction, limestone, stone, cliff_n);
+			}
 			rock = mix(rock, stone, cliff);
 			lit_n = normalize(mix(lit_n, cliff_n, cliff));
 			// Cool bounce in the lee of the sound. Use the live sky so
 			// the fill dies away at dusk and stays dark in the joints.
 			float lee = 1.0 - smoothstep(-0.25, 0.48, dot(cliff_n, zs_sun_direction));
 			vec3 bounce = stone * zs_hemi_sky * zs_hemi_energy / PI;
-			rock_glow = mix(rock_glow, bounce * vec3(0.56, 0.80, 1.06) * lee, cliff);
+			vec3 reflected_sky = vec3(0.56, 0.80, 1.06) * lee;
+			if (limestone > 0.0) {
+				// Blue fill up under the roof. Both the sky and the water's
+				// reflected light dim with the live hemisphere at dusk.
+				float water_fill = (1.0 - smoothstep(102.0, 145.0, p.y)) * (1.0 - smoothstep(-0.8, 0.1, n.y));
+				reflected_sky += limestone * (vec3(0.32, 0.42, 0.54) + vec3(0.59, 0.86, 0.91) * water_fill);
+			}
+			rock_glow = mix(rock_glow, bounce * reflected_sky, cliff);
 		}
 		lit_n = normalize(mix(n, lit_n, rocky * (1.0 - pk_scree)));
 	}
