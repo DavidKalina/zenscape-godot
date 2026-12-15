@@ -792,6 +792,21 @@ func _depth(eye: Vector3) -> void:
 	else:
 		_task = WorkerThreadPool.add_task(func() -> void: _image = depth_image(s,corner,pl),false,"Sea depth map")
 
+## The first depth map round `eye` begun on a worker, so the first `step`
+## doesn't make it on the main thread (the loading screen: scripts/endless/boot_steps.gd).
+func warm(eye: Vector3) -> void:
+	if depth_at.w >= 0.5 or _task >= 0: return
+	var texel := DEPTH_SIDE/DEPTH_TEXELS
+	var corner := ((Vector2(eye.x,eye.z)-Vector2.ONE*DEPTH_SIDE*0.5)/texel).floor()*texel
+	_next = Vector4(corner.x,corner.y,DEPTH_SIDE,1.0)
+	var s := land_seed
+	var pl := plume
+	_task = WorkerThreadPool.add_task(func() -> void: _image = depth_image(s,corner,pl),false,"Sea depth map")
+
+## True while the map `warm` began is still being made.
+func warming() -> bool:
+	return _task >= 0 and not WorkerThreadPool.is_task_completed(_task)
+
 func _take() -> void:
 	if _image == null: return
 	# set_image, not update: updating a texture in place waits out a whole
