@@ -43,22 +43,23 @@ CRAGS = {
          (1,.38,.14,.37,-.31)]),
 }
 
-bpy.ops.wm.read_factory_settings(use_empty=True)
-kit = {}
-for i, (name, args) in enumerate(CRAGS.items()):
-    mesh = make(name, *args, seed=630+i, bevel=.055)
-    obj = bpy.data.objects.new(name, mesh)
-    bpy.context.collection.objects.link(obj)
-    obj.location.x = i*3
-    piece = bake(mesh)
-    distant = bake(make(name, *args, seed=630+i, bevel=0))
-    offset = len(piece["vertices"]) // 3
-    piece["far"] = [offset+j for j in distant["indices"]]
-    for attr in ("vertices", "normals"):
-        piece[attr].extend(distant[attr])
-    kit[name] = piece
-    print(name, len(piece["indices"])//3, len(piece["far"])//3)
+if __name__ == "__main__":
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    kit = {}
+    for i, (name, args) in enumerate(CRAGS.items()):
+        mesh = make(name, *args, seed=630+i, bevel=.055)
+        obj = bpy.data.objects.new(name, mesh)
+        bpy.context.collection.objects.link(obj)
+        obj.location.x = i*3
+        piece = bake(mesh)
+        distant = bake(make(name, *args, seed=630+i, bevel=0))
+        offset = len(piece["vertices"]) // 3
+        piece["far"] = [offset+j for j in distant["indices"]]
+        for attr in ("vertices", "normals"):
+            piece[attr].extend(distant[attr])
+        kit[name] = piece
+        print(name, len(piece["indices"])//3, len(piece["far"])//3)
 
-(ROOT/"assets/models/meadow_crags.json").write_text(json.dumps(kit, separators=(",",":"))+"\n")
-(ROOT/"scratch").mkdir(exist_ok=True)
-bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/"scratch/meadow_crags.blend"))
+    (ROOT/"assets/models/meadow_crags.json").write_text(json.dumps(kit, separators=(",",":"))+"\n")
+    (ROOT/"scratch").mkdir(exist_ok=True)
+    bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/"scratch/meadow_crags.blend"))
