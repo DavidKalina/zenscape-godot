@@ -27,6 +27,23 @@ const LONG := 0
 const LIGHT := 1
 const HORN := 2
 const SOUND := 3
+const MEADOW := 4
+const DRUMS := 5
+const PARK_DRUMS := ["coast/drums",DRUMS,950.0,1300.0,0.0,192.0]
+const PARK_BOX := Rect2(480,300,4050,7110)
+var _ridge: RefCounted
+var _strand: RefCounted
+const DRUMS_SITE := ["coast/drums",DRUMS,2450.0,7350.0,0.0,192.0]
+const MEADOW_SITE := ["coast/meadow",MEADOW,2070.0,6505.0,0.0,685.0]
+# West and south from the meadow start. The face drops to a tidal inlet.
+const FALL_U := 156.0
+const FALL_S := 417.0
+const FALL_HEIGHT := 69.0
+const MEADOW_REEFS := [
+	Vector4(-119,304,30,11),Vector4(-85,319,16,6),
+	Vector4(36,404,19,8),Vector4(17,387,10,4),
+	Vector4(-60,609,56,16),Vector4(0,604,22,7),
+]
 
 # --split-coast: the narrow sound looking north towards Light Rock.
 const SOUND_SITE := ["coast/sound",SOUND,1460.0,4140.0,0.0,635.0]
@@ -72,13 +89,20 @@ var last_lift := 0.0
 
 ## The isles for this land, or null: seed 1's wilderness, no `--isles=0`.
 static func make(land_seed: int, world_id: String) -> RefCounted:
-	if land_seed != 1 or not world_id in ["wilderness","doors"]: return null
+	if land_seed != 1 or not world_id in ["wilderness","doors","stunt_park"]: return null
 	if "--isles=0" in LaunchArgs.user_args(): return null
+	if world_id == "stunt_park": return new(true,true)
 	return new(world_id == "wilderness" and "--split-coast" in LaunchArgs.user_args())
 
-func _init(sound := false) -> void:
+func _init(sound := false, park := false) -> void:
 	_terraces = sound and "--coast-shelves" in LaunchArgs.user_args()
 	var spots := SPOTS + [SOUND_SITE] if sound else SPOTS
+	if sound and "--last-meadow" in LaunchArgs.user_args(): spots.append(MEADOW_SITE)
+	if sound and "--drums" in LaunchArgs.user_args(): spots.append(DRUMS_SITE)
+	if park:
+		spots = [SOUND_SITE,MEADOW_SITE,PARK_DRUMS]
+		_ridge = preload("res://scripts/endless/world/stunt_park/western_isles.gd").new()
+		_strand = preload("res://scripts/endless/world/stunt_park/strand.gd").new()
 	for s: Array in spots:
 		var a := deg_to_rad(float(s[4]))
 		var coded := Transform3D(Basis(Vector3.UP,a),Vector3(float(s[2]),0.0,float(s[3])))
@@ -111,6 +135,7 @@ func yaw(handle: String) -> float:
 
 ## Whether (x, z) lies inside any isle's circle.
 func reaches(x: float, z: float) -> bool:
+	if _ridge != null: return PARK_BOX.has_point(Vector2(x,z))
 	for i in _r.size():
 		var dx := x-_cx[i]
 		var dz := z-_cz[i]
@@ -119,6 +144,7 @@ func reaches(x: float, z: float) -> bool:
 
 ## Whether a site of reach `r` at (x, z) keeps clear of every isle.
 func clear(x: float, z: float, r := 0.0) -> bool:
+	if _ridge != null and PARK_BOX.grow(r).has_point(Vector2(x,z)): return false
 	for i in _r.size():
 		var dx := x-_cx[i]
 		var dz := z-_cz[i]
@@ -128,6 +154,7 @@ func clear(x: float, z: float, r := 0.0) -> bool:
 
 ## Whether the box (x0, z0)..(x1, z1) meets any isle's circle.
 func meets(x0: float, z0: float, x1: float, z1: float) -> bool:
+	if _ridge != null: return PARK_BOX.intersects(Rect2(x0,z0,x1-x0,z1-z0),true)
 	for i in _r.size():
 		var dx := _cx[i]-clampf(_cx[i],x0,x1)
 		var dz := _cz[i]-clampf(_cz[i],z0,z1)
@@ -137,6 +164,14 @@ func meets(x0: float, z0: float, x1: float, z1: float) -> bool:
 ## Vector2(world height, meadow) `got` with the isles on it at (x, z).
 func apply(got: Vector2, x: float, z: float) -> Vector2:
 	last_lift = 0.0
+	if _ridge != null and PARK_BOX.has_point(Vector2(x,z)):
+		var h: Vector2 = _ridge.surface(x,z)
+		if x > 2890.0 and z > 3000.0 and z < 5600.0:
+			var beach: Vector2 = _strand.surface(x,z)
+			if beach.x > h.x: h = beach
+		if h.x+SEA_Y > got.x:
+			last_lift = h.x+SEA_Y-got.x
+			got = Vector2(h.x+SEA_Y,h.y)
 	for i in _r.size():
 		var dx := x-_cx[i]
 		var dz := z-_cz[i]
@@ -152,6 +187,7 @@ func apply(got: Vector2, x: float, z: float) -> Vector2:
 				p = _sound(u,-v,x,z)
 				if _terraces and u > 8.0 and u < 170.0 and v < -130.0 and v > -288.0:
 					p = _benches(p,u,-v,x,z)
+			MEADOW: p = _last_meadow(-u,v+285.0,x,z)
 			LONG: p = _long(u,v,x,z)
 			LIGHT: p = _light(u,v,x,z)
 			_: p = _horn(u,v,x,z)
@@ -166,7 +202,8 @@ func apply(got: Vector2, x: float, z: float) -> Vector2:
 static func _below(kind: int, u: float, v: float, land: float) -> bool:
 	var d: float
 	match kind:
-		SOUND: return false
+		DRUMS: return true  # Entirely freestanding, streamed in land_rocks.
+		SOUND, MEADOW: return false
 		LONG:
 			var du := maxf(absf(u)-560.0,0.0)
 			d = 251.0-sqrt(du*du+v*v)
@@ -178,6 +215,72 @@ static func _below(kind: int, u: float, v: float, land: float) -> bool:
 	return (d*0.2 if d > -30.0 else -6.0+(d+30.0)*0.65)+SEA_Y <= land
 
 # --- The isles: (height over the sea, meadow) in each one's frame -----------------
+
+# South from the takeoff shelf. The inside of the hook slopes gently to a
+# shell beach while the outer edge drops almost vertically into the sea.
+func _last_meadow(u: float, s: float, x: float, z: float) -> Vector2:
+	var base := 1.0-Vector2((u-8.0)/240.0,(s+76.0)/164.0).length()
+	var beach := Vector2(u+107.0,(s-285.0)*0.88).length()-230.0
+	var roll := _n(x*0.013,z*0.013)-0.5
+	var grit := _n(x*0.052,z*0.052)-0.5
+	var inside := beach+roll*5.0+grit*1.4
+	# A narrow spine with two grassy shoulders. The outer wall follows
+	# its bends, leaving a broad foot on the sheltered side.
+	var axis := 226.0+38.0*sin((s-154.0)*0.026)
+	var offset := absf(u-axis)
+	var outer := lerpf(296.0+17.0*sin(s*0.035),axis+58.0,smoothstep(86.0,201.0,s))-u
+	var point := (1.0-Vector2((u-229.0)/82.0,(s-505.0)/108.0).length())*82.0
+	var end := 464.0-s+0.31*(u-98.0)+17.0*sin(u*0.057)
+	# Clip the far side of the beach ellipse so it opens out to sea.
+	var hook := minf(minf(inside,outer),minf(minf(end,s+12.0),u-21.0))
+	var weather := (roll*32.0+grit*12.0)*smoothstep(8.0,58.0,inside)
+	var d := maxf(maxf(base*164.0,hook),point)+weather
+	var cut := absf(s-FALL_S)-17.0-maxf(0.0,FALL_U-u)*0.19
+	var alcove := maxf(u-FALL_U+5.0,cut+grit*4.0)
+	d = minf(d,alcove)
+	var sheltered := (1.0-smoothstep(95.0,186.0,u))*smoothstep(78.0,164.0,s)*(1.0-smoothstep(422.0,519.0,s))
+	# Low detached skerries around the outer lip of the cove.
+	# Include the outlying pair south of the cape and the 130 m
+	# falloff of the surrounding shelf.
+	if u < 200.0 and s > 90.0 and s < 800.0 and u > -315.0:
+		for r: Vector4 in MEADOW_REEFS:
+			var rock_edge := r.z-Vector2(u-r.x,(s-r.y)*1.34).length()+roll*8.0+grit*3.0
+			if rock_edge > 0.0 and d <= 0.0:
+				return Vector2(r.w*smoothstep(0.0,r.z*0.84,rock_edge),0.6*smoothstep(6.0,r.z,rock_edge))
+			d = lerpf(d,maxf(d,rock_edge),smoothstep(-130.0,-68.0,rock_edge))
+	if d <= 0.0:
+		var lagoon := smoothstep(-195.0,-90.0,d)*sheltered
+		# Sweep a deeper tongue into the sandy shelf, keeping the
+		# shoreline at zero depth around every reef.
+		var channel := smoothstep(0.0,70.0,-d)*(1.0-smoothstep(22.0,94.0,absf(s-268.0-0.4*u+roll*34.0)))
+		return Vector2(_shelf(d*lerpf(1.65,0.34+roll*0.16+grit*0.07,lagoon))-channel*3.4,0)
+	var crown := 59.0-0.09*u+roll*14.0+grit*2.0
+	var lip := smoothstep(-7.0,59.0,s)
+	var slope := 10.0+0.036*s+roll*5.0+grit*0.85
+	var climb := smoothstep(143.0,512.0,s)
+	slope += 49.0*climb*smoothstep(95.0,210.0,u)
+	var crest := 1.0-smoothstep(12.0,65.0,offset)
+	slope += crest*(19.0+13.0*climb)*smoothstep(74.0,172.0,s)
+	var top := lerpf(crown,slope,lip)
+	var pad := 1.0-smoothstep(23.0,104.0,Vector2(u-229.0,s-505.0).length())
+	top = lerpf(top,111.0,pad)
+	# A tilted lawn falling away after the takeoff run.
+	var strip := 1.0-smoothstep(0.0,15.0,maxf(absf(s-u*0.27)-4.5,absf(u)-37.0))
+	top = lerpf(top,60.0-0.008*u-0.115*s,strip)
+	var wall := 17.0+9.0*roll+8.0*grit
+	var throat := (1.0-smoothstep(7.0,26.0,absf(s-FALL_S)))*(1.0-smoothstep(5.0,30.0,absf(u-FALL_U)))
+	top = lerpf(top,FALL_HEIGHT-0.6+0.11*(u-FALL_U),throat)
+	wall = lerpf(wall,5.0,throat)
+	var cap := smoothstep(wall*0.61,wall,d)
+	var rock := lerpf(_strata(top*clampf(d/wall,0.0,1.0),9.0,0.58,x,z),top,cap)
+	var sand := minf(d*0.061,3.2)
+	var dunes := smoothstep(28.0,128.0,d)
+	var bay := smoothstep(39.0,125.0,s)*(1.0-smoothstep(385.0,485.0,s))*(1.0-smoothstep(182.0,259.0,u))
+	bay *= smoothstep(0.0,22.0,cut)
+	# Lower the inside shoulder towards the beach on the near bend.
+	var fold := 1.0-smoothstep(0.0,57.0,absf(s-308.0+grit*24.0))
+	bay *= smoothstep(11.0,49.0,offset+roll*18.0+fold*11.0)
+	return Vector2(lerpf(rock,lerpf(sand,top,dunes),bay),lerpf(cap,smoothstep(20.0,55.0,d),bay))
 
 # Two sloping turf caps. The inshore faces share a straight fault,
 # with a longer run of slumped rock around the exposed eastern point.
@@ -193,6 +296,15 @@ func _sound(u: float, s: float, x: float, z: float) -> Vector2:
 		top = 81.0+0.046*s-0.054*u+9.0*smoothstep(216.0,353.0,s)
 		top += 23.0*smoothstep(49.0,154.0,-u)*(1.0-smoothstep(119.0,249.0,s))
 		wall = 12.0
+		if _ridge != null:
+			# The outer face runs along the fault, breaking west in a
+			# pair of stepped points. Retain the arch and slit to the east.
+			var seaward := smoothstep(140.0,284.0,-u)
+			var rake := s-0.47*u
+			var joint := sin(rake*0.033)+0.43*sin(rake*0.068+1.3)
+			d += seaward*(joint*29.0+(_n(x*0.021,z*0.021)-0.5)*29.0)
+			top += seaward*(9.0*joint+15.0*sin(rake*0.014))
+			wall += seaward*(14.0+8.0*joint)
 	else:
 		var outer := 129.0-0.12*(s-224.0)-0.0017*(s-275.0)*(s-275.0)
 		var fault := 14.0+2.0*sin(s*0.072)+14.0*(1.0-smoothstep(217.0,312.0,s))
@@ -221,7 +333,14 @@ func _sound(u: float, s: float, x: float, z: float) -> Vector2:
 	if u > 5.0 and u < 116.0 and s < 285.0:
 		var apron := (1.0-smoothstep(203.0,285.0,s))*smoothstep(5.0,28.0,u)*(1.0-smoothstep(90.0,116.0,u))
 		y = lerpf(y,_strata(y,22.0,0.78,x,z),apron)
-	return Vector2(lerpf(y,top,lip),lip*0.97)
+	var result := Vector2(lerpf(y,top,lip),lip*0.97)
+	if _ridge != null and u < -185.0:
+		var shelf := smoothstep(185.0,294.0,-u)*(0.5+0.5*sin(s*0.037+u*0.014))
+		var shoulder := 0.47*clampf(d/17.0,0.0,1.0)+0.53*smoothstep(43.0,68.0,d)
+		var cut := _strata(top*shoulder,8.0,0.62,x,z)
+		var flat := smoothstep(15.0,21.0,d)*(1.0-smoothstep(39.0,47.0,d))
+		result = result.lerp(Vector2(cut,maxf(flat,smoothstep(60.0,72.0,d))*0.97),shelf)
+	return result
 
 # Beds breaking south from the point. Depth is positive inside a bed and
 # negative out at sea. Preserve the underwater slope to either side.
@@ -321,12 +440,13 @@ func _horn(u: float, v: float, x: float, z: float) -> Vector2:
 
 ## Whether (x, z) lies on or by an isle's strip, kept open of trees.
 func open_at(x: float, z: float) -> bool:
+	if _ridge != null and PARK_BOX.has_point(Vector2(x,z)): return true
 	for i in _r.size():
 		if _kind[i] == HORN: continue
 		var dx := x-_cx[i]
 		var dz := z-_cz[i]
 		if dx*dx+dz*dz >= _r[i]*_r[i]: continue
-		if _kind[i] == SOUND: return true
+		if _kind[i] in [SOUND, MEADOW, DRUMS]: return true
 		var f: Array = STRIP_LONG if _kind[i] == LONG else STRIP_LIGHT
 		if _strip(dx*_ca[i]+dz*_sa[i],dz*_ca[i]-dx*_sa[i],f) > 0.0: return true
 	return false

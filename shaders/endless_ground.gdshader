@@ -29,6 +29,7 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 #include "res://shaders/endless_patch.gdshaderinc"
 #include "res://shaders/endless_rock.gdshaderinc"
 #include "res://shaders/split_cliff.gdshaderinc"
+#include "res://shaders/crag.gdshaderinc"
 
 // zs_noise's paint twin from a baked lattice (tools/bake_land_noise.py,
 // assets/textures/land_noise_2d.png, 256 cells a side, tiling): one filtered
@@ -63,6 +64,7 @@ float zs_tnoise(vec2 p) {
 #include "res://shaders/terrain_trial.gdshaderinc"
 #include "res://shaders/grass_sheen.gdshaderinc"
 #include "res://shaders/far_lawn.gdshaderinc"
+#include "res://shaders/isles_sward.gdshaderinc"
 #include "res://shaders/smooth_wave_field.gdshaderinc"
 
 // zs_silver_drive for the painted ground from high up: the same three trains,
@@ -139,6 +141,11 @@ uniform float sea_y = -40.0;
 // The Peak's tarn: its water, ice and shore (scripts/endless/peak_tarn.gd).
 #include "res://shaders/peak_tarn.gdshaderinc"
 uniform float beach = 2.2;
+uniform vec3 strand_bay = vec3(0.0);
+uniform vec3 shell_bay = vec3(0.0);
+uniform vec3 tidal_rocks = vec3(0.0); // xz centre and radius
+uniform vec2 keep_track = vec2(0.0);
+uniform vec2 fort_track = vec2(0.0);
 uniform float snow_line = 95.0;
 // High ground and summits (docs/design/endless-flight/summits-handoff.md).
 // summit_mode 0 is the look before it (--summits=old). Above the grass the
@@ -167,6 +174,8 @@ uniform float summit_tone : hint_range(0.0, 1.0) = 0.5;
 // The normal's up below which the grass gives way to rock (with a ragged
 // edge), and where the turf starts to thin to dry olive.
 uniform float rock_up = 0.80;
+// Authored cliff meshes can mark turf explicitly in the meadow channel.
+uniform bool sod_mask = false;
 uniform float thin_up = 0.93;
 // How much the patches swing, the velvet sheen at grazing angles and the
 // wind's crests.
@@ -591,6 +600,7 @@ const vec3 SNOW = vec3(0.860, 0.890, 0.950);
 varying float land_specular_share;
 varying vec3 world_position;
 varying vec3 world_normal;
+uniform bool crag_vertex_ao = false;
 varying vec4 land_colour;
 // The land's carve (land_field.gd, via land_stream's CUSTOM0): x how deep
 // in a groove or a ledge's inner corner, y a buttress crest or ledge lip.
@@ -613,7 +623,7 @@ void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	// The vertex colour is sRGB; its alpha the meadow.
-	land_colour = vec4(pow(COLOR.rgb, vec3(2.2)), COLOR.a);
+	land_colour = crag_vertex_ao ? COLOR : vec4(pow(COLOR.rgb, vec3(2.2)), COLOR.a);
 	land_carve = CUSTOM0.xy;
 	dry_low = 1.0 - smoothstep(sea_y - 300.0, sea_y - 200.0, CUSTOM1.z);
 	river = CUSTOM1.xyz;
@@ -1247,6 +1257,7 @@ void fragment() {
 	}
 	// (The rock's own faces, before the high ground's broken rock: the summit
 	// caps keep off them.)
+	if (sod_mask) rocky = max(rocky,1.0-meadow);
 	float rock_face = rocky;
 	// More rock breaking through the high ground.
 	rocky = max(rocky, smoothstep(0.88, 0.80, n.y + rock_edge) * alpine * (old_rock ? 1.0 : 0.6));
@@ -1261,7 +1272,19 @@ void fragment() {
 		sand_soft += 0.38;
 		sand_edge += 0.85 * zs_fade(p.xz, 1.35, fp) + 0.42 * zs_fade(p.xz, 0.48, fp);
 	}
-	float sandy = 1.0 - smoothstep(beach * 0.7 - sand_soft, beach * 0.7 + sand_soft, over + sand_edge);
+	float shells = 0.0;
+	if (strand_bay.z > 0.0) shells = 1.0-smoothstep(0.72,1.0,length((p.xz-strand_bay.xy)*vec2(1.14,0.87))/strand_bay.z);
+	if (shell_bay.z > 0.0) shells = max(shells,1.0-smoothstep(0.72,1.0,length((p.xz-shell_bay.xy)*vec2(1.14,0.87))/shell_bay.z));
+	float sand_limit = mix(beach * 0.7,3.83,shells);
+	float sandy = 1.0 - smoothstep(sand_limit - sand_soft, sand_limit + sand_soft, over + sand_edge);
+	// Bare rock meshes share the beach material. Leave sand on the
+	// flatter shelves and let the stone darken in the splash zone.
+	float tidal_wet = 0.0;
+	if (peak_ice_solid < -0.5 && tidal_rocks.z > 0.0) {
+		float coast = 1.0 - smoothstep(0.8, 1.0, length(p.xz - tidal_rocks.xy) / tidal_rocks.z);
+		sandy *= mix(1.0, 0.24 * smoothstep(0.64, 0.96, n.y), coast);
+		tidal_wet = coast * (1.0 - smoothstep(0.3, 2.8, over + sand_edge * 1.6));
+	}
 	float snow_edge = (zs_noise(gxz / 23.0) - 0.5) * 16.0 + mid * 10.0;
 	float snowy = smoothstep(snow_line - 14.0, snow_line + 2.0, over + snow_edge)
 		* smoothstep(0.55, 0.72, n.y + rock_edge);
@@ -1651,6 +1674,8 @@ void fragment() {
 			grass = zs_silver_paint_hue(grass, silver_flip, 1.0 - thin * 0.6, 0.8, rp_silver);
 		}
 		// The wind's sheen: light and dark swells rolling over the far meadow (grass_sheen).
+		float isles = isles_sward ? 1.0 - smoothstep(4300.0, 4800.0, p.x) : 0.0;
+		float sward_gust = 0.0;
 		if (grass_sheen.x > 0.0 && simple < 1.0) {
 			float sheen_d = endless_ring_d(CAMERA_POSITION_WORLD, p);
 			// From high up the paint's washes take over, but where the field's wind
@@ -1658,18 +1683,25 @@ void fragment() {
 			float sheen_on = (1.0 - simple) * tuft_turf * smoothstep(grass_sheen.y, grass_sheen.z, sheen_d) * (1.0 - thin * 0.6) * (1.0 - 0.85 * wc_up * (1.0 - zs_wind_up_sheen_here(wind_h, rp_swell.x)));
 			float sheen_s = 0.0;
 			if (sheen_on > 0.0 || grass_lawn.x > 0.0) sheen_s = zs_sheen_field_here(gxz, fp, rp_swell.x, wind_h);
+			sward_gust = sheen_s;
 			if (sheen_on > 0.0) grass *= mix(vec3(1.0), zs_sheen_tone(sheen_s * rp_swell.z, gxz, CAMERA_POSITION_WORLD, sheen_d, zs_key_irradiance), sheen_on);
 			if (grass_wind_study && sheen_on > 0.0) {
 				grass *= mix(vec3(1.0), zs_wind_study_tone(sheen_s * rp_swell.x, p - CAMERA_POSITION_WORLD), sheen_on);
 			}
 			// The far grass as a fine lawn (far_lawn.gdshaderinc), from past the tufts.
 			if (grass_lawn.x > 0.0) {
-				float lawn_on = (1.0 - simple) * tuft_turf * smoothstep(grass_lawn.y, grass_lawn.z, sheen_d) * (1.0 - thin * 0.6);
+				float lawn_on = (1.0 - isles) * (1.0 - simple) * tuft_turf * smoothstep(grass_lawn.y, grass_lawn.z, sheen_d) * (1.0 - thin * 0.6);
 				if (lawn_on > 0.0) grass = zs_far_lawn(grass, gxz, normalize(p - CAMERA_POSITION_WORLD), fp, sheen_s, zs_key_irradiance, zs_cool(vec3(0.93, 0.90, 1.02), paint_follow), lawn_on);
 			}
 		}
 		// The meadow's tone (distance_read): off lime, one pull for ground and tufts.
 		grass = zs_meadow_tone(grass);
+		if (isles > 0.0 && rocky < 1.0) {
+			float dist = distance(p, CAMERA_POSITION_WORLD);
+			float amount = isles * smoothstep(21.0, 62.0, dist) * (1.0 - smoothstep(1050.0, 1650.0, dist));
+			if (amount > 0.0) grass = mix(grass, isles_grass(grass, p.xz, dpx, dpy, dist, sward_gust, wide, mid), amount);
+		}
+		if (sod_mask) grass *= vec3(1.42,1.28,0.74);
 		// The flower drifts past the drawn flowers: heads of their colour dotted
 		// over the turf (two lattices, more of them at a drift's heart), which
 		// average to a wash of it as a pixel grows past a head; a light wash
@@ -1718,6 +1750,7 @@ void fragment() {
 	vec3 lit_n = n;
 	vec3 rock_glow = vec3(0.0);
 	float cliff = cliff_material && !old_rock ? 1.0 - smoothstep(0.45, 0.72, n.y) : 0.0;
+	if (drums_bake) cliff = 1.0;
 	if (!old_rock && rocky > 0.002) {
 		// (The Peak's beds: the same paint on a coordinate stretched up and folded,
 		// so a smooth face wears big tilted bands, not a stack of even plates.)
@@ -1743,7 +1776,22 @@ void fragment() {
 		rock_glow *= mix(1.0, fill_level, clamp(rock_follow * zs_light_follow, 0.0, 1.0));
 		if (cliff > 0.0) {
 			vec3 cliff_n;
-			vec3 stone = split_cliff(p, n, fp3, zs_sun_direction, cliff_n);
+			vec3 stone;
+			if (drums_bake) {
+				stone = drums_stone(p, n, fp3, rock_shape_in, zs_sun_direction, cliff_n);
+			} else {
+				stone = split_cliff(p, n, fp3, zs_sun_direction, cliff_n);
+			}
+			if (crag_weathering && p.x < 4800.0) {
+				float coast = 1.0 - smoothstep(4300.0, 4800.0, p.x);
+				if (!drums_bake) crag_weather(p, n, fp3, rock_shape_in, over, coast, stone, cliff_n);
+				// Extend the Meadow wet rock response to steep coastal faces.
+				// The Drums already have their own spray and brine wash.
+				if (!sod_mask && over < 7.0) {
+					float splash = 1.0 - smoothstep(0.7, 4.5, over + mid * 2.4);
+					tidal_wet = max(tidal_wet, splash * smoothstep(-0.5, 0.2, over) * cliff * coast * rocky);
+				}
+			}
 			rock = mix(rock, stone, cliff);
 			lit_n = normalize(mix(lit_n, cliff_n, cliff));
 			// Cool bounce in the lee of the sound. Use the live sky so
@@ -1757,6 +1805,7 @@ void fragment() {
 	rock = hued(rock, rock_hue) * rock_tint * pow(PEAK_BASALT_TINT, vec3(pk_dark));
 
 	vec3 sand = SAND * (1.0 + fine * 0.25 + mid * 0.2);
+	sand = mix(sand,vec3(0.96,0.83,0.65)*(1.0+fine*0.12+mid*0.14),0.78*shells);
 	vec2 sand_tilt = vec2(0.0);
 	if (sand_grit > 0.0 && sandy > 0.0 && over > -1.5) {
 		// (By the world point, as the bank's dirt: no stripes down a slope.)
@@ -1777,6 +1826,16 @@ void fragment() {
 		}
 	}
 	sand = mix(sand, SAND_WET, smoothstep(0.7, -0.1, over));
+	// On the two shell beaches the ebb leaves a shallow film. The
+	// high-water mark breaks into ponds along narrow bands of sand.
+	float film = 0.0;
+	if (shells > 0.0 && sandy > 0.0 && over < 3.2 && over > -1.0) {
+		float streak = zs_fade(p.xz * vec2(2.7,0.64), 13.0, fp) + mid * 0.5;
+		float line = over + 1.02 * streak + 0.15 * sin(over * 14.0 + mid * 3.0);
+		film = shells * sandy * smoothstep(-1.0,-0.04,over)
+			* (1.0 - smoothstep(0.86,2.44,line)) * smoothstep(0.88,0.995,n.y);
+		sand = mix(sand,vec3(0.67,0.52,0.39) * (1.0+0.16*streak),film * 0.77);
+	}
 	// The seabed: the sand darkening and greying with depth.
 	sand = mix(sand, SEABED * (1.0 + wide), smoothstep(-0.5, -12.0, over));
 
@@ -1871,6 +1930,27 @@ void fragment() {
 
 	if (terrain_trial) {
 		grass *= trial_turf(p.xz);
+		// Parallel worn strips through the gate, with grass in the middle.
+		// Same bend as western_isles.gd. Weather the edges in world space.
+		vec2 path = p.xz - fort_track;
+		if (fort_track.x > 0.0 && abs(path.y)<80.0 && abs(path.x)<290.0) {
+			float t = (path.x + 96.0) / 196.0;
+			float bend = 7.0*sin(t*6.2831853) + 34.0*smoothstep(0.94,1.99,t);
+			float side = abs(path.y-bend+0.32*mid);
+			float rut = abs(side-1.18);
+			float worn = 1.0-smoothstep(0.08,1.13+0.52*wide+0.28*mid,rut);
+			worn += 0.18*(1.0-smoothstep(1.5,3.8,side));
+			worn *= smoothstep(-0.24,-0.06,t)*(1.0-smoothstep(1.5,1.96,t));
+			grass = mix(grass,vec3(0.44,0.29,0.125)*(0.95+0.24*mid+0.2*wide),clamp(worn*(0.77+0.35*wide),0.0,0.86));
+		}
+		// Wind up from the strand and straighten under the tower.
+		vec2 lane = p.xz - keep_track;
+		if (keep_track.x > 0.0 && abs(lane.y)<16.0 && abs(lane.x)<210.0) {
+			float offset = abs(lane.y + 6.0*sin(min(lane.x+90.0,0.0)*0.066)+0.35*mid);
+			float track = 1.0-smoothstep(1.1,3.2+0.85*wide+0.47*mid,offset);
+			track *= smoothstep(-203.0,-163.0,lane.x)*(1.0-smoothstep(36.0,82.0,lane.x));
+			grass = mix(grass,vec3(0.52,0.36,0.19)*(0.84+0.22*mid+0.17*wide),track*0.83);
+		}
 		// Cross-cut the vertical erosion with tilted beds. Break the seams
 		// into runs and let their shadow and pale lip fade below a pixel.
 		if (rocky > 0.01 && fp3 < 4.0 && cliff < 1.0) {
@@ -1900,7 +1980,7 @@ void fragment() {
 			float gravel = smoothstep(-0.12, 0.32, drift) * smoothstep(-1.2, 0.0, over);
 			float chips = zs_fade(p.xz, 0.54, fp) + zs_fade(p.xz, 0.21, fp);
 			float stones = smoothstep(0.10, 0.25, chips) * gravel;
-			vec3 strand = mix(vec3(1.16, 1.08, 0.94), vec3(0.48, 0.62, 0.67), wet);
+			vec3 strand = mix(vec3(1.16, 1.08, 0.94), vec3(0.48, 0.62, 0.67), wet * (1.0 - film));
 			strand *= 1.0 + drift * 0.28 + gravel * (chips * 0.54 - 0.14);
 			strand = mix(strand, vec3(0.33, 0.43, 0.52) + 0.65 * smoothstep(0.26, 0.43, chips), stones);
 			sand *= mix(vec3(1.0), strand, smoothstep(-3.0, -0.5, over) * (1.0 - smoothstep(4.0, 6.0, over)));
@@ -1919,6 +1999,12 @@ void fragment() {
 		float amount = (0.28 + 0.58 * scatter) * (1.0 - smoothstep(0.12,1.1,fp));
 		bank_c = mix(bank_c, gravel, amount);
 		sand = mix(sand, gravel, amount * 0.8 * (1.0 - smoothstep(1.1,2.8,over)));
+	}
+	if (crag_basalt && !drums_bake && rocky > 0.002 && p.x < 4800.0) {
+		float west = 1.0 - smoothstep(4300.0, 4800.0, p.x);
+		rock = mix(rock, crag_basalt_color(rock, n, lit_n, zs_sun_direction, over, mid), west);
+		// Small recesses baked on the original template, before the bank is assembled.
+		if (crag_vertex_ao) rock *= mix(0.72, 1.0, land_colour.r);
 	}
 	vec3 albedo = mix(grass, rock, rocky);
 	// High ground above the grass: scree, lichened stone and short turf in
@@ -2023,6 +2109,11 @@ void fragment() {
 	// (Not the bed under the sea: glossed there, it shone through shallow
 	// water as a pale cyan-white sheet.)
 	float soak = zs_weather.w * (1.0 - snowy) * smoothstep(-0.5, 0.1, over);
+	if (sod_mask) {
+		float brine = (1.0-smoothstep(5.0,11.0,over+mid*3.0))*rocky;
+		soak = max(soak,brine);
+		albedo *= mix(vec3(1.0),vec3(0.52,0.62,0.77),brine);
+	}
 	if (soak > 0.0) albedo = mix(albedo, mix(vec3(luma(albedo)), albedo, ZS_SOAK_RICH) * mix(ZS_SOAK_DARK.x, ZS_SOAK_DARK.y, rocky), soak);
 	// Under a cloud's shadow the sun's share goes (the albedo the sun
 	// lights), the sky's fill (the emission below) stays.
@@ -2036,10 +2127,14 @@ void fragment() {
 	// ragged edge, so the band's top wanders).
 	float r_damp = r_steep * r_here * r_level * (1.0 - smoothstep(-r_aa, r_aa, r_out)) * (1.0 - smoothstep(0.0, river_wall_damp.x * (1.0 + r_ragged), r_rise - river_wall.z));
 	albedo *= 1.0 - river_wall_damp.y * r_damp;
+	albedo *= 1.0 - 0.31 * tidal_wet;
 	ALBEDO = (albedo + ps_glit * snowy * ps_on) * (1.0 - shaded) * horizon.x;
 	// (The bank's damp band with grit: dull, not a wet sheen.)
 	float wet_sand = max(sandy * smoothstep(0.7, 0.0, over) * step(-0.5, over) * mix(1.0, 0.45, sand_grit), damp * banked * mix(1.0, 0.25, river_bank_grit));
 	ROUGHNESS = mix(mix(mix(mix(0.92, 0.82, rocky), 0.6, snowy), 0.35, wet_sand), 0.4, pk.y);
+	ROUGHNESS = mix(ROUGHNESS, 0.39, tidal_wet);
+	wet_sand = max(wet_sand,film);
+	ROUGHNESS = mix(ROUGHNESS, 0.21, film);
 	ROUGHNESS = mix(ROUGHNESS, pt_rw.x, pt_rw.y);
 	SPECULAR = mix(mix(0.25, 0.35, rocky), 0.5, max(max(snowy, wet_sand), pk.y)) * (1.0 - shaded) * horizon.x;
 	if (soak > 0.0) {
@@ -2056,6 +2151,18 @@ void fragment() {
 	float hollow = 0.85 + 0.15 * fill_y;
 	// A cloud overhead takes a little of the sky's fill too.
 	EMISSION = albedo * hemi * hollow * horizon.y * (1.0 - 0.2 * shade) + rock_glow * rocky * (1.0 - snowy) * (1.0 - pk.y) * (1.0 - pk_rock * 0.6);
+	if (film > 0.0) {
+		// Project the reflected view into the same cloud field as the sea.
+		vec3 ray = reflect(normalize(p-CAMERA_POSITION_WORLD), normalize(mix(vec3(0.0,1.0,0.0),lit_n,0.26)));
+		float glance = 1.0 - clamp(ray.y,0.0,1.0);
+		float reflected = 0.76 * film * glance * glance * horizon.y;
+		float cloud = zs_cloud_volume_shade(p + ray * ((20.0 - p.y) / max(0.04,ray.y)));
+		ray.y = max(0.04,ray.y);
+		vec3 blue = scene_linear_for_display(clamp(zsSkyGradient(ray),vec3(0.0),vec3(0.94))) * vec3(0.81,1.0,0.95);
+		vec3 bright = hemi * 1.68 + zs_key_irradiance * max(zs_key_direction.y,0.0) * 1.56 / PI;
+		ALBEDO *= 1.0 - reflected;
+		EMISSION = mix(EMISSION, mix(blue,bright,smoothstep(0.04,0.83,cloud)),reflected);
+	}
 	// The rock's glow goes by its own face's turn from the sun, and knows nothing of
 	// another wall's shadow: a Peak wall facing the sun in one fell to black.
 	EMISSION += albedo * hemi * PEAK_CAST_FILL * rocky * pk_rock * (1.0 - snowy) * (1.0 - pk.y) * smoothstep(-0.05, 0.45, dot(lit_n, zs_sun_direction));

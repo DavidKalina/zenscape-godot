@@ -600,6 +600,9 @@ func _init(land_seed := 0, profile: RefCounted = null) -> void:
 	_isles = null if k.get("old_land",false) else CoastIsles.make(land_seed,String(world.id))
 	_pieces = null if k.get("old_land",false) else LandPieces.make(world)
 	_set_edge(k)
+	# The mainland can end inside the playable archipelago.
+	if world.land.has("outer_edge") and _edge.z > 0.0:
+		_edge = world.land.outer_edge
 	if _blend:
 		for r: int in world.regions.size():
 			if _edge.z > 0.0: break

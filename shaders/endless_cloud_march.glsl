@@ -447,6 +447,7 @@ const int KIND_TOWER = 2;
 const int KIND_ROW = 3;
 const int KIND_WISP = 4;
 const int KIND_PUFF = 5;
+const int KIND_SWEEP = 6;
 
 
 float value_noise(vec2 g, uint salt) {
@@ -531,7 +532,18 @@ bool recipe_shape(ivec2 c, bool big, float cover, out Cloud k) {
 	if (lifed && k.life < (big && wx_on() ? 1e-6 : 0.01)) return false;
 	vec3 h = hash3(c, salt);
 	k.middle = (vec2(c) + 0.5 + JIT * (h.xy * 2.0 - 1.0)) * cell;
+	vec3 s = hash3(c, salt + 1u);
 	float gate = cluster_gate(k.middle);
+	bool sweeps = P.spare[2].w > 0.5;
+	bool streams = P.spare[2].w > 1.5;
+	if (sweeps && big && s.y >= FAIR_SHARE + TOWER_SHARE2 + ROW_SHARE + WISP_SHARE) {
+		float band = 0.35;
+		if (streams) {
+			float crosswind = k.middle.y - 510.0 * sin(k.middle.x / 1450.0);
+			band = 0.18 + 0.68 * sstep(-0.52, 0.75, cos(crosswind / 405.0));
+		}
+		gate = mix(gate, 1.0, band);
+	}
 	if (!big) gate = mix(0.02, 1.0, gate * gate);
 	float region = region_cover(k.middle);
 	float here = region * cover * (big ? BIG_COVER2 : SMALL_COVER2) * gate * (lifed ? LIFE_COVER : 1.0);
@@ -549,7 +561,6 @@ bool recipe_shape(ivec2 c, bool big, float cover, out Cloud k) {
 		}
 	}
 	if (h.z >= here && !by_weather) return false;
-	vec3 s = hash3(c, salt + 1u);
 	vec3 m = hash3(c, salt + 2u);
 	vec2 rr = big ? BIG_R2 : SMALL_R2;
 	k.r = cell * mix(rr.x, rr.y, pow(s.x, SIZE_SKEW));
@@ -609,7 +620,32 @@ bool recipe_shape(ivec2 c, bool big, float cover, out Cloud k) {
 			if (m.x < 0.34) k.kind = KIND_ROW;
 			else if (m.x > 0.66) k.kind = KIND_TOWER;
 		}
-		if (k.kind == KIND_ROW) {
+		bool keep_tower = streams && k.kind == KIND_TOWER && t3 > 0.68;
+		bool bank = sweeps && k.kind != KIND_WISP && (k.kind != KIND_MID || m.z < 0.82);
+		if (streams && bank) {
+			float turn = 0.35 * cos(k.middle.x / 1450.0) + 0.30 * (m.z - 0.5);
+			k.axis = vec2(cos(turn), sin(turn));
+			k.base = mix(225.0 + 65.0 * s.z, k.base, wp);
+		}
+		if (bank && !keep_tower) {
+			float crest = k.kind == KIND_TOWER ? 1.32 : 1.0;
+			k.kind = KIND_SWEEP;
+			nr = vec2(9.0); qb = vec2(0.56, 0.83);
+			if (streams) {
+				k.L = 1.98; k.W = 0.36; k.main_r = 0.71;
+				k.br = vec2(0.54, 0.71); k.hs = vec2(0.52, 1.01);
+				tall = vec2(0.48, 0.86) * crest; belly = vec2(0.14, 0.22);
+				k.r *= 3.15;
+			} else {
+				float turn = 0.34 + 0.46 * sin(k.middle.y / 2300.0) + 0.58 * (m.z - 0.5);
+				k.axis = vec2(cos(turn), sin(turn));
+				k.base += (80.0 + 78.0 * s.z) * (1.0 - wp);
+				k.L = 1.53; k.W = 0.44; k.main_r = 0.72;
+				k.br = vec2(0.41, 0.71); k.hs = vec2(0.61, 1.08);
+				tall = vec2(0.55, 0.93) * crest; belly = vec2(0.15, 0.25);
+				k.r *= 2.65;
+			}
+		} else if (k.kind == KIND_ROW) {
 			float turn = 0.42 + 0.37 * sin(k.middle.y / 2600.0) + 0.35 * (m.z - 0.5);
 			k.axis = vec2(cos(turn), sin(turn));
 			nr = vec2(8.0, 9.0); k.L = 1.68; k.W = 0.22; k.main_r = 0.54;
@@ -632,6 +668,10 @@ bool recipe_shape(ivec2 c, bool big, float cover, out Cloud k) {
 				nr = vec2(8.0, 9.0); k.L = 0.93; k.W = 0.69; k.main_r = 0.54;
 				k.br = vec2(0.36, 0.54); k.hs = vec2(0.48, 0.96);
 				tall = vec2(1.22, 1.78); belly = vec2(0.055, 0.11); qb = vec2(0.42, 0.65);
+				if (keep_tower) {
+					k.L = 1.24;
+					k.br = vec2(0.43, 0.58);
+				}
 				k.profile = 0.38;
 				k.r *= m.z > 0.74 ? 1.85 : 1.04;
 			}
@@ -659,7 +699,7 @@ bool recipe_shape(ivec2 c, bool big, float cover, out Cloud k) {
 	k.belly = mix(belly.x, belly.y, fract(m.y * 5.13 + s.x));
 	k.qb = mix(qb.x, qb.y, fract(m.z * 3.71 + h.x));
 	// Keep in sync with EndlessClouds._recipe for cloud entry and clearance.
-	if (sculpt_clouds() && k.kind != KIND_TOWER && k.kind != KIND_WISP) {
+	if (sculpt_clouds() && k.kind != KIND_SWEEP && k.kind != KIND_TOWER && k.kind != KIND_WISP) {
 		float growth = (1.0 - wp) * sstep(0.12, 0.94, h.y);
 		k.tall *= 1.0 + 0.57 * growth;
 		k.belly *= 1.0 - 0.3 * growth;
@@ -803,6 +843,19 @@ vec3 bubble_span(Cloud k, ivec2 c, uint salt, int i, vec2 f) {
 		lift = LIFT * 0.3 * fract(q.z * 9.17);
 	}
 	// Mirror EndlessClouds._bubble_span. Keep every offset inside L and W.
+	if (k.kind == KIND_SWEEP) {
+		lift *= 0.21;
+		if (i == 0) {
+			off = vec2(0.22 * k.L, -0.32 * k.W);
+			hs = 1.16;
+		} else {
+			float t = (float(i - 1) + 0.2 + 0.6 * q.x) / 8.0;
+			float x = 2.0 * t - 1.0;
+			off = vec2(x * k.L, (1.12 * x*x - 0.48 + 0.64 * (q.y - 0.5)) * k.W);
+			br *= 0.72 + 0.28 * sstep(0.0, 0.38, t);
+			hs *= 0.52 + 0.64 * sstep(0.03, 0.63, t);
+		}
+	}
 	if (offset_towers() && k.kind == KIND_TOWER) {
 		lift *= 0.14;
 		if (i == 0) {

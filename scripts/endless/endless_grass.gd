@@ -550,6 +550,11 @@ func setup(land_seed: int, ground_material: ShaderMaterial = null) -> void:
 			tier["grass_wind_study"] = true
 	_sets.grass["terrain_trial"] = terrain_materials
 	_sets.far["terrain_trial"] = terrain_materials
+	silver = float(world.flora_value("grass_silver",silver))
+	var washes: Dictionary = world.flora_value("turf_washes",{})
+	if not washes.is_empty():
+		for tier in [_sets.grass, _sets.far, _sets.ground]:
+			tier.merge(washes)
 	var stock := {"share":share,"tall":tall,"flowers":flowers}
 	share = float(world.flora_value("grass",share))
 	flowers = bool(world.flora_value("flowers",flowers))
@@ -2119,6 +2124,10 @@ static func grow_cell(land_seed: int, key: Vector2i, site_values: Dictionary, ri
 	# The agora's paving (agora_site.gd): no grass through its slabs.
 	if not got.has("agora"):
 		got.agora = true
+		if f.world.id == "stunt_park":
+			preload("res://scripts/endless/world/stunt_park/low_tide.gd").grass_off(got,x0,z0,n,PAD)
+			preload("res://scripts/endless/world/stunt_park/strand.gd").grass_off(got,x0,z0,n,PAD)
+			preload("res://scripts/endless/world/stunt_park/western_isles.gd").clear_track(got,x0,z0,n,PAD)
 		preload("res://scripts/endless/agora_site.gd").grass_off(got,land_seed,x0,z0,n,PAD)
 		# The street's way (street_site.gd), the same.
 		preload("res://scripts/endless/street_site.gd").grass_off(got,land_seed,x0,z0,n,PAD)

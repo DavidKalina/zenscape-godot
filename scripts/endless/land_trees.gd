@@ -608,6 +608,62 @@ func prime(at: Vector3) -> void:
 	stats.prime_ms = (Time.get_ticks_usec()-began)/1000.0
 	_planned_at = Vector3.INF
 
+## `prime` under the loading screen (scripts/endless/boot_steps.gd): the same
+## jobs on the workers, but a frame drawn while they run and the commits cut
+## into slices of about `slice_ms`, so the window never stands frozen. Only
+## with the native building; else the plain `prime`.
+func prime_drawn(at: Vector3, slice_ms := 60.0) -> void:
+	if not enabled: return
+	if native == null:
+		prime(at)
+		return
+	_eye = at
+	var began := Time.get_ticks_usec()
+	var probe: RefCounted = Field.new(seed) if not regional.is_empty() else null
+	var jobs: Array = []
+	for key: Vector2i in _wanted_blocks(at,MID.z):
+		if _blocks.has(key): continue
+		jobs.append(["b",key])
+	for key: Vector2i in _wanted_far(at,far_ring.z):
+		if _far.has(key): continue
+		if probe != null and _rect_distance(key.x*Plan.FAR_CELL,key.y*Plan.FAR_CELL,Plan.FAR_CELL,at) > PRIME_BAND_FAR and _in_band(probe,"f",key): continue
+		jobs.append(["f",key])
+	var ids: Array = []
+	var most := maxi(OS.get_processor_count()/2,2)
+	while not jobs.is_empty() or not ids.is_empty():
+		ids = ids.filter(func(id: int) -> bool:
+			if WorkerThreadPool.is_task_completed(id):
+				WorkerThreadPool.wait_for_task_completion(id)
+				return false
+			return true)
+		while ids.size() < most and not jobs.is_empty():
+			var j: Array = jobs.pop_front()
+			ids.append(WorkerThreadPool.add_task(_task.bind(j[0],j[1]),true))
+		await _commit_some(slice_ms)
+	while await _commit_some(slice_ms): pass
+	stats.prime_ms = (Time.get_ticks_usec()-began)/1000.0
+	_planned_at = Vector3.INF
+
+## Commits what the workers finished for up to `ms`, then draws a frame; true
+## while some were left.
+func _commit_some(ms: float) -> bool:
+	var t0 := Time.get_ticks_usec()
+	_lock.lock()
+	var done := _done.duplicate()
+	_done.clear()
+	_lock.unlock()
+	var i := 0
+	while i < done.size() and (Time.get_ticks_usec()-t0)/1000.0 < ms:
+		_commit(done[i])
+		i += 1
+	var left := done.slice(i)
+	if not left.is_empty():
+		_lock.lock()
+		_done = left+_done
+		_lock.unlock()
+	await RenderingServer.frame_post_draw
+	return not left.is_empty()
+
 ## Only the blocks within `reach` of `at` (enough for `inside` there, not
 ## the rings `prime` stands; a chosen ghost line's strip, scripts/endless/
 ## ghost_runin.gd), built on the workers without waiting: `near_begin` asks

@@ -74,12 +74,21 @@ func _setup() -> void:
 func ready() -> bool:
 	return _pipeline.is_valid()
 
-## The targets for a render of `whole` (on the render thread). New targets
-## are made and the textures repointed before the old ones go (as
-## cloud_volume_effect.gd: never blank a Texture2DRD a material holds).
-func _allocate(whole: Vector2i) -> void:
+## The render's internal size, before the frame is drawn (as
+## cloud_volume_effect.gd). Never from the callback: repointing a texture
+## drops the composite's uniform set until the next frame, so the composite
+## drew that frame without its uniforms on every step of the 3D scale.
+func resize(render_size: Vector2i) -> void:
+	var whole := render_size.max(Vector2i(4,4))
+	if whole == full_size: return
 	full_size = whole
 	size = Vector2i(ceili(whole.x/float(scale)),ceili(whole.y/float(scale)))
+	RenderingServer.call_on_render_thread(_allocate)
+
+## The targets at `size` (on the render thread). New targets are made and
+## the textures repointed before the old ones go (as cloud_volume_effect.gd:
+## never blank a Texture2DRD a material holds).
+func _allocate() -> void:
 	var old := [_light,_dist]
 	_light = _target(size,RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT)
 	_dist = _target(size,RenderingDevice.DATA_FORMAT_R32_SFLOAT)
@@ -117,8 +126,7 @@ func _render_callback(_type: int, data: RenderData) -> void:
 	var buffers: RenderSceneBuffersRD = data.get_render_scene_buffers()
 	if buffers == null: return
 	var whole := buffers.get_internal_size()
-	if whole.x < 4 or whole.y < 4: return
-	if whole != full_size or not _light.is_valid(): _allocate(whole)
+	if whole.x < 4 or whole.y < 4 or not _light.is_valid(): return
 	var depth := buffers.get_depth_layer(0,false)
 	if not depth.is_valid(): return
 	_rd.capture_timestamp("Valley mist")

@@ -598,6 +598,10 @@ var pause_menu: Control
 const NATIVE_3D := 0.75
 
 func _ready() -> void:
+	# Under the loading screen the build is cut into steps with a frame drawn
+	# between them (scripts/endless/boot_steps.gd); null headless, from a
+	# driver or a scene opened by path: straight through as before.
+	var boot := BootSteps.begin(self)
 	get_window().title = "Stunt Park"
 	# Which hands are on it, the pad's or the keyboard's (Pad `note`): the
 	# rumble and the prompts follow it.
@@ -609,6 +613,24 @@ func _ready() -> void:
 	# The graphics preset first: its flags lie under the command line's for
 	# everything below, its height under the render resolution.
 	GraphicsPreset.begin()
+	if WorldProfile.wanted_id() == "stunt_park":
+		const Args = preload("res://scripts/launch_args.gd")
+		Args.defaults.append_array(PackedStringArray([
+			"--split-coast","--cliff-geometry","--cliff-material","--coast-shelves",
+			"--coast-kit","--last-meadow","--drums","--no-ship","--bridge=0"]))
+		# The reduced basalt kit is the island default. Preserve the original
+		# geometry and lighting studies when an explicit comparison is requested.
+		var rock_args := Args.own_args()
+		var light_study := "--rock-light-original" in rock_args or "--rock-light-a" in rock_args or "--rock-light-b" in rock_args
+		var crag_study := "--crag-a" in rock_args or "--crag-b" in rock_args or "--crag-c" in rock_args or "--crag-d" in rock_args
+		if "--drums-e" in rock_args:
+			Args.defaults.append_array(PackedStringArray(["--crag-d","--drums-sculpt","--drums-bake"]))
+		elif "--drums-lite" in rock_args:
+			Args.defaults.append_array(PackedStringArray(["--crag-d","--drums-cut","--drums-transfer"]))
+		elif not light_study and not crag_study:
+			Args.defaults.append_array(PackedStringArray(["--crag-d","--crag-cut"]))
+		if not light_study:
+			Args.defaults.append_array(PackedStringArray(["--rock-light-a","--rock-light-b"]))
 	Engine.max_fps = GameSettings.frame_cap(GraphicsPreset.fps())
 	var rr := preload("res://scripts/render_resolution.gd")
 	rr.native_scale = NATIVE_3D
@@ -689,6 +711,7 @@ func _ready() -> void:
 	# The placed sites' clears after it (moved with their sites), made here
 	# on the main thread before the land's workers ask (placed_list.gd).
 	PlacedSites.PlacedList.clears(world)
+	if boot != null: await boot.step("the land's shape")
 	field = Field.new(seed,world)
 	# --split-near-start: the start moved out of the nearest split
 	# mountain's lower mouth, heading in (scripts/endless/split_sites.gd).
@@ -744,6 +767,7 @@ func _ready() -> void:
 	if not spots.is_empty():
 		_start = spots[0].at
 		_heading = float(spots[0].heading)
+	if boot != null: await boot.step("the sky and the sea")
 	if EndlessLook.wanted():
 		look = EndlessLook.new()
 		add_child(look)
@@ -785,6 +809,7 @@ func _ready() -> void:
 	else:
 		_build_light()
 		_build_sea()
+	if boot != null: await boot.step("the land")
 	land = LandStream.new()
 	land.name = "Land"
 	add_child(land)
@@ -820,7 +845,7 @@ func _ready() -> void:
 		tunnels.clouds = look.clouds
 		if look.water != null:
 			tunnels.sea = look.water.material
-			look.water.set_edge(field.edge())
+			look.water.set_edge(field.edge(),field.isles())
 			if look.water._surge_edge.z > 0.0 and SurgeSpray.wanted():
 				spray = SurgeSpray.new()
 				add_child(spray)
@@ -868,6 +893,7 @@ func _ready() -> void:
 		ghost_lines = GhostLines.new()
 		add_child(ghost_lines)
 		ghost_lines.setup(self)
+	if boot != null: await boot.step("the grass")
 	if look != null:
 		grass = EndlessGrass.new()
 		grass.setup(seed,look.ground)
@@ -912,15 +938,21 @@ func _ready() -> void:
 	# The land round the start first, so it starts over ground that stands.
 	var eye := Vector3(_start.x,_start_height(),_start.y)
 	camera.global_position = eye
+	if boot != null: await boot.step("the ground round you")
 	var took: float = land.prime(eye)
+	if boot != null: await boot.step("the arches")
 	arches.prime(eye)
+	if boot != null: await boot.step("the rocks")
 	rocks.prime(eye)
 	if towers != null: towers.prime(eye)
+	if boot != null: await boot.step("the ruins")
 	halls.prime(eye)
 	tunnels.prime(eye)
 	ice.prime(eye)
 	placed.prime(eye)
-	trees.prime(eye)
+	if boot != null: await boot.step("the trees")
+	if boot != null: await trees.prime_drawn(eye)
+	else: trees.prime(eye)
 	debris = FlightDebris.new()
 	debris.name = "Debris"
 	add_child(debris)
@@ -967,6 +999,7 @@ func _ready() -> void:
 	parry = Parry.new()
 	add_child(parry)
 	parry.setup(self)
+	if boot != null: await boot.step("the plane")
 	if bush_plane and world.id == "three_regions" and field.pieces() != null:
 		crossing = preload("res://scripts/endless/stunt_crossing.gd").new()
 		add_child(crossing)
@@ -1044,6 +1077,7 @@ func _ready() -> void:
 		doors = HallDoors.new()
 		add_child(doors)
 		doors.setup(self,_start,_heading,seed)
+	if boot != null: await boot.step("the finds")
 	if Finds.wanted(seed):
 		way = preload("res://scripts/endless/way_towers.gd").new()
 		way.name = "WayTowers"
@@ -1070,7 +1104,9 @@ func _ready() -> void:
 		spindrift = PeakSpindrift.new()
 		add_child(spindrift)
 		spindrift.setup(self,peak,Callable(field,"height"),towers,seed,Field.SEA_Y)
+	if boot != null: await boot.step("the meadow")
 	if grass != null and grass.enabled: grass.prime(camera.global_position,-camera.global_basis.z)
+	if boot != null: boot.finish()
 	walk_ready = true
 	print("endless flight: seed %d, the land stood in %.2f s (%d chunks)%s" % [seed,took,int(land.counts().standing),"" if world.id == WorldProfile.PLAYS else ", world "+str(world.id)])
 	if stage == null and get_tree().current_scene == self and DisplayServer.get_name() != "headless": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

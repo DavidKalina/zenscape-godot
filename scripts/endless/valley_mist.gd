@@ -177,8 +177,19 @@ func setup(land_seed: int, world: RefCounted, game: Node) -> void:
 	_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_quad.visible = false
 	add_child(_quad)
+	RenderingServer.frame_pre_draw.connect(_before_draw)
+
+## The march's size follows the render's, after everything that may set the
+## 3D scale this frame (dynamic_resolution.gd, the settings, the window).
+func _before_draw() -> void:
+	if not _effect.active or _camera == null or not is_instance_valid(_camera) or not _camera.is_inside_tree(): return
+	var viewport := _camera.get_viewport()
+	var whole: Vector2i = viewport.get("size")
+	# Cut, not rounded, as the renderer takes it.
+	_effect.resize(Vector2i(Vector2(whole)*viewport.scaling_3d_scale))
 
 func _exit_tree() -> void:
+	if RenderingServer.frame_pre_draw.is_connected(_before_draw): RenderingServer.frame_pre_draw.disconnect(_before_draw)
 	if _task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_task)
 		_task = -1

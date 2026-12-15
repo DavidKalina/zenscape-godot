@@ -35,6 +35,23 @@ func drive() -> void:
 	for j in nz:
 		for i in nx:
 			hs[i+j*nx] = float(f.height(box[0]+i*step,box[1]+j*step))
+	# The Skylight roof spans water. Include the same surface the
+	# aircraft can land on, leaving the central opening clear.
+	if study.world.id == "stunt_park":
+		var roof: Node3D = study.placed.node_of("park/skylight")
+		if roof != null:
+			var solid: Dictionary = roof.get_meta("solid")
+			var centre := roof.position
+			for j in nz:
+				var z := box[1]+j*step-centre.z
+				if absf(z)>solid.reach: continue
+				for i in nx:
+					var x := box[0]+i*step-centre.x
+					if absf(x)>solid.reach: continue
+					var intervals := []
+					preload("res://scripts/endless/box_solid.gd").stretches(solid.g,x,z,0,centre.y,intervals)
+					for span: Vector2 in intervals:
+						hs[i+j*nx] = maxf(hs[i+j*nx],span.y)
 	_plans()
 	_landforms()
 	_peak()

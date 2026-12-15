@@ -39,6 +39,12 @@ func _init() -> void:
 			{"kind":"pink","heart":1.0,"feather":10.0,"spine":[Vector3(1340,4044,18),Vector3(1418,4060,9)]},
 			{"kind":"buttercup","heart":1.14,"feather":17.0,"spine":[Vector3(1312,3972,28),Vector3(1420,4015,15)]},
 		]
+		if "--last-meadow" in LaunchArgs.user_args():
+			paint.sea["shell_bay"] = Vector3(2060.0,6495.0,255.0)
+			flora["flower_fields"].append_array([
+				{"kind":"pink","heart":1.0,"keep":0.55,"feather":5.0,"spine":[Vector3(2095,6222,5),Vector3(2040,6226,6)]},
+				{"kind":"buttercup","heart":1.14,"keep":0.58,"feather":6.0,"spine":[Vector3(2071,6215,4),Vector3(2036,6217,7)]},
+			])
 		land["snow"] = 260.0
 		paint["alpine_lift"] = 120.0
 		(paint.ground as Dictionary).merge({"alpine_lift":120.0,"turf_high":Vector2(156,178),

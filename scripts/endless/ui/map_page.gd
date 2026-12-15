@@ -91,6 +91,19 @@ var zoom := 1.0
 var _zoom_to := 1.0
 var _tex: Texture2D
 var _land := false
+var _park := false
+const PARK_BOX := Rect2(-1800,-100,13600,8000)
+const PARK_PICTURE := "res://assets/ui/map/land_stunt_park.png"
+const PARK_PLACES := [
+	{"name":"The Skylight","neighbour":Vector2(1650,1230),"kind":"coast","glyph":"arch","at":Vector2(1500,1400)},
+	{"name":"The Broken Crown","kind":"coast","glyph":"arch","at":Vector2(1650,1230)},
+	{"name":"The Fold","kind":"coast","glyph":"peak","at":Vector2(2550,2260)},
+	{"name":"The Drums","kind":"coast","glyph":"peak","at":Vector2(950,1300)},
+	{"name":"The Split Headland","kind":"coast","glyph":"arch","at":Vector2(1460,3900)},
+	{"name":"The Keep at Low Tide","kind":"coast","glyph":"ruin","at":Vector2(2600,6960)},
+	{"name":"The Last Meadow","kind":"coast","glyph":"ruin","at":Vector2(2070,6220)},
+	{"name":"The Strand","kind":"coast","glyph":"ruin","at":Vector2(3422,4220)},
+]
 var _places: Array = []
 var _finds: Array = []
 var _view: Control
@@ -145,7 +158,7 @@ func open_map() -> void:
 	game.overlay = self
 	_build()
 	_layout()
-	zoom = _fit()*ZOOM_OPEN
+	zoom = _fit()*(1.0 if _park else ZOOM_OPEN)
 	_zoom_to = zoom
 	centre = _clamp(plane_at())
 	_age = 0.0
@@ -180,9 +193,12 @@ func _build() -> void:
 	# wilderness there).
 	var world: RefCounted = game.get("world")
 	var world_id := str(world.at(Land.START.x,Land.START.y).id) if world != null else ""
-	_land = land_seed == Land.SEED and world_id == Land.WORLD
-	if _land and _tex == null: _tex = load(Land.PICTURE)
-	_places = places(game) if _land else []
+	_park = land_seed == 1 and world_id == "stunt_park"
+	_land = _park or (land_seed == Land.SEED and world_id == Land.WORLD)
+	if _land:
+		var picture := PARK_PICTURE if _park else Land.PICTURE
+		if _tex == null or _tex.resource_path != picture: _tex = load(picture)
+	_places = PARK_PLACES if _park else (places(game) if _land else [])
 	survey = not _land and _is_survey()
 	if survey:
 		_land_survey()
@@ -327,11 +343,13 @@ func _heading() -> float:
 
 ## The mapped box: the picture's, else a box of the same size round the start.
 func box() -> Rect2:
+	if _park: return PARK_BOX
 	if _land: return Land.BOX
 	if survey: return Survey.BOX
 	return Rect2(_start()-Land.BOX.size*0.5,Land.BOX.size)
 
 func _start() -> Vector2:
+	if _park: return game._start
 	if _land: return Land.START
 	if survey: return Survey.START
 	var s: Variant = game.get("_start")
@@ -489,7 +507,7 @@ func _draw() -> void:
 	var r := _sheet()
 	Kit.slip(self,r,k,a)
 	Kit.head(self,r,r.position.y+8.0*k,k,"Map",30.0,0.0,Kit.VALUE_PAD+150.0,a)
-	var where := "Wilderness" if _land else ("Nahanni" if survey else "Uncharted")
+	var where := "Stunt Park" if _park else ("Wilderness" if _land else ("Nahanni" if survey else "Uncharted"))
 	Kit.text(self,Kit.MED,where.to_upper(),Vector2(r.end.x-Kit.VALUE_PAD*k-10.0*k,r.position.y+23.0*k),10.5,k,0.2,Kit.DIM,1.0,a)
 	# The frame: a fine double rule round the map, as a printed sheet's.
 	var f := _frame()
@@ -609,6 +627,17 @@ func _draw_line(v: Control, line: Array, k: float) -> void:
 			v.draw_line(a.lerp(b,t/run),a.lerp(b,minf(t+dash,run)/run),Color(Kit.INK,0.75),maxf(1.6*k,1.0),true)
 			t += dash*1.8
 
+# Separate the two adjacent cliff markers at chart scale. At flight
+# scale the marks return to their exact positions.
+func _place_mark(p: Dictionary,k: float) -> Vector2:
+	var at := to_screen(p.at)
+	if p.has("neighbour"):
+		var other := to_screen(p.neighbour)
+		var offset := at-other
+		var gap := (MARK_D+2.0*RIM+2.0)*k
+		if offset.length()<gap: return other+offset.normalized()*gap
+	return at
+
 func _draw_places(v: Control, k: float) -> void:
 	var taken: Array[Rect2] = []
 	if not old_marks:
@@ -619,7 +648,7 @@ func _draw_places(v: Control, k: float) -> void:
 	# The Peak's name first, then the rest by kind.
 	order.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return _rank(p) < _rank(q))
 	for p: Dictionary in order:
-		var at := to_screen(p.at)
+		var at := _place_mark(p,k)
 		if not old_marks:
 			var d := _mark_d(p)
 			if d > 0.0:
@@ -645,7 +674,7 @@ func _draw_places(v: Control, k: float) -> void:
 		if not pinned(): taken.append(_mark_rect(to_screen(plane_at()),PLANE_D*0.8,k))
 		order.push_front({"name":"Start","kind":"start","at":_start()})
 	for p: Dictionary in order:
-		var at := to_screen(p.at)
+		var at := _place_mark(p,k)
 		var kind := str(p.kind)
 		var px := 11.0
 		var face := Kit.MED
