@@ -36,18 +36,18 @@ vec3 split_cliff(vec3 p, vec3 n, float fp, vec3 sun, out vec3 bumped) {
 	// Let broad planes read even in cast shadow. Keep small strokes in
 	// the same hue family as their bed.
 	float light = smoothstep(-0.25, 0.74, dot(face, sun));
-	vec3 stone = mix(zs_cool(vec3(0.19, 0.20, 0.235), rock_follow),
-		zs_warm(vec3(0.39, 0.284, 0.205), rock_follow), light);
+	vec3 stone = mix(zs_cool(vec3(0.225, 0.243, 0.278), rock_follow),
+		zs_warm(vec3(0.46, 0.305, 0.188), rock_follow), light);
 	stone *= mix(vec3(0.76, 0.83, 0.92), vec3(1.22, 1.12, 1.01), shelf.x);
-	stone *= 0.95 + 0.5 * face.y + (pillar.z - 0.5) * 0.43;
-	stone *= 1.0 - 0.54 * groove + medium * (0.18 * rim - 0.37 * crack);
+	stone *= 1.0 + 0.56 * face.y + (pillar.z - 0.5) * 0.43;
+	stone *= 1.0 - 0.45 * groove + medium * (0.18 * rim - 0.32 * crack);
 	// Alternating mineral layers, broken by chips and finer dry marks.
 	float layer = er_tnoise(q / vec3(11.0, 1.9, 11.0));
-	stone *= mix(vec3(0.70, 0.76, 0.84), vec3(1.23, 1.13, 1.01),
+	stone *= mix(vec3(0.82, 0.86, 0.91), vec3(1.16, 1.09, 1.02),
 		smoothstep(0.27, 0.68, layer + chip * 0.35));
 	float brush = er_tnoise(q / vec3(1.35, 0.30, 1.35));
 	float fleck = er_tnoise(p / 0.19);
 	stone *= 1.0 + fine * ((flake.z - 0.5) * 0.30 + chip * 0.26)
-		+ er_keep(0.45, fp) * (smoothstep(0.41, 0.61, brush + 0.45 * (fleck - 0.5)) - 0.5) * 0.37;
+		+ er_keep(0.45, fp) * (smoothstep(0.41, 0.61, brush + 0.45 * (fleck - 0.5)) - 0.5) * 0.22;
 	return stone;
 }

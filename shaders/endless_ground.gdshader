@@ -1737,17 +1737,21 @@ void fragment() {
 		if (cliff < 1.0) {
 			rock = er_rock_shaped(bed_p, n, fp3, zs_sun_direction, moss_grass * 0.85, land_carve, rock_shape_in, 1.0 - smoothstep(ROCK_EASE.x, ROCK_EASE.y, distance(p, CAMERA_POSITION_WORLD)), simple, lit_n, rock_glow);
 		}
+		// Its bounce glow at the sky fill's strength (ER_REF_FILL its luma at
+		// the reference light), so it eases with the fill.
+		float fill_level = clamp(luma(zs_hemi_sky) * zs_hemi_energy / ER_REF_FILL, 0.25, 2.0);
+		rock_glow *= mix(1.0, fill_level, clamp(rock_follow * zs_light_follow, 0.0, 1.0));
 		if (cliff > 0.0) {
 			vec3 cliff_n;
 			vec3 stone = split_cliff(p, n, fp3, zs_sun_direction, cliff_n);
 			rock = mix(rock, stone, cliff);
 			lit_n = normalize(mix(lit_n, cliff_n, cliff));
-			rock_glow *= 1.0 - cliff;
+			// Cool bounce in the lee of the sound. Use the live sky so
+			// the fill dies away at dusk and stays dark in the joints.
+			float lee = 1.0 - smoothstep(-0.25, 0.48, dot(cliff_n, zs_sun_direction));
+			vec3 bounce = stone * zs_hemi_sky * zs_hemi_energy / PI;
+			rock_glow = mix(rock_glow, bounce * vec3(0.56, 0.80, 1.06) * lee, cliff);
 		}
-		// Its bounce glow at the sky fill's strength (ER_REF_FILL its luma at
-		// the reference light), so it eases with the fill.
-		float fill_level = clamp(luma(zs_hemi_sky) * zs_hemi_energy / ER_REF_FILL, 0.25, 2.0);
-		rock_glow *= mix(1.0, fill_level, clamp(rock_follow * zs_light_follow, 0.0, 1.0));
 		lit_n = normalize(mix(n, lit_n, rocky * (1.0 - pk_scree)));
 	}
 	rock = hued(rock, rock_hue) * rock_tint * pow(PEAK_BASALT_TINT, vec3(pk_dark));
