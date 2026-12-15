@@ -44,3 +44,16 @@ campfire ring and bonfire effect. Two trail runners wave on approach.
 Headless smoke passed 400 frames. Verified the approach, clearance, both
 waves, night lighting and daytime fade, and reviewed both rendered passes.
 No known broken tests. Full suite unrun.
+
+## The Needle
+
+Fly through a main aqueduct arch at speed, then land and stop anywhere
+to earn one fan. Breach the cracked wall after the arch before stopping
+to reach three. U is optional. The original runner stays on the bridge.
+The pilot book tracks earned spectators in needle_fans and total fans in
+fans. The first challenge is specific to this bridge. HUD hints show it.
+
+Headless smoke passed. Checked free flight, crashes, marked landing,
+retry, pilot reload and upgrading from one fan to three. Reviewed the
+approach, breach, stop and returning crowd. No known broken tests.
+Full suite unrun.

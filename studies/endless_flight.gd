@@ -1657,6 +1657,8 @@ func tick(delta: float) -> void:
 	FrameLog.mark(&"figure")
 	_events = events
 	tallies.step(delta,self,events)
+	if crossing != null and replay == null:
+		crossing.needle.step(delta,plane.position,events,tallies.landed)
 	if freestyle != null and freestyle.active: freestyle.step(delta,events)
 	FrameLog.mark(&"tallies")
 	summary.step(delta)

@@ -11,6 +11,7 @@ const Hud = preload("res://scripts/endless/ui/flight_hud.gd")
 const Pad = preload("res://scripts/pad.gd")
 const WALL := Vector3(-537,-19,7360)
 const PANEL := AABB(Vector3(-556,-31,7357),Vector3(38,74,6))
+var needle := preload("res://scripts/endless/needle.gd").new()
 var camp := preload("res://scripts/endless/lake_camp.gd").new()
 var visitors := Node3D.new()
 var decks: Array[AABB] = []
@@ -24,9 +25,10 @@ var _prompted := false
 
 func setup(host: Node3D) -> void:
 	game = host
-	_arcade(Vector3(-705,69,7500),8,48.0,96.0,6)
+	_arcade(needle.BRIDGE,8,48.0,96.0,6)
 	add_child(visitors)
 	Visitor.gather(visitors)
+	needle.setup(game.book,visitors)
 	add_child(camp)
 	camp.setup(game.field)
 	_arcade(Vector3(-561,57,7360),1,48.0,84.0)
@@ -124,10 +126,12 @@ func crossed(a: Vector3, b: Vector3) -> Dictionary:
 		var q := a.lerp(b,(at.z-a.z)/(b.z-a.z))
 		var room := float(gate.half)-absf(q.x-at.x)
 		if room <= 0.0 or q.y > at.y-float(gate.spring): continue
+		if at.z == needle.BRIDGE.z: needle.thread()
 		return {"name":"bay/%s"%at,"room":room,"half":gate.half}
 	return {}
 
 func reset() -> void:
+	needle.reset()
 	wall.show()
 	_prompted = false
 	_age = 2.0
