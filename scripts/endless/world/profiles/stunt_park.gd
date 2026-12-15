@@ -15,9 +15,9 @@ func _init() -> void:
 	paint["alpine_lift"] = 180.0
 	(paint.ground as Dictionary).merge({"alpine_lift":180.0,"turf_high":Vector2(215,245),
 		"alpine_stone":Vector2(240,285),"summit_snow":Vector2(255,290)},true)
-	flora["grass_tall"] = 2.6
+	flora["grass_tall"] = 3.2
 	flora["grass"] = 1.25
-	flora["grass_silver"] = 0.36
+	flora["grass_silver"] = 0.6
 	paint["meadow_tint"] = Vector3(0.98,0.16,0.85)
 	# XZ centre and reciprocal reach in metres. Use the same washes
 	# at every grass distance, fading out before the eastern mainland.
