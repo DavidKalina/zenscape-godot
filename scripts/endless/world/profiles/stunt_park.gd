@@ -4,6 +4,9 @@ extends "res://scripts/endless/world/profiles/wilderness.gd"
 func _init() -> void:
 	super()
 	id = "stunt_park"
+	if "--old-isles-grass" not in LaunchArgs.user_args():
+		paint.ground["isles_sward"] = true
+		paint.ground["isles_strokes"] = load("res://assets/textures/isles_sward.png")
 	title = "Stunt Park"
 	paint.sea["shell_bay"] = Vector3(2365,6730,633)
 	paint.ground["shell_bay"] = paint.sea.shell_bay
