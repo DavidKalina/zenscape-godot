@@ -8,13 +8,17 @@ const COLORS := ["ce3828","e9ab30","197978","f4dea6","9d3857","355c8d"]
 const ROPE := Color("be8a4d")
 
 func setup(kind: String, wind: Vector2) -> void:
-	var line := kind != "posts"
+	var sock := kind == "sock"
+	var line := kind in ["line","bunting"]
 	var direction := wind.normalized() if not wind.is_zero_approx() else Vector2.RIGHT
 	var frame := SurfaceTool.new()
 	var flags := SurfaceTool.new()
 	frame.begin(Mesh.PRIMITIVE_TRIANGLES)
 	flags.begin(Mesh.PRIMITIVE_TRIANGLES)
-	if kind != "bunting":
+	if sock:
+		_post(frame,0,false)
+		_sock(frame,flags,direction)
+	elif kind != "bunting":
 		for side in [-1,1]:
 			_post(frame,side,line)
 	if line:
@@ -24,7 +28,7 @@ func setup(kind: String, wind: Vector2) -> void:
 		_tube(frame,path,0.15,ROPE,8)
 		for i in 15:
 			_panel(flags,i,true,direction)
-	else:
+	elif not sock:
 		for i in 2:
 			_panel(flags,i,false,direction)
 	var wood := StandardMaterial3D.new()
@@ -35,6 +39,7 @@ func setup(kind: String, wind: Vector2) -> void:
 	var dye := ShaderMaterial.new()
 	dye.shader = CLOTH
 	dye.set_shader_parameter("line",line)
+	dye.set_shader_parameter("sock",sock)
 	dye.set_shader_parameter("wind",direction)
 	_add(flags,dye).extra_cull_margin = 4.0
 
@@ -101,6 +106,37 @@ func _tube(st: SurfaceTool, path: PackedVector3Array, radius: float, color: Colo
 				for p in [prev[k],ring[k],ring[i],prev[k],ring[i],prev[i]]:
 					st.add_vertex(p)
 		prev = ring
+
+# Three bridle cords hold the open hoop. Keep the sleeve hollow at both ends.
+func _sock(frame: SurfaceTool, cloth: SurfaceTool, wind: Vector2) -> void:
+	var axis := Vector3(wind.x,0,wind.y)
+	var across := axis.cross(Vector3.UP)
+	var swivel := Vector3.UP*TIE
+	var mouth := swivel+axis*3.2
+	var rim := PackedVector3Array()
+	const SIDES := 24
+	const ROWS := 40
+	for k in SIDES+1:
+		var a := TAU*k/SIDES
+		var point := mouth+2.25*(Vector3.UP*cos(a)+across*sin(a))
+		rim.append(point)
+		if k%8 == 0 and k<SIDES:
+			_tube(frame,PackedVector3Array([swivel,point]),0.085,ROPE,6)
+	_tube(frame,rim,0.14,ROPE,8)
+	for j in ROWS+1:
+		var u := float(j)/ROWS
+		for k in SIDES+1:
+			var v := float(k)/SIDES
+			var p := mouth+axis*(u*16.0)+(rim[k]-mouth)*(1.0-0.62*u)
+			p.y -= 2.2*u*u
+			cloth.set_uv(Vector2(u,v))
+			cloth.set_color(Color("e63e22").srgb_to_linear())
+			cloth.add_vertex(p)
+			if j>0 and k>0:
+				var b := j*(SIDES+1)+k
+				var a := b-SIDES-1
+				for i in [a-1,b-1,b,a-1,b,a]:
+					cloth.add_index(i)
 
 func _panel(st: SurfaceTool, index: int, line: bool, wind: Vector2) -> void:
 	var columns := 8 if line else 44
