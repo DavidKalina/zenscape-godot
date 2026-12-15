@@ -30,6 +30,7 @@ render_mode blend_mix, depth_draw_always, cull_back, unshaded, shadows_disabled;
 #include "res://shaders/reference_tonemap.gdshaderinc"
 #include "res://shaders/reference_lake_lighting.gdshaderinc"
 #include "res://shaders/reference_lake_glint.gdshaderinc"
+#include "res://shaders/water_shimmer.gdshaderinc"
 #include "res://shaders/cloud_volume_shadow.gdshaderinc"
 // The sun's glint turns with the sun's hue (light_leans).
 #include "res://shaders/light_leans.gdshaderinc"
@@ -1447,6 +1448,30 @@ void fragment() {
 	} else {
 		detail = zs_chop(rest_xz, t, air, footprint, chop_rough);
 	}
+	// Short crossing sets break up the rounded residual chop in sheltered
+	// water. The broader swell, wakes and buoyancy keep their own motion.
+	// The outer channel has only partial shelter. Let the wind catch it
+	// before the full swell dies away, then fade before crests alias.
+	float ripple_band = smoothstep(0.015, 0.28, still) * (1.0 - smoothstep(0.035, 0.16, footprint)) * clamp(air * 1.6, 0.0, 1.0);
+	if (ripple_band > 0.001) {
+		vec2 wind = zs_wind_direction;
+		vec2 crosswind = vec2(-wind.y, wind.x);
+		vec2 q = vec2(dot(rest_xz,wind), dot(rest_xz,crosswind));
+		// Let neighbouring crests bend and end at different places.
+		vec2 drift = q - vec2(0.74, 0.12) * t;
+		float bend = zs_noise_exact(drift * vec2(0.68, 1.13)) - 0.5;
+		float split = zs_noise_exact(drift.yx * vec2(1.95, 1.31) + 9.5) - 0.5;
+		float packet = smoothstep(-0.45, 0.45, bend + 0.35 * sin(q.x * 0.87 + q.y * 1.34 - 1.2 * t));
+		float a = q.x * 5.4 - 7.2 * t + 4.5 * bend + 1.6 * sin(q.y * 1.35 - t * 0.83);
+		float b = q.x * 9.8 + q.y * 4.6 - 10.2 * t + 4.0 * split + 1.4 * cos(q.y * 2.58 + t * 0.36);
+		float c = q.x * 16.2 - q.y * 7.3 - 13.1 * t + 4.0 * bend - 3.5 * split;
+		vec2 crests = wind * sin(a) * (1.0 + 0.62 * cos(a)) * (0.25 + packet)
+			+ (wind + 0.47 * crosswind) * sin(b) * (1.0 + 0.52 * cos(b)) * (1.15 - packet)
+			+ (wind - 0.45 * crosswind) * sin(c) * 0.42 * (1.0 - smoothstep(0.018, 0.075, footprint));
+		// These are resolved wave faces. The finer chop is filtered
+		// separately for the sky, the reflected bank and the sun path.
+		slope += crests * 0.098 * ripple_band;
+	}
 	vec2 wake_slope;
 	float stirred;
 	float zs_burrow_foam;
@@ -1467,6 +1492,8 @@ void fragment() {
 	}
 	float rain_on = zs_rain_on_water(rest_xz); // weather lane rain
 	slope += zs_rain_pocks(rest_xz, rain_on, footprint, t);
+	vec2 cap = zs_capillary(detail_b, rest_xz, zs_wind_direction * 0.14, t, dFdx(rest_xz), dFdy(rest_xz));
+	slope += water_shimmer * cap * min(air,1.0) * (1.0 - smoothstep(0.016,0.09,footprint));
 	vec3 normal = normalize(vec3(-(slope.x + detail.x + wake_slope.x), 1.0, -(slope.y + detail.y + wake_slope.y)));
 	// A calmer normal for the sky's mirror, so the reflection reads as one
 	// rippled image rather than noise.
@@ -1569,6 +1596,27 @@ void fragment() {
 	// shape, its sides and belly going to the water's colour as they go down.
 	seen = mix(seen, swim_see * exp(-bed_depth / swim_clear) * swim_seen.y, swim_hit);
 	vec3 bed = textureLod(sea_screen, uv, 0.0).rgb;
+	// On the sheltered sand, use the refracted hit so the grains stay
+	// on the bed as the eye moves. Leave fish and the river's own bed alone.
+	float sand = smoothstep(0.01, 0.2, still) * (1.0 - on_mouth) * (1.0 - swim_hit)
+		* smoothstep(0.025, 0.28, bed_depth) * (1.0 - smoothstep(1.6, 4.5, bed_depth))
+		* (1.0 - smoothstep(0.012, 0.06, footprint));
+	if (sand > 0.001 && depth > 0.0) {
+		vec2 bottom = receiver.xz;
+		float silt = zs_noise_exact(bottom * 1.23) * 0.65 + zs_noise_exact(bottom * 4.7) * 0.35;
+		float grit = zs_noise_exact(bottom * 16.0) - 0.5;
+		bed *= 1.0 + sand * (vec3(1.0, 0.81, 0.59) * (silt - 0.55)
+			+ grit * 0.41 * (1.0 - smoothstep(0.009, 0.03, footprint)));
+
+		// Two drifting wave trains focus sunlight in broken arcs.
+		vec2 q = bottom + zs_sun_direction.xz * bed_depth * 0.52;
+		float a = zs_noise_exact(q * 2.4 - zs_wind_direction * t * 0.58);
+		float b = zs_noise_exact(q.yx * 3.1 + vec2(0.23, -0.36) * t);
+		float arc = 1.0 - smoothstep(0.012, 0.122, abs(a + b * 0.52 - 0.76));
+		float beam = smoothstep(0.05, 0.34, zs_sun_direction.y) * zs_celestial_clear;
+		float focus = arc * smoothstep(0.15, 0.64, b);
+		bed *= 1.0 + vec3(1.0, 0.94, 0.74) * sand * beam * (1.65 * focus - 0.12);
+	}
 	if (debug_view == 16) bed = vec3(0.1, 0.12, 0.1);
 
 	float low = low_sun.x > 0.0 ? 1.0 - smoothstep(low_sun.y, low_sun.z, zs_key_direction.y) : 0.0;
@@ -1845,6 +1893,8 @@ void fragment() {
 		spark = smoothstep(spark_edge, spark_edge + (1.0 - spark_edge) * 0.35, spark_dot);
 	}
 	spark *= smoothstep(0.85, 0.97, dot(reflect(-eye, calm), sun));
+	float flicker = zs_water_shimmer(rest_xz,eye,spark_normal,sun,t,footprint);
+	spark = mix(spark, 0.84 * spark + 1.65 * flicker * (1.0 - rain_on), water_shimmer);
 	spark *= glitter * zs_celestial_clear * sunlight * (1.0 - shaded) * (1.0 - foamed);
 	// The body: thin crests the sun shines through, glowing green-turquoise
 	// when the eye looks toward it (strongest on the faces turned this way).
@@ -1870,7 +1920,7 @@ void fragment() {
 	// (On the surge's great backs the mirror is the chop's only show: keep it.)
 	float mirror_weight = fresnel * (1.0 - foamed) * (1.0 - clamp(glow, 0.0, 0.6) * mix(1.0, 0.3, surge_share));
 	vec3 display_color = mix(zs_scene_to_display(lit), reflection, mirror_weight);
-	display_color = mix(display_color, path.rgb, path.a * (1.0 - foamed));
+	display_color = mix(display_color, path.rgb, (1.0 - 0.26 * water_shimmer) * path.a * (1.0 - foamed));
 	vec3 warm = zs_glint(mix(vec3(1.0, 0.62, 0.35), vec3(1.0, 0.98, 0.9), smoothstep(0.02, 0.5, sun.y)));
 	display_color = mix(display_color, warm, clamp(spark, 0.0, 1.0));
 	display_color = zs_rain_beaten(display_color, reflection * 0.5 + vec3(0.45), rest_xz, rain_on, footprint, t); // weather lane rain
