@@ -24,6 +24,7 @@ extends Node3D
 ## built.
 
 const Field = preload("res://scripts/endless/land_field.gd")
+const Drums = preload("res://scripts/endless/rocks/drums.gd")
 const Plan = preload("res://scripts/endless/rocks/rock_plan.gd")
 const Build = preload("res://scripts/endless/rocks/rock_build.gd")
 const LandHalls = preload("res://scripts/endless/land_halls.gd")
@@ -254,6 +255,9 @@ func _build_cell(key: Vector2i, field: RefCounted) -> Dictionary:
 	var specs := Plan.plan(field,key.x,key.y,densities)
 	var isles: RefCounted = field.isles()
 	if isles != null and densities.get("boulders",0.0) > 0.0:
+		var drums: Vector2 = isles.centre("coast/drums")
+		if drums != Vector2.INF and Plan.cell_of(drums.x,drums.y) == key:
+			specs.append_array(Drums.banks(isles,drums))
 		var meadow: Vector2 = isles.centre("coast/meadow")
 		if meadow != Vector2.INF and Plan.cell_of(meadow.x,meadow.y) == key:
 			const MeadowKit = preload("res://scripts/endless/rocks/coast_kit.gd")
@@ -324,7 +328,10 @@ func _commit_one(done: Dictionary) -> void:
 		var node := Node3D.new()
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,b.arrays,[],b.lods if lod else {},RockShape.format(b.arrays))
-		mesh.surface_set_material(0,ice if spec.has("ice") and ice != null else (bare if bool(spec.get("bare",false)) else material))
+		var surface := ice if spec.has("ice") and ice != null else (bare if bool(spec.get("bare",false)) else material)
+		if spec.get("mesher") == Drums and material is ShaderMaterial:
+			surface = Drums.turf(material)
+		mesh.surface_set_material(0,surface)
 		var mi := MeshInstance3D.new()
 		mi.name = "Mesh"
 		mi.mesh = mesh
@@ -418,6 +425,9 @@ static func _in_ring(s: Dictionary, k: int, q: Vector2, pad: float) -> float:
 static func _dome(s: Dictionary, q: Vector2, g: float) -> float:
 	var last := int(s.rings)-1
 	var dome := maxf(0.0,float(s.top)-(float(s.y0)+last*float(s.dy)))
+	if s.has("pitch"):
+		var pitch: Vector3 = s.pitch
+		return clampf(q.x*pitch.x+q.y*pitch.z+pitch.y,0.0,dome)
 	var c: PackedVector2Array = s.c
 	return dome*clampf(g/maxf(0.01,g+q.distance_to(c[last])),0.0,1.0)
 
