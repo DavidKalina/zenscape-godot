@@ -20,9 +20,21 @@ extends RefCounted
 ##                     scripts/endless/placed_list.gd
 ##
 const SITES := [
-	["wild/meadow_gate","isle_ruin","arcade",1841.0,6725.0,0.0,
-	 {"on":"--last-meadow","off":["--isles=0","--ruins=0"],"seed":79,"grow":1.85,"clear":45.0,
-	  "line":[[1841.0,6725.0],[1801.0,6825.0]],"items":[[0,0,"arch"],[6,14,"fallen_pier",38],[-4,-14,"buttress",15]]}],
+	# Chapel on the flat crown. The rose faces the meadow across the bay.
+	["wild/meadow_chapel","gorge_ruin","",1841.0,6725.0,0.0,
+	 {"y":0.0,"on":"--last-meadow","off":["--isles=0","--ruins=0"],"clear":45.0,
+	  "items":[
+		["gothic_rose_gable_a",1841,70.65,6715,180,0,1.10],
+		["gothic_buttress_a",1853,70.2,6715,-90,0,1.28],
+		["gothic_buttress_a",1829,70.2,6715,-90,0,1.28],
+		["gothic_wall_b",1851,70.5,6722,90,0,1],
+		["gothic_wall_a",1831,70.5,6722,90,0,1],
+		["gothic_wall_b",1831,70.5,6732,90,0,1],
+		["gothic_vault_b",1836,70.7,6731,180,0,1.4],
+		["gothic_vault_a",1846,70.7,6731,180,0,1.4],
+		["gothic_lancet_wall_a",1841,70.55,6737,180,0,1.16],
+		["gothic_floor_a",1836,70.9,6711,180,0,1],
+		["gothic_floor_a",1846,70.9,6711,180,0,1]]}],
 	["wild/split_arch","isle_ruin","aqueduct",1350.0,3840.0,0.0,
 	 {"on":"--split-coast","off":["--isles=0","--ruins=0"],"seed":31,"grow":1.55,"clear":52.0,
 	  "line":[[1330.0,3840.0],[1395.0,3840.0]],"runs":[[0.0,"SS><"]]}],

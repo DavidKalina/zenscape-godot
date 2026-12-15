@@ -29,6 +29,10 @@ const HORN := 2
 const SOUND := 3
 const MEADOW := 4
 const MEADOW_SITE := ["coast/meadow",MEADOW,2070.0,6505.0,0.0,685.0]
+# West and south from the meadow start. The face drops to a tidal inlet.
+const FALL_U := 156.0
+const FALL_S := 417.0
+const FALL_HEIGHT := 69.0
 const MEADOW_REEFS := [
 	Vector4(-119,304,30,11),Vector4(-85,319,16,6),
 	Vector4(36,404,19,8),Vector4(17,387,10,4),
@@ -196,32 +200,43 @@ func _last_meadow(u: float, s: float, x: float, z: float) -> Vector2:
 	var roll := _n(x*0.013,z*0.013)-0.5
 	var grit := _n(x*0.052,z*0.052)-0.5
 	var inside := beach+roll*5.0+grit*1.4
-	var axis := 224.0+24.0*sin((s-90.0)*0.021)
-	var ridge := 62.0-absf(u-axis)
-	var outer := 296.0+17.0*sin(s*0.035)-u
+	# A narrow spine with two grassy shoulders. The outer wall follows
+	# its bends, leaving a broad foot on the sheltered side.
+	var axis := 226.0+38.0*sin((s-154.0)*0.026)
+	var offset := absf(u-axis)
+	var outer := lerpf(296.0+17.0*sin(s*0.035),axis+58.0,smoothstep(86.0,201.0,s))-u
 	var point := (1.0-Vector2((u-229.0)/82.0,(s-505.0)/108.0).length())*82.0
 	var end := 464.0-s+0.31*(u-98.0)+17.0*sin(u*0.057)
 	# Clip the far side of the beach ellipse so it opens out to sea.
 	var hook := minf(minf(inside,outer),minf(minf(end,s+12.0),u-21.0))
 	var weather := (roll*32.0+grit*12.0)*smoothstep(8.0,58.0,inside)
 	var d := maxf(maxf(base*164.0,hook),point)+weather
+	var cut := absf(s-FALL_S)-17.0-maxf(0.0,FALL_U-u)*0.19
+	var alcove := maxf(u-FALL_U+5.0,cut+grit*4.0)
+	d = minf(d,alcove)
 	var sheltered := (1.0-smoothstep(95.0,186.0,u))*smoothstep(78.0,164.0,s)*(1.0-smoothstep(422.0,519.0,s))
 	# Low detached skerries around the outer lip of the cove.
-	if u < 120.0 and s > 125.0:
+	# Include the outlying pair south of the cape and the 130 m
+	# falloff of the surrounding shelf.
+	if u < 200.0 and s > 90.0 and s < 800.0 and u > -315.0:
 		for r: Vector4 in MEADOW_REEFS:
-			if absf(r.x-u) > r.z+70.0 or absf(r.y-s) > r.z+70.0: continue
-			var cut := r.z-Vector2(u-r.x,(s-r.y)*1.34).length()+roll*8.0+grit*3.0
-			if cut > 0.0 and d <= 0.0:
-				return Vector2(r.w*smoothstep(0.0,r.z*0.84,cut),0.6*smoothstep(6.0,r.z,cut))
-			d = maxf(d,cut)
+			var rock_edge := r.z-Vector2(u-r.x,(s-r.y)*1.34).length()+roll*8.0+grit*3.0
+			if rock_edge > 0.0 and d <= 0.0:
+				return Vector2(r.w*smoothstep(0.0,r.z*0.84,rock_edge),0.6*smoothstep(6.0,r.z,rock_edge))
+			d = lerpf(d,maxf(d,rock_edge),smoothstep(-130.0,-68.0,rock_edge))
 	if d <= 0.0:
 		var lagoon := smoothstep(-195.0,-90.0,d)*sheltered
-		return Vector2(_shelf(d*lerpf(1.65,0.27,lagoon)),0)
+		# Sweep a deeper tongue into the sandy shelf, keeping the
+		# shoreline at zero depth around every reef.
+		var channel := smoothstep(0.0,70.0,-d)*(1.0-smoothstep(22.0,94.0,absf(s-268.0-0.4*u+roll*34.0)))
+		return Vector2(_shelf(d*lerpf(1.65,0.34+roll*0.16+grit*0.07,lagoon))-channel*3.4,0)
 	var crown := 59.0-0.09*u+roll*14.0+grit*2.0
 	var lip := smoothstep(-7.0,59.0,s)
 	var slope := 10.0+0.036*s+roll*5.0+grit*0.85
-	slope += smoothstep(-33.0,64.0,ridge)*12.0
-	slope += smoothstep(238.0,518.0,s)*68.0*smoothstep(83.0,209.0,u)
+	var climb := smoothstep(143.0,512.0,s)
+	slope += 49.0*climb*smoothstep(95.0,210.0,u)
+	var crest := 1.0-smoothstep(12.0,65.0,offset)
+	slope += crest*(19.0+13.0*climb)*smoothstep(74.0,172.0,s)
 	var top := lerpf(crown,slope,lip)
 	var pad := 1.0-smoothstep(23.0,104.0,Vector2(u-229.0,s-505.0).length())
 	top = lerpf(top,111.0,pad)
@@ -229,11 +244,18 @@ func _last_meadow(u: float, s: float, x: float, z: float) -> Vector2:
 	var strip := 1.0-smoothstep(0.0,15.0,maxf(absf(s-u*0.27)-4.5,absf(u)-37.0))
 	top = lerpf(top,60.0-0.008*u-0.115*s,strip)
 	var wall := 17.0+9.0*roll+8.0*grit
-	var cap := smoothstep(wall-7.0,wall,d)
+	var throat := (1.0-smoothstep(7.0,26.0,absf(s-FALL_S)))*(1.0-smoothstep(5.0,30.0,absf(u-FALL_U)))
+	top = lerpf(top,FALL_HEIGHT-0.6+0.11*(u-FALL_U),throat)
+	wall = lerpf(wall,5.0,throat)
+	var cap := smoothstep(wall*0.61,wall,d)
 	var rock := lerpf(_strata(top*clampf(d/wall,0.0,1.0),9.0,0.58,x,z),top,cap)
 	var sand := minf(d*0.061,3.2)
 	var dunes := smoothstep(28.0,128.0,d)
 	var bay := smoothstep(39.0,125.0,s)*(1.0-smoothstep(385.0,485.0,s))*(1.0-smoothstep(182.0,259.0,u))
+	bay *= smoothstep(0.0,22.0,cut)
+	# Lower the inside shoulder towards the beach on the near bend.
+	var fold := 1.0-smoothstep(0.0,57.0,absf(s-308.0+grit*24.0))
+	bay *= smoothstep(11.0,49.0,offset+roll*18.0+fold*11.0)
 	return Vector2(lerpf(rock,lerpf(sand,top,dunes),bay),lerpf(cap,smoothstep(20.0,55.0,d),bay))
 
 # Two sloping turf caps. The inshore faces share a straight fault,
