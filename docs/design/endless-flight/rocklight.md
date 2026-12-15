@@ -1,0 +1,9 @@
+# Western Isles rock comparison
+
+From the Stunt Park checkout use `./run-stunt-park.command split` for the original. Add `--rock-light-a` for the slate material or `--rock-light-b` for the Blender geometry. Both flags together select C. Other starts include `meadow`, `fold`, `skylight` and `drums`. Defaults are unchanged.
+
+A uses the existing fracture masks to shade recesses and cool exposed faces, with warmer highlights on lips. B replaces the templates at the same placements. It changes collision contours. See [geometry notes](rocklight-geometry.md) for the bake. The inner vault still uses the procedural mesh.
+
+The local viewer is `scratch/rocklight/index.html`. Its original, A, B and C sets are in `original2`, `A`, `B` and `C`. The temporary driver waits for the rock cells within 1,330 m of each camera before settling the view. All 16 angles matched the nearby group lists across the four runs. Stunt Park seed 1, hour 9.28, bearing 96, fixed cloud clock argument 49, weather off, Full preset at 1440 × 810, 4× MSAA. Water, wildlife and vegetation can vary.
+
+Headless import and 400-frame smoke passed. C cleared the Split channel, the Skylight transit and the Fold using flight controls. The rendered runs reported the existing Godot cleanup messages on exit. No known test breakage. Performance, Windows, and landings on individual ledges remain unverified. Check repeated vertical seams on beach blocks up close before adopting the kit.
