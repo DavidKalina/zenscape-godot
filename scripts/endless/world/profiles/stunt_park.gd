@@ -9,7 +9,9 @@ func _init() -> void:
 		paint.ground["isles_strokes"] = load("res://assets/textures/isles_sward.png")
 	if "--old-meadow-rocks" not in LaunchArgs.user_args():
 		paint.ground["tidal_rocks"] = Vector3(1920,6590,260)
-	if "--crag-b" in LaunchArgs.user_args() or "--crag-c" in LaunchArgs.user_args():
+	var basalt := "--crag-d" in LaunchArgs.user_args()
+	if basalt or "--crag-b" in LaunchArgs.user_args() or "--crag-c" in LaunchArgs.user_args():
+		paint.ground["crag_basalt"] = basalt
 		paint.ground["crag_weathering"] = true
 		paint.ground["crag_tex"] = load("res://assets/textures/crag.png")
 	title = "Stunt Park"

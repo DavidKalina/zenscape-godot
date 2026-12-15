@@ -1,6 +1,7 @@
 // World-space shale for both CoastKit libraries. RG are signed slopes
 // biased by 0.5, B is joint shading, A is iron and mineral staining.
 uniform bool crag_weathering = false;
+uniform bool crag_basalt = false;
 uniform sampler2D crag_tex : filter_linear_mipmap, repeat_enable;
 
 // Use the footprint measured before the cliff branch for both mips.
@@ -59,4 +60,23 @@ void crag_weather(vec3 p, vec3 n, float fp, vec4 shape, float above_sea,
 	moss *= smoothstep(0.50, 0.82, iron - fold * 0.46) * smoothstep(4.0, 10.0, above_sea);
 	paint *= mix(vec3(1.0), vec3(0.83, 1.15, 0.52), moss);
 	stone *= mix(vec3(1.0), paint, strength);
+}
+
+// Blue-black basalt with an iron-rich skin on the most exposed planes.
+// Let the broad faces carry the light and pick out small broken edges.
+vec3 crag_basalt_color(vec3 rock, vec3 n, vec3 detail, vec3 sun, float over, float drift) {
+	float facing = dot(n, sun);
+	float light = smoothstep(-0.06, 0.52, facing);
+	float tilted = mix(n.y, detail.y, 0.32);
+	float worn = smoothstep(0.27, 0.75, tilted + drift * 0.32);
+	float edge = smoothstep(0.86, 1.03, facing + (detail.y - n.y) * 0.14 + 0.11 * drift);
+	float ochre = max(0.72 * worn, edge) * light * smoothstep(1.0, 22.0, over);
+
+	// Compress the contrast of the shale grain. Keep the existing sky
+	// bounce separate so shaded planes stay readable under an arch.
+	float value = max(dot(rock, vec3(0.24, 0.65, 0.11)), 0.0);
+	vec3 body = mix(vec3(0.78, 0.83, 0.92), vec3(0.145, 0.22, 0.355), light);
+	vec3 basalt = mix(vec3(value), rock, 0.26) * body;
+	vec3 oxide = mix(vec3(value), rock, 0.42) * vec3(0.72, 0.61, 0.52);
+	return mix(basalt, oxide, ochre) + vec3(0.005, 0.008, 0.014);
 }

@@ -1993,6 +1993,10 @@ void fragment() {
 		bank_c = mix(bank_c, gravel, amount);
 		sand = mix(sand, gravel, amount * 0.8 * (1.0 - smoothstep(1.1,2.8,over)));
 	}
+	if (crag_basalt && rocky > 0.002 && p.x < 4800.0) {
+		float west = 1.0 - smoothstep(4300.0, 4800.0, p.x);
+		rock = mix(rock, crag_basalt_color(rock, n, lit_n, zs_sun_direction, over, mid), west);
+	}
 	vec3 albedo = mix(grass, rock, rocky);
 	// High ground above the grass: scree, lichened stone and short turf in
 	// patches, more stone the higher; in on the tufts' own thinning (alpine).

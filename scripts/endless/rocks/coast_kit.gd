@@ -93,7 +93,7 @@ static func _solid(xf: Transform3D, slices: Array) -> Dictionary:
 
 static func _crag_kit() -> bool:
 	var args := LaunchArgs.user_args()
-	return ("--crag-a" in args or "--crag-c" in args) and WorldProfile.wanted_id() == "stunt_park"
+	return ("--crag-a" in args or "--crag-c" in args or "--crag-d" in args) and WorldProfile.wanted_id() == "stunt_park"
 
 static func pieces() -> Dictionary:
 	var path := "res://assets/models/coast_rocks.json"
