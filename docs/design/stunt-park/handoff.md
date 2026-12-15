@@ -76,3 +76,13 @@ Compare 11 angles in `scratch/cliffgrass/second.html`. First pass is 9b1a879b. T
 Run `./run-stunt-park.command fold` or `./run-stunt-park.command crown`. Append `--old-north-rocks` for the original banks. The Fold has 84 pieces in three banks on the spires, western steps and east shelf. Another 40 break up the north-west face beneath Broken Crown. All four reuse the Meadow meshes and their collision slices. They add 41,750 near or 16,886 distant triangles together. No changes to terrain heights, grass or launch settings.
 
 See `scratch/cliffgrass/north.html` for matched views. All 124 pieces intersect the terrain. Headless import, 400-frame smoke, the Fold trough, the breach and gate, a landing inside the fort and the Skylight transit passed. Two 480-frame passes per version matched every recorded position. Full 1440×810, 4× MSAA on M5 Pro gave 33.36 to 33.63 FPS at the Fold and 14.44 to 14.42 at the Crown. Both changes fall within run variation. A previous draft had occluded frames and was excluded. Crown still needs profiling at low altitude. Godot reported cleanup warnings at shutdown. No known test breaks. Windows and the full suite were not run.
+
+### Skylight entrance and Crown frame time
+
+Run `./run-stunt-park.command crown` for the timed line, or `./run-stunt-park.command skylight` to fly north. The reverse flight starts at `--at=1440,1030 --alt=16 --heading=180`. The new arch and jambs use 27 more Meadow pieces. Their combined increase is 10,754 near and 4,380 distant triangles. The original cave stays in place. The north rock switch covers this stone too.
+
+From the Crown approach, hiding the Skylight plants alone took the frame from about 55 ms to 34 ms. They now cull in 56 m patches and grass and flowers hand over to simpler meshes around 108 m. Fern, tuft and lupine patch ranges are 210, 245 and 375 m with a 60 m fade. Roots and up-close meshes remain the same. Watch the distant rim for thinning. Ground grass and the fort remain untouched.
+
+On the M5 Pro at Full 1440×810, 4× MSAA, two 480-frame passes matched the recorded positions from 22782f1c. 14.42 to 24.94 FPS, 69.36 to 40.10 ms. More draw calls (814 to 879), fewer primitives (10.20M to 9.23M). No isolated GPU times. The approach is still below 30 FPS.
+
+Local gallery `scratch/cliffgrass/mouth.html` and clip `scratch/cliffgrass/crossing.mp4`. Contact checks, import, smoke, gate, fort landing, centre clearance and both cave directions passed. Godot still reports cleanup warnings on shutdown. No known broken tests. No Windows or full-suite run.

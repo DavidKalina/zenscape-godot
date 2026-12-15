@@ -251,21 +251,53 @@ func _plant(root: Node3D) -> void:
 	var fern := Fern.mesh("redwood-fern")
 	var leaves := fern.surface_get_material(0).duplicate() as ShaderMaterial
 	leaves.set_shader_parameter("plant_growth",false)
-	_batch(root,fern,leaves,ferns)
-	var tuft := Tuft.build_lite(Color("406231").srgb_to_linear(),Color("acc947").srgb_to_linear())
+	_patches(root,fern,leaves,ferns,210.0)
+	var base := Color("406231").srgb_to_linear()
+	var tip := Color("acc947").srgb_to_linear()
+	var tuft := Tuft.build_lite(base,tip)
 	var blades := ShaderMaterial.new()
 	blades.shader = preload("res://shaders/reference_surface.gdshader")
 	blades.set_shader_parameter("sway_enabled",true)
 	blades.set_shader_parameter("sway_shape",Vector4(0,0.5,0.06,0.04))
 	Tuft.dress(blades,tuft)
-	_batch(root,tuft,blades,grass)
+	_patches(root,tuft,blades,grass,245.0,Tuft.build_sparse(base,tip))
 	if not "--no-flowers" in args:
-		_batch(root,Flower.mesh("lupine"),Flower.material("lupine"),blooms)
+		_patches(root,Flower.mesh("lupine"),Flower.material("lupine"),blooms,375.0,Flower.far_mesh("lupine"))
 
 func _pose(at: Vector3,s: float) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*s),at)
 
-func _batch(root: Node3D,mesh: Mesh,mat: Material,poses: Array[Transform3D]) -> void:
+# Group in three dimensions so the lip and the pool below it can cull
+# independently. Both plant meshes share roots, sway and the same dither.
+const PATCH := 56.0
+const SWAP := 108.0
+const FADE := 9.0
+# Half a patch diagonal, plus room for the tallest plant and wind.
+const PAD := 62.0
+
+func _patches(root: Node3D,mesh: Mesh,mat: ShaderMaterial,poses: Array[Transform3D],reach: float,far_mesh: Mesh = null) -> void:
+	var groups := {}
+	for pose in poses:
+		var cell := Vector3i((pose.origin / PATCH).floor())
+		if not groups.has(cell): groups[cell] = []
+		groups[cell].append(pose)
+	var distant: ShaderMaterial
+	if far_mesh:
+		distant = mat.duplicate()
+		mat.set_shader_parameter("lod_band_on",true)
+		mat.set_shader_parameter("lod_band",Vector2(0,SWAP))
+		mat.set_shader_parameter("lod_fade",Vector2(0,FADE))
+		distant.set_shader_parameter("lod_band_on",true)
+		distant.set_shader_parameter("lod_band",Vector2(SWAP,1e9))
+		distant.set_shader_parameter("lod_fade",Vector2(FADE,0))
+	for group: Array in groups.values():
+		if far_mesh:
+			_batch(root,mesh,mat,group,0.0,SWAP+FADE+PAD,0.0)
+			_batch(root,far_mesh,distant,group,SWAP-FADE-PAD,reach,60.0)
+		else:
+			_batch(root,mesh,mat,group,0.0,reach,60.0)
+
+func _batch(root: Node3D,mesh: Mesh,mat: Material,poses: Array,start: float,stop: float,fade: float) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = mesh
@@ -274,8 +306,10 @@ func _batch(root: Node3D,mesh: Mesh,mat: Material,poses: Array[Transform3D]) -> 
 	var batch := MultiMeshInstance3D.new()
 	batch.multimesh = mm
 	batch.material_override = mat
-	batch.visibility_range_end = 520.0
-	batch.visibility_range_end_margin = 115.0
-	batch.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	batch.visibility_range_begin = start
+	batch.visibility_range_end = stop
+	if fade > 0.0:
+		batch.visibility_range_end_margin = fade
+		batch.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(batch)
