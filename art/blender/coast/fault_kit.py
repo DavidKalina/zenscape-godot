@@ -1,7 +1,7 @@
 """python3 tools/blender.py run art/blender/coast/fault_kit.py
 
-Cut the existing normalized templates inwards. Three steep joints run
-through the bedding, one broken shelf crosses only part of each block.
+Cut the existing normalized templates inwards. Staggered, tapering joints
+cross the tilted bedding. Leave more intact faces on the fallen stones.
 Both index levels share those major silhouettes. Only the near cut has
 the chipped chamfers. Keep the original foot, height and placement axes.
 """
@@ -50,32 +50,47 @@ def fractured(name, outline, profile, seed, near):
             layer.append(p)
     rows[at+1:at+1] = extra
 
-    # Choose broad, separated planes for deep V cuts. One lip breaks
-    # back further than the other. Stagger each along the original edge.
+    # Give one face a dominant joint and let smaller cracks die at a bed.
+    # A fallen shard already has an exposed break across its whole shoulder.
+    limit = 0 if name == "ScreeShard" else 1 if small else 2 + (seed % 2)
     edges = sorted(range(count), key=lambda j: (rows[0][j]-rows[0][j-1]).length,
                    reverse=True)
     seams = {}
     for j in edges:
+        if len(seams) == limit:
+            break
         if (j-1)%count in seams or (j+1)%count in seams:
             continue
-        seams[j] = (rng.uniform(.36,.64), rng.uniform(-.22,.22), rng.uniform(.14,.26))
-        if len(seams) == (2 if small else 3):
-            break
+        major = not seams and not small
+        # Height in the original profile, independent of the extra shelf rings.
+        peak = rng.uniform(.35, .75) if major else rng.choice((.24, .56, .83))
+        span = rng.uniform(.47, .64) if major else rng.uniform(.21, .38)
+        cut = rng.uniform(.15, .23) if major else rng.uniform(.085, .145)
+        drift = rng.choice((-1, 1)) * rng.uniform(.33, .68)
+        seams[j] = (peak, span, cut, drift, rng.uniform(.31, .69), rng.uniform(.3, .7))
 
     bm = bmesh.new()
     prev = []
-    for i, row in enumerate(rows):
+    for row in rows:
         ring = []
         center = sum(row, Vector())/count
-        h = i/(len(rows)-1)
         for j, p in enumerate(row):
             if j in seams:
-                mid, drift, cut = seams[j]
-                mid += drift*(h-.5) + rng.uniform(-.036,.036)
-                cut *= .68+.32*math.sin(math.pi*h+j)
-                for t, retreat in ((-.14, .02), (.00, cut), (.085, .04)):
-                    q = row[j-1].lerp(p, mid+t)
-                    q.xy = q.xy.lerp(center.xy, retreat)
+                peak, span, cut, drift, start, bias = seams[j]
+                a = row[j-1]
+                h = (p.z+a.z)*.5 / (1.6 if small else 4.0)
+                # Turn at the widest part of the joint, then pinch out.
+                delta = h-peak
+                mid = start + drift * (delta if delta < 0 else -.48*delta)
+                mid = max(.235, min(.765, mid + rng.uniform(-.036, .036)))
+                opening = max(0, 1-abs(delta)/span)
+                width = .115 + .21*opening
+                # Keep a shallow facet beyond the break so caps never have
+                # collinear corners and each ring retains the same topology.
+                retreat = .009 + cut * opening
+                for t, inset in ((-width*bias, .05), (0, 1), (width*(1-bias), .24)):
+                    q = a.lerp(p, mid+t)
+                    q.xy = q.xy.lerp(center.xy, inset*retreat)
                     ring.append(bm.verts.new(q))
             ring.append(bm.verts.new(p))
         if prev:
