@@ -223,6 +223,7 @@ var cloud_study := false
 var formations := false
 var towers := false
 var sweeps := false
+var streams := false
 var rays: ShaderMaterial
 var sky_material: ShaderMaterial
 ## The sea's material (EndlessLook sets it): it reads the shade map with the
@@ -327,7 +328,8 @@ func setup(seed_value: int, sky: RefCounted, haze: Vector4, sun_scatter: float) 
 	var lighting := rays != null or "--cloud-lighting" in args
 	material.set_shader_parameter("cloud_lighting",lighting)
 	towers = lighting or "--cloud-towers" in args
-	sweeps = towers and "--cloud-sweeps" in args
+	streams = towers and "--cloud-streams" in args
+	sweeps = streams or (towers and "--cloud-sweeps" in args)
 	formations = towers or "--cloud-formations" in args
 	cloud_study = formations or "--cloud-study" in args
 	material.set_shader_parameter("cloud_study",cloud_study)
@@ -811,7 +813,12 @@ func _recipe(cx: int, cy: int, big: bool, lift := true) -> Dictionary:
 	var gate := _cluster_gate(middle)
 	# Let high banks trail out into clearings. Preserve low-cell admission.
 	if sweeps and big and s.y >= FAIR_SHARE+TOWER_SHARE2+ROW_SHARE+WISP_SHARE:
-		gate = lerpf(gate,1.0,0.35)
+		# A shared meander links banks across cells. Its tangent steers the lobes below.
+		var band := 0.35
+		if streams:
+			var crosswind := middle.y-510.0*sin(middle.x/1450.0)
+			band = 0.18+0.68*smoothstep(-0.52,0.75,cos(crosswind/405.0))
+		gate = lerpf(gate,1.0,band)
 	if not big: gate = lerpf(0.02,1.0,gate*gate)
 	var region := _region(middle)
 	var here := region*cover*(BIG_COVER2 if big else SMALL_COVER2)*gate*(LIFE_COVER if lifed else 1.0)
@@ -868,13 +875,22 @@ func _recipe(cx: int, cy: int, big: bool, lift := true) -> Dictionary:
 			elif m.x > 0.66: k.kind = "tower"
 		# The high layer can spread into a curved bank without moving
 		# low flight obstacles. Mirror KIND_SWEEP in recipe_shape.
-		if sweeps and k.kind != "wisp" and (k.kind != "mid" or m.z < 0.82):
+		var keep_tower: bool = streams and k.kind == "tower" and t3 > 0.68
+		var bank: bool = sweeps and k.kind != "wisp" and (k.kind != "mid" or m.z < 0.82)
+		if streams and bank:
+			k.axis = Vector2.from_angle(0.35*cos(middle.x/1450.0)+0.30*(m.z-0.5))
+			k.b0 = lerpf(225.0+65.0*s.z,k.b0,wp)
+		if bank and not keep_tower:
 			var crest := 1.32 if k.kind == "tower" else 1.0
 			k.kind = "sweep"
-			k.axis = Vector2.from_angle(0.34+0.46*sin(middle.y/2300.0)+0.58*(m.z-0.5))
-			k.b0 += (80.0+78.0*s.z)*(1.0-wp)
-			p = [Vector2(9,9),1.53,0.44,0.72,Vector2(0.41,0.71),Vector2(0.61,1.08),Vector2(0.55,0.93)*crest,Vector2(0.15,0.25),Vector2(0.56,0.83)]
-			r *= 2.65
+			if streams:
+				p = [Vector2(9,9),1.98,0.36,0.71,Vector2(0.54,0.71),Vector2(0.52,1.01),Vector2(0.48,0.86)*crest,Vector2(0.14,0.22),Vector2(0.56,0.83)]
+				r *= 3.15
+			else:
+				k.axis = Vector2.from_angle(0.34+0.46*sin(middle.y/2300.0)+0.58*(m.z-0.5))
+				k.b0 += (80.0+78.0*s.z)*(1.0-wp)
+				p = [Vector2(9,9),1.53,0.44,0.72,Vector2(0.41,0.71),Vector2(0.61,1.08),Vector2(0.55,0.93)*crest,Vector2(0.15,0.25),Vector2(0.56,0.83)]
+				r *= 2.65
 		elif k.kind == "row":
 			# Adjacent banks follow a common axis, with a slow turn across the field.
 			k.axis = Vector2.from_angle(0.42+0.37*sin(middle.y/2600.0)+0.35*(m.z-0.5))
@@ -894,6 +910,10 @@ func _recipe(cx: int, cy: int, big: bool, lift := true) -> Dictionary:
 				k.offset_crown = true
 				var giant := m.z > 0.74
 				p = [Vector2(8,9),0.93,0.69,0.54,Vector2(0.36,0.54),Vector2(0.48,0.96),Vector2(1.22,1.78),Vector2(0.055,0.11),Vector2(0.42,0.65)]
+				if keep_tower:
+					# Extend the shoulders along the bank beneath the updraft.
+					p[1] = 1.24
+					p[4] = Vector2(0.43,0.58)
 				k.profile = 0.38
 				r *= 1.85 if giant else 1.04
 	var nr: Vector2 = p[0]
@@ -1174,7 +1194,7 @@ func _fill() -> void:
 	var low_at := drift_lo if lifed else drift
 	_put4(p,36,Vector4(low_at.x,low_at.y,float(salt),cover))
 	_put4(p,72,Vector4(1.0 if lifed else 0.0,LIFE_PERIOD*life_scale,drift_hi.x,drift_hi.y))
-	_put4(p,76,Vector4(motion_time+clock_start,1.0 if cloud_study else 0.0,2.0 if towers else (1.0 if formations else 0.0),1.0 if sweeps else 0.0))
+	_put4(p,76,Vector4(motion_time+clock_start,1.0 if cloud_study else 0.0,2.0 if towers else (1.0 if formations else 0.0),2.0 if streams else (1.0 if sweeps else 0.0)))
 	collar.put(p,motion_time+clock_start)
 	_put4(p,40,ground_at)
 	var noise: Texture = CumulusNoise.request()
