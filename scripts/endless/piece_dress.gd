@@ -42,6 +42,7 @@ func setup(game: Node) -> void:
 	var field: RefCounted = game.field
 	if field.world.id == "stunt_park":
 		preload("res://scripts/endless/world/stunt_park/narrows_bank.gd").build(self,field)
+		preload("res://scripts/endless/world/stunt_park/narrows_light.gd").build(self,field)
 		if game.look != null and game.look.ground != null:
 			preload("res://scripts/endless/world/stunt_park/narrows_rapid.gd").build(self,field,game.look.ground.get_shader_parameter("river_live_height"))
 	if field.world.land.get("hanging_garden",0.0) > 0.0:
