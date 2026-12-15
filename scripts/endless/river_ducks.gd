@@ -32,7 +32,7 @@ var _ripples: Array[Dictionary] = []
 var _drops: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
 
-func setup(field: RefCounted, at: Vector2) -> bool:
+func setup(field: RefCounted, at: Vector2, count := 4) -> bool:
 	var y: float = field.river_y(at.x,at.y)
 	if not is_finite(y): return false
 	_center = Vector3(at.x,y,at.y)
@@ -41,7 +41,7 @@ func setup(field: RefCounted, at: Vector2) -> bool:
 	_rng.seed = hash(at)
 	var feathers := ShaderMaterial.new()
 	feathers.shader = preload("res://shaders/elk_coat.gdshader")
-	for i in SPOTS.size():
+	for i in mini(count,SPOTS.size()):
 		var d := Duck.new()
 		d.home = at+_up*SPOTS[i].x+_up.orthogonal()*SPOTS[i].y
 		# Leave room to paddle and run on the water before lifting clear.
@@ -51,12 +51,12 @@ func setup(field: RefCounted, at: Vector2) -> bool:
 		d.phase = i*1.77
 		d.heading = _up
 		d.model = load("res://assets/models/wildlife/%s.glb" % ("drake" if i%2 == 0 else "hen")).instantiate()
-		add_child(d.model)
 		d.anim = d.model.find_child("AnimationPlayer",true,false)
 		for clip in [&"drift",&"alert",&"launch",&"flight"]:
 			d.anim.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
 		for mesh in d.model.find_children("*","MeshInstance3D",true,false):
 			mesh.material_override = feathers
+		add_child(d.model)
 		d.play(&"drift",0.0)
 		d.anim.seek(fmod(d.phase,4.0),true)
 		d.model.position = Vector3(d.home.x,field.river_y(d.home.x,d.home.y),d.home.y)
@@ -102,7 +102,10 @@ func step(dt: float, world: Node) -> void:
 		var d := flock[i]
 		d.age += dt
 		if d.state == &"drift" and _alarm >= DELAYS[i]: d.play(&"alert",0.12)
-		if d.state == &"alert" and d.age >= 0.38: d.play(&"launch",0.08)
+		if d.state == &"alert" and d.age >= 0.38:
+			d.play(&"launch",0.08)
+			world.sound.shot("duck-splash",0.25,1.18,d.model.position,world.sound.SFX,false,65,9)
+			if i%2 == 0: world.sound.shot("bird-wings",0.33,0.85,d.model.position,world.sound.SFX,false,90,12)
 		if d.state == &"launch" and d.age >= RUN: d.play(&"flight",0.12)
 		match d.state:
 			&"drift", &"alert": _paddle(d,world.field,dt)

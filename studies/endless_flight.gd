@@ -363,6 +363,7 @@ var trees: Node3D
 var birds: Node3D
 var elk: Node3D
 var ducks: Node3D
+var wildlife: Node3D
 var fish: Node3D
 var balloons: Node3D
 ## Other planes in the sky, or null under --traffic=0.
@@ -1017,6 +1018,11 @@ func _ready() -> void:
 		if not elk.setup(self,Vector2(float(at[0]),float(at[1]))):
 			elk.queue_free()
 			elk = null
+	# Fixed art-study positions keep their isolated encounter.
+	if world.id in ["wilderness","three_regions"] and not (_has_arg("--elk=") or _has_arg("--ducks=") or _has_arg("--no-wildlife")):
+		wildlife = preload("res://scripts/endless/wilderness_wildlife.gd").new()
+		wildlife.name = "Wildlife"
+		add_child(wildlife)
 	# --full-meter: a surge roll ready at once; again whenever the ship's plates
 	# come back (pirate_ship.gd `refill`).
 	if "--full-meter" in preload("res://scripts/launch_args.gd").user_args(): near.meter = 1.0
@@ -1694,6 +1700,7 @@ func tick(delta: float) -> void:
 	birds.step(delta,camera.global_position,plane)
 	if elk != null: elk.step(delta,self)
 	if ducks != null: ducks.step(delta,self)
+	if wildlife != null: wildlife.step(delta,self)
 	FrameLog.mark(&"birds")
 	if fish != null: fish.step(delta,camera.global_position,plane.position,plane.velocity,false)
 	if fish != null and fish.wake != null: fish.wake.step(delta,camera.global_position,plane)

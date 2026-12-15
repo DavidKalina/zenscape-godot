@@ -16,6 +16,26 @@ var _quiet := 0.0
 var _home: Vector2
 var _rng := RandomNumberGenerator.new()
 var _anim: AnimationPlayer
+var _herd := []
+var _notice := 0.0
+var _vigilance := 1.0
+var _hoof := 0.0
+var _stamp := 0.0
+
+func join_herd(group: Array, facing: Vector2, size: float) -> void:
+	_herd = group
+	_way = facing
+	_goal = facing
+	rotation.y = -facing.angle()
+	scale = Vector3.ONE*size
+	_duration = _rng.randf_range(2.0,9.0)
+	_vigilance = _rng.randf_range(0.78,1.05)
+	_anim.seek(_rng.randf_range(0.0,5.9),true)
+
+func _startle(direction: Vector2) -> void:
+	if state == &"bolt" or _quiet > 0.0 or _notice > 0.0: return
+	_notice = _rng.randf_range(0.1,0.36)
+	_goal = direction.rotated(_rng.randf_range(-0.22,0.22))
 
 func setup(world: Node, at: Vector2) -> bool:
 	var h: float = world.floor_at(at)
@@ -26,7 +46,6 @@ func setup(world: Node, at: Vector2) -> bool:
 	_rng.seed = hash(at)
 	position = Vector3(at.x,h,at.y)
 	var model: Node3D = load(MODEL).instantiate()
-	add_child(model)
 	_anim = model.find_child("AnimationPlayer",true,false)
 	for clip in [&"idle",&"graze",&"stroll",&"alert",&"bolt"]:
 		_anim.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
@@ -34,6 +53,7 @@ func setup(world: Node, at: Vector2) -> bool:
 	coat.shader = preload("res://shaders/elk_coat.gdshader")
 	for mesh in model.find_children("*","MeshInstance3D",true,false):
 		mesh.material_override = coat
+	add_child(model)
 	_face(world,1.0)
 	_change(&"graze",6.0,0.0)
 	return true
@@ -59,18 +79,27 @@ func step(dt: float, world: Node) -> void:
 	var here := Vector2(position.x,position.z)
 	# Predict the miss in 3D. A low pass beside him can get a look without a sprint.
 	var velocity: Vector3 = plane.velocity
-	var t := clampf(offset.dot(velocity)/maxf(velocity.length_squared(),0.01),0.0,1.7)
+	var t := clampf(offset.dot(velocity)/maxf(velocity.length_squared(),0.01),0.0,1.7*_vigilance)
 	var miss := offset - velocity*t
 	var close := velocity.length_squared() > 1.0 and miss.length() < 27.0 and (t > 0.0 or offset.length() < 20.0)
 	if state != &"bolt" and _quiet <= 0.0 and close:
 		if state != &"alert":
 			_change(&"alert",2.4,0.32)
-		if miss.length() < 14.0 and t < 0.82:
+		if miss.length() < 14.0 and t < 0.82*_vigilance:
 			_alarm = 0.65
 			var escape := Vector2(miss.x,miss.z)
 			if escape.length() < 1.0: escape = _way
 			_goal = (escape.normalized()+_way*0.34).normalized()
+	if _notice > 0.0:
+		_notice -= dt
+		if _notice <= 0.0:
+			if state != &"alert": _change(&"alert",2.4,0.24)
+			_alarm = 0.65
 	if state == &"alert" and _alarm > 0.0 and _time >= 0.38:
+		_notice = 0.0
+		for neighbor in _herd:
+			if neighbor != self and position.distance_to(neighbor.position)<18.0:
+				neighbor._startle(_goal)
 		_change(&"bolt",_rng.randf_range(3.2,4.4),0.14)
 		if world.react != null: world.react.shake(here,2.3,0.72)
 	elif _time >= _duration:
@@ -91,7 +120,16 @@ func step(dt: float, world: Node) -> void:
 	else:
 		_speed = 0.0
 		_anim.speed_scale = 1.0
-	if world.react != null:
+	_hoof -= dt
+	if _speed>0.5 and _hoof<=0.0:
+		var run := state == &"bolt"
+		_hoof = 0.25 if run else 0.6
+		if camera and camera.global_position.distance_to(position)<55.0:
+			world.sound.shot("hoof",0.32 if run else 0.11,0.8,position,world.sound.SFX,false,55,8)
+	# GrassReact.walker tracks one last position. Gate each animal separately.
+	_stamp -= dt
+	if world.react != null and _stamp<=0.0:
+		_stamp = minf(0.15,0.25/maxf(_speed,0.1))
 		world.react.walker(position,Vector3(_way.x,0.0,_way.y)*_speed)
 
 func _clear(world: Node, here: Vector2, dir: Vector2, distance: float) -> bool:
@@ -106,7 +144,7 @@ func _clear(world: Node, here: Vector2, dir: Vector2, distance: float) -> bool:
 
 func _move(dt: float, world: Node, here: Vector2) -> void:
 	var run := state == &"bolt"
-	var cruise := RUN if run else WALK
+	var cruise := (RUN if run else WALK)*scale.x
 	_route_in -= dt
 	if _route_in <= 0:
 		_route_in = 0.17
@@ -125,6 +163,15 @@ func _move(dt: float, world: Node, here: Vector2) -> void:
 	_anim.speed_scale = clampf(_speed/cruise,0.52,1.25)
 	# Turn in place for sharp reversals. Check the actual curved path as well.
 	var step_to := here+_way*_speed*dt*maxf(0.0,_way.dot(_goal))
+	for neighbor in _herd:
+		if neighbor == self: continue
+		var away := here-Vector2(neighbor.position.x,neighbor.position.z)
+		if away.length_squared()<6.25 and away.dot(step_to-here)<0:
+			_goal = (_way+away.normalized()*1.5).normalized()
+			_route_in = 0.0
+			if away.length_squared()<3.24:
+				_face(world,0.15)
+				return
 	var h: float = world.floor_at(step_to)
 	if is_finite(h) and absf(h-position.y) < 0.38 and not world._blocked(Vector3(step_to.x,h+0.85,step_to.y)):
 		position = Vector3(step_to.x,h,step_to.y)
