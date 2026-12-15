@@ -2119,6 +2119,8 @@ static func grow_cell(land_seed: int, key: Vector2i, site_values: Dictionary, ri
 	# The agora's paving (agora_site.gd): no grass through its slabs.
 	if not got.has("agora"):
 		got.agora = true
+		if f.world.id == "stunt_park":
+			preload("res://scripts/endless/world/stunt_park/strand.gd").grass_off(got,x0,z0,n,PAD)
 		preload("res://scripts/endless/agora_site.gd").grass_off(got,land_seed,x0,z0,n,PAD)
 		# The street's way (street_site.gd), the same.
 		preload("res://scripts/endless/street_site.gd").grass_off(got,land_seed,x0,z0,n,PAD)

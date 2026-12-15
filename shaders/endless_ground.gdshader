@@ -139,6 +139,7 @@ uniform float sea_y = -40.0;
 // The Peak's tarn: its water, ice and shore (scripts/endless/peak_tarn.gd).
 #include "res://shaders/peak_tarn.gdshaderinc"
 uniform float beach = 2.2;
+uniform vec3 strand_bay = vec3(0.0);
 uniform float snow_line = 95.0;
 // High ground and summits (docs/design/endless-flight/summits-handoff.md).
 // summit_mode 0 is the look before it (--summits=old). Above the grass the
@@ -1264,7 +1265,10 @@ void fragment() {
 		sand_soft += 0.38;
 		sand_edge += 0.85 * zs_fade(p.xz, 1.35, fp) + 0.42 * zs_fade(p.xz, 0.48, fp);
 	}
-	float sandy = 1.0 - smoothstep(beach * 0.7 - sand_soft, beach * 0.7 + sand_soft, over + sand_edge);
+	float shells = 0.0;
+	if (strand_bay.z > 0.0) shells = 1.0-smoothstep(0.72,1.0,length((p.xz-strand_bay.xy)*vec2(1.14,0.87))/strand_bay.z);
+	float sand_limit = mix(beach * 0.7,3.83,shells);
+	float sandy = 1.0 - smoothstep(sand_limit - sand_soft, sand_limit + sand_soft, over + sand_edge);
 	float snow_edge = (zs_noise(gxz / 23.0) - 0.5) * 16.0 + mid * 10.0;
 	float snowy = smoothstep(snow_line - 14.0, snow_line + 2.0, over + snow_edge)
 		* smoothstep(0.55, 0.72, n.y + rock_edge);
@@ -1761,6 +1765,7 @@ void fragment() {
 	rock = hued(rock, rock_hue) * rock_tint * pow(PEAK_BASALT_TINT, vec3(pk_dark));
 
 	vec3 sand = SAND * (1.0 + fine * 0.25 + mid * 0.2);
+	sand = mix(sand,vec3(0.96,0.83,0.65)*(1.0+fine*0.12+mid*0.14),0.78*shells);
 	vec2 sand_tilt = vec2(0.0);
 	if (sand_grit > 0.0 && sandy > 0.0 && over > -1.5) {
 		// (By the world point, as the bank's dirt: no stripes down a slope.)

@@ -142,18 +142,32 @@ static func _fold(x: float,z: float,h: float,broad: float,fold: float,fine: floa
 	var spur := Vector2(x-2240.0,(z-2280.0)*0.74).length()
 	if spur < 268.0:
 		y += 35.0*(1.0-smoothstep(36.0,245.0,spur))
-		var offset := x-2240.0+(z-2280.0)*0.37+fine*3.2
-		var fang := clampf(1.0-Vector2(offset,(z-2280.0)*0.76).length()/46.0,0.0,1.0)
-		fang = maxf(fang,0.76*(1.0-Vector2(offset-13.0,z-2210.0).length()/31.0))
-		fang = maxf(fang,0.53*(1.0-Vector2(offset-5.0,z-2340.0).length()/28.0))
-		y += 109.0*pow(fang,0.75)
+		# Thin fins of the same bed. The small stepped shoulders join
+		# their feet, while the exposed upper ends stand apart.
+		var u := x-2240.0+(z-2280.0)*0.37+fine*2.6+fold*5.0
+		var v := z-2280.0+fine*2.2
+		var bed := Vector2(u,v*0.38).length()
+		y += 23.0*(1.0-smoothstep(15.0,113.0,bed))
+		var stone := _fin(u,v,26.0,41.0,126.0)
+		stone = maxf(stone,_fin(u+19.0,v-26.0,19.0,28.0,74.0))
+		stone = maxf(stone,_fin(u-14.0,v+79.0,19.0,29.0,96.0))
+		stone = maxf(stone,_fin(u-4.0,v-69.0,14.0,22.0,38.0))
+		y += stone
 	var from_cap := Vector2(x-2890.0+0.29*(z-2190.0),(z-2190.0)*0.64)
-	var r := from_cap.length()+fold*21.0+fine*4.0
+	var rim := 0.65*from_cap.length()+0.35*maxf(absf(from_cap.x),absf(from_cap.y))
+	var r := rim+fold*24.0+fine*6.0+broad*35.0+0.13*from_cap.y
 	var turf := 191.0+0.007*(z-2190.0)+1.85*fold+0.55*fine
 	turf = lerpf(191.0,turf,smoothstep(65.0,140.0,from_cap.length()))
-	y += 37.0*(1.0-smoothstep(172.0,408.0,r))
+	y += 32.0*(1.0-smoothstep(172.0,408.0,r))
+	y += (17.0+10.0*broad)*(1.0-smoothstep(228.0,250.0,r+fold*13.0))
 	y = lerpf(y,turf,1.0-smoothstep(168.0,211.0,r))
 	return lerpf(h,y,envelope)
+
+static func _fin(u: float,v: float,w: float,l: float,height: float) -> float:
+	var d := maxf(absf(u)/w,absf(v+u*0.41)/l)
+	if d >= 1.0: return 0.0
+	var face := 0.49*(1.0-d)+0.51*(1.0-smoothstep(0.64,1.0,d))
+	return height*face*(1.0-0.16*u/w+0.08*v/l)
 
 # Small separate remnants of the same folded strata.
 const SKERRIES := [

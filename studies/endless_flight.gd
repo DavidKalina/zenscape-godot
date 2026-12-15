@@ -613,6 +613,11 @@ func _ready() -> void:
 	# The graphics preset first: its flags lie under the command line's for
 	# everything below, its height under the render resolution.
 	GraphicsPreset.begin()
+	if WorldProfile.wanted_id() == "stunt_park":
+		const Args = preload("res://scripts/launch_args.gd")
+		Args.defaults.append_array(PackedStringArray([
+			"--split-coast","--cliff-geometry","--cliff-material","--coast-shelves",
+			"--coast-kit","--last-meadow","--drums","--no-ship","--bridge=0"]))
 	Engine.max_fps = GameSettings.frame_cap(GraphicsPreset.fps())
 	var rr := preload("res://scripts/render_resolution.gd")
 	rr.native_scale = NATIVE_3D

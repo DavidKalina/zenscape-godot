@@ -296,6 +296,15 @@ func _sound(u: float, s: float, x: float, z: float) -> Vector2:
 		top = 81.0+0.046*s-0.054*u+9.0*smoothstep(216.0,353.0,s)
 		top += 23.0*smoothstep(49.0,154.0,-u)*(1.0-smoothstep(119.0,249.0,s))
 		wall = 12.0
+		if _ridge != null:
+			# The outer face runs along the fault, breaking west in a
+			# pair of stepped points. Retain the arch and slit to the east.
+			var seaward := smoothstep(140.0,284.0,-u)
+			var rake := s-0.47*u
+			var joint := sin(rake*0.033)+0.43*sin(rake*0.068+1.3)
+			d += seaward*(joint*29.0+(_n(x*0.021,z*0.021)-0.5)*29.0)
+			top += seaward*(9.0*joint+15.0*sin(rake*0.014))
+			wall += seaward*(14.0+8.0*joint)
 	else:
 		var outer := 129.0-0.12*(s-224.0)-0.0017*(s-275.0)*(s-275.0)
 		var fault := 14.0+2.0*sin(s*0.072)+14.0*(1.0-smoothstep(217.0,312.0,s))
@@ -324,7 +333,14 @@ func _sound(u: float, s: float, x: float, z: float) -> Vector2:
 	if u > 5.0 and u < 116.0 and s < 285.0:
 		var apron := (1.0-smoothstep(203.0,285.0,s))*smoothstep(5.0,28.0,u)*(1.0-smoothstep(90.0,116.0,u))
 		y = lerpf(y,_strata(y,22.0,0.78,x,z),apron)
-	return Vector2(lerpf(y,top,lip),lip*0.97)
+	var result := Vector2(lerpf(y,top,lip),lip*0.97)
+	if _ridge != null and u < -185.0:
+		var shelf := smoothstep(185.0,294.0,-u)*(0.5+0.5*sin(s*0.037+u*0.014))
+		var shoulder := 0.47*clampf(d/17.0,0.0,1.0)+0.53*smoothstep(43.0,68.0,d)
+		var cut := _strata(top*shoulder,8.0,0.62,x,z)
+		var flat := smoothstep(15.0,21.0,d)*(1.0-smoothstep(39.0,47.0,d))
+		result = result.lerp(Vector2(cut,maxf(flat,smoothstep(60.0,72.0,d))*0.97),shelf)
+	return result
 
 # Beds breaking south from the point. Depth is positive inside a bed and
 # negative out at sea. Preserve the underwater slope to either side.

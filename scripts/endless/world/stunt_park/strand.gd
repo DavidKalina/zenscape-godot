@@ -71,12 +71,39 @@ func surface(x: float, z: float) -> Vector2:
 	var free := smoothstep(0.0,34.0,strip)
 	y = lerpf(2.12-0.009*(x-3550.0),y,free)
 	grass *= free
-	if x > 3350.0 and x < 3500.0 and z > 4100.0 and z < 4270.0:
+	# Ease the entire hillside down to a single pasture. Individual
+	# foundations follow the grade instead of cutting holes in the dune.
+	var home := Vector2(x-3420.0,(z-4192.0)*0.64)
+	var pasture := 1.0-smoothstep(47.0,100.0,home.length())
+	if pasture > 0.0:
+		var grade := 12.1-0.093*home.x+0.37*fold+0.11*rough
+		y = lerpf(y,grade,pasture)
+		grass = lerpf(grass,1.0,pasture)
 		for c: Vector3 in CROFTS:
-			var pad := 1.0-smoothstep(10.0,23.0,Vector2(x-c.x,z-c.z).length())
+			var pad := 1.0-smoothstep(9.0,24.0,Vector2(x-c.x,z-c.z).length())
 			y = lerpf(y,c.y,pad)
 			grass = maxf(grass,pad)
 	return Vector2(y,grass)
+
+# Both growers use this grid for bare ground. Keep shell sand clear
+# of tall grass, including where the landing run sits above high tide.
+static func grass_off(grid: Dictionary, x0: float, z0: float, n: int, pad: int) -> void:
+	if x0+n < 3200 or x0 > 4400 or z0+n < 3300 or z0 > 5200: return
+	var bare: PackedFloat32Array = grid.river
+	var h: PackedFloat32Array = grid.heights
+	for j in n:
+		var z := z0-pad+j
+		for i in n:
+			var x := x0-pad+i
+			var k := j*n+i
+			if h[k]+40.0 < 3.45:
+				bare[k] = -1.0
+			elif x > 3375.0 and x < 3465.0 and z > 4130.0 and z < 4240.0:
+				for c: Vector3 in CROFTS:
+					if Vector2(x-c.x,z-c.z).length_squared() < 40.0:
+						bare[k] = -1.0
+						break
+	grid.river = bare
 
 # A winding tidal runnel divides the dry beach from a low sandbar.
 # The shelf deepens between the rocks and falls away into the sound.

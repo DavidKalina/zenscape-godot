@@ -52,6 +52,7 @@ var on := false
 ## they are the only cells wanted (no other kind on).
 var peak_cells := {}
 var _peak_only := false
+var _coast_rocks := false
 ## The Peak's hero towers (scripts/endless/rocks/peak_towers.gd), or null:
 ## their solid answers through these same calls.
 var extra: Node3D
@@ -82,6 +83,8 @@ var _pad := Build.wingtip()
 func setup(land_seed: int, ground: Material = null, peak: RefCounted = null) -> void:
 	seed = land_seed
 	densities = Plan.flags()
+	# The coastal kit shares the boulder switch, but needs no massif.
+	_coast_rocks = "--split-coast" in LaunchArgs.user_args() and densities.get("boulders",0.0) > 0.0
 	var peaked := false
 	for k: String in Plan.ON_PEAK:
 		if peak == null: densities[k] = 0.0
@@ -89,8 +92,8 @@ func setup(land_seed: int, ground: Material = null, peak: RefCounted = null) -> 
 	if peaked:
 		for k: String in Plan.ON_PEAK:
 			if float(densities.get(k,0.0)) > 0.0: peak_cells.merge((Plan.KINDS[k] as Script).call("cells",peak))
-	on = Plan.any(densities)
-	_peak_only = peaked
+	on = _coast_rocks or Plan.any(densities)
+	_peak_only = peaked and not _coast_rocks
 	for k: String in Plan.KINDS:
 		if not k in Plan.ON_PEAK and float(densities.get(k,0.0)) > 0.0: _peak_only = false
 	material = ground
@@ -254,7 +257,7 @@ func _build_cell(key: Vector2i, field: RefCounted) -> Dictionary:
 	var built: Array = []
 	var specs := Plan.plan(field,key.x,key.y,densities)
 	var isles: RefCounted = field.isles()
-	if isles != null and densities.get("boulders",0.0) > 0.0:
+	if isles != null and _coast_rocks:
 		var drums: Vector2 = isles.centre("coast/drums")
 		if drums != Vector2.INF and Plan.cell_of(drums.x,drums.y) == key:
 			specs.append_array(Drums.banks(isles,drums))

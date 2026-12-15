@@ -215,6 +215,7 @@ uniform float sea_level = -40.0;
 // The water's colour by depth (m of water under the surface).
 // Centre XZ and radius of the sheltered shell-sand bay.
 uniform vec3 shell_bay = vec3(0.0);
+uniform vec3 strand_bay = vec3(0.0);
 uniform vec3 tint_shallow : source_color = vec3(0.42, 0.90, 0.82);
 uniform vec3 tint_mid : source_color = vec3(0.07, 0.52, 0.66);
 uniform vec3 tint_deep : source_color = vec3(0.04, 0.27, 0.55);
@@ -1677,8 +1678,9 @@ void fragment() {
 	column = mix(column, tint_abyss, smoothstep(tint_depths.z, tint_depths.w, water_depth));
 	column = mix(tint_sh, column, smoothstep(0.0, tint_depths.x, water_depth) * 0.6 + 0.4);
 	float lagoon = 0.0;
-	if (shell_bay.z > 0.0) {
-		lagoon = 1.0 - smoothstep(0.68, 1.0, length((rest_xz - shell_bay.xy) * vec2(1.14, 0.87)) / shell_bay.z);
+	if (shell_bay.z > 0.0 || strand_bay.z > 0.0) {
+		if (shell_bay.z > 0.0) lagoon = 1.0 - smoothstep(0.68, 1.0, length((rest_xz - shell_bay.xy) * vec2(1.14, 0.87)) / shell_bay.z);
+		if (strand_bay.z > 0.0) lagoon = max(lagoon, 1.0 - smoothstep(0.68, 1.0, length((rest_xz - strand_bay.xy) * vec2(1.14, 0.87)) / strand_bay.z));
 		float clear = lagoon * (1.0 - smoothstep(6.0, 25.0, water_depth));
 		vec3 shoal = mix(vec3(0.14, 0.87, 0.69), vec3(0.004, 0.34, 0.36), smoothstep(0.0, 9.0, water_depth));
 		column = mix(column, shoal, clear);
