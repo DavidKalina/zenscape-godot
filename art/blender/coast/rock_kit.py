@@ -31,7 +31,7 @@ STONES = {
 }
 
 
-def make(name, perimeter, profile, seed):
+def make(name, perimeter, profile, seed, bevel=.037):
     rng = random.Random(seed)
     bm = bmesh.new()
     prev = []
@@ -61,7 +61,8 @@ def make(name, perimeter, profile, seed):
     # A single chamfer on major breaks catches the light. Leave shallow
     # changes in the bed intact to avoid a grid of little bevels.
     edges = [e for e in bm.edges if e.calc_face_angle() > .54]
-    bmesh.ops.bevel(bm, geom=edges, offset=.037, segments=1, affect="EDGES",
+    if bevel:
+        bmesh.ops.bevel(bm, geom=edges, offset=bevel, segments=1, affect="EDGES",
                     clamp_overlap=True)
     bm.normal_update()
     for edge in bm.edges:
@@ -107,15 +108,16 @@ def bake(mesh):
     return dict(vertices=verts,normals=normals,indices=indices,slices=slices)
 
 
-bpy.ops.wm.read_factory_settings(use_empty=True)
-kit = {}
-for i, (name, args) in enumerate(STONES.items()):
-    mesh = make(name, *args, seed=51+i)
-    obj = bpy.data.objects.new(name, mesh)
-    bpy.context.collection.objects.link(obj)
-    obj.location.x = i*3
-    kit[name] = bake(mesh)
-    print(name, len(mesh.loop_triangles), "triangles")
-(ROOT/"assets/models/coast_rocks.json").write_text(json.dumps(kit, separators=(",",":"))+"\n")
-(ROOT/"scratch").mkdir(exist_ok=True)
-bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/"scratch/coast_rocks.blend"))
+if __name__ == "__main__":
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    kit = {}
+    for i, (name, args) in enumerate(STONES.items()):
+        mesh = make(name, *args, seed=51+i)
+        obj = bpy.data.objects.new(name, mesh)
+        bpy.context.collection.objects.link(obj)
+        obj.location.x = i*3
+        kit[name] = bake(mesh)
+        print(name, len(mesh.loop_triangles), "triangles")
+    (ROOT/"assets/models/coast_rocks.json").write_text(json.dumps(kit, separators=(",",":"))+"\n")
+    (ROOT/"scratch").mkdir(exist_ok=True)
+    bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/"scratch/coast_rocks.blend"))
