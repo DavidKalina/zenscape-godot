@@ -257,6 +257,9 @@ func _build_cell(key: Vector2i, field: RefCounted) -> Dictionary:
 		var sound: Vector2 = isles.centre("coast/sound")
 		if sound != Vector2.INF and Plan.cell_of(sound.x,sound.y) == key:
 			specs.append(_sound_boulders(field,isles,sound))
+			if "--cliff-geometry" in LaunchArgs.user_args():
+				const Cliffs = preload("res://scripts/endless/rocks/jointed_cliff.gd")
+				specs.append(Cliffs.sound(isles,sound))
 	for spec: Dictionary in specs:
 		var b := Build.build(spec)
 		var shapes: Array = []
