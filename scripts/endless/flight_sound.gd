@@ -38,7 +38,7 @@ extends Node
 ##
 ## Buses (`ensure_buses`): Master > SFX (the Effects volume) > SFX Bore (the
 ## stone room) > SFX Air; Master > Ambience (the Ambience volume). Settings are user://sound.cfg's
-## ("sound", "ambience"; master and mute are genesis_audio's).
+## ("sound", "ambience", "music"; master and mute are genesis_audio's).
 ##
 ## Plays only in a windowed run: headless there are no buses and no players,
 ## but every layer's goal, gain and pitch still run (for a driver to read).
@@ -55,6 +55,9 @@ const AIR := &"SFX Air"
 const BORE := &"SFX Bore"
 const AMBIENCE := &"Ambience"
 const DEFAULT_AMBIENCE := 0.8
+const MUSIC := &"Music"
+const DEFAULT_MUSIC := 0.65
+const FlightMusic = preload("res://scripts/endless/flight_music.gd")
 const KIT := "res://assets/audio/kit/"
 const FOLEY := "res://assets/audio/foley/"
 const BURROWER := "res://assets/audio/burrower/"
@@ -271,6 +274,7 @@ var grass_cut := 0.0
 var rain: Bed
 ## The living ground's beds and calls (scripts/endless/ambient_sound.gd); null under --ambient-sound=0.
 var ambient: Node
+var music: FlightMusic
 
 # State read each frame (public for probes).
 ## How close stone is round the plane (0 open air, 1 skimming it), how
@@ -337,7 +341,7 @@ var mix: Dictionary = CALM
 
 # --- Buses and settings --------------------------------------------------------
 
-## SFX and Ambience under Master, SFX Air under SFX (a low-pass at index 0:
+## SFX, Music and Ambience under Master, SFX Air under SFX (a low-pass at index 0:
 ## the air's brightness), and a ceiling on Master so no pile-up can overload
 ## the output. The Genesis bus too (scripts/genesis_audio.gd).
 static func ensure_buses() -> void:
@@ -348,6 +352,7 @@ static func ensure_buses() -> void:
 		for i in range(2): AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index(BORE),i,false)
 	_bus(AIR,BORE,[_lpf(2000.0)])
 	_bus(AMBIENCE,&"Master",[])
+	_bus(MUSIC,&"Master",[])
 	for i in range(AudioServer.get_bus_effect_count(0)):
 		if AudioServer.get_bus_effect(0,i) is AudioEffectHardLimiter: return
 	var limiter := AudioEffectHardLimiter.new()
@@ -386,14 +391,16 @@ static func apply_settings(settings: Dictionary) -> void:
 	ensure_buses()
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(SFX),linear_to_db(maxf(0.0001,float(settings.get("sound",0.8)))))
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(AMBIENCE),linear_to_db(maxf(0.0001,float(settings.get("ambience",DEFAULT_AMBIENCE)))))
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(MUSIC),linear_to_db(float(settings.get("music",DEFAULT_MUSIC))))
 
-## The kept settings (user://sound.cfg: master, sound, ambience, muted).
+## The kept settings (user://sound.cfg: master, sound, ambience, music, muted).
 static func load_settings(path := Audio.SETTINGS_PATH) -> Dictionary:
 	var settings := Audio.DEFAULTS.duplicate()
 	settings["ambience"] = DEFAULT_AMBIENCE
+	settings["music"] = DEFAULT_MUSIC
 	var file := ConfigFile.new()
 	if file.load(path) == OK:
-		for key: String in ["master","sound","ambience"]:
+		for key: String in ["master","sound","ambience","music"]:
 			settings[key] = clampf(float(file.get_value("sound",key,settings[key])),0.0,1.0)
 		settings.muted = bool(file.get_value("sound","muted",settings.muted))
 	return settings
@@ -459,6 +466,9 @@ func _ready() -> void:
 		ambient = AmbientSound.new()
 		add_child(ambient)
 	if not audible: return
+	music = FlightMusic.new()
+	music.bus = MUSIC
+	add_child(music)
 	for i in range(8):
 		var p := AudioStreamPlayer.new()
 		p.bus = SFX
@@ -663,6 +673,7 @@ func step(delta: float, game: Node3D, events: Dictionary, boost: float) -> void:
 	_grass(game,speed)
 	for bed in _beds: bed.step(delta)
 	if ambient != null: ambient.step(delta,game,self)
+	if music != null: music.step(delta,game.get("stage") == null and landing.flying(),in_bore,agl,water)
 
 ## The pull and the dive: the flight path's turn rate and its sink.
 func _flight(delta: float, velocity: Vector3, speed: float, on_wheels: bool) -> void:
