@@ -100,6 +100,21 @@ func _spine(x: float,z: float,west: float,east: float,raw: float,altitude: float
 		var cut := minf(pool,minf(through,west_gate))+fold*6.0+fine*2.0
 		cleft = (1.0-smoothstep(18.0,60.0,cut))*smoothstep(-390.0,-339.0,v)*(1.0-smoothstep(250.0,307.0,v))
 		d = lerpf(d,minf(d,cut),cleft)
+	# A short sound exposes the end of the eastern shelf. Two skewed
+	# ribs break the water off its foot.
+	if x>2700.0 and z>1810.0 and z<2920.0:
+		var inlet := smoothstep(1810,2310,z)*(1.0-smoothstep(2620,2920,z))
+		var front := 3000.0-126.0*smoothstep(2310,2600,z)+33.0*sin(z*0.023)
+		var coast := front-x+42.0*broad+17.0*fold+4.0*fine
+		d = lerpf(d,minf(d,coast),inlet)
+		var u := x-3090.0+(z-2410.0)*0.49
+		var rib := 55.0-Vector2(u,(z-2410.0)*0.63).length()
+		var tip := 32.0-Vector2(u-62.0,(z-2230.0)*0.78).length()
+		var islet := maxf(rib,tip)+5.0*fold+3.0*fine
+		if islet>0.0 and d<0.0:
+			var cap := clampf(islet*0.046,0,1)
+			return Vector2((24.0+0.18*islet+6.0*broad+1.1*fine)*cap*smoothstep(0.0,18.0,-d),0.9*cap)
+		d = maxf(d,minf(0.0,islet))
 	var hollow := 0.0
 	if z > 2650.0 and z < 3650.0 and x > 2050.0:
 		# A brackish basin in the saddle immediately north of the Strand.
@@ -188,41 +203,54 @@ func _spine(x: float,z: float,west: float,east: float,raw: float,altitude: float
 # The opposite fault has a long, level turf cap with a north-south run.
 static func _fold(x: float,z: float,h: float,broad: float,fold: float,fine: float) -> float:
 	var envelope := smoothstep(1400.0,1900.0,z)*(1.0-smoothstep(2620.0,3030.0,z))
-	var axis := 2450.0+98.0*sin((z-2010.0)*0.006)
-	var slope := 1.0-smoothstep(10.0,370.0,absf(x-axis))
-	var floor_y := 52.0+(2550.0-z)*0.025+5.0*broad+1.3*fold+0.41*fine
+	var axis := 2460.0+66.0*sin((z-1990.0)*0.007)+35.0*sin((z-2410.0)*0.014)
+	var bank := absf(x-axis+15.0*fold)
+	var slope := 1.0-smoothstep(10.0,340.0,bank)
+	var floor_y := 46.0+(2550.0-z)*0.019+5.0*broad+1.6*fold+0.42*fine
 	var y := lerpf(h,floor_y,slope)
-	var flank := 1.0-smoothstep(0.0,335.0,absf(x-1970.0+(z-2180.0)*0.21+32.0*fold))
-	y += flank*(67.0+38.0*smoothstep(0.58,0.70,flank))
-	var spur := Vector2(x-2240.0,(z-2280.0)*0.74).length()
-	if spur < 268.0:
-		y += 35.0*(1.0-smoothstep(36.0,245.0,spur))
-		# Thin fins of the same bed. The small stepped shoulders join
-		# their feet, while the exposed upper ends stand apart.
-		var u := x-2240.0+(z-2280.0)*0.37+fine*2.6+fold*5.0
-		var v := z-2280.0+fine*2.2
-		var bed := Vector2(u,v*0.38).length()
-		y += 23.0*(1.0-smoothstep(15.0,113.0,bed))
-		var stone := _fin(u,v,26.0,41.0,126.0)
-		stone = maxf(stone,_fin(u+19.0,v-26.0,19.0,28.0,74.0))
-		stone = maxf(stone,_fin(u-14.0,v+79.0,19.0,29.0,96.0))
-		stone = maxf(stone,_fin(u-4.0,v-69.0,14.0,22.0,38.0))
+	y += 13.0*smoothstep(34.0,142.0,bank)*slope
+	# Tilted beds step down from the western ridge into the valley.
+	var slip := absf(x-1910.0+(z-2180.0)*0.21+31.0*fold+22.0*broad)
+	var shoulder := 1.0-smoothstep(0.0,410.0,slip)
+	y += shoulder*86.0
+	y += 56.0*(1.0-smoothstep(131.0,160.0,slip+fine*5.3))
+	y += 34.0*(1.0-smoothstep(227.0,251.0,slip+fine*6.3-broad*27.0))
+	# Low promontories turn the eye into the run. Leave the centre clear.
+	var knoll := Vector2(x-2120.0+(z-2690.0)*0.26,(z-2690.0)*1.27).length()+31.0*fold
+	y += 51.0*(1.0-smoothstep(52.0,320.0,knoll))
+	y += 23.0*(1.0-smoothstep(156.0,181.0,knoll+fine*4.0))
+	var spur := Vector2(x-2290.0,(z-2080.0)*0.74).length()
+	if spur < 230.0:
+		y += 23.0*(1.0-smoothstep(30.0,224.0,spur))
+		# The talus is one ridge. The narrow exposed blades above it
+		# rise in steps, with a saddle between them.
+		var u := x-2270.0+(z-2100.0)*0.37+fine*2.0+fold*4.0
+		var v := z-2100.0+fine*1.8
+		var bed := Vector2(u-22.0,v*0.39).length()
+		y += 28.0*(1.0-smoothstep(7.0,97.0,bed))
+		var stone := _fin(u,v,15.0,23.0,131.0)
+		stone = maxf(stone,_fin(u+11.0,v-15.0,14.0,22.0,79.0))
+		stone = maxf(stone,_fin(u-42.0,v+56.0,12.0,20.0,101.0))
+		stone = maxf(stone,_fin(u-9.0,v-26.0,13.0,21.0,50.0))
 		y += stone
-	var from_cap := Vector2(x-2890.0+0.29*(z-2190.0),(z-2190.0)*0.64)
-	var rim := 0.65*from_cap.length()+0.35*maxf(absf(from_cap.x),absf(from_cap.y))
-	var r := rim+fold*24.0+fine*6.0+broad*35.0+0.13*from_cap.y
+	# The southern rim breaks along several short steps, with grass
+	# between the cliff bands. Keep a level strip on the crest.
+	var cap := Vector2(x-2850.0+0.31*(z-2190.0),(z-2190.0)*0.63)
+	var rim := 0.56*cap.length()+0.44*maxf(absf(cap.x),absf(cap.y))
+	var r := rim+fold*15.0+fine*4.0+broad*24.0+0.11*cap.y
 	var turf := 191.0+0.007*(z-2190.0)+1.85*fold+0.55*fine
-	turf = lerpf(191.0,turf,smoothstep(65.0,140.0,from_cap.length()))
-	y += 32.0*(1.0-smoothstep(172.0,408.0,r))
-	y += (17.0+10.0*broad)*(1.0-smoothstep(228.0,250.0,r+fold*13.0))
-	y = lerpf(y,turf,1.0-smoothstep(168.0,211.0,r))
+	turf = lerpf(191.0,turf,smoothstep(70.0,141.0,cap.length()))
+	y += 29.0*(1.0-smoothstep(175.0,334.0,r))
+	y += (28.0+14.0*broad)*(1.0-smoothstep(239.0,262.0,r+fold*16.0))
+	y += 24.0*(1.0-smoothstep(198.0,217.0,r+7.2*fine-17.0*broad))
+	y = lerpf(y,turf,1.0-smoothstep(166.0,190.0,r))
 	return lerpf(h,y,envelope)
 
 static func _fin(u: float,v: float,w: float,l: float,height: float) -> float:
 	var d := maxf(absf(u)/w,absf(v+u*0.41)/l)
 	if d >= 1.0: return 0.0
-	var face := 0.49*(1.0-d)+0.51*(1.0-smoothstep(0.64,1.0,d))
-	return height*face*(1.0-0.16*u/w+0.08*v/l)
+	var face := 0.44*(1.0-d)+0.56*(1.0-smoothstep(0.48,1.0,d))
+	return height*face*(1.0+0.29*u/w+0.15*v/l)
 
 # Small separate remnants of the same folded strata.
 const SKERRIES := [
