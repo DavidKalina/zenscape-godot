@@ -1,6 +1,7 @@
 // Fractures live in the stone's volume so a seam can cross a corner or
 // continue from a cliff into an outcrop without changing projection.
 uniform bool cliff_material = false;
+uniform bool cliff_slate = false;
 
 vec3 split_cliff(vec3 p, vec3 n, float fp, vec3 sun, out vec3 bumped) {
 	// Two families of fractures. Tall pillars break along short slanted
@@ -40,11 +41,28 @@ vec3 split_cliff(vec3 p, vec3 n, float fp, vec3 sun, out vec3 bumped) {
 		zs_warm(vec3(0.46, 0.305, 0.188), rock_follow), light);
 	stone *= mix(vec3(0.76, 0.83, 0.92), vec3(1.22, 1.12, 1.01), shelf.x);
 	stone *= 1.0 + 0.56 * face.y + (pillar.z - 0.5) * 0.43;
-	stone *= 1.0 - 0.45 * groove + medium * (0.18 * rim - 0.32 * crack);
+	if (cliff_slate) {
+		// Keep the cool bounce on the lee face. In direct sun, reserve
+		// the warmer sandstone colour for projecting lips and upturned planes.
+		float catch_light = light * max(smoothstep(0.08, 0.56, face.y), rim * medium);
+		vec3 slate = mix(vec3(0.84, 0.92, 0.98), vec3(0.51, 0.61, 0.77), light);
+		stone *= mix(slate, vec3(1.04, 0.95, 0.83), catch_light);
+		// A broad penumbra falls into the open joints. Fade the sharp
+		// centres first so the distant breaks still read at flight height.
+		float recess = (1.0 - smoothstep(0.02, 0.17, joint)) * open_joint;
+		float under = (1.0 - smoothstep(0.01, 0.13, seam)) * open_seam * medium;
+		float occlusion = max(recess, under) * er_keep(10.0, fp);
+		stone *= mix(vec3(1.0), vec3(0.56, 0.65, 0.77), occlusion);
+		stone *= 1.0 - 0.52 * max(groove, crack) * medium + 0.18 * catch_light * rim * medium;
+	} else {
+		stone *= 1.0 - 0.45 * groove + medium * (0.18 * rim - 0.32 * crack);
+	}
 	// Alternating mineral layers, broken by chips and finer dry marks.
 	float layer = er_tnoise(q / vec3(11.0, 1.9, 11.0));
-	stone *= mix(vec3(0.82, 0.86, 0.91), vec3(1.16, 1.09, 1.02),
-		smoothstep(0.27, 0.68, layer + chip * 0.35));
+	// Subdue the thin bands on slate so they don't cut across the big planes.
+	float strata = smoothstep(0.27, 0.68, layer + chip * 0.35);
+	if (cliff_slate) strata = mix(0.5, strata, 0.60 * medium);
+	stone *= mix(vec3(0.82, 0.86, 0.91), vec3(1.16, 1.09, 1.02), strata);
 	float brush = er_tnoise(q / vec3(1.35, 0.30, 1.35));
 	float fleck = er_tnoise(p / 0.19);
 	stone *= 1.0 + fine * ((flake.z - 0.5) * 0.30 + chip * 0.26)
