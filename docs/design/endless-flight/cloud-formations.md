@@ -25,3 +25,9 @@ Local slider at `scratch/clouds/lighting.html`. Headless import and 400-frame sm
 Use `--cloud-rays` in place of `--cloud-lighting`. A second transparent pass samples the current cloud shadow map along the view ray. Terrain depth, a flat sea plane and estimated cloud distance limit the path. Terrain does not cast volumetric shadows in this pass.
 
 Local comparisons in `scratch/clouds/rays.html` use seed 1 at 6.92 (default cover), 7.16 (1.85×) and 7.65 (1.65×). The green horizon at 7.16 also appears in the baseline. Import and 400-frame smoke passed. No known test breakage. Motion, weather transitions and the cost of 24 pairs of shadow samples per affected pixel remain unverified.
+
+## Sweeping banks study
+
+Run `./run-stunt-park.command drums --cloud-sweeps` and omit the flag for the control. With the tower or later lighting stages, the CPU and march shader arrange nine lobes in a shallow arc with a tapered end and an offset crest. Only high cells get the wider coverage. No default change.
+
+Local gallery at `scratch/skyline/index.html` with 21 pairs and a forward flight over Last Meadow. Seed 1 uses the launcher morning and a second setting at 7.46 h, bearing 124, cover 1.15, cloud clock 93 and rays. Headless import, 400-frame smoke, Fold flight and three-seed recipe check passed. All 1,826 sampled low cells matched and 2,346 banks stayed within 527 m. Godot reported shader cleanup warnings on exit in both versions. No known test breakage. GPU cost, Windows and weather transitions remain unverified.
