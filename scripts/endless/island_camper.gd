@@ -3,6 +3,7 @@ extends "res://scripts/endless/spectator_actor.gd"
 enum State { STROLL, WATCH, CHEER, SCAMPER, TUMBLE, DIZZY, SWIM, RETURN }
 const WATER := 49.0
 const JACKETS := ["1fa29f","ef5530","ffc038"]
+const FLINCH_TIME := 0.78
 const REACTION := [0.17,0.95,0.66]
 var field
 var number := 0
@@ -18,6 +19,8 @@ var flight := Vector3.ZERO
 var spin := 0.0
 var bounces := 0
 var stars := Node3D.new()
+var flinch := 0.0
+var gust := Vector3.ZERO
 var pop: AudioStreamPlayer
 var spray := Node3D.new()
 
@@ -98,6 +101,7 @@ func _enter(next: int) -> void:
 func reset() -> void:
 	position = home
 	target = home
+	flinch = 0.0
 	clock = number*1.71
 	facing = 0.0
 	stride = 0.0
@@ -143,7 +147,9 @@ func _dodge(p: Vector3, v: Vector3) -> void:
 	var lead := (position-p).dot(v)/v.length_squared()
 	if lead<0.0 or lead>REACTION[number]: return
 	var miss := p+lead*v-position
-	if absf(miss.y-1.25)>4.2 or Vector2(miss.x,miss.z).length()>7.5: return
+	# Only run ahead of a direct approach. Leave room for the wings to pass
+	# between two bystanders and let the slipstream catch them instead.
+	if absf(miss.y-1.25)>4.2 or Vector2(miss.x,miss.z).length()>2.15: return
 	var side := Vector3(-v.z,0,v.x).normalized()
 	if side.dot(miss)>0: side = -side
 	target = position+side*6.5
@@ -153,6 +159,9 @@ func _dodge(p: Vector3, v: Vector3) -> void:
 func step(dt: float, p: Vector3, velocity: Vector3, invite: bool) -> void:
 	age += dt
 	clock += dt
+	if flinch>0.0:
+		visitor.position = Vector3.ZERO
+		flinch = maxf(0.0,flinch-dt)
 	if state == State.TUMBLE:
 		_tumble(dt)
 		return
@@ -200,7 +209,8 @@ func step(dt: float, p: Vector3, velocity: Vector3, invite: bool) -> void:
 			_move(dt,target,1.25)
 		State.WATCH, State.CHEER:
 			moving = move_toward(moving,0.0,dt*7.0)
-			facing = lerp_angle(facing,atan2(p.x-position.x,p.z-position.z),1.0-exp(-dt*5))
+			if flinch<0.32:
+				facing = lerp_angle(facing,atan2(p.x-position.x,p.z-position.z),1.0-exp(-dt*5))
 			if state == State.CHEER:
 				t = minf(PERIOD,4.46+age)
 				play_claps(4.46+age-dt,t)
@@ -215,7 +225,35 @@ func step(dt: float, p: Vector3, velocity: Vector3, invite: bool) -> void:
 		visitor.head.rotation.y = sin(clock)*0.36
 		visitor.torso.rotation.x += 0.04*sin(clock*2.6)
 
+func startle(away: Vector3) -> void:
+	gust = away
+	flinch = FLINCH_TIME
+
+# A sharp duck, a sideways hop, then a smaller settling bounce. This layers
+# over the walk or wave without resetting the camper's destination.
+func recoil() -> void:
+	var t := FLINCH_TIME-flinch
+	var force := gust.length()
+	var spring := smoothstep(0.0,0.065,t)*(1.0-smoothstep(0.26,0.73,t))
+	var hop := sin(PI*clampf((t-0.055)/0.30,0.0,1.0))
+	var dip := _pulse(t,0.06,0.06)+0.72*_pulse(t,0.375,0.10)
+	var lean := gust.dot(Vector3.RIGHT.rotated(Vector3.UP,facing))
+	visitor.position += gust*spring*0.49+Vector3.UP*(hop*0.36*force)
+	var bend := 31.0*dip*force
+	visitor.torso.position.y -= bend
+	legs.set_shader_parameter("dip",bend)
+	visitor.torso.rotation.z -= lean*(0.54*spring-0.18*_pulse(t,0.47,0.15))
+	visitor.torso.rotation.x += force*(0.32*dip-0.15*hop)
+	visitor.head.rotation.z += lean*0.22*spring
+	visitor.head.rotation.x += force*(0.4*dip-0.28*hop)
+	var arms := spring*force
+	visitor.shoulder.rotation.z = lerpf(visitor.shoulder.rotation.z,2.55,arms)
+	visitor.free_arm.rotation.z = lerpf(visitor.free_arm.rotation.z,-2.55,arms)
+	visitor.elbow.rotation.z = lerpf(visitor.elbow.rotation.z,0.21,arms)
+	other_elbow.rotation.z = lerpf(other_elbow.rotation.z,-0.21,arms)
+
 func toss(v: Vector3) -> void:
+	flinch = 0.0
 	_enter(State.TUMBLE)
 	_neutral()
 	moving = 0.0

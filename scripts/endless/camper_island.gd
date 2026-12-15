@@ -16,6 +16,8 @@ var age := 0.0
 var focus := 0
 var previous := Transform3D.IDENTITY
 var fresh := true
+var whoosh: AudioStreamPlayer
+var hush := 0.0
 
 func setup(host: Node3D) -> void:
 	game = host
@@ -23,6 +25,11 @@ func setup(host: Node3D) -> void:
 	center = Lake.CENTER+Vector2(pond[13],pond[14])
 	add_child(camp)
 	camp.setup_island(game.field,center)
+	if Camper.FlightSound.wanted():
+		whoosh = AudioStreamPlayer.new()
+		whoosh.stream = preload("res://assets/audio/foley/pass-whoosh-2.wav")
+		whoosh.bus = Camper.FlightSound.SFX
+		add_child(whoosh)
 	var pop := _boing()
 	for i in SPOTS.size():
 		var who := Camper.new()
@@ -45,6 +52,8 @@ func reset() -> void:
 	fresh = true
 	age = 0.0
 	focus = 0
+	hush = 0.0
+	if whoosh: whoosh.stop()
 	cue.hide()
 	portrait.dismiss()
 
@@ -61,7 +70,9 @@ func restart(index: int) -> void:
 		0:
 			at.x -= 8.0
 			at.y = 62.0
-		1: at.y = 57.0
+		1:
+			at.x += 2.5
+			at.y = 57.0
 		2: at.y = 56.25
 		3: at = Vector3(center.x-2.0,54,center.y+14.0)
 	game.tallies.moved_parked()
@@ -106,14 +117,42 @@ func step(dt: float, events: Dictionary) -> void:
 		ask = false
 		for who in people: who.cheer()
 		focus = 0
+	hush = maxf(0.0,hush-dt)
+	var fast: bool = game.hand_landing.flying() and velocity.length_squared()>=16.0*16.0
 	for who in people:
 		who.show()
 		if (who.watching() or who.state in [Camper.State.CHEER,Camper.State.SCAMPER]) and velocity.length_squared()>2.25 and _touch(who.position,now):
 			who.toss(velocity)
 			focus = who.number
+		elif fast and who.flinch<=0.0 and (who.watching() or who.state==Camper.State.SCAMPER):
+			_pass_by(who,now.origin,velocity)
 		who.step(dt,p,velocity,ask)
+		if who.flinch>0.0: who.recoil()
 	previous = now
 	_show(dt)
+
+# Trigger as the wings go by, once per camper, even across a long frame.
+# The whole group shares a single passing sound.
+func _pass_by(who: Camper, end: Vector3, velocity: Vector3) -> void:
+	var path := end-previous.origin
+	var head := who.position+Vector3.UP*1.95
+	var along := (head-previous.origin).dot(path)
+	if along<=0.0 or along>path.length_squared(): return
+	var offset := head-(previous.origin+path*(along/path.length_squared()))
+	var gap := offset.length()
+	if gap>=7.5: return
+	var strength := (1.0-smoothstep(2.0,8.5,gap))*clampf(velocity.length()/36.0,0.45,1.0)
+	var away := Vector3(offset.x,0,offset.z)
+	if away.length_squared()<0.04: away = Vector3(-velocity.z,0,velocity.x)
+	who.startle(away.normalized()*strength)
+	if hush>0.0: return
+	hush = 0.65
+	if people[focus].state not in [Camper.State.TUMBLE,Camper.State.DIZZY,Camper.State.SWIM]:
+		focus = who.number
+	if whoosh:
+		whoosh.volume_db = linear_to_db(0.22*strength)
+		whoosh.pitch_scale = clampf(velocity.length()/38.0,0.87,1.19)
+		whoosh.play()
 
 # Sweep the spinner, wheels and both wings between actual figure poses, so
 # a fast pass counts even when neither frame ends inside the camper.
@@ -138,13 +177,13 @@ func _show(dt: float) -> void:
 		return
 	var lead := people[0]
 	var top := lead.visitor.head.to_global(Vector3(0,39,0))
-	cue.visible = ask and lead.state==Camper.State.WATCH and not game.camera.is_position_behind(top)
+	cue.visible = ask and lead.flinch<=0.0 and lead.state==Camper.State.WATCH and not game.camera.is_position_behind(top)
 	if cue.visible:
 		cue.update_view(game.camera.unproject_position(top)+Vector2.DOWN*cue.size.y*0.033,"roll",minf(age,2.0),false,true)
 	var who := people[focus]
 	var hit := who.state in [Camper.State.TUMBLE,Camper.State.SWIM,Camper.State.DIZZY]
 	var t := 4.46+who.age if who.state==Camper.State.CHEER else 0.0
-	var show_view := hit or t>0 or (ask and age<1.7) or who.state==Camper.State.SCAMPER
+	var show_view := hit or who.flinch>0.0 or t>0 or (ask and age<1.7) or who.state==Camper.State.SCAMPER
 	portrait.follow(dt,who.position,who.facing,t,show_view,who.moving)
 	if hit:
 		# Keep the camera on the water side as they go over the lip.
