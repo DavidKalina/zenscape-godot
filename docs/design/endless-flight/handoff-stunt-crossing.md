@@ -14,7 +14,7 @@ from the wall. To start on wheels use the bush-plane launcher with
 `--at=-495,7170 --heading=17`.
 
 The placements are fixed. The wall uses a rectangular impact area and
-cosmetic fragments. Spectators are deferred. Window and menu titles change
+cosmetic fragments. Window and menu titles change
 while the internal Godot project name stays put for save compatibility.
 
 Headless smoke passed 400 frames. Play-loop checks covered deck stops, gap
@@ -22,3 +22,11 @@ recovery, wall impact and retry, unmarked banking, the S turn and liftoff.
 The uninterrupted marked flight banked 2,956 SP. Reviewed rendered views of
 the approach, breach and both decks. No known broken tests. Full suite,
 Windows launcher and physical controller unverified.
+
+## Bridge visitors
+
+Use `run-bridge-flyby.command` for the higher approach, or launch the same
+route with `--alt=101`. Six decorative visitors stand on the main deck edges.
+They have no collision. They face the plane and wave as it approaches.
+Checked idle, wave and turn through the flight loop and reviewed the deck,
+approach and close view. No known broken tests.

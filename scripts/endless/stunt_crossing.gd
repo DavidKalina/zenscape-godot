@@ -1,6 +1,7 @@
 extends Node3D
 ## Three Regions. The flight, the wheels and the opening score all use
 ## the same bay intervals. Vertical tests let a plane fly under a runway.
+const Visitor = preload("res://scripts/endless/bridge_visitor.gd")
 const Arcade = preload("res://scripts/ruin_kit_gorge_arcade.gd")
 const Kit = preload("res://scripts/endless/eruptions.gd")
 const Boxes = preload("res://scripts/endless/box_solid.gd")
@@ -10,6 +11,7 @@ const Hud = preload("res://scripts/endless/ui/flight_hud.gd")
 const Pad = preload("res://scripts/pad.gd")
 const WALL := Vector3(-537,-19,7360)
 const PANEL := AABB(Vector3(-556,-31,7357),Vector3(38,74,6))
+var visitors := Node3D.new()
 var decks: Array[AABB] = []
 var gates: Array[Dictionary] = []
 var wall: Node3D
@@ -22,6 +24,8 @@ var _prompted := false
 func setup(host: Node3D) -> void:
 	game = host
 	_arcade(Vector3(-705,69,7500),8,48.0,96.0,6)
+	add_child(visitors)
+	Visitor.gather(visitors)
 	_arcade(Vector3(-561,57,7360),1,48.0,84.0)
 	# The short lake approach doubles as a narrow stopping challenge.
 	_arcade(Vector3(-1405,61,7605),4,32.0,32.0)
@@ -136,6 +140,7 @@ func step(dt: float, was: Vector3, events: Dictionary) -> Dictionary:
 			if _age >= 1.5: chunk.hide()
 			else: chunk.scale = Vector3(1.5,0.85,1.0)*(0.55+float(i%5)*0.46)*maxf(0.01,1.0-smoothstep(0.65,1.5,_age))
 	var p: Vector3 = game.plane.position
+	for visitor in visitors.get_children(): visitor.watch(p,dt)
 	if not wall.visible or not game.hand_landing.flying(): return {}
 	if absf(p.z-WALL.z)>180.0: _prompted = false
 	if not _prompted and absf(p.x-WALL.x)<21.0 and p.y<PANEL.end.y and absf(p.z-WALL.z)<108.0 and (p.z-WALL.z)*(p.z-was.z)<0.0:
