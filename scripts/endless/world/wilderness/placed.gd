@@ -19,7 +19,7 @@ extends RefCounted
 ##                     and the cut sites (halls, splits, tunnels):
 ##                     scripts/endless/placed_list.gd
 ##
-const SITES := [
+const COAST := [
 	# Chapel on the flat crown. The rose faces the meadow across the bay.
 	["wild/meadow_chapel","gorge_ruin","",1841.0,6725.0,0.0,
 	 {"y":0.0,"on":"--last-meadow","off":["--isles=0","--ruins=0"],"clear":45.0,
@@ -38,6 +38,8 @@ const SITES := [
 	["wild/split_arch","isle_ruin","aqueduct",1350.0,3840.0,0.0,
 	 {"on":"--split-coast","off":["--isles=0","--ruins=0"],"seed":31,"grow":1.55,"clear":52.0,
 	  "line":[[1330.0,3840.0],[1395.0,3840.0]],"runs":[[0.0,"SS><"]]}],
+]
+const SITES := COAST + [
 	# The escarpment over the river bend north-east of the start, facing the
 	# meadow in the bend (north-west). The wall stands 80-115 m over the
 	# river's terrace; behind its crest a hollow in the high ground holds a

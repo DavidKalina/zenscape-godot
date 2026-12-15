@@ -29,6 +29,10 @@ const HORN := 2
 const SOUND := 3
 const MEADOW := 4
 const DRUMS := 5
+const PARK_DRUMS := ["coast/drums",DRUMS,950.0,1300.0,0.0,192.0]
+const PARK_BOX := Rect2(480,300,4050,7110)
+var _ridge: RefCounted
+var _strand: RefCounted
 const DRUMS_SITE := ["coast/drums",DRUMS,2450.0,7350.0,0.0,192.0]
 const MEADOW_SITE := ["coast/meadow",MEADOW,2070.0,6505.0,0.0,685.0]
 # West and south from the meadow start. The face drops to a tidal inlet.
@@ -85,15 +89,20 @@ var last_lift := 0.0
 
 ## The isles for this land, or null: seed 1's wilderness, no `--isles=0`.
 static func make(land_seed: int, world_id: String) -> RefCounted:
-	if land_seed != 1 or not world_id in ["wilderness","doors"]: return null
+	if land_seed != 1 or not world_id in ["wilderness","doors","stunt_park"]: return null
 	if "--isles=0" in LaunchArgs.user_args(): return null
+	if world_id == "stunt_park": return new(true,true)
 	return new(world_id == "wilderness" and "--split-coast" in LaunchArgs.user_args())
 
-func _init(sound := false) -> void:
+func _init(sound := false, park := false) -> void:
 	_terraces = sound and "--coast-shelves" in LaunchArgs.user_args()
 	var spots := SPOTS + [SOUND_SITE] if sound else SPOTS
 	if sound and "--last-meadow" in LaunchArgs.user_args(): spots.append(MEADOW_SITE)
 	if sound and "--drums" in LaunchArgs.user_args(): spots.append(DRUMS_SITE)
+	if park:
+		spots = [SOUND_SITE,MEADOW_SITE,PARK_DRUMS]
+		_ridge = preload("res://scripts/endless/world/stunt_park/western_isles.gd").new()
+		_strand = preload("res://scripts/endless/world/stunt_park/strand.gd").new()
 	for s: Array in spots:
 		var a := deg_to_rad(float(s[4]))
 		var coded := Transform3D(Basis(Vector3.UP,a),Vector3(float(s[2]),0.0,float(s[3])))
@@ -126,6 +135,7 @@ func yaw(handle: String) -> float:
 
 ## Whether (x, z) lies inside any isle's circle.
 func reaches(x: float, z: float) -> bool:
+	if _ridge != null: return PARK_BOX.has_point(Vector2(x,z))
 	for i in _r.size():
 		var dx := x-_cx[i]
 		var dz := z-_cz[i]
@@ -134,6 +144,7 @@ func reaches(x: float, z: float) -> bool:
 
 ## Whether a site of reach `r` at (x, z) keeps clear of every isle.
 func clear(x: float, z: float, r := 0.0) -> bool:
+	if _ridge != null and PARK_BOX.grow(r).has_point(Vector2(x,z)): return false
 	for i in _r.size():
 		var dx := x-_cx[i]
 		var dz := z-_cz[i]
@@ -143,6 +154,7 @@ func clear(x: float, z: float, r := 0.0) -> bool:
 
 ## Whether the box (x0, z0)..(x1, z1) meets any isle's circle.
 func meets(x0: float, z0: float, x1: float, z1: float) -> bool:
+	if _ridge != null: return PARK_BOX.intersects(Rect2(x0,z0,x1-x0,z1-z0),true)
 	for i in _r.size():
 		var dx := _cx[i]-clampf(_cx[i],x0,x1)
 		var dz := _cz[i]-clampf(_cz[i],z0,z1)
@@ -152,6 +164,14 @@ func meets(x0: float, z0: float, x1: float, z1: float) -> bool:
 ## Vector2(world height, meadow) `got` with the isles on it at (x, z).
 func apply(got: Vector2, x: float, z: float) -> Vector2:
 	last_lift = 0.0
+	if _ridge != null and PARK_BOX.has_point(Vector2(x,z)):
+		var h: Vector2 = _ridge.surface(x,z)
+		if x > 2890.0 and z > 3000.0 and z < 5600.0:
+			var beach: Vector2 = _strand.surface(x,z)
+			if beach.x > h.x: h = beach
+		if h.x+SEA_Y > got.x:
+			last_lift = h.x+SEA_Y-got.x
+			got = Vector2(h.x+SEA_Y,h.y)
 	for i in _r.size():
 		var dx := x-_cx[i]
 		var dz := z-_cz[i]
@@ -404,6 +424,7 @@ func _horn(u: float, v: float, x: float, z: float) -> Vector2:
 
 ## Whether (x, z) lies on or by an isle's strip, kept open of trees.
 func open_at(x: float, z: float) -> bool:
+	if _ridge != null and PARK_BOX.has_point(Vector2(x,z)): return true
 	for i in _r.size():
 		if _kind[i] == HORN: continue
 		var dx := x-_cx[i]
