@@ -100,6 +100,7 @@ const PARK_PLACES := [
 	{"name":"The Fold","kind":"coast","glyph":"peak","at":Vector2(2550,2260)},
 	{"name":"The Drums","kind":"coast","glyph":"peak","at":Vector2(950,1300)},
 	{"name":"The Split Headland","kind":"coast","glyph":"arch","at":Vector2(1460,3900)},
+	{"name":"The Keep at Low Tide","kind":"coast","glyph":"ruin","at":Vector2(2600,6960)},
 	{"name":"The Last Meadow","kind":"coast","glyph":"ruin","at":Vector2(2070,6220)},
 	{"name":"The Strand","kind":"coast","glyph":"ruin","at":Vector2(3422,4220)},
 ]

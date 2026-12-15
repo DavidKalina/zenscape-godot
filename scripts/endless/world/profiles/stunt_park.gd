@@ -5,6 +5,9 @@ func _init() -> void:
 	super()
 	id = "stunt_park"
 	title = "Stunt Park"
+	paint.sea["shell_bay"] = Vector3(2365,6730,633)
+	paint.ground["shell_bay"] = paint.sea.shell_bay
+	paint.ground["keep_track"] = Vector2(2600.0,6960.0)
 	paint.sea["skylight"] = Vector2(1500,1400)
 	paint.sea["strand_bay"] = Vector3(3840,4270,850)
 	paint.ground["strand_bay"] = paint.sea.strand_bay

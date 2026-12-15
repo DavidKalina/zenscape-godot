@@ -14,13 +14,14 @@ static func build(site: Dictionary) -> Node3D:
 	b.settle = 0.24
 	b.course = 4.5
 	b.drop_floating = true
-	b.stone = Color("c7b797")
-	var mat := Growth.lifted(Color(1.15,1.11,1.05),8.0,0.12)
-	mat.set_shader_parameter("moss_tongue",0.57)
+	b.stone = Color("d6c4a5")
+	var mat := Growth.lifted(Color(1.24,1.19,1.11),10.0,0.12)
+	mat.set_shader_parameter("moss",0.55)
+	mat.set_shader_parameter("moss_tongue",0.23)
 	mat.set_shader_parameter("moss_low",3.8)
 	mat.set_shader_parameter("moss_olive",Color("666629"))
 	mat.set_shader_parameter("moss_grey",Color("5f6044"))
-	mat.set_shader_parameter("moss_ochre",Color("988037"))
+	mat.set_shader_parameter("moss_ochre",Color("82744b"))
 	mat.set_shader_parameter("moss_deep",Color("383c22"))
 	b.stone_look = mat
 	for side: float in [-1.0,1.0]:

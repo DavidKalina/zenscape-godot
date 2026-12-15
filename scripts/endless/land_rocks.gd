@@ -261,6 +261,8 @@ func _build_cell(key: Vector2i, field: RefCounted) -> Dictionary:
 		var drums: Vector2 = isles.centre("coast/drums")
 		if drums != Vector2.INF and Plan.cell_of(drums.x,drums.y) == key:
 			specs.append_array(Drums.banks(isles,drums))
+		if field.world.id == "stunt_park" and Plan.cell_of(2600.0,6960.0) == key:
+			specs.append_array(preload("res://scripts/endless/rocks/keep_rocks.gd").banks())
 		var meadow: Vector2 = isles.centre("coast/meadow")
 		if meadow != Vector2.INF and Plan.cell_of(meadow.x,meadow.y) == key:
 			const MeadowKit = preload("res://scripts/endless/rocks/coast_kit.gd")

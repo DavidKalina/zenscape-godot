@@ -140,6 +140,8 @@ uniform float sea_y = -40.0;
 #include "res://shaders/peak_tarn.gdshaderinc"
 uniform float beach = 2.2;
 uniform vec3 strand_bay = vec3(0.0);
+uniform vec3 shell_bay = vec3(0.0);
+uniform vec2 keep_track = vec2(0.0);
 uniform vec2 fort_track = vec2(0.0);
 uniform float snow_line = 95.0;
 // High ground and summits (docs/design/endless-flight/summits-handoff.md).
@@ -1268,6 +1270,7 @@ void fragment() {
 	}
 	float shells = 0.0;
 	if (strand_bay.z > 0.0) shells = 1.0-smoothstep(0.72,1.0,length((p.xz-strand_bay.xy)*vec2(1.14,0.87))/strand_bay.z);
+	if (shell_bay.z > 0.0) shells = max(shells,1.0-smoothstep(0.72,1.0,length((p.xz-shell_bay.xy)*vec2(1.14,0.87))/shell_bay.z));
 	float sand_limit = mix(beach * 0.7,3.83,shells);
 	float sandy = 1.0 - smoothstep(sand_limit - sand_soft, sand_limit + sand_soft, over + sand_edge);
 	float snow_edge = (zs_noise(gxz / 23.0) - 0.5) * 16.0 + mid * 10.0;
@@ -1893,6 +1896,14 @@ void fragment() {
 			worn += 0.18*(1.0-smoothstep(1.5,3.8,side));
 			worn *= smoothstep(-0.24,-0.06,t)*(1.0-smoothstep(1.5,1.96,t));
 			grass = mix(grass,vec3(0.44,0.29,0.125)*(0.95+0.24*mid+0.2*wide),clamp(worn*(0.77+0.35*wide),0.0,0.86));
+		}
+		// Wind up from the strand and straighten under the tower.
+		vec2 lane = p.xz - keep_track;
+		if (keep_track.x > 0.0 && abs(lane.y)<16.0 && abs(lane.x)<210.0) {
+			float offset = abs(lane.y + 6.0*sin(min(lane.x+90.0,0.0)*0.066)+0.35*mid);
+			float track = 1.0-smoothstep(1.1,3.2+0.85*wide+0.47*mid,offset);
+			track *= smoothstep(-203.0,-163.0,lane.x)*(1.0-smoothstep(36.0,82.0,lane.x));
+			grass = mix(grass,vec3(0.52,0.36,0.19)*(0.84+0.22*mid+0.17*wide),track*0.83);
 		}
 		// Cross-cut the vertical erosion with tilted beds. Break the seams
 		// into runs and let their shadow and pale lip fade below a pixel.

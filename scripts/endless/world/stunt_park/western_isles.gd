@@ -68,7 +68,15 @@ func surface(x: float, z: float) -> Vector2:
 	var west := x-edges.x
 	var east := edges.y-x
 	var raw := minf(minf(west,east),minf(z-500.0,6180.0-z))
+	if z > 6070.0 and z < 7310.0 and x > 1800.0 and x < 3110.0:
+		var tide := preload("res://scripts/endless/world/stunt_park/low_tide.gd").surface(x,z,_noise)
+		if raw < -180.0: return tide
+		var land := _spine(x,z,west,east,raw,edges.z)
+		return tide if tide.x > land.x else land
 	if raw < -180.0: return _outliers(x,z)
+	return _spine(x,z,west,east,raw,edges.z)
+
+func _spine(x: float,z: float,west: float,east: float,raw: float,altitude: float) -> Vector2:
 	# The larger ravines turn obliquely across the coast. Small fractures
 	# wander independently, leaving short vertical faces between shelves.
 	var broad := _noise.get_noise_2d(x*0.0028+(z-3000.0)*0.0014,z*0.0036)
@@ -109,7 +117,7 @@ func surface(x: float, z: float) -> Vector2:
 
 	var across := smoothstep(0.0,1.0,west/maxf(1.0,west+east))
 	var low := lerpf(25.0,39.0,strand)
-	var base := lerpf(edges.z,low,across)
+	var base := lerpf(altitude,low,across)
 	var furrow := absf(broad+fold*0.27)
 	var h := base+21.0*broad+7.5*fold+0.87*fine+furrow*11.0
 	var along := x+0.43*z+37.0*fold
@@ -224,7 +232,6 @@ const SKERRIES := [
 	Vector4(1090,4570,27,47),Vector4(1210,4890,47,53),
 	Vector4(1120,5090,31,17),Vector4(1150,5740,52,31),
 	Vector4(1310,6950,97,26),Vector4(1560,7100,39,13),
-	Vector4(2560,6940,137,41),Vector4(2740,6880,33,19),
 	Vector4(3280,990,101,49),Vector4(3470,1120,32,27),
 ]
 

@@ -20,6 +20,7 @@ extends RefCounted
 const KINDS := {
 	"marker": preload("res://scripts/endless/kinds/marker.gd"),
 	"skylight": preload("res://scripts/endless/kinds/skylight.gd"),
+	"tidal_keep": preload("res://scripts/endless/kinds/tidal_keep.gd"),
 	"hill_fort": preload("res://scripts/endless/kinds/hill_fort.gd"),
 	"curtain": preload("res://scripts/endless/kinds/curtain.gd"),
 	"megalith": preload("res://scripts/endless/kinds/megalith.gd"),
