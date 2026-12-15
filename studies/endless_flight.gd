@@ -1689,6 +1689,8 @@ func tick(delta: float) -> void:
 	_frame(delta)
 	if crossing != null and crossing.spectator != null and replay == null:
 		crossing.spectator.step(delta,events)
+	if crossing != null and crossing.island != null and replay == null:
+		crossing.island.step(delta,events)
 	if replay != null: replay.frame(delta,self)
 	_bury(camera.global_position)
 	FrameLog.mark(&"camera")
@@ -2288,8 +2290,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"fly_roll") and not event.is_echo(): roll_button()
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match (event as InputEventKey).keycode:
-			KEY_1, KEY_2, KEY_3:
-				if crossing != null and crossing.spectator != null:
+			KEY_1, KEY_2, KEY_3, KEY_4:
+				if crossing != null and crossing.island != null:
+					crossing.island.restart(event.keycode-KEY_1)
+				elif crossing != null and crossing.spectator != null and event.keycode != KEY_4:
 					crossing.spectator.restart(event.keycode-KEY_1)
 			KEY_F: _land_key()
 			KEY_F1: _hud.visible = not _hud.visible

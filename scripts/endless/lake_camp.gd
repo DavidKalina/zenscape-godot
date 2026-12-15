@@ -18,23 +18,11 @@ var cloth := ShaderMaterial.new()
 
 func setup(field) -> void:
 	position = Vector3(SITE.x,field.height(SITE.x,SITE.y),SITE.y)
-	cloth.shader = Canvas
-	cloth.set_shader_parameter("gores",8.0)
-	cloth.set_shader_parameter("panels",4.0)
-	cloth.set_shader_parameter("lantern",3.2)
+	_canvas()
 	_tent(_spot(field,-2,-4,0.3),true,Color("e77832"),Color("ffca69"))
 	_tent(_spot(field,5,-1,-0.65),false,Color("ffb52f"),Color("ffe09d"))
 	_van(_spot(field,-10,-0.4,1.12))
-	var fire := _spot(field,0,3,0)
-	var stones := _mesh(fire,Ring.mesh(),Vector3.ZERO,Color.WHITE)
-	stones.material_override = StandardMaterial3D.new()
-	stones.material_override.vertex_color_use_as_albedo = true
-	stones.scale = Vector3.ONE*1.85
-	flame.kind = "bonfire"
-	flame.scale_by = 0.78
-	flame.position.y = Ring.FLAME_FOOT*1.85
-	flame.vis_end = 260.0
-	fire.add_child(flame)
+	_fire(_spot(field,0,3,0))
 	for i in 2:
 		var person := Runner.new()
 		add_child(person)
@@ -47,6 +35,37 @@ func setup(field) -> void:
 			person.trim_color = Color("92352d")
 		person.build()
 		campers.append(person)
+
+func setup_island(field, center: Vector2) -> void:
+	position = Vector3(center.x,field.height(center.x,center.y),center.y)
+	_canvas()
+	_tent(_spot(field,10,-5,-0.54),true,Color("ef7338"),Color("ffcf74"))
+	_fire(_spot(field,8,1,0))
+	var table := _spot(field,14,2,-0.55)
+	for i in range(-2,3):
+		_box(table,Vector3(0,1.05,0.27*i),Vector3(3.4,0.12,0.25),Color("ac6739"))
+	for side in [-1,1]:
+		_box(table,Vector3(0,0.62,1.05*side),Vector3(3.4,0.13,0.44),Color("d68a4e"))
+		_box(table,Vector3(side*1.15,0.49,0),Vector3(0.13,0.16,2.48),Color("6a4335"))
+		for end in [-1,1]:
+			_pole(table,Vector3(side*1.15,-0.08,0.89*end),Vector3(side*1.15,1.0,0.22*end),0.16,Color("825038"))
+
+func _canvas() -> void:
+	cloth.shader = Canvas
+	cloth.set_shader_parameter("gores",8.0)
+	cloth.set_shader_parameter("panels",4.0)
+	cloth.set_shader_parameter("lantern",3.2)
+
+func _fire(fire: Node3D) -> void:
+	var stones := _mesh(fire,Ring.mesh(),Vector3.ZERO,Color.WHITE)
+	stones.material_override = StandardMaterial3D.new()
+	stones.material_override.vertex_color_use_as_albedo = true
+	stones.scale = Vector3.ONE*1.85
+	flame.kind = "bonfire"
+	flame.scale_by = 0.78
+	flame.position.y = Ring.FLAME_FOOT*1.85
+	flame.vis_end = 260.0
+	fire.add_child(flame)
 
 func step(plane: Vector3, daylight: float, dt: float) -> void:
 	var offset := plane-position

@@ -15,6 +15,7 @@ var needle := preload("res://scripts/endless/needle.gd").new()
 var camp := preload("res://scripts/endless/lake_camp.gd").new()
 var visitors := Node3D.new()
 var spectator: Node3D
+var island: Node3D
 var decks: Array[AABB] = []
 var gates: Array[Dictionary] = []
 var wall: Node3D
@@ -37,6 +38,10 @@ func setup(host: Node3D) -> void:
 	needle.setup(game.book,visitors)
 	add_child(camp)
 	camp.setup(game.field)
+	if "--island-camp" in preload("res://scripts/launch_args.gd").user_args():
+		island = preload("res://scripts/endless/camper_island.gd").new()
+		add_child(island)
+		island.setup(game)
 	_arcade(Vector3(-561,57,7360),1,48.0,84.0)
 	# The short lake approach doubles as a narrow stopping challenge.
 	_arcade(Vector3(-1405,61,7605),4,32.0,32.0)
@@ -142,6 +147,7 @@ func reset() -> void:
 	needle.reset()
 	wall.visible = spectator == null
 	if spectator != null: spectator.reset()
+	if island != null: island.relaunch()
 	_prompted = false
 	_age = 2.0
 	for chunk in _debris: chunk.hide()
