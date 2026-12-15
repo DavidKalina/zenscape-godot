@@ -28,7 +28,10 @@ const LINES := [
 	{"label":"Surge roll","actions":["fly_roll","fly_surge"],"join":" or ","key_note":"at full charge"},
 	{"label":"Knife edge","keys":"Q E","actions":["fly_lean_left","fly_lean_right"],"note":"hold"},
 	{"label":"Flaps, land","keys":"F","actions":["fly_land"]},
+	{"label":"Glide / restart","actions":["fly_glide"],"bush":true},
 	{},
+	{"label":"Start / leave run","actions":["fly_freestyle"]},
+	{"label":"Retry run","actions":["fly_retry"]},
 	{"label":"Photo mode","keys":"O","actions":["photo"]},
 	{"label":"Logbook","keys":"J"},
 	{"label":"Map","keys":"M","actions":["map"]},
@@ -54,7 +57,7 @@ func _init() -> void:
 func setup(game: Node) -> void:
 	host = game
 	Pad.ensure()
-	_table = table()
+	_table = table(bool(game.get("bush_plane")))
 	arrive(0)
 
 func pick(_i: int) -> void:
@@ -64,9 +67,10 @@ func back() -> void:
 	closed.emit()
 
 ## The page as [label, keys, pad] lines ([] for a rule): what `_draw` shows.
-static func table() -> Array:
+static func table(bush := false) -> Array:
 	var out := []
 	for line: Dictionary in LINES:
+		if line.get("bush",false) and not bush: continue
 		if line.is_empty():
 			out.append([])
 			continue

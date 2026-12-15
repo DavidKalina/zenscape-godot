@@ -396,6 +396,15 @@ func _arches_near(field: RefCounted, x0: float, z0: float, x1: float, z1: float)
 	if seed == 1: out.append_array(preload("res://scripts/endless/way_towers.gd").tree_keepouts(x0,z0,x1,z1))
 	# The placed sites' clear footprints (placed_list.gd).
 	out.append_array(preload("res://scripts/endless/placed_list.gd").tree_keepouts(field.get("world"),x0-pad,z0-pad,x1+pad,z1+pad,ARCH_CLEAR))
+	var world: RefCounted = field.get("world")
+	if world != null and world.flora.has("meadow_glide"):
+		var line: Array = world.flora.meadow_glide
+		var middle: Vector2 = (line[0]+line[1])*0.5
+		var span: Vector2 = line[1]-line[0]
+		var axis := span.normalized()
+		var reach := span.length()*0.5+ARCH_CLEAR
+		if middle.x >= x0-reach and middle.x <= x1+reach and middle.y >= z0-reach and middle.y <= z1+reach:
+			out.append([middle,axis.y,axis.x,0.0,span.length()*0.5])
 	var rocks := _rock_flags()
 	var any_rocks: bool = RockPlan.any(rocks,false)
 	if float(arches.density) <= 0.0 and not any_rocks: return out

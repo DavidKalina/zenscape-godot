@@ -13,9 +13,8 @@ extends Node3D
 ## tremble and dust, then the pieces rising one after another out of the
 ## ground in the recipe's order (a long ruin as a wave from its near end),
 ## a little over and settling, each solid and seen from when its top breaks the ground.
-## Once far behind and off screen it sinks back the same way, quicker (the
-## last risen first), each piece unseen and not solid once under, and is
-## freed; its cell may build and wake it again later.
+## That first approach fixes the opening. Stream the pieces back in standing
+## on later visits, with the same angle, group heights and clear flight paths.
 
 const TempleKit = preload("res://scripts/temple_kit.gd")
 const IsleKit = preload("res://scripts/isle_kit.gd")
@@ -42,12 +41,12 @@ const RISE_MOST := 30.0
 const PLACED_PAD := 80.0
 ## Ruins are built asleep up to STAND_AT m ahead of the plane, within
 ## CORRIDOR m (past their reach) of its line; an asleep one goes once behind
-## or twice that far off the line or past FREE_AT. A woken one sinks back
-## into the ground once off screen and SINK_BEHIND m behind (or FREE_BEHIND m
-## off any way), or past FREE_AT seen or not, and is freed when under.
+## or twice that far off the line or past FREE_AT. Discovered sites load
+## in all directions within RETURN_AT and unload beyond FREE_BEHIND if out
+## of sight, or at FREE_AT even if still visible.
 const STAND_AT := 900.0
 const CORRIDOR := 220.0
-const SINK_BEHIND := 250.0
+const RETURN_AT := 600.0
 const FREE_BEHIND := 700.0
 const FREE_AT := 1500.0
 ## Most ruins built at once.
@@ -71,6 +70,9 @@ const SINK := 0.4
 
 var game: Node3D
 var world_seed := 1
+## Cell -> placement on first wake. Sites and pieces still come from the seed.
+var _discovered := {}
+var _path := ""
 ## Cell -> its site ({} when it has none).
 var _sites := {}
 ## Cells whose sites are being worked out, a spot a step: cell -> {rng, plan, ...}.
@@ -97,7 +99,9 @@ func setup(g: Node3D, s: int) -> void:
 	game = g
 	world_seed = s
 	_force = []
+	var folder := "user://eruptions"
 	for a: String in preload("res://scripts/launch_args.gd").user_args():
+		if a.begins_with("--erupt-dir="): folder = a.get_slice("=",1)
 		if not a.begins_with("--erupt-recipe="): continue
 		var name := a.get_slice("=",1)
 		if name.contains("/"):
@@ -106,6 +110,30 @@ func setup(g: Node3D, s: int) -> void:
 			for r: Array in Recipes.RECIPES+Recipes.TEMPLE:
 				if r[0] == StringName(name): _force = r
 		if _force.is_empty(): push_warning("eruptions: no recipe %s" % name)
+
+	var world := str(game.world.id) if game.world != null else "wilderness"
+	var suffix := "" if _force.is_empty() else "-"+str(_force[0])
+	_path = folder.path_join("%s-%d%s.v1" % [world,s,suffix])
+	if FileAccess.file_exists(_path):
+		var file := FileAccess.open(_path,FileAccess.READ)
+		var saved: Variant = file.get_var() if file else null
+		if saved is Dictionary: _discovered = saved
+		else: push_warning("Could not read ruin discoveries at "+_path)
+
+func _remember(gate: Dictionary) -> void:
+	_discovered[gate.cell] = {"pos":gate.site.pos,"recipe":gate.site.plan.recipe,
+		"yaw":gate.yaw,"lows":gate.try.lows}
+	if not _save(): push_warning("Could not save ruin discoveries at "+_path)
+
+func _save() -> bool:
+	if DirAccess.make_dir_recursive_absolute(_path.get_base_dir()) != OK: return false
+	var file := FileAccess.open(_path+".tmp",FileAccess.WRITE)
+	if file == null: return false
+	file.store_var(_discovered)
+	file.flush()
+	var ok := file.get_error() == OK
+	file.close()
+	return ok and DirAccess.rename_absolute(_path+".tmp",_path) == OK
 
 func step(_delta: float) -> void:
 	if not _warm:
@@ -132,16 +160,11 @@ func step(_delta: float) -> void:
 		var reach := float(site.plan.reach)
 		var along := fwd.dot(to)
 		var go := false
-		if gate.state in [&"building",&"asleep"]:
-			# Asleep: gone once behind or well out of the corridor.
-			go = to.length() > FREE_AT or along < -reach-50.0 or absf(fwd.cross(to)) > 2.0*CORRIDOR+reach
-		elif gate.state == &"standing":
-			# Woken: sinks once far behind and off screen (or very far), then is freed.
+		if _discovered.has(gate.cell):
 			var d := to.length()-reach
-			if d > FREE_AT or (_off_screen(gate) and (along < -SINK_BEHIND-reach or d > FREE_BEHIND)):
-				_sink_start(gate)
-		elif gate.state == &"sunk":
-			go = true
+			go = d > FREE_AT or (d > FREE_BEHIND and _off_screen(gate))
+		else:
+			go = to.length() > FREE_AT or along < -reach-50.0 or absf(fwd.cross(to)) > 2.0*CORRIDOR+reach
 		if go:
 			_free(gate)
 			gates.remove_at(i)
@@ -156,14 +179,31 @@ func step(_delta: float) -> void:
 		var to := Vector2(site.pos.x-at.x,site.pos.z-at.z)
 		var reach := float(site.plan.reach)
 		var along := fwd.dot(to)
-		# Only what the flight could wake soon: ahead, in a corridor round its line.
-		if along < -reach or along > STAND_AT or absf(fwd.cross(to)) > CORRIDOR+reach: continue
+		if _discovered.has(cell):
+			if to.length()-reach > RETURN_AT: continue
+		elif along < -reach or along > STAND_AT or absf(fwd.cross(to)) > CORRIDOR+reach:
+			continue
 		if _standing(cell): continue
-		near.append([along,cell,site])
+		near.append([to.length()-reach,cell,site])
 	near.sort_custom(func(a: Array,b: Array) -> bool: return float(a[0]) < float(b[0]))
 	# One new ruin per scan; its pieces are made a few a frame.
-	if not near.is_empty() and gates.size() < MOST:
-		gates.append(_build(near[0][1],near[0][2]))
+	if not near.is_empty():
+		if gates.size() >= MOST:
+			# In a well explored area, make room for an approaching gate
+			# rather than leaving it absent while distant ones fill the cap.
+			var far := float(near[0][0])+CELL*0.5
+			var drop := -1
+			for i in gates.size():
+				var g: Dictionary = gates[i]
+				if g.state == &"rising": continue
+				var dist := _flat(g.site.pos,at)-float(g.site.plan.reach)
+				if dist > far:
+					far = dist
+					drop = i
+			if drop >= 0:
+				_free(gates[drop])
+				gates.remove_at(drop)
+		if gates.size() < MOST: gates.append(_build(near[0][1],near[0][2]))
 	_took(&"scan",u)
 
 static var _ring_cells: Array = []
@@ -253,6 +293,13 @@ func _site_step(cell: Vector2i) -> Variant:
 
 func _settle(cell: Vector2i, site: Dictionary) -> Dictionary:
 	_work.erase(cell)
+	# Ignore a stale discovery if a map or recipe edit moved the site.
+	if _discovered.has(cell):
+		var d: Variant = _discovered[cell]
+		if site.is_empty() or not d is Dictionary or d.get("pos") != site.pos \
+				or d.get("recipe") != site.plan.recipe or not d.get("yaw") is float \
+				or not d.get("lows") is Array or d.lows.size() != site.plan.groups.size():
+			_discovered.erase(cell)
 	_sites[cell] = site
 	return site
 
@@ -574,7 +621,9 @@ func _build_more(gate: Dictionary) -> void:
 		(gate.pieces as Array).append({"holder":holder,"body":body,"record":record,"plan":p,
 			"top":top,"foot":foot,"rest":xf.origin,"depth":top+1.0,"start":0.0,"phase":0,"puff":0.0})
 		n += 1
-	if n >= all.size(): gate.state = &"asleep"
+	if n >= all.size():
+		if _discovered.has(cell): _place(gate,_discovered[cell],true)
+		else: gate.state = &"asleep"
 	_took(&"build",u)
 
 func _free(gate: Dictionary) -> void:
@@ -707,16 +756,13 @@ func _wake_step(delta: float) -> void:
 					_last_wake = _clock
 					_last_wake_at = gate.site.pos
 					var u := Time.get_ticks_usec()
-					_wake(gate)
+					_place(gate,gate.try,false)
+					_remember(gate)
 					_took(&"wake",u)
 			&"rising":
 				var u := Time.get_ticks_usec()
 				_rise(gate,delta)
 				_took(&"rise",u)
-			&"sinking":
-				var u := Time.get_ticks_usec()
-				_sink(gate,delta)
-				_took(&"sink",u)
 		_grit_step(gate,delta)
 		if not (gate.get("dust",[]) as Array).is_empty():
 			var ud := Time.get_ticks_usec()
@@ -769,15 +815,14 @@ static func span_plan(plan: Dictionary) -> float:
 	for p: Dictionary in plan.pieces: hi = maxf(hi,float(p.get("order",0.0)))
 	return done_at(plan,hi)
 
-## Turns the gate to the approach, sets each piece's rest on the ground, and starts the tremble.
-func _wake(gate: Dictionary) -> void:
+## Both paths share the exact stone and collider transforms. A return
+## bypasses the approach test, animation, camera shake and dust.
+func _place(gate: Dictionary, c: Dictionary, returning: bool) -> void:
 	var site: Dictionary = gate.site
 	var plan: Dictionary = site.plan
 	# Each group (pieces resting on each other) on the lowest ground under it;
 	# the root on the lowest of those.
 	var ug := Time.get_ticks_usec()
-	# The yaw _stand_yaw found for this approach and its grounds there.
-	var c: Dictionary = gate.try
 	var yaw := float(c.yaw)
 	var lows: Array = c.lows
 	var lo := INF
@@ -800,17 +845,20 @@ func _wake(gate: Dictionary) -> void:
 		var rec: Dictionary = piece.record
 		rec.cos = cos(yaw)
 		rec.sin = sin(yaw)
-		_set_off(gate,piece,-float(piece.depth))
+		if returning:
+			piece.phase = 2
+			(piece.holder as Node3D).visible = true
+			(piece.body as StaticBody3D).collision_layer = game.arches.LAYER
+		_set_off(gate,piece,0.0 if returning else -float(piece.depth))
 		game.arches.loose.append(rec)
 	_took(&"wake_pieces",up)
 	up = Time.get_ticks_usec()
 	GroundNative.bump_loose()
 	_took(&"wake_bump",up)
 	up = Time.get_ticks_usec()
-	gate.state = &"rising"
+	gate.state = &"standing" if returning else &"rising"
 	gate.t = 0.0
 	gate.yaw = yaw
-	wakes.append({"pos":site.pos,"recipe":plan.recipe,"yaw":yaw,"t":_clock,"try":int(c.k)-1,"face":float(c.face)})
 	# Trees in its footprint go a few points a frame, during the tremble.
 	# Points every 4 m: a tree is knocked only where a point falls in its crown's
 	# cone (a few metres across), so the old 12 m grid left most standing.
@@ -819,6 +867,8 @@ func _wake(gate: Dictionary) -> void:
 		# Then each opening's flown line (knocked first: popped from the back).
 		tp.append_array(_line_points(site.pos,yaw,plan))
 		gate.trees = tp
+	if returning: return
+	wakes.append({"pos":site.pos,"recipe":plan.recipe,"yaw":yaw,"t":_clock,"try":int(c.k)-1,"face":float(c.face)})
 	var d := _flat(game.plane.position,site.pos)
 	game.feel_hit(SHAKE*clampf(1.0-d/SHAKE_FAR,0.0,1.0),0.0)
 	# First dust along the whole footprint, sized with the ruin, so the ground
@@ -1085,11 +1135,6 @@ func _rise(gate: Dictionary, delta: float) -> void:
 
 # --- Leaving --------------------------------------------------------------------
 
-## A piece's sink from its rest to under the ground, s (the rise is RISE).
-const SINK_TIME := 0.8
-## Between one piece's sink and the next's (last risen first), s.
-const SINK_STAGGER := 0.12
-
 ## Whether none of the ruin's stone is in the camera's view.
 func _off_screen(gate: Dictionary) -> bool:
 	var cam: Camera3D = game.camera
@@ -1104,50 +1149,6 @@ func _off_screen(gate: Dictionary) -> bool:
 				break
 		if out: return true
 	return false
-
-## Starts a standing ruin sinking back: the rise in reverse, quicker, last
-## risen first. It finishes whatever the plane does, and is freed when under
-## (its cell may grow and wake it again later).
-func _sink_start(gate: Dictionary) -> void:
-	var plan: Dictionary = (gate.site as Dictionary).plan
-	var hi := -INF
-	for p: Dictionary in plan.pieces: hi = maxf(hi,float(p.get("order",0.0)))
-	var first := first_order(plan)
-	for piece: Dictionary in gate.pieces:
-		# Orders squeezed into at most ~1.5 s of stagger however long the wave was.
-		var k := (hi-float(piece.plan.get("order",0.0)))/maxf(hi-first,1.0)
-		piece.start = k*minf((hi-first)*SINK_STAGGER,1.5)
-		piece.phase = 0
-	gate.state = &"sinking"
-	gate.t = 0.0
-
-func _sink(gate: Dictionary, delta: float) -> void:
-	gate.t = float(gate.t)+delta
-	var t: float = gate.t
-	var root: Node3D = gate.root
-	var moved := false
-	var done := true
-	for piece: Dictionary in gate.pieces:
-		if int(piece.phase) == 2: continue
-		done = false
-		var u := (t-float(piece.start))/SINK_TIME
-		if u < 0.0: continue
-		var off := -float(piece.depth)*minf(u*u,1.0)
-		if int(piece.phase) == 0:
-			# A little dust where it goes down.
-			piece.phase = 1
-			var at: Vector3 = root.transform*(piece.rest as Vector3)
-			BodyDust.plume(self,Vector3(at.x,game.field.height(at.x,at.z)+0.4,at.z),clampf(maxf(_size(piece),float(piece.top)*0.25),3.0,9.0)*0.6)
-		_set_off(gate,piece,off)
-		moved = true
-		if off+float(piece.top) < -0.5 or u >= 1.0:
-			# Under: unseen, not solid, out of the flight's solids.
-			piece.phase = 2
-			(piece.holder as Node3D).visible = false
-			(piece.body as StaticBody3D).collision_layer = 0
-			game.arches.loose.erase(piece.record)
-	if moved: GroundNative.bump_loose()
-	if done: gate.state = &"sunk"
 
 ## Dust round a piece's foot (`k` 1 a breach, less a trail).
 func _burst(gate: Dictionary, piece: Dictionary, at: Vector3, k: float) -> void:

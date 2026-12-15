@@ -496,6 +496,7 @@ func _ready() -> void:
 		"roll-whoosh":_takes(KIT+"whoosh-%d.wav",4),"roll-swish":_takes(KIT+"swish-%d.wav",4),
 		# The living things: a flock passing close (scripts/endless/endless_birds.gd),
 		# the whale's song, blow and flukes (scripts/endless/whale.gd).
+		"hoof":_takes("res://assets/audio/footstep-%d.wav",4),"duck-splash":_takes(FOLEY+"fish-splash-%d.wav",4),
 		"bird-wings":_takes(FOLEY+"bird-wings-%d.wav",6),"bird-chirp":_takes(FOLEY+"bird-chirp-%d.wav",8),"whale-call":_takes(FOLEY+"whale-call-%d.wav",3),
 		"whale-blow":_takes(FOLEY+"whale-blow-%d.wav",2),"whale-splash":_takes(FOLEY+"whale-splash-%d.wav",3),
 		# The rival race's beats (scripts/endless/rival_race.gd).

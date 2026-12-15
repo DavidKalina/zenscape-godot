@@ -587,6 +587,8 @@ func _init(land_seed := 0, profile: RefCounted = null) -> void:
 		_native = true
 	else:
 		_impl = GDField.new(land_seed,k)
+	if ponds > 0.0 and world.id == "nahanni" and "--side-meadow" in preload("res://scripts/launch_args.gd").user_args():
+		Ponds.side_meadow(_impl,_pond_local)
 	tunnels = 0.0 if k.get("old_land",false) else Tunnels.wanted(float(world.layer("tunnels",0.0)))
 	if tunnels > 0.0 and Tunnels.test_wanted():
 		_tunnel_sites = [Tunnels.test_site(_impl,land_seed,world)]
@@ -844,6 +846,8 @@ func _piece(got: Vector2, x: float, z: float) -> Vector2:
 	if absf(float(_pieces.last_lift)) > LandPieces.LIFTED:
 		_m_on = true
 		_p_on = false
+	for p: PackedFloat32Array in _pieces.ponds:
+		got.x = _pond(p,x,z,got.x,INF)
 	return got
 
 ## The world's pieces (land_pieces.gd), or null.
@@ -1151,7 +1155,7 @@ func _pond(p: PackedFloat32Array, x: float, z: float, base: float, river: float)
 		_p_r = e.y
 		_p_w = e.z
 		_p_y = p[3]
-	return Ponds.carve(p,base,e) if e.x < Ponds.LIP.y else base
+	return Ponds.carve(p,base,e) if e.x < Ponds.bank_width(p) else base
 
 ## The placed curtains' shapes in this world (curtain_land.gd `shapes`), kept
 ## until the world or the layout file changes.
@@ -1253,17 +1257,17 @@ func shape(x: float, z: float) -> Dictionary:
 ## where one lifts the land.
 func _piece_shape(s: Dictionary, x: float, z: float) -> Dictionary:
 	if _pieces == null or not _pieces.reaches(x,z): return s
-	var keep_m := _m_on
-	var keep_p := _p_on
 	var got := _piece(Vector2(float(s.height),float(s.meadow)),x,z)
-	if absf(float(_pieces.last_lift)) <= LandPieces.LIFTED:
-		_m_on = keep_m
-		_p_on = keep_p
-		s.height = got.x
-		return s
 	s.height = got.x
-	s.river = 1000.0
-	s.river_r = 1000.0
+	s.meadow = got.y
+	if _p_on:
+		s.river = _p_out
+		s.river_r = _p_r
+		s.river_w = _p_w
+		s.river_y = _p_y
+	elif absf(float(_pieces.last_lift)) > LandPieces.LIFTED:
+		s.river = 1000.0
+		s.river_r = 1000.0
 	return s
 
 ## `shape`'s dictionary `s` with the islands on it at (x, z): no river there.
@@ -1305,7 +1309,10 @@ func _peak_shape(s: Dictionary, x: float, z: float) -> Dictionary:
 ## The river's water level (world y) where a point is on a river's water,
 ## else NAN.
 func river_y(x: float, z: float) -> float:
-	if _pieces != null and _pieces.reaches(x,z) and absf(float(_pieces.rise(x,z))) > LandPieces.LIFTED: return NAN
+	if _pieces != null and _pieces.reaches(x,z):
+		sample(x,z)
+		if _p_on: return _p_y if _p_out < 0.0 else NAN
+		if absf(float(_pieces.last_lift)) > LandPieces.LIFTED: return NAN
 	if _isles != null and _isles.reaches(x,z):
 		sample(x,z)
 		if _m_on and not _p_on: return NAN
@@ -1387,6 +1394,8 @@ func build_chunk(x0: float, z0: float, step: float, cells: int, skirt_drop: floa
 		_isles.apply_chunk(self,_impl,made,x0,z0,step,cells,skirt_drop)
 	if _pieces != null and _pieces.meets(x0-step,z0-step,x0+(cells+1)*step,z0+(cells+1)*step):
 		_pieces.apply_chunk(self,_impl,made,x0,z0,step,cells,skirt_drop)
+		var lakes: Array = _pieces.ponds_in(x0,z0,x0+cells*step,z0+cells*step)
+		if not lakes.is_empty(): Ponds.apply_chunk(self,_impl,made,lakes,x0,z0,step,cells,skirt_drop)
 	return made
 
 ## The field whose `colour` a chunk pass over the box (x0, z0)..(x1, z1) may
@@ -1540,6 +1549,8 @@ func peak_grid(got: Dictionary, x0: float, z0: float, step: float, nx: int, nz: 
 		_isles.apply_grid(got,x0,z0,step,nx,nz,pad)
 	if _pieces != null and _pieces.meets(x0-pad*step,z0-pad*step,x0+(nx-pad)*step,z0+(nz-pad)*step):
 		_pieces.apply_grid(got,x0,z0,step,nx,nz,pad)
+		var lakes: Array = _pieces.ponds_in(x0-pad*step,z0-pad*step,x0+(nx-pad)*step,z0+(nz-pad)*step)
+		if not lakes.is_empty(): Ponds.apply_grid(got,lakes,x0,z0,step,nx,nz,pad)
 
 func _grid(x0: float, z0: float, step: float, nx: int, nz: int, pad := 0) -> Dictionary:
 	if _native: return _impl.grid(x0,z0,step,nx,nz,pad)

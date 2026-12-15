@@ -342,6 +342,7 @@ func best_of(id: String) -> int:
 ## The next line parked: the pinned one, else at random among the world's
 ## lines, not the one just flown when there are others.
 func park_next() -> void:
+	if state == "freestyle": _hud.show()
 	var was := str(line.get("id",""))
 	_guests_away()
 	line = {}
@@ -453,7 +454,36 @@ func _drop_figure() -> void:
 
 # --- A frame ------------------------------------------------------------------------
 
+## Freestyle borrows this ghost and its interpolation, never its match score.
+func guide(rows: Array) -> void:
+	_guests_away()
+	_drop_figure()
+	offer = false
+	_fade = -1.0
+	_ring.hide()
+	_hud.hide()
+	_window.step(1.0,game,self)
+	if trail != null: trail.hide()
+	if glow != null: glow.hide()
+	on_target = 0.0
+	on_line = 0.0
+	state = "freestyle"
+	line = {"rows":rows,"sample":false,"owner":"Best"} if rows.size() >= 2 else {}
+
+func guide_step(at: float, delta: float) -> void:
+	if line.is_empty() or at > float(line.rows[-1][0]):
+		_drop_figure()
+		return
+	_pose_at(at)
+	if figure == null: _build_figure()
+	# Don't obscure the player when both paths coincide.
+	figure.visible = pose.position.distance_to(game.plane.position) > 3.0*pose.size
+	if figure.visible: _draw_pose(delta)
+
 func step(delta: float, g: Node) -> void:
+	if state == "freestyle":
+		line_guests.tick(delta)
+		return
 	game = g
 	_clock += delta
 	if game.replay != null: return
@@ -714,9 +744,12 @@ func _draw_pose(delta: float) -> void:
 # --- The recorder -------------------------------------------------------------------
 
 func _row() -> Array:
+	return sample(_rec_clock)
+
+func sample(at: float) -> Array:
 	var p: RefCounted = game.plane
 	var on: bool = game.hand_landing.on_ground()
-	return [_rec_clock,p.position.x,p.position.y,p.position.z,float(p.heading),float(p.pitch),float(p.bank),float(p.get("spin")),
+	return [at,p.position.x,p.position.y,p.position.z,float(p.heading),float(p.pitch),float(p.bank),float(p.get("spin")),
 		float(p.speed),float(p.engine),float(game.ground_scale.size()),1.0 if on else 0.0]
 
 func _record(delta: float) -> void:
@@ -825,6 +858,7 @@ func _finish() -> void:
 ## The pause menu's Lines page picked line `id`: it waits at its start, and
 ## with `bring` the player is started beside it (`_bring`, ghost_runin.gd).
 func choose(id: String, bring := true) -> bool:
+	if state == "freestyle": game.freestyle.leave()
 	_rec_live = false
 	_rec.clear()
 	line_guests.cancel()

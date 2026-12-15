@@ -59,6 +59,7 @@ float zs_tnoise(vec2 p) {
 #include "res://shaders/endless_ring.gdshaderinc"
 // The underside the wind flips into view, as the tufts show it.
 #include "res://shaders/grass_silver.gdshaderinc"
+#include "res://shaders/terrain_trial.gdshaderinc"
 #include "res://shaders/grass_sheen.gdshaderinc"
 #include "res://shaders/far_lawn.gdshaderinc"
 #include "res://shaders/smooth_wave_field.gdshaderinc"
@@ -107,6 +108,7 @@ float zs_silver_drive_smooth(vec2 p, float fp) {
 #include "res://shaders/reference_display.gdshaderinc"
 #include "res://shaders/reference_tonemap.gdshaderinc"
 #include "res://shaders/reference_lake_glint.gdshaderinc"
+#include "res://shaders/water_shimmer.gdshaderinc"
 // The light's leans: the paint's warm and cool tones turn with the light.
 #include "res://shaders/light_leans.gdshaderinc"
 // Weather lane rain: rings on the rivers and lakes (zs_rain_pocks), and the
@@ -555,6 +557,8 @@ uniform int river_live_debug = 0;
 // level falls fast, easing to clear water where it runs level (a lake's
 // approach) and none on still water. 0 none.
 uniform float river_rush = 0.0;
+uniform bool bank_study = false;
+uniform bool river_study = false;
 // The streaks' sizes (m): across and along the flow, the broad ones (x, y)
 // and the fine ones (z, w); the tone's are four times the broad.
 uniform vec4 river_rush_size = vec4(0.95, 10.0, 0.34, 4.0);
@@ -581,6 +585,9 @@ const vec3 SAND_WET = vec3(0.310, 0.265, 0.190);
 const vec3 SEABED = vec3(0.180, 0.200, 0.150);
 const vec3 SNOW = vec3(0.860, 0.890, 0.950);
 
+// The river computes its own highlights in fragment(). The custom
+// terrain light bypasses SPECULAR, so mask its land normals explicitly.
+varying float land_specular_share;
 varying vec3 world_position;
 varying vec3 world_normal;
 varying vec4 land_colour;
@@ -684,8 +691,8 @@ vec2 zs_paw_ripple(sampler2D tex, vec2 p, float fp) {
 // `vel` (m/s, varying from pixel to pixel, so the pattern shears and curls),
 // two copies each living a cycle and cross-faded half a cycle apart; `phase`
 // staggers the copies over the river. Its slopes (a normal map's xy).
-// The ripple map's frame drawn out along the flow (river_stretch): `p` (and
-// the gradients) to the map's, and back for a slope (the matrix is symmetric).
+// Shape slopes along the current. Keep the sample coordinates in world
+// space so a small bend cannot rotate the whole map around the world origin.
 mat2 zs_flow_stretch(vec2 vel) {
 	float v = length(vel);
 	if (river_stretch.x <= 0.0 || v < 1e-3) return mat2(1.0);
@@ -704,9 +711,9 @@ vec2 zs_live_flow(sampler2D tex, vec2 p, vec2 vel, float size, float phase, floa
 	vec2 q0 = p - vel * cycle * (f0 - 0.5);
 	vec2 q1 = p - vel * cycle * (f1 - 0.5);
 	mat2 m = zs_flow_stretch(vel);
-	vec2 s0 = textureGrad(tex, m * q0 / size + j0, m * dx / size, m * dy / size).xy * 2.0 - 1.0;
-	vec2 s1 = textureGrad(tex, m * q1 / size + j1, m * dx / size, m * dy / size).xy * 2.0 - 1.0;
-	float w0 = 1.0 - abs(2.0 * f0 - 1.0);
+	vec2 s0 = textureGrad(tex, q0 / size + j0, dx / size, dy / size).xy * 2.0 - 1.0;
+	vec2 s1 = textureGrad(tex, q1 / size + j1, dx / size, dy / size).xy * 2.0 - 1.0;
+	float w0 = 0.5 - 0.5 * cos(6.283185 * f0);
 	float w1 = 1.0 - w0;
 	return m * (s0 * w0 + s1 * w1) * inversesqrt(w0 * w0 + w1 * w1);
 }
@@ -725,9 +732,9 @@ vec2 zs_live_fft(int c, vec2 p, vec2 vel, float share, float phase, float t, vec
 	vec2 q1 = p - vel * cycle * (f1 - 0.5);
 	float layer = float(c + 3);
 	mat2 m = zs_flow_stretch(vel);
-	vec2 s0 = textureGrad(river_fft_maps, vec3(m * q0 / size + j0, layer), m * dx / size, m * dy / size).xy;
-	vec2 s1 = textureGrad(river_fft_maps, vec3(m * q1 / size + j1, layer), m * dx / size, m * dy / size).xy;
-	float w0 = 1.0 - abs(2.0 * f0 - 1.0);
+	vec2 s0 = textureGrad(river_fft_maps, vec3(q0 / size + j0, layer), dx / size, dy / size).xy;
+	vec2 s1 = textureGrad(river_fft_maps, vec3(q1 / size + j1, layer), dx / size, dy / size).xy;
+	float w0 = 0.5 - 0.5 * cos(6.283185 * f0);
 	float w1 = 1.0 - w0;
 	return m * (s0 * w0 + s1 * w1) * inversesqrt(w0 * w0 + w1 * w1) / share;
 }
@@ -816,7 +823,7 @@ vec2 zs_river_rush(vec2 p, float across, vec2 vel, float t, float phase, vec3 ke
 // (turning the world about a far origin would swing it); their trains share
 // the wavelength, so the blend only swells and dims them. Returns the
 // slope (a crest's steepest about 1); `crest` its height (0..1, 0.5 mean).
-vec2 zs_live_riffle(vec2 p, vec2 t, float lam, vec2 dx, vec2 dy, out float crest) {
+vec2 zs_live_riffle(vec2 p, vec2 t, float lam, vec2 dx, vec2 dy, float time, out float crest) {
 	const float C = 18.0;
 	const float WIDE = 3.0;
 	vec2 a = vec2(-t.y, t.x);
@@ -842,8 +849,14 @@ vec2 zs_live_riffle(vec2 p, vec2 t, float lam, vec2 dx, vec2 dy, out float crest
 		float env = smoothstep(0.35, 0.8, textureGrad(river_live_height, uv, gx, gy).r);
 		float warp = textureGrad(river_live_height, uv * 2.3 + 0.37, gx * 2.3, gy * 2.3).r;
 		float ph = 6.2832 * (l.x / lam + warp * 0.8);
-		s += t * (-sin(ph) * env * w);
-		h += cos(ph) * env * w * 0.5;
+		// Keep a standing wave over the bed. Shorter crests pass through
+		// it, oblique to the current, with a tighter lip and a wide trough.
+		float skew = (jit.x - 0.5) * 0.62;
+		float travel = ph * 1.63 + l.y * skew * (6.2832 / lam) - time * (3.8 + 1.9 * jit.y);
+		float peak = cos(travel);
+		float moving = sin(travel) * (1.0 + 0.57 * peak);
+		s -= (t * (0.49 * sin(ph)) + (t + a * skew) * (0.59 * moving)) * env * w;
+		h += (0.56 * cos(ph) + 0.44 * peak) * env * w * 0.5;
 		ww += w * w;
 	}
 	float norm = inversesqrt(max(ww, 1e-4));
@@ -1147,6 +1160,23 @@ void fragment() {
 	float r_ragged = (zs_noise(p.xz / 3.3) - 0.5) * 0.9 * (1.0 - smoothstep(0.5, 2.0, fp));
 	// How far outside the water's edge (m; negative in the water).
 	float r_out = r_s - r_w + r_ragged;
+	// Gravel bars pinch into the stream. Never extend water up the bank or
+	// shift the actual ground, and leave still lakes alone.
+	float stream = river_study ? r_here * (1.0 - step(river_lake_w, r_w)) * smoothstep(0.04, 0.38, length(river_flow)) : 0.0;
+	float shoal = 0.0;
+	if (stream > 0.0) {
+		float bar_noise = zs_tnoise(p.xz / 18.0 + 4.3) * 0.68 + zs_tnoise(p.xz / 5.4) * 0.32;
+		shoal = smoothstep(0.42, 0.78, bar_noise) * stream;
+		r_out += min(0.28 * r_w, 4.2) * shoal + stream * zs_fade(p.xz, 1.6, r_fp) * 0.65;
+	}
+	// Low gravel tongues on flowing water. Keep a continuous centre even in
+	// the smallest channel and leave the physical bed and water level alone.
+	float bar = 0.0;
+	if (bank_study && r_here > 0.0 && abs(r_out) < 20.0) {
+		float drift = trial_field(p.xz / 12.0 + 5.7) * 0.63 + trial_field(p.xz / 3.7) * 0.37;
+		bar = smoothstep(0.39, 0.74, drift);
+		if (!river_study) r_out += bar * min(0.21 * r_w, 2.0) * smoothstep(0.02, 0.32, length(river_flow));
+	}
 	// The way out of the water over the ground (toward the nearer bank), for
 	// the banks in the mirror; taken here in uniform control flow.
 	float r_bd = r_s - r_w;
@@ -1177,6 +1207,9 @@ void fragment() {
 	float r_rise = p.y - river.z;
 	float r_steep = 1.0 - smoothstep(river_wall.x, river_wall.y, n.y);
 	wet *= 1.0 - r_steep * smoothstep(river_wall.z - 0.08, river_wall.z + 0.08, r_rise);
+	// Blend the painted water out before it climbs a boulder's lower facets.
+	wet *= 1.0 - stream * (1.0 - smoothstep(0.65, 0.96, n.y)) * smoothstep(0.03, 0.7, r_rise);
+	land_specular_share = 1.0 - wet;
 	// How far into its mouth (0 upstream, 1 at the sea's level).
 	float r_mouth = r_here * river_mouth_blend * (1.0 - smoothstep(0.0, river_mouth_rise, river.z - sea_y));
 	// It takes on the sea's look over twice that, so the colour turns slowly.
@@ -1188,6 +1221,7 @@ void fragment() {
 	// so the tufts stop where the stones start.)
 	float bank_w = river_bank.x * mix(0.0, 1.8, smoothstep(0.42, 0.62, ep_noise(p.xz / 55.0 + 11.0) * 0.45 + ep_noise(p.xz / 19.0 + 5.0) * 0.55));
 	bank_w = max(bank_w, mix(river_bank_rim.x, river_bank_rim.y, smoothstep(18.0, 30.0, r_w)) * mix(0.5, 1.6, zs_noise(p.xz / 4.7 + 9.0)));
+	if (bank_study) bank_w *= mix(0.14, 0.89, bar);
 	float banked = r_here * (1.0 - smoothstep(bank_w * 0.55, bank_w + r_aa, r_out + (zs_noise(p.xz / 6.1 + 3.0) - 0.5) * 2.0 * min(bank_w, 2.5) * (1.0 - smoothstep(1.0, 4.0, fp))));
 
 	// --- The grass carpet ---------------------------------------------------
@@ -1222,6 +1256,10 @@ void fragment() {
 	float sand_fine = (zs_noise_exact((gxz + vec2(17.0, 3.0)) / 5.5) - 0.5) * (1.0 - smoothstep(1.0, 3.3, fp));
 	float sand_edge = (zs_noise_exact(gxz / 7.0) - 0.5) * 0.7 + wide * 0.8 + sand_fine * 0.3;
 	float sand_soft = 0.08 + min(fp * 0.2, 0.4);
+	if (terrain_trial && over < beach + 3.0) {
+		sand_soft += 0.38;
+		sand_edge += 0.85 * zs_fade(p.xz, 1.35, fp) + 0.42 * zs_fade(p.xz, 0.48, fp);
+	}
 	float sandy = 1.0 - smoothstep(beach * 0.7 - sand_soft, beach * 0.7 + sand_soft, over + sand_edge);
 	float snow_edge = (zs_noise(gxz / 23.0) - 0.5) * 16.0 + mid * 10.0;
 	float snowy = smoothstep(snow_line - 14.0, snow_line + 2.0, over + snow_edge)
@@ -1620,6 +1658,9 @@ void fragment() {
 			float sheen_s = 0.0;
 			if (sheen_on > 0.0 || grass_lawn.x > 0.0) sheen_s = zs_sheen_field_here(gxz, fp, rp_swell.x, wind_h);
 			if (sheen_on > 0.0) grass *= mix(vec3(1.0), zs_sheen_tone(sheen_s * rp_swell.z, gxz, CAMERA_POSITION_WORLD, sheen_d, zs_key_irradiance), sheen_on);
+			if (grass_wind_study && sheen_on > 0.0) {
+				grass *= mix(vec3(1.0), zs_wind_study_tone(sheen_s * rp_swell.x, p - CAMERA_POSITION_WORLD), sheen_on);
+			}
 			// The far grass as a fine lawn (far_lawn.gdshaderinc), from past the tufts.
 			if (grass_lawn.x > 0.0) {
 				float lawn_on = (1.0 - simple) * tuft_turf * smoothstep(grass_lawn.y, grass_lawn.z, sheen_d) * (1.0 - thin * 0.6);
@@ -1768,6 +1809,11 @@ void fragment() {
 			damp_c = mix(1.0, 0.0, river_bank_grit);
 		}
 		bank_c = mix(bank_c, SAND_WET * 0.85, damp * 0.85 * damp_c);
+		if (stream > 0.0) {
+			vec3 gravel = mix(vec3(0.13, 0.115, 0.10), vec3(0.44, 0.42, 0.36), 0.45 + 0.5 * fine);
+			gravel *= (1.0 + 0.75 * cobbles - 0.45 * stones) * (1.0 - 0.55 * damp);
+			bank_c = mix(bank_c, gravel, 0.28 * stream + 0.7 * shoal);
+		}
 	}
 	lit_n = normalize(lit_n + vec3(-bank_tilt.x, 0.0, -bank_tilt.y) * banked + vec3(-sand_tilt.x, 0.0, -sand_tilt.y) * sandy * (1.0 - banked));
 
@@ -1808,6 +1854,53 @@ void fragment() {
 		snow *= mix(vec3(1.0), vec3(0.94, 0.955, 0.985) * (1.0 + sm_tone * 0.30 * summit_tone), sm_use);
 	}
 
+	if (terrain_trial) {
+		grass *= trial_turf(p.xz);
+		// Cross-cut the vertical erosion with tilted beds. Break the seams
+		// into runs and let their shadow and pale lip fade below a pixel.
+		if (rocky > 0.01 && fp3 < 4.0) {
+			float warp = er_tnoise(p / 17.0) + 0.32 * er_tnoise(p / 4.3);
+			float beds = dot(p, vec3(0.32, 1.0, -0.16)) + warp * 4.2;
+			float chip = er_tnoise(p / 1.55);
+			float joint = fract(beds / 8.5 + 0.48 * er_tnoise(p / 9.0) + 0.12 * chip);
+			float strength = (1.0 - smoothstep(0.45, 3.8, fp3)) * smoothstep(0.36, 0.72, er_tnoise(p / 8.0 + 11.0));
+			float crack = 1.0 - smoothstep(0.025, 0.14, abs(joint - 0.4));
+			float lip = 1.0 - smoothstep(0.02, 0.12, abs(joint - 0.56));
+			float layer = er_tnoise(vec3(p.x * 0.027, beds * 0.23, p.z * 0.027));
+			rock *= mix(vec3(0.49, 0.58, 0.71), vec3(1.17, 1.10, 0.99), smoothstep(0.19, 0.79, layer));
+			rock *= 1.0 + strength * (0.25 * lip - 0.46 * crack);
+			float flake = smoothstep(0.27, 0.63, chip * 0.68 + 0.32 * er_tnoise(p / 0.53));
+			rock *= 1.0 + (flake - 0.58) * 0.42 * (1.0 - smoothstep(0.35, 1.45, fp3));
+			lit_n = normalize(lit_n + vec3(0.0, (lip - crack) * strength * rocky * 0.24, 0.0));
+		}
+		// Broken swash line and patches of gravel on exposed shore.
+		if (over < 6.0 && over > -3.0 && sandy + banked > 0.0) {
+			float drift = zs_fade(p.xz, 5.2, fp) + 0.4 * zs_fade(p.xz, 1.1, fp);
+			float tide = over + drift * 0.65;
+			float wet = smoothstep(-2.5, -0.4, tide) * (1.0 - smoothstep(0.35, 1.1, tide));
+			float gravel = smoothstep(-0.12, 0.32, drift) * smoothstep(-1.2, 0.0, over);
+			float chips = zs_fade(p.xz, 0.54, fp) + zs_fade(p.xz, 0.21, fp);
+			float stones = smoothstep(0.10, 0.25, chips) * gravel;
+			vec3 strand = mix(vec3(1.16, 1.08, 0.94), vec3(0.48, 0.62, 0.67), wet);
+			strand *= 1.0 + drift * 0.28 + gravel * (chips * 0.54 - 0.14);
+			strand = mix(strand, vec3(0.33, 0.43, 0.52) + 0.65 * smoothstep(0.26, 0.43, chips), stones);
+			sand *= mix(vec3(1.0), strand, smoothstep(-3.0, -0.5, over) * (1.0 - smoothstep(4.0, 6.0, over)));
+			bank_c *= 1.0 + gravel * chips * 0.55;
+		}
+	}
+	if (bank_study && (sandy > 0.0 || banked > 0.0) && fp < 1.1) {
+		// Cool cobbles collect in pockets, with a dark, wet seam by the water.
+		float dune = trial_field(p.xz / 4.3 + 2.7);
+		float flecks = trial_field(p.xz / 0.19);
+		float scatter = smoothstep(0.29, 0.71, dune * 0.78 + trial_field(p.xz / 1.3) * 0.22);
+		float wet_edge = 1.0 - smoothstep(0.1, 0.9 + 0.6 * dune, mix(over, r_out, banked));
+		float pebbles = zs_bank_clods(p * 0.64);
+		vec3 gravel = mix(vec3(0.085,0.074,0.062), vec3(0.43,0.405,0.36), smoothstep(0.16,0.86,pebbles));
+		gravel *= (0.73 + 0.54 * flecks) * (1.0 - wet_edge * 0.54);
+		float amount = (0.28 + 0.58 * scatter) * (1.0 - smoothstep(0.12,1.1,fp));
+		bank_c = mix(bank_c, gravel, amount);
+		sand = mix(sand, gravel, amount * 0.8 * (1.0 - smoothstep(1.1,2.8,over)));
+	}
 	vec3 albedo = mix(grass, rock, rocky);
 	// High ground above the grass: scree, lichened stone and short turf in
 	// patches, more stone the higher; in on the tufts' own thinning (alpine).
@@ -1849,6 +1942,18 @@ void fragment() {
 	// (With the bank's dirt, the bank's steep side is dirt too: the cliffs'
 	// pale rock showed through it in a soft patch.)
 	albedo = mix(albedo, bank_c, banked * (1.0 - rocky * 0.7 * (1.0 - river_bank_grit)));
+	// Broken fringe of short turf and gravel above the waterline, even
+	// where a steep cut would otherwise read as a continuous rock face.
+	if (bank_study && r_here > 0.0 && r_out > 0.0 && r_out < 18.0) {
+		float edge_m = r_out / clamp(length(r_bank_way), 1.0, 3.0);
+		float rise = smoothstep(0.01, 0.42, edge_m);
+		float lip = (1.0 - smoothstep(2.6, 4.8, edge_m)) * smoothstep(0.42, 0.80, n.y);
+		float moss = trial_field(p.xz / 3.1 + 11.7) * 0.64 + trial_field(p.xz / 0.64) * 0.36;
+		float tuft = smoothstep(0.22, 0.63, moss + edge_m * 0.21 - 0.43 * bar);
+		vec3 turf = mix(vec3(0.055,0.086,0.027),vec3(0.19,0.225,0.082),moss);
+		turf *= 1.0 + zs_fade(p.xz, 0.24, fp) * 0.66;
+		albedo = mix(albedo,turf,tuft * rise * lip * 0.82);
+	}
 	// The Peak's valley floor: scree of granite on the boulder field; ice
 	// down the icefall and the glacier, streaked along its flow and dirtied
 	// toward its edges, its steep faces (crevasse walls, the icefall's
@@ -2019,10 +2124,10 @@ void fragment() {
 				float s2 = river_fft_sizes.z * river_fft_use.y;
 				float kf1 = 1.0 - smoothstep(s1 * 0.03, s1 * 0.2, r_fp);
 				float kf2 = 1.0 - smoothstep(s2 * 0.03, s2 * 0.2, r_fp);
-				if (k0 > 0.0) slope += zs_live_flow(river_detail_a, p.xz, live_vel * 0.85, river_ripple_size.x, live_phase, t, dpx, dpy) * river_ripple_strength.x * 0.6 * k0 * amp;
+				if (k0 > 0.0) slope += zs_live_flow(river_detail_a, p.xz, live_vel * 0.85, river_ripple_size.x, live_phase, t, dpx, dpy) * river_ripple_strength.x * 0.45 * k0 * amp;
 				if (kf1 > 0.0) slope += zs_live_fft(1, p.xz, live_vel, river_fft_use.x, live_phase + 0.37, t, dpx, dpy) * river_fft_use.z * kf1 * amp;
 				if (kf2 > 0.0) slope += zs_live_fft(2, p.xz + 7.0, live_vel * 1.1, river_fft_use.y, live_phase + 0.71, t, dpx, dpy) * river_fft_use.w * kf2 * amp;
-				float a0 = river_ripple_strength.x * 0.6, a1 = river_fft_use.z * 0.35, a2 = river_fft_use.w * 0.35;
+				float a0 = river_ripple_strength.x * 0.45, a1 = river_fft_use.z * 0.35, a2 = river_fft_use.w * 0.35;
 				rough = (a0 * a0 * (1.0 - k0) + a1 * a1 * (1.0 - kf1) + a2 * a2 * (1.0 - kf2)) * amp * amp;
 			} else {
 				if (k0 > 0.0) slope += zs_live_flow(river_detail_a, p.xz, live_vel * 0.85, river_ripple_size.x, live_phase, t, dpx, dpy) * river_ripple_strength.x * k0 * amp;
@@ -2043,7 +2148,7 @@ void fragment() {
 			float white_far = 0.12 * riff * steep;
 			if (riff > 0.01 && kr > 0.0) {
 				float crest;
-				vec2 rs = zs_live_riffle(p.xz, lt, lam, dpx, dpy, crest);
+				vec2 rs = zs_live_riffle(p.xz, lt, lam, dpx, dpy, t, crest);
 				slope += rs * riff * river_live_riffle.z * kr;
 				live_white = mix(white_far, smoothstep(0.78, 0.95, crest + riff * 0.08) * smoothstep(0.5, 1.1, riff) * steep, kr);
 			} else {
@@ -2148,8 +2253,12 @@ void fragment() {
 		}
 		float rain_on = zs_rain_on_water(p.xz); // weather lane rain
 		slope += zs_rain_pocks(p.xz, rain_on, r_fp, t);
+		vec2 cap = zs_capillary(river_detail_b, p.xz, vec2(0.105,-0.061), t, dpx, dpy);
+		slope += water_shimmer * cap * (0.54 + 0.46 * running) * (1.0 - smoothstep(0.016,0.09,r_fp));
 		vec3 wn = normalize(vec3(-slope.x, 1.0, -slope.y));
-		vec3 calm = normalize(vec3(-slope.x * river_calm, 1.0, -slope.y * river_calm));
+		// Ease the broad distortion while keeping the short ripples in the mirror.
+		vec2 mirrored_slope = mix(slope, slope * 0.74 + cap * 0.26 * (1.0 - smoothstep(0.016,0.09,r_fp)), water_shimmer);
+		vec3 calm = normalize(vec3(-mirrored_slope.x * river_calm, 1.0, -mirrored_slope.y * river_calm));
 		float d_in = max(-r_out, 0.0);
 		// (On a wall, the way in is the way under the waterline, so the water
 		// meets the rock with the banks' shallows and foam.)
@@ -2158,6 +2267,25 @@ void fragment() {
 		// riffle, so the shallows' band never runs even.
 		float bars = mix(0.6, 1.45, ZS_EP_T(p.xz / 37.0 + 3.7));
 		float depth = min(d_in * river_depth.x * bars, river_depth.y) * (1.0 - 0.4 * rif * running);
+		// Shift the deep channel away from the bars. Keep the moving
+		// streaks in pools as mineral colour, reserving white for rapids.
+		float broken = smoothstep(0.025, 0.105, r_grade) * mix(0.23, 1.0, rif);
+		if (stream > 0.0) {
+			depth *= 1.0 - 0.63 * shoal;
+			// Break long ribbons into drifting patches. A second, smaller
+			// pattern erodes their edges and fades when seen from altitude.
+			vec2 drift = p.xz - dir * t * 1.35;
+			float churn = zs_fade(drift, 1.7, r_fp) + 0.68 * zs_fade(drift + dir * t * 0.44, 0.46, r_fp);
+			float flecks = smoothstep(0.08, 0.35, churn);
+			float aerated = max(broken, live_white * 0.65) * smoothstep(0.2, 1.6, d_in);
+			float contact = smoothstep(0.08, 0.5, r_rise) * (1.0 - smoothstep(0.5, 1.25, r_rise));
+			rush_white *= mix(1.0, 0.08 + 0.82 * flecks, stream);
+			live_foam = max(live_foam, stream * contact * flecks);
+			live_foam *= mix(1.0, aerated * 0.36, stream);
+			rush_white *= mix(1.0, aerated, stream);
+			rush *= mix(1.0, aerated, stream);
+			tb *= mix(1.0, aerated, stream);
+		}
 		float low = river_low_sun.x > 0.0 ? 1.0 - smoothstep(river_low_sun.y, river_low_sun.z, zs_key_direction.y) : 0.0;
 		vec3 r_tint_sh = mix(river_tint_shallow, river_tint_low_sun, low);
 		vec3 column = mix(r_tint_sh, river_tint_mid, smoothstep(0.0, river_tint_depths.x, depth));
@@ -2194,6 +2322,17 @@ void fragment() {
 				caus = (ra * w0 + rb * (1.0 - w0)) * kc;
 			}
 			bed_c = bed_t * (ambient * 0.9 + key * (1.0 + caus * river_bed.z * 2.0));
+		}
+		if (stream > 0.0) {
+			// Linear mineral colours. Suspended silt masks the riverbed
+			// quickly at a grazing angle, leaving gravel in the shallows.
+			vec3 silt = mix(vec3(0.126, 0.225, 0.19), vec3(0.023, 0.128, 0.123), smoothstep(0.0, 1.45, depth));
+			silt = mix(silt, vec3(0.013, 0.076, 0.088), smoothstep(1.2, 4.5, depth));
+			silt *= 1.0 + 0.18 * (rush_fine - 0.5) + 0.14 * rif + 0.29 * zs_fade(p.xz - dir * t, 2.7, r_fp);
+			column = mix(column, silt * zs_palette_water, stream);
+			light = mix(light, (ambient + key * 0.86) * 1.65, stream);
+			seen *= exp(-stream * (1.35 * through + 0.64 * depth));
+			bed_c = mix(bed_c, bank_c * (ambient + key), stream * banked);
 		}
 		vec3 water = column * light * (vec3(1.0) - seen) + bed_c * seen;
 		dbg_b = depth;
@@ -2247,7 +2386,7 @@ void fragment() {
 			th = min(th, mix(1.05, mix(0.6, 0.4, tb), at_bank));
 			th = min(th, mix(1.05, 0.5, front));
 			vec3 fm = zs_river_foam(p.xz, dir, vspd, t, th, r_fp);
-			line = fm.x;
+			line = fm.x * mix(1.0, broken, stream);
 			// Streak lines on the running water (paler threads drifting down).
 			float streak = fm.y * river_streaks * smoothstep(0.15, 0.7, spd) * (1.0 - tb) * smoothstep(0.0, 2.0, d_in);
 			water = mix(water, column * light * 1.5 + vec3(0.02), streak * 0.3);
@@ -2261,7 +2400,7 @@ void fragment() {
 		water *= 1.0 + clamp(dot(slope, -normalize(zs_sun_direction.xz + vec2(1e-4))) * 2.5, -0.45, 0.45) * river_body_shade;
 		// The water look: the ripples by the eye's side of them, as a mirror's
 		// (endless_sea's view_shade), not lit by the sun as a solid's.
-		if (river_view_shade > 0.0) water *= 1.0 + clamp(dot(slope, normalize(eye.xz + vec2(1e-4))) * 2.5, -0.4, 0.4) * river_view_shade;
+		if (river_view_shade > 0.0) water *= 1.0 + clamp(dot(slope, normalize(eye.xz + vec2(1e-4))) * 2.5, -0.4, 0.4) * river_view_shade * (1.0 - 0.46 * water_shimmer);
 		water *= 1.0 - 0.4 * shaded;
 		water *= 1.0 - river_paw_dark * paw;
 		// The live river's foam and white water.
@@ -2312,6 +2451,7 @@ void fragment() {
 			// The pale line at the edge, lapping, broken; far off a soft rim.
 			float lap = river_edge * (0.6 + 0.4 * zs_tnoise(p.xz / 23.0)) * (0.85 + 0.15 * sin(t * 0.8 + zs_tnoise(p.xz * 0.15) * 6.2832)) + r_fp * 0.5;
 			line = (1.0 - smoothstep(0.0, lap, d_in)) * mix(0.25 + 0.3 * zs_tnoise(p.xz * 0.35 - dir * t * 0.3), 0.3, smoothstep(0.3, 1.5, r_fp));
+			line *= mix(1.0, 0.35 * broken, stream);
 			water = mix(water, white, line * 0.7);
 			skin = max(line, live_foam);
 		} else {
@@ -2368,17 +2508,22 @@ void fragment() {
 		float fres = river_fresnel.x + (1.0 - river_fresnel.x) * pow(1.0 - max(dot(eye, calm), 0.0), river_fresnel.y);
 		fres = clamp(fres * (1.0 + sl * river_slick.z), 0.0, 1.0);
 		fres *= 1.0 - river_paws.z * paw;
+		fres *= 1.0 - stream * (0.55 + 0.21 * broken);
 		vec3 disp = mix(zs_scene_to_display(water), sky, fres * (1.0 - skin) * (1.0 - pad));
 		// (The water look: the path off the calmer normal, broken into the
 		// facets of the full one that catch the sun, not soft white blobs.)
 		vec3 path_n = normalize(mix(vec3(0.0, 1.0, 0.0), calm, 1.0 - river_path_break * 0.7));
-		vec4 path = zs_lake_glint(reflect(-eye, path_n), zs_sun_direction, zs_moon_direction, zs_celestial_clear, 0.0, 1.0);
-		if (river_path_break > 0.0) path.a *= mix(1.0, smoothstep(0.99, 0.998, dot(reflect(-eye, wn), zs_sun_direction)) * 1.6, river_path_break);
-		disp = mix(disp, path.rgb, path.a * (1.0 - shaded) * (1.0 - skin) * (1.0 - pad) * (1.0 - 0.6 * paw));
-		float spark = smoothstep(0.9993, 0.99955, dot(reflect(-eye, wn), zs_sun_direction)) * (0.0025 / (0.0025 + rough));
-		spark *= zs_celestial_clear * smoothstep(-0.03, 0.12, zs_sun_direction.y) * (1.0 - shaded) * (1.0 - skin) * (1.0 - pad);
-		vec3 warm_c = zs_glint(mix(vec3(1.0, 0.62, 0.35), vec3(1.0, 0.98, 0.9), smoothstep(0.02, 0.5, zs_sun_direction.y)));
-		disp = mix(disp, warm_c, clamp(spark, 0.0, 1.0));
+		vec3 source;
+		float sparkle_gain;
+		bool lunar;
+		vec4 path = zs_water_path(eye, path_n, wn, river_path_break, 1.0, source, sparkle_gain, lunar);
+		disp = mix(disp, path.rgb, (1.0 - 0.3 * water_shimmer) * path.a * (1.0 - shaded) * (1.0 - skin) * (1.0 - pad) * (1.0 - 0.6 * paw));
+		float spark = smoothstep(0.9993, 0.99955, dot(reflect(-eye, wn), source)) * (0.0025 / (0.0025 + rough));
+		float flicker = zs_water_shimmer(p.xz,eye,wn,source,t,r_fp);
+		spark = mix(spark, 0.63 * spark + flicker * (1.0 - rain_on), water_shimmer);
+		spark *= zs_celestial_clear * sparkle_gain * (1.0 - shaded) * (1.0 - skin) * (1.0 - pad);
+		vec3 glint_c = lunar ? vec3(0.81, 0.91, 1.0) : zs_glint(mix(vec3(1.0, 0.62, 0.35), vec3(1.0, 0.98, 0.9), smoothstep(0.02, 0.5, zs_sun_direction.y)));
+		disp = mix(disp, glint_c, clamp(spark, 0.0, 1.0));
 		disp = zs_rain_beaten(disp, sky * 0.5 + vec3(0.45), p.xz, rain_on, r_fp, t); // weather lane rain
 #ifdef ZS_LAND_OLD
 		if (peak_tarn.w > 0.5) disp = mix(disp, peak_tarn_water(p, eye, r_fp, t, ambient, key, shaded), peak_tarn_in(p.xz));
@@ -2430,6 +2575,6 @@ void light() {
 	vec3 s;
 	zs_grass_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, ATTENUATION, ROUGHNESS, 0.25, d, s);
 	DIFFUSE_LIGHT += d;
-	SPECULAR_LIGHT += s;
+	SPECULAR_LIGHT += s * land_specular_share;
 	if (LIGHT_IS_DIRECTIONAL) DIFFUSE_LIGHT += zs_grass_shade_lift(LIGHT_COLOR, zs_hemi_sky, 1.0 - ATTENUATION * smoothstep(0.0, 0.2, dot(NORMAL, LIGHT)), (INV_VIEW_MATRIX * vec4(LIGHT, 0.0)).y);
 }

@@ -674,6 +674,7 @@ func step(delta: float, input: Dictionary, ground: Callable, air := Callable()) 
 	_loop_pitch = pitch
 	# Speed: the engine pulls it to the throttle's speed; the climb and the
 	# dive swing it either side.
+	var glide := bool(input.get("glide",false))
 	var target := cruise()+boost*(boost_speed()-cruise())-brake*(cruise()-brake_speed())
 	if power < 1.0: target = lerpf(CRUISE_SPEED*DEAD_GLIDE*speed_scale,target,power)
 	if approach: target = minf(target,LANDING_SPEED)
@@ -699,7 +700,8 @@ func step(delta: float, input: Dictionary, ground: Callable, air := Callable()) 
 			swing = LOOP_SWING
 			pull *= LOOP_PULL
 			bleed *= LOOP_BLEED
-		speed += (-swing*climb-pull*(1.0+SURGE_PULL*surge)*(speed-target)-DRIFT_BLEED*drift_strength*drift-bleed)*delta+boost_out
+		if not glide:
+			speed += (-swing*climb-pull*(1.0+SURGE_PULL*surge)*(speed-target)-DRIFT_BLEED*drift_strength*drift-bleed)*delta+boost_out
 	else:
 		path = _heavy_path(delta) if heavy > 0.0 else travel()
 		climb = path.y if heavy > 0.0 else sin(pitch)
@@ -708,7 +710,13 @@ func step(delta: float, input: Dictionary, ground: Callable, air := Callable()) 
 		if loop_mode != LOOP_NONE:
 			swing = LOOP_SWING
 			pull *= LOOP_PULL
-		speed += (-swing*(1.0+HEAVY_SWING*heavy)*climb-pull*(1.0-HEAVY_THROTTLE*heavy)*(speed-target)-DRIFT_BLEED*drift_strength*drift)*delta+boost_out
+		if not glide:
+			speed += (-swing*(1.0+HEAVY_SWING*heavy)*climb-pull*(1.0-HEAVY_THROTTLE*heavy)*(speed-target)-DRIFT_BLEED*drift_strength*drift)*delta+boost_out
+	if glide:
+		# Gravity trades altitude for airspeed. With the prop stopped there
+		# is no pull back to cruise. Brake and flaps add drag.
+		var drag := 0.2+0.00034*speed*speed+brake*4.5+flap*1.3
+		speed -= (9.81*climb+drag+0.25*maxf(bleed,0.0)+DRIFT_BLEED*drift_strength*drift)*delta
 	if surge > 0.0: _cap = maxf(_cap,boost_speed()*SURGE_OVER)
 	_cap = maxf(top_speed(),_cap-CAP_FALL*delta)
 	speed = clampf(speed-cushion_drag*delta,slow,_cap)
@@ -730,6 +738,11 @@ func step(delta: float, input: Dictionary, ground: Callable, air := Callable()) 
 		var bt := _buffet_t*TAU
 		shake = float(weight.buffet)*low*clampf(speed/cruise(),0.5,1.6)*(sin(bt*5.3)*0.6+sin(bt*8.9+1.3)*0.4)
 	var along := path*speed
+	if glide:
+		# Below flying speed the wing can no longer sustain a climb.
+		var flying := smoothstep(slow,slow+8.0,speed)
+		if along.y > 0.0: along.y *= flying
+		sag += 0.8+4.0*(1.0-flying)
 	if loop_mode == LOOP_FALL and along.y > 0.0: along.y = 0.0
 	if climb_share*power < 1.0 and along.y > 0.0: along.y *= climb_share*power
 	# Near the top the climb fades to nothing; the flown climb (lift aside)

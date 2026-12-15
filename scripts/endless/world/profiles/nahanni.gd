@@ -22,6 +22,21 @@ const WEST := [[0,-250,122,520,0.0,0.0,0.0],[-700,-700,105,200,0.0,0.4,0.4],[-13
 	[-1900,-2700,22,220,0.0,0.0,0.3],[-2500,-3200,-14,380,0.0,0.0,0.0],[-2700,-3500,-16,380,0.0,0.0,0.0]]
 const EAST := [[0,-250,122,520,0.0,0.0,0.0],[800,-600,104,190,0.4,0.0,0.4],[1500,-700,84,80,1.0,1.0,0.0],[2100,-1400,50,170,0.0,0.5,0.5],
 	[2000,-2200,30,200,0.0,0.0,0.3],[2700,-2900,-14,380,0.0,0.0,0.0],[2950,-3200,-16,380,0.0,0.0,0.0]]
+# --side-meadow: up the west tributary from the viaduct. Two broad
+# shelves either side of a narrow shoulder. Leave the mouth on SIDE.
+const MEADOW := [
+	[-2700,2200,430,100,0.5,0.5,0.3],
+	[-2510,2150,411,190,0.12,0.55,0.22],
+	[-2280,2240,390,285,0.0,0.16,0.09],
+	[-2060,2435,378,220,0.34,0.0,0.22],
+	[-1910,2490,365,145,0.0,0.56,0.26],
+	[-1700,2500,349,315,0.05,0.0,0.0],
+	[-1520,2430,344,295,0.0,0.0,0.06],
+	[-1270,2285,330,248,0.14,0.0,0.14],
+	[-1070,2260,314,165,0.5,0.14,0.24],
+	[-850,2300,305,80,1.0,1.0,0.0],
+	[150,2380,266,150,0.0,0.0,0.0],
+]
 const SIDE := [[-2700,2200,430,100,0.5,0.5,0.3],[-1750,2550,365,110,0.0,0.6,0.4],[-850,2300,305,80,1.0,1.0,0.0],[150,2380,266,150,0.0,0.0,0.0]]
 ## The wedge above the field: a tongue of land to ride up from its tail
 ## [x, z] to its tip [x, z], this tall and this wide (half) at the tip, where
@@ -115,7 +130,18 @@ func _init() -> void:
 	var west: Array = WEST
 	var gorge := Gorge.wanted()
 	if gorge: west = [WEST[0]]+Gorge.rows()+WEST.slice(3)
-	for line: Array in [MAIN,west,EAST,SIDE]: vale.append_array(_curve(line))
+	var side_meadow := "--side-meadow" in preload("res://scripts/launch_args.gd").user_args()
+	for line: Array in [MAIN,west,EAST]: vale.append_array(_curve(line))
+	var branch := _curve(SIDE)
+	if side_meadow:
+		# Preserve the interpolated mouth and its spur phase at the junction.
+		var upstream := _curve(MEADOW)
+		var tail := int(ceil(Vector2(1000,80).length()/STEP))+1
+		branch = branch.slice(branch.size()-9*tail)
+		upstream.resize(upstream.size()-9*tail)
+		upstream.append_array(branch)
+		branch = upstream
+	vale.append_array(branch)
 	land.merge({
 		# The land off the valleys: rolling, the ranges tall on the high ground
 		# between them; no tiers, and none of the noise's own valleys (so none of their rivers).
@@ -152,6 +178,15 @@ func _init() -> void:
 	if "--hills" in preload("res://scripts/launch_args.gd").user_args():
 		land["vale_hills"] = 1.0
 		land["vale_hills_keep"] = _hills_keep()
+	elif side_meadow:
+		land["vale_hills"] = 0.72
+		# The existing hill mask accepts circular exclusions. Four distant
+		# centres leave a softly bounded patch along this tributary. The
+		# fifth keeps a flat landing meadow inside the lower bend.
+		land["vale_hills_keep"] = PackedFloat32Array([
+			49300,2350,50000,50350, -53300,2350,50000,50350,
+			-2000,-48600,50000,50400, -2000,53200,50000,50400,
+			-1610,2620,95,230])
 	# The woods a little thinner, and up the slopes to a tree line moved up with the land.
 	flora["forest"] = 0.35
 	# Copses and lone trees out on the valley floors and the meadows
@@ -161,12 +196,15 @@ func _init() -> void:
 	flora["tree_line"] = Vector2(430.0,560.0)
 	# Wide flower fields of one kind (FLOWER_FIELDS).
 	flora["flower_fields"] = FLOWER_FIELDS
+	if side_meadow:
+		preload("res://scripts/endless/world/nahanni/side_flora.gd").apply(flora)
 	# The paint's heights (m over the sea) moved up with the land: turf up the
 	# valley sides, bare stone and snow only on the rim.
 	paint["alpine_lift"] = 480.0
 	# The rivers drawn as the falls are, laid flat: white streaks rushing down
 	# (EndlessLook river_rush_wanted; --river-look=mirror the water before).
 	paint["river_rush"] = 1.0
+	paint["river_silt"] = 1.0
 	(paint.ground as Dictionary).merge({"alpine_lift":480.0,"turf_high":Vector2(380.0,540.0),"alpine_stone":Vector2(430.0,720.0),"summit_snow":Vector2(700.0,950.0)},true)
 	layers = {"trees":true,"grass":true,"birds":true,"fish":true,"tunnels":0.0,"arches":0.0,"splits":0.0,"stacks":0.0,
 		"balloons":true,"whale":false,"peak":false,"traffic":-1,

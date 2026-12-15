@@ -28,6 +28,8 @@ const BoxSolid = preload("res://scripts/endless/box_solid.gd")
 const LandHalls = preload("res://scripts/endless/land_halls.gd")
 const LayoutOverrides = preload("res://scripts/layout_overrides.gd")
 const PlacedList = preload("res://scripts/endless/placed_list.gd")
+const LaunchArgs = preload("res://scripts/launch_args.gd")
+const FallsCrossings = preload("res://scripts/endless/world/wilderness/falls_crossings.gd")
 const Kinds = preload("res://scripts/endless/kinds/kinds.gd")
 
 ## Built within REACH m of the eye (XZ) unless a site's params.reach says
@@ -61,6 +63,8 @@ func setup(land_field: RefCounted, profile: RefCounted) -> void:
 	field = land_field
 	world = profile
 	sites = PlacedList.in_play(world)
+	if "--falls-crossings" in LaunchArgs.user_args():
+		sites.append_array(FallsCrossings.crossings(sites))
 	stats.listed = sites.size()
 
 ## Where site `s` stands with no layout file: on the land under its spot

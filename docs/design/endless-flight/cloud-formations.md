@@ -1,0 +1,27 @@
+# Wilderness cloud formations
+
+The default includes all stages through sunbeams. `--cloud-rays` selects the same result explicitly. Use `--cloud-lighting` for the same formations without shafts or `--cloud-classic` for the original clouds.
+
+Run `python3 tools/play.py --no-pull -- --no-title --world=wilderness --seed=1 --at=696,449 --hour=15.65 --day=0 --cloud-formations`. Use `--cloud-study` alone for the previous pass or omit both for the full version.
+
+The CPU and march shader reshape broad cells into banks and clustered towers. Low recipes stay unchanged. Cirrus is a drifting sky layer that fades out at altitude. The extra sky noise and larger volumes have no measured frame cost yet.
+
+Headless import, smoke and seed 1 recipe checks passed. Local comparisons live at `scratch/clouds/formations.html` with 1.45× cover for midday. Motion and weather transitions remain unverified. No known test breakage. The full suite was not run.
+
+## Tower study
+
+Use `--cloud-towers` in place of `--cloud-formations` at hour 6.92. This includes the previous study. High towers have an offset crown, staggered shoulders and a shallower belly. A seeded subset grows wider. Broad patches of smaller clouds leave openings that diminish with weather push.
+
+Local dawn comparisons are in `scratch/clouds/towers.html`. Headless import, 400-frame smoke and seed 1 bounds and size checks passed. No known test breakage. Frame cost and weather transitions remain unverified.
+
+## Lighting study
+
+Use `--cloud-lighting` for the tower study with cooler sheltered bases and stronger daylight through thin edges. Compare with `--cloud-towers`. The composite uses accumulated height, direct light and opacity from the existing march. It leaves opacity and cloud placement unchanged.
+
+Local slider at `scratch/clouds/lighting.html`. Headless import and 400-frame smoke passed. No known test breakage. Flight performance, temporal stability and weather transitions remain unverified.
+
+## Sunbeam study
+
+Use `--cloud-rays` in place of `--cloud-lighting`. A second transparent pass samples the current cloud shadow map along the view ray. Terrain depth, a flat sea plane and estimated cloud distance limit the path. Terrain does not cast volumetric shadows in this pass.
+
+Local comparisons in `scratch/clouds/rays.html` use seed 1 at 6.92 (default cover), 7.16 (1.85×) and 7.65 (1.65×). The green horizon at 7.16 also appears in the baseline. Import and 400-frame smoke passed. No known test breakage. Motion, weather transitions and the cost of 24 pairs of shadow samples per affected pixel remain unverified.

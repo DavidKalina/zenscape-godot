@@ -62,8 +62,15 @@ func _fall(field: RefCounted, ps: RefCounted, i: int, d: Dictionary) -> void:
 	var pool_w: Vector2 = ps.to_world(i,d.pool)
 	# The pool's water over the map's own ground at its middle (the stamp's
 	# rise taken off).
-	var ground := float(field.height(pool_w.x,pool_w.y))-float(ps.rise(pool_w.x,pool_w.y))
-	var pool := Vector3(pool_w.x,ground+float(d.pool_y)*tall,pool_w.y)
+	var lake := bool(d.get("lake",false))
+	var y: float
+	if lake:
+		y = field.river_y(pool_w.x,pool_w.y)
+		if is_nan(y) or y >= lip.y: return
+	else:
+		var ground := float(field.height(pool_w.x,pool_w.y))-float(ps.rise(pool_w.x,pool_w.y))
+		y = ground+float(d.pool_y)*tall
+	var pool := Vector3(pool_w.x,y,pool_w.y)
 	var o: Vector3 = d.out
 	var out2: Vector2 = ps.dir_to_world(i,Vector2(o.x,o.z))
 	var root := Node3D.new()
@@ -71,7 +78,7 @@ func _fall(field: RefCounted, ps: RefCounted, i: int, d: Dictionary) -> void:
 	add_child(root)
 	Waterfall.dress(root,{"lip": lip, "out": Vector3(out2.x,0.0,out2.y), "pool": pool,
 		"drop": lip.y-pool.y, "half": 6.0*sc},{})
-	_pool_water("PoolWater%d" % i,pool,float(d.pool_r)*1.05*sc)
+	if not lake: _pool_water("PoolWater%d" % i,pool,float(d.pool_r)*1.05*sc)
 
 ## Fin `i`'s waterfall: its lip found on the face's top edge across from the
 ## fin's spine at the fall, its pool's middle the lowest ground out from there.

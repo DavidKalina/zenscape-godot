@@ -6,6 +6,7 @@ shader_type spatial;
 #include "res://shaders/path_dirt.gdshaderinc"
 #include "res://shaders/grass_look.gdshaderinc"
 #include "res://shaders/grass_silver.gdshaderinc"
+#include "res://shaders/terrain_trial.gdshaderinc"
 #include "res://shaders/grass_sheen.gdshaderinc"
 #include "res://shaders/meadow_flower.gdshaderinc"
 #include "res://shaders/conifer_wind.gdshaderinc"
@@ -108,6 +109,9 @@ uniform float spruce_bake_luma = 1.0;
 // per-bough gradient and tone, 2 b micro-facets (the "<variant> canopy b" mesh,
 // its facets' tilt added to the light normal), 3 c dabs along the boughs.
 uniform int spruce_texture = 0;
+uniform bool spruce_needles = false;
+uniform bool spruce_bark = false;
+uniform sampler2D spruce_detail_map : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float spruce_texture_gain = 1.0;
 // x: the crown's value (1 as made, under 1 darker, the lit and shaded sides
 // alike); y: b's micro-facets folded into tone where they fade out (40 to
@@ -153,6 +157,8 @@ uniform vec4 fish_wave = vec4(0.07, -0.21, 0.042, 11.0);
 // shaders/grass_look.gdshaderinc, as the dense meadow has them. How round a
 // tuft lights, how much of it goes to straw, and how its tips glow.
 uniform bool grass_blades = false;
+uniform bool grass_study = false;
+uniform sampler2D meadow_map : filter_linear_mipmap, repeat_disable;
 uniform float grass_round = 0.55;
 uniform float grass_dry = 0.25;
 uniform float grass_tip_glow = 0.55;
@@ -312,7 +318,7 @@ varying float grass_along;
 // The share rides in grass_along, which caps (no blades, no flowers) leave
 // free: Metal allows 31 varyings and this shader sits at the limit.
 uniform float underglow = 0.0;
-varying float grass_bow;
+varying vec2 grass_bend; // x bow, y signed wind swell
 varying float inversion_transmit;
 // Fire, written per instance by GardenView.set_object_fire: (char, burn).
 uniform bool instance_fire_enabled = false;
@@ -509,7 +515,9 @@ void vertex() {
 		flower_offset = kept;
 	}
 	if (flower_heads && (flower_far.z < 1.0 || flower_lod.x > 0.0 || flower_swap.z != 0.0)) {
-		float far_d = endless_ring_d(zs_camera_position, MODEL_MATRIX[3].xyz);
+		// Match the active viewport, including in shadow passes when the
+		// camera follows something other than the aircraft.
+		float far_d = endless_ring_d(MAIN_CAM_INV_VIEW_MATRIX[3].xyz, MODEL_MATRIX[3].xyz);
 		float far_t = smoothstep(flower_far.x, flower_far.y, far_d);
 		float keep = mix(1.0, flower_far.z, far_t);
 		float head_keep = keep;
@@ -537,6 +545,13 @@ void vertex() {
 	if (grass_blades && grass_ring.y > 0.0) {
 		float ring_d = endless_ring_d(CAMERA_POSITION_WORLD, MODEL_MATRIX[3].xyz);
 		float ring_rank = fract(sin(dot(MODEL_MATRIX[3].xz - look_shift.xz, vec2(19.31, 71.87))) * 43758.5453);
+		if (grass_study && UV.x > 1.5) {
+			vec2 field_root = MODEL_MATRIX[3].xz - look_shift.xz;
+			float patch = trial_field(field_root / 5.0);
+			float rank = fract(ring_rank * 17.0);
+			VERTEX *= smoothstep(rank, rank + 0.07, 0.042 + 0.35 * patch * patch);
+			VERTEX.y *= 0.86 + 0.19 * fract(ring_rank * 9.0);
+		}
 		float ring_at = mix(grass_ring.x, grass_ring.y, ring_rank);
 		float ring_keep = 1.0 - smoothstep(ring_at - grass_ring.z, ring_at, ring_d);
 		float ring_grow = smoothstep(grass_ring_grow.x, grass_ring_grow.y, ring_d);
@@ -608,6 +623,16 @@ void vertex() {
 		UV.y = mix(UV.y, min(UV.y, flower_stubble), ripen_cut);
 	}
 	if (!flower_gone) {
+		if (spruce_needles) {
+			float close = 1.0 - smoothstep(34.0, 88.0, distance(MODEL_MATRIX[3].xyz, zs_camera_position));
+			if (UV2.y <= 0.0) {
+				VERTEX.xz = mix(VERTEX.xz, vec2(UV.x, UV2.x), 0.78 * close);
+			} else {
+				// Lift some tips and lower others while leaving their roots fixed.
+				float lift = fract(UV.y * 19.31) - 0.5;
+				VERTEX.y += UV2.y * UV.x * (0.32 * lift + 0.055) * close;
+			}
+		}
 		leaf_local = VERTEX;
 		if (earth_sides) {
 			float rim_top = UV.y > 0.5 ? UV.x : earth_sides_top;
@@ -654,7 +679,8 @@ void vertex() {
 				COLOR.rgb = zs_flower_palette(COLOR.rgb, zs_palette_grass / ZS_GRASS_SOURCE, flower_palette_pull);
 			}
 		}
-		grass_bow = 0.0;
+		grass_bend.x = 0.0;
+		grass_bend.y = 0.0;
 		vec2 grass_tilt = vec2(0.0);
 		float react_lay = 0.0;
 		char_state = instance_fire_enabled ? INSTANCE_CUSTOM.rg : object_fire;
@@ -754,7 +780,7 @@ void vertex() {
 			vec2 comb_push = vec2(0.0);
 			if (grass_blades) {
 				// Bowed blades pale and tip their soft-mass normal downwind (grass_look).
-				grass_bow = breeze_bow;
+				grass_bend.x = breeze_bow;
 				// Grass that blows as one (zs_grass_lean): the whole field combed
 				// downwind, swelling on the far tufts' swell (same lean, so the
 				// rings meet), each tuft swaying slowly round it.
@@ -763,9 +789,10 @@ void vertex() {
 					vec2 comb_h = zs_wind_here(root);
 					float comb_swell = zs_wind_swell_here(comb_h);
 					float comb = zs_sheen_field_here(root, 0.0, comb_swell, comb_h);
+					grass_bend.y = comb * comb_swell;
 					float comb_sway = sin(zs_motion_time * 1.5 + dot(root, zs_wind_direction) * 0.14 + phase);
 					comb_push = zs_wind_direction * zs_grass_lean * comb_swell * (0.45 + 0.55 * comb + 0.14 * comb_sway) * bend * sway_shape.y * instance_scale;
-					grass_bow = max(grass_bow, smoothstep(0.1, 1.0, comb) * 0.6 * comb_swell * zs_wind_silver_here(comb_h));
+					grass_bend.x = max(grass_bend.x, smoothstep(0.1, 1.0, comb) * 0.6 * comb_swell * zs_wind_silver_here(comb_h));
 				}
 				grass_tilt = (motion + comb_push) / max(sway_shape.y * instance_scale, 0.1) * 0.6;
 			}
@@ -806,7 +833,7 @@ void vertex() {
 				} else {
 					VERTEX += zs_react_offset(root, arm, bend, MODEL_MATRIX, instance_scale, CAMERA_POSITION_WORLD.xz - root, react_sheen);
 				}
-				if (grass_blades) grass_bow = max(grass_bow, react_sheen);
+				if (grass_blades) grass_bend.x = max(grass_bend.x, react_sheen);
 				foliage_gust = max(foliage_gust, react_sheen * bend);
 			}
 			VERTEX.y -= zs_foliage_wet * bend * wet_droop;
@@ -828,7 +855,7 @@ void vertex() {
 			float blow_shiver;
 			VERTEX += zs_blow_bend(VERTEX, MODEL_MATRIX, sway_shape.x, sway_shape.y, blow_shiver);
 			foliage_gust = max(foliage_gust, blow_shiver * bend);
-			if (grass_blades) grass_bow = max(grass_bow, blow_shiver * 0.8);
+			if (grass_blades) grass_bend.x = max(grass_bend.x, blow_shiver * 0.8);
 
 		}
 		if (tree_tread && zs_tread_0.w > 0.0) VERTEX += zs_tree_tread(VERTEX, MODEL_MATRIX, tree_tread_height);
@@ -1095,7 +1122,8 @@ void fragment() {
 		// The root grows out of the ground's own colour (ground_look) and
 		// only the upper blade is the tuft's, so no dark base rings it.
 		tint = mix(ground_under * grass_root_blend.x, tint, smoothstep(0.0, grass_root_blend.y, grass_along));
-		tint *= 1.0 + grass_wave_sheen * grass_bow * grass_along;
+		if (terrain_trial) tint *= trial_turf(plant_root);
+		tint *= 1.0 + grass_wave_sheen * grass_bend.x * grass_along;
 	}
 	if (terrain_growth && !peak_rock && (rock_treatment > 0 || inland_rock_amount > 0.0 || desert_enabled)) tint = terrain_geology(tint,look_position,face_normal);
 	vec3 before_autumn = tint;
@@ -1123,13 +1151,40 @@ void fragment() {
 		tint = mix(tint, paint_root, grass_root_paint.w * (1.0 - smoothstep(0.0, grass_root_blend.y, grass_along)));
 	}
 	// The underside the wind flips into view (grass_silver, off by default).
-	if (grass_blades && grass_silver.x > 0.0) tint = zs_silver_paint(tint, zs_silver_tuft(plant_root, grass_bow), smoothstep(0.15, 0.85, grass_along),
+	if (grass_blades && grass_silver.x > 0.0) tint = zs_silver_paint(tint, zs_silver_tuft(plant_root, grass_bend.x), smoothstep(0.15, 0.85, grass_along),
 		zs_silver_side(dFdx(world_position), dFdy(world_position), zs_camera_position - world_position, zs_wind_direction));
+	if (grass_blades && grass_wind_study) {
+		float exposed = smoothstep(0.05, 0.82, grass_along);
+		tint *= mix(vec3(1.0), zs_wind_study_tone(grass_bend.y, world_position - zs_camera_position), exposed);
+	}
+	if (grass_blades && grass_study) {
+		if (UV.x < 1.5) {
+			float rib = texture(meadow_map, UV).r;
+			float near_blade = 1.0 - smoothstep(3.0, 12.0, distance(world_position, zs_camera_position));
+			tint *= 1.0 + (rib - 0.49) * 1.55 * near_blade;
+			tint *= mix(vec3(0.82, 0.91, 0.89), vec3(1.14, 1.09, 0.96), smoothstep(0.35, 0.98, UV.y));
+		} else if (UV.x < 3.5) {
+			vec2 oat = texture(meadow_map, vec2(UV.x - 2.0, (UV.y * 0.44 - 0.334) / 0.106)).gb;
+			if (oat.x < 0.32) discard;
+			tint = mix(tint, vec3(0.76, 0.54, 0.22), 0.43) * (0.67 + oat.y * 0.72);
+		}
+	}
 	if (plant_growth) tint *= mix(1.0, 0.62, zs_foliage_wet) * (1.0 + 0.16 * foliage_gust);
 	if (spruce_blue > 0.0 || spruce_paint > 0.0)
 		tint = zs_spruce_paint(tint, world_position - look_shift, tree_root, zs_spruce_luma(COLOR.rgb) / max(spruce_bake_luma, 1e-3), spruce_under, spruce_blue, spruce_paint, spruce_tone.zw, spruce_tone2, distance(world_position, zs_camera_position), spruce_var, spruce_g,
 			spruce_tier, spruce_tier2, zs_st_pixel(distance(world_position, zs_camera_position), PROJECTION_MATRIX[1][1], VIEWPORT_SIZE.y));
 	if (tree_sheen > 0.0) tint = zs_tree_sheen(tint, tree_sheen);
+	// Bark has no UV unwrap. Project along two axes of the unswayed wood.
+	if (spruce_bark && distance(world_position, zs_camera_position) < 58.0) {
+		vec3 local_n = normalize(transpose(mat3(MODEL_MATRIX)) * face_normal);
+		vec3 p = leaf_local * vec3(2.65, 1.55, 2.65);
+		vec3 plate = mix(texture(spruce_detail_map, p.xy).rgb,
+			texture(spruce_detail_map, p.zy + 0.38).rgb, smoothstep(0.25, 0.8, abs(local_n.x)));
+		vec3 wood = mix(vec3(0.93, 1.03, 1.14), vec3(1.33, 1.0, 0.73), plate.b);
+		wood = mix(wood, vec3(1.44, 1.94, 1.24), plate.g);
+		tint *= mix(wood * (0.16 + 2.05 * plate.r), vec3(1.0),
+			smoothstep(18.0, 58.0, distance(world_position, zs_camera_position)));
+	}
 	if (spruce_texture == 1 || spruce_texture == 3)
 		tint = zs_spruce_texture(tint, spruce_texture, UV, UV2, spruce_texture_gain, distance(world_position, zs_camera_position));
 	if (spruce_round > 0.0) {
@@ -1141,6 +1196,23 @@ void fragment() {
 		// light_bake): 1 on a lone bough tip with open air past it, toward 0 deep
 		// in the crown. The sun shines through the thin tips (light()).
 		spruce_tip = smoothstep(0.35, 0.85, COLOR.a);
+		if (spruce_needles && UV2.y > 0.0 && distance(world_position, zs_camera_position) < 96.0) {
+			float dist = distance(world_position, zs_camera_position);
+			// The sprays GLB stores lengthwise position, branch id, and
+			// signed distance from the spine. Skip the solid core and far tiers.
+			vec2 q = vec2(UV.x, UV2.x * 0.5 + 0.5);
+			vec2 tile = floor(fract(UV.y * vec2(7.39, 29.83)) * 2.0);
+			vec2 st = (tile + q * 0.94 + 0.03) * 0.5;
+			vec3 spray = textureGrad(spruce_detail_map, st, dFdx(q) * 0.47, dFdy(q) * 0.47).rgb;
+			float near = 1.0 - smoothstep(32.0, 96.0, dist);
+			float fringe = smoothstep(0.12, 0.76, abs(UV2.x));
+			if (spray.b < (0.16 + 0.62 * fringe) * near) discard;
+			float value = 0.32 + 1.46 * spray.r + 0.42 * spray.g;
+			vec3 hue = mix(vec3(0.75, 0.97, 1.13), vec3(1.39, 1.20, 0.75),
+				clamp(spray.g * 1.5 + 0.21 * UV.x + 0.1 * UV.y, 0.0, 1.0));
+			tint *= mix(vec3(1.0), hue * value, near);
+			spruce_tip = mix(spruce_tip, max(spruce_tip, spray.g + 0.35 * fringe), near);
+		}
 	}
 	// Order is palette -> autumn -> season -> char -> wet -> snow: rain still darkens a
 	// charred crown and snow still settles on it.
@@ -1254,6 +1326,7 @@ void fragment() {
 	if (earth_sides) contact = 1.0;
 	vec3 hemi = mix(zs_hemi_ground, zs_hemi_sky, light_normal.y * 0.5 + 0.5) * zs_hemi_energy / PI;
 	EMISSION = emissive_color + tint * hemi * contact;
+	if (spruce_bark) EMISSION += tint * hemi * (1.0 - smoothstep(18.0, 58.0, distance(world_position, zs_camera_position)));
 	vec3 spruce_olive = vec3(0.0);
 	if (spruce_round > 0.0) {
 		spruce_olive = zs_cool(zs_st_shade(spruce_tier.w), 1.0) * zs_spruce_luma(tint);
