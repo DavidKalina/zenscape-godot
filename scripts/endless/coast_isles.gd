@@ -233,7 +233,9 @@ func _bench(land: Vector2, depth: float, cap: float, wall: float, x: float, z: f
 		return Vector2(lerpf(maxf(land.x,-100.0),bed,smoothstep(-12.0,-7.0,depth)),0.0)
 	if land.x >= cap: return land
 	var rise := cap*clampf(depth/wall,0.0,1.0)
-	var turf := smoothstep(wall-2.0,wall,depth)
+	# Roll the lip over several terrain samples so individual triangles
+	# do not carry points of grass down an otherwise sheer wall.
+	var turf := smoothstep(wall-7.0,wall,depth)
 	var h := lerpf(_strata(rise,8.0,0.50,x,z),cap,turf)
 	return Vector2(h,turf) if h > land.x else land
 

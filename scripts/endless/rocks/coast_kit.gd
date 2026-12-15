@@ -9,10 +9,10 @@ const PIECES = ["Fin", "Bed", "Spur", "Bed"]
 
 ## Low broken toes and skerries against the two headlands. Leave a gap
 ## beneath the approach to the terrace and the entire channel centre.
-static func shore(isles: RefCounted, origin: Vector2) -> Dictionary:
+static func shore(isles: RefCounted, origin: Vector2, terraces: bool) -> Dictionary:
 	var across: Vector2 = isles.world("coast/sound",1.0,0.0)-origin
 	var along: Vector2 = isles.world("coast/sound",0.0,-1.0)-origin
-	return BANK.bank(origin,across,along,[
+	var rows := [
 		[-16,75,-31,5,8,2,-2,-31],[-11,68,-37,4,4,1,0,13],
 		[-18,121,-23,6,6,3,-6,24],[-14,111,-33,4,5,2,-3,-17],
 		[-9,106,-37,3,4,1,-1,8],[-17,195,-29,5,10,1,-4,8],
@@ -24,7 +24,22 @@ static func shore(isles: RefCounted, origin: Vector2) -> Dictionary:
 		[118,168,-33,6,7,2,-4,11],[130,193,-15,10,9,6,-7,18],
 		[139,187,-26,7,8,6,-5,27],[141,175,-34,5,6,3,-3,-24],
 		[151,223,-26,8,8,7,-6,-13],[165,218,-36,6,4,3,-1,2]
-	],-40.0,618,"coast/sound_skerries")
+	]
+	if terraces:
+		# Follow the terrace edges below the landing line. Lean the
+		# outer toes seaward into the low reef, clear of the channel.
+		rows.append_array([
+			[35,212,4,6,8,-6,-7,24],[39,201,-3,6,7,-6,-6,31],
+			[46,193,6,5,9,-8,-10,-28],[50,184,-7,7,6,-7,-8,18],
+			[59,182,3,8,6,-3,-10,22],[68,179,-3,6,5,-1,-8,-15],
+			[78,187,2,7,6,4,-8,-27],[92,181,0,7,6,6,-9,18],
+			[103,183,-5,8,6,9,-9,-13],[115,190,-2,7,9,8,-9,26],
+			[122,207,1,6,10,9,-6,17],[125,220,5,7,8,7,-4,-22],
+			[74,172,-19,7,5,-6,-9,-6],[87,168,-23,6,7,3,-9,28],
+			[103,164,-24,7,6,4,-8,24],[112,160,-31,6,6,6,-4,-10],
+			[116,174,-18,5,7,8,-7,19],[125,168,-33,5,4,3,-5,-12]
+		])
+	return BANK.bank(origin,across,along,rows,-40.0,618,"coast/sound_skerries")
 
 ## Keep the original placements and lean. The template supplies its own
 ## contour and split normals between the buried foot and upper lip.

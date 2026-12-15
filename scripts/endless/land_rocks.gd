@@ -262,7 +262,7 @@ func _build_cell(key: Vector2i, field: RefCounted) -> Dictionary:
 				banks.append(Cliffs.sound(isles,sound))
 			if "--coast-kit" in LaunchArgs.user_args() and "--split-coast" in LaunchArgs.user_args():
 				const Kit = preload("res://scripts/endless/rocks/coast_kit.gd")
-				banks.append(Kit.shore(isles,sound))
+				banks.append(Kit.shore(isles,sound,"--coast-shelves" in LaunchArgs.user_args()))
 				var pieces := Kit.pieces()
 				for bank: Dictionary in banks:
 					bank["mesher"] = Kit
