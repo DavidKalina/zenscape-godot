@@ -29,6 +29,7 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 #include "res://shaders/endless_patch.gdshaderinc"
 #include "res://shaders/endless_rock.gdshaderinc"
 #include "res://shaders/split_cliff.gdshaderinc"
+#include "res://shaders/crag.gdshaderinc"
 
 // zs_noise's paint twin from a baked lattice (tools/bake_land_noise.py,
 // assets/textures/land_noise_2d.png, 256 cells a side, tiling): one filtered
@@ -1774,6 +1775,16 @@ void fragment() {
 		if (cliff > 0.0) {
 			vec3 cliff_n;
 			vec3 stone = split_cliff(p, n, fp3, zs_sun_direction, cliff_n);
+			if (crag_weathering && p.x < 4800.0) {
+				float coast = 1.0 - smoothstep(4300.0, 4800.0, p.x);
+				crag_weather(p, n, fp3, rock_shape_in, over, coast, stone, cliff_n);
+				// Extend the Meadow wet rock response to steep coastal faces.
+				// The Drums already have their own spray and brine wash.
+				if (!sod_mask && over < 7.0) {
+					float splash = 1.0 - smoothstep(0.7, 4.5, over + mid * 2.4);
+					tidal_wet = max(tidal_wet, splash * smoothstep(-0.5, 0.2, over) * cliff * coast * rocky);
+				}
+			}
 			rock = mix(rock, stone, cliff);
 			lit_n = normalize(mix(lit_n, cliff_n, cliff));
 			// Cool bounce in the lee of the sound. Use the live sky so
