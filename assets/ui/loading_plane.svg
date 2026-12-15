@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="224" viewBox="0 0 96 56">
+  <!-- Landing gear and tail wheel -->
+  <path d="M47 32l13 13 9-14M15 30l-2 5" fill="none" stroke="#e2b582" stroke-width="2.5"/>
+  <circle cx="13" cy="35" r="2" fill="#63babe"/>
+  <circle cx="60" cy="46" r="6" fill="#346171"/>
+  <circle cx="60" cy="46" r="2.6" fill="#fff0ca"/>
+  <!-- Pilot in a leather cap and goggles -->
+  <circle cx="39" cy="19" r="7" fill="#b15a38"/>
+  <path d="M33 18h11" stroke="#ffcf68" stroke-width="3"/>
+  <rect x="40" y="15" width="8" height="7" rx="3" fill="#ffedc0"/>
+  <rect x="43" y="16" width="4" height="5" rx="2" fill="#327384"/>
+  <path d="M6 28L3 15Q3 11 8 12Q15 13 19 25Z" fill="#65c2bd"/>
+  <path d="M6 26L32 22Q44 29 49 21Q59 16 77 19V35Q57 42 35 36L7 30Z" fill="#f26040"/>
+  <path d="M9 29Q50 37 77 30V35Q57 42 35 36Z" fill="#be4030"/>
+  <path d="M23 24l5-.6 3 11.4-5-1Z" fill="#fff0ca"/>
+  <rect x="1" y="25" width="17" height="5" rx="2.5" fill="#fff0ca"/>
+  <rect x="72" y="18" width="8" height="18" rx="3" fill="#57b8b6"/>
+  <path d="M80 25h6v4h-6" fill="#ffca61"/>
+  <!-- Paired wings -->
+  <path d="M48 10l8 21 9-21M46 31l15-20" fill="none" stroke="#683f33" stroke-width="2"/>
+  <path d="M48 10l8 21 9-21" fill="none" stroke="#eeb062" stroke-width="1.5"/>
+  <rect x="37" y="5" width="38" height="7" rx="3.5" fill="#fff0ca"/>
+  <rect x="36" y="29" width="34" height="7" rx="3.5" fill="#fff0ca"/>
+  <path d="M44 5v7h-4a3.5 3.5 0 0 1 0-7ZM43 29v7h-4a3.5 3.5 0 0 1 0-7Z" fill="#62bfbc"/>
+</svg>

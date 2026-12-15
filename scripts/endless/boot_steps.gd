@@ -2,7 +2,7 @@ class_name BootSteps
 extends RefCounted
 ## The flight's `_ready` cut into steps under the loading screen
 ## (scripts/endless/ui/loading_screen.gd): between two steps a frame is drawn,
-## so the screen shows the step begun and its track moves, and the window
+## so the plane can animate between steps and the window
 ## keeps answering the system. While it builds, the scene doesn't process
 ## (what `_ready` has added so far waits for the rest); `finish` gives it back
 ## and hands the screen over to settling.
@@ -43,7 +43,7 @@ static func begin(host: Node) -> BootSteps:
 	b._at = Time.get_ticks_msec()
 	return b
 
-## Step `what` begins: shown, one frame drawn, then the step's work runs.
+## Step `what` begins: one frame drawn, then the step's work runs.
 func step(what: String) -> void:
 	_lap()
 	_warm()
