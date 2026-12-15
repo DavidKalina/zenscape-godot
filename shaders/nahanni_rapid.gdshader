@@ -134,6 +134,17 @@ void fragment() {
 	float foam = smoothstep(0.56,0.83,churn+0.37*min(froth,1.08)+0.12*(b-0.5));
 	foam = max(foam,lace*(0.58+0.31*min(wake,1.0)));
 	foam *= 0.52+0.48*smoothstep(0.18,0.62,0.54*c+0.46*bubbles);
+	// At skimming distance, open moving windows in the thickest caps.
+	// Keep a rim of tiny bubbles along each gap as the raft pulls apart.
+	float range_to_eye = distance(world,CAMERA_POSITION_WORLD);
+	float detail = 1.0-smoothstep(7.0,32.0,range_to_eye);
+	vec2 sheet = vec2(world.x,-world.z-5.3*t)+0.24*(vec2(b,c)-0.5);
+	float raft = texture(grain,sheet/vec2(3.7,4.9)).r;
+	float coverage = 0.63*raft+0.21*c+0.16*bubbles;
+	float gaps = 1.0-smoothstep(0.32,0.58,coverage);
+	float rim = smoothstep(0.30,0.42,coverage)*(1.0-smoothstep(0.42,0.52,coverage));
+	float openings = detail*gaps*(1.0-0.52*rim*smoothstep(0.42,0.66,bubbles));
+	foam *= 1.0-0.94*openings;
 	normal.xz += vec2(b-0.5,c-0.5)*(0.37+0.46*tumble.x);
 	normal = normalize(normal);
 	vec3 eye = normalize(CAMERA_POSITION_WORLD-world);
@@ -144,11 +155,12 @@ void fragment() {
 	float thin = smoothstep(0.42,1.58,lift);
 	float scatter = clamp(0.19*crest+0.22*wake+0.48*thin+0.33*(a-0.5),0.0,1.0);
 	vec3 body = mix(vec3(0.015,0.087,0.083),vec3(0.095,0.44,0.32),scatter);
+	body *= 1.0-0.51*openings;
 	vec3 water = body*light+sky*(0.045+0.37*fres);
 	water += vec3(0.018,0.135,0.085)*thin*zs_key_irradiance/PI;
 	water += zs_key_irradiance*pow(max(0.0,dot(reflect(-eye,normal),zs_key_direction)),140.0)*0.32;
 	vec3 white = vec3(0.83,0.94,0.98)*light*(0.19+0.28*b+0.32*c+0.34*bubbles);
 	float shade = 1.0-0.29*clamp(hydraulic.w,0.0,1.0);
 	ALBEDO = mix(water,white,foam)*shade;
-	ALPHA = hydraulic.x * (0.78+0.22*smoothstep(0.45,0.84,foam)) * (1.0-smoothstep(300.0,750.0,distance(world,CAMERA_POSITION_WORLD)));
+	ALPHA = hydraulic.x * (0.78+0.22*smoothstep(0.45,0.84,foam)) * (1.0-smoothstep(300.0,750.0,range_to_eye));
 }
