@@ -1,7 +1,7 @@
 extends Node3D
 ## A single decorative trail runner. Model space is centimetres, facing +Z.
-const SHELL := Color("1fa29f")
-const TRIM := Color("146669")
+var shell_color := Color("1fa29f")
+var trim_color := Color("146669")
 const SKIN := Color("925639")
 const GLOVE := Color("48312e")
 const HAIR := Color("29212b")
@@ -90,13 +90,13 @@ void fragment() {
 		_shape(Color("ff6514"),[[2,6,12,foot,stride+4],[5,6,12,foot,stride+5],[10,5,6,foot,stride],[13,4,4,foot,stride-1]])
 	_finish(self)
 	torso = _joint(self,Vector3(0,147,0))
-	_shape(TRIM,[[-3,19,15,0,0],[4,20,17,0,0]])
-	_shape(SHELL,[[-1,20,16,0,0],[7,25,20,0,1],[35,21,16,0,0],
+	_shape(trim_color,[[-3,19,15,0,0],[4,20,17,0,0]])
+	_shape(shell_color,[[-1,20,16,0,0],[7,25,20,0,1],[35,21,16,0,0],
 		[59,21,13,0,0],[68,14,11,0,0]],9)
 	# Tucked hood, flared collar and short zipper.
 	_shape(Color("198d90"),[[55,11,9,0,-9],[66,19,15,0,-13],[77,17,14,0,-12]])
-	_shape(SHELL,[[61,14,12,0,0],[77,18,16,0,1]])
-	_shape(TRIM,[[44,0.65,1,0,14],[60,0.65,1,0,12],[77,0.65,1,0,16]],4)
+	_shape(shell_color,[[61,14,12,0,0],[77,18,16,0,1]])
+	_shape(trim_color,[[44,0.65,1,0,14],[60,0.65,1,0,12],[77,0.65,1,0,16]],4)
 	_shape(SKIN,[[68,5,5,0,0],[87,5,5,0,1]])
 	_finish(torso)
 	head = _joint(torso,Vector3(0,81,1))
@@ -113,11 +113,11 @@ void fragment() {
 	shoulder = _joint(torso,Vector3(18,59,0))
 	free_arm = _joint(torso,Vector3(-18,59,0))
 	for arm in [shoulder,free_arm]:
-		_shape(SHELL,[[-39,7,7,0,0],[-30,8,8,0,0],[-5,10,10,0,0],[4,7,7,0,0],[7,3,3,0,0]])
+		_shape(shell_color,[[-39,7,7,0,0],[-30,8,8,0,0],[-5,10,10,0,0],[4,7,7,0,0],[7,3,3,0,0]])
 		_finish(arm)
 		var lower := _joint(arm,Vector3(0,-36,0))
-		_shape(SHELL,[[-33,6,6,0,0],[-28,9,9,0,0],[-6,7,8,0,0],[4,6,6,0,0]])
-		_shape(TRIM,[[-38,4,4,0,0],[-32,5,5,0,0]])
+		_shape(shell_color,[[-33,6,6,0,0],[-28,9,9,0,0],[-6,7,8,0,0],[4,6,6,0,0]])
+		_shape(trim_color,[[-38,4,4,0,0],[-32,5,5,0,0]])
 		_finish(lower)
 		var hand := _joint(lower,Vector3(0,-37,0))
 		_shape(GLOVE,[[-18,3,2,0,0],[-14,6,3,0,0],[-5,5,3,0,0],[1,3,3,0,0]],6)

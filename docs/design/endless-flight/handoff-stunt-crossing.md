@@ -31,3 +31,16 @@ Fly straight and look just right of the nose. The runner tracks the plane
 and waves with a jointed arm. No collision. Headless smoke and all five
 flyby checks passed. Reviewed rendered approach and reverse views.
 No known broken tests. Full suite unrun.
+
+## Hidden Lake camp
+
+Use `run-camp-sunset.command` or `run-camp-night.command` and fly straight.
+The camp sits to the left at X -1455, Z 7760. Both use Three Regions seed 1
+with `--bush-plane --at=-1443,7880 --heading=0 --alt=18 --night=1` and
+`--hour=17.8` or `--hour=0`. The site is fixed and decorative without
+collision. Both tents use the balloon canvas shader. The fire uses the
+campfire ring and bonfire effect. Two trail runners wave on approach.
+
+Headless smoke passed 400 frames. Verified the approach, clearance, both
+waves, night lighting and daytime fade, and reviewed both rendered passes.
+No known broken tests. Full suite unrun.
