@@ -28,6 +28,8 @@ const LIGHT := 1
 const HORN := 2
 const SOUND := 3
 const MEADOW := 4
+const DRUMS := 5
+const DRUMS_SITE := ["coast/drums",DRUMS,2450.0,7350.0,0.0,192.0]
 const MEADOW_SITE := ["coast/meadow",MEADOW,2070.0,6505.0,0.0,685.0]
 # West and south from the meadow start. The face drops to a tidal inlet.
 const FALL_U := 156.0
@@ -91,6 +93,7 @@ func _init(sound := false) -> void:
 	_terraces = sound and "--coast-shelves" in LaunchArgs.user_args()
 	var spots := SPOTS + [SOUND_SITE] if sound else SPOTS
 	if sound and "--last-meadow" in LaunchArgs.user_args(): spots.append(MEADOW_SITE)
+	if sound and "--drums" in LaunchArgs.user_args(): spots.append(DRUMS_SITE)
 	for s: Array in spots:
 		var a := deg_to_rad(float(s[4]))
 		var coded := Transform3D(Basis(Vector3.UP,a),Vector3(float(s[2]),0.0,float(s[3])))
@@ -179,6 +182,7 @@ func apply(got: Vector2, x: float, z: float) -> Vector2:
 static func _below(kind: int, u: float, v: float, land: float) -> bool:
 	var d: float
 	match kind:
+		DRUMS: return true  # Entirely freestanding, streamed in land_rocks.
 		SOUND, MEADOW: return false
 		LONG:
 			var du := maxf(absf(u)-560.0,0.0)
@@ -405,7 +409,7 @@ func open_at(x: float, z: float) -> bool:
 		var dx := x-_cx[i]
 		var dz := z-_cz[i]
 		if dx*dx+dz*dz >= _r[i]*_r[i]: continue
-		if _kind[i] == SOUND or _kind[i] == MEADOW: return true
+		if _kind[i] in [SOUND, MEADOW, DRUMS]: return true
 		var f: Array = STRIP_LONG if _kind[i] == LONG else STRIP_LIGHT
 		if _strip(dx*_ca[i]+dz*_sa[i],dz*_ca[i]-dx*_sa[i],f) > 0.0: return true
 	return false
