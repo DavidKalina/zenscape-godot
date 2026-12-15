@@ -1,7 +1,7 @@
 extends RefCounted
 ## The Drums, in metres east, up from the water, south. The faults cut
-## the grassy slope into slightly offset beds. Each bed has one plane for
-## both the pitched roof and flight solid, over a loft of horizontal rings.
+## the grassy slope into beds. The flight solid follows the high plane
+## of each bed, with the visible sod rolled down over its edges.
 
 const Build = preload("res://scripts/endless/rocks/rock_build.gd")
 const Kit = preload("res://scripts/endless/rocks/coast_kit.gd")
@@ -11,14 +11,14 @@ const SEA := -40.0
 
 # Centre X,Z, roof height there, radii X,Z, rake of the foot X,Z, yaw.
 const BEDS := [
-	[-66,-21,78,23,16,-16,2,-7], [-43,-16,83,14,17,-11,1,8],
-	[-73,-4,74,18,16,-17,4,-11], [-50,-1,79,21,14,-12,3,-5],
-	[-72,13,69,15,13,-16,6,-8], [-53,14,73,18,13,-14,4,-11],
-	[-63,26,68,14,10,-14,6,-4], [-45,19,74,8,10,-9,4,-5],
-	[52,-17,51,16,14,-1,3,9], [77,-15,43,21,17,9,3,8],
-	[57,0,47,17,15,-3,6,3], [83,1,38,16,14,7,5,-3],
-	[61,16,42,13,13,-5,4,5], [80,17,34,14,13,6,4,7],
-	[69,26,34,12,10,-5,6,9],
+	[-66,-21,76,23,16,-17,2,-7], [-41,-16,81,15,17,-21,1,8],
+	[-73,-4,65,18,16,-17,4,-11], [-48,-1,72,21,14,-20,3,-5],
+	[-72,13,58,15,13,-16,6,-8], [-53,14,63,18,13,-14,4,-11],
+	[-63,26,54,14,10,-14,6,-4], [-45,19,63,8,10,-10,4,-5],
+	[52,-17,50,16,14,-5,3,9], [77,-15,41,21,17,9,3,8],
+	[57,0,42,17,15,-7,6,3], [83,1,33,16,14,7,5,-3],
+	[61,16,35,13,13,-7,4,5], [80,17,28,14,13,6,4,7],
+	[69,26,28,12,10,-5,6,9],
 ]
 
 # Slumped columns, the lower ledges breaking into the tide. Heights over sea.
@@ -29,8 +29,8 @@ const TALUS := [
 	[-85,24,46,11,12,-16,6,-8],[-79,31,36,12,10,-17,6,2],
 	[-74,36,31,8,9,-9,5,9],[-67,35,40,7,9,-12,4,-13],
 	[-58,31,49,8,9,-9,4,3],[-52,31,38,7,8,-7,5,-7],
-	[-43,26,31,7,11,-7,4,12],[-36,17,55,6,10,-4,3,3],
-	[-36,6,38,6,9,-4,3,1],[-33,-10,61,5,9,-4,0,13],
+	[-43,26,31,7,11,-7,4,12],[-37,17,54,6,10,-10,3,3],
+	[-39,6,38,6,9,-8,3,1],[-35,-10,61,5,9,-9,0,13],
 	[-35,-24,31,7,10,-2,0,-2],[-48,-32,46,10,11,-6,-6,-11],
 	[-78,-36,32,12,14,-7,-4,16],[-93,-28,20,14,13,-7,-4,-2],
 	[-75,42,22,13,10,2,3,-20],[-61,44,16,14,9,2,4,-18],
@@ -55,6 +55,15 @@ const TEETH := [
 	[-19,51,2,5,4,2,1,-4],[-12,40,3,6,5,2,0,8],
 ]
 
+# Short runs of stone cropping through the turf along the same fractures.
+const OUTCROPS := [
+	[-51,-19,2.2,6,3,2,1,-12],[-45,-20,1.5,4,2,1,0,-9],
+	[-41,-21,0.9,2,2,1,1,-12],
+	[-72,7,1.4,4,3,1,0,6],[-67,8,1.8,5,3,2,0,6],[-61,9,1.0,3,2,1,1,8],
+	[52,-10,1.0,3,2,1,1,12],[56,-9,1.6,5,3,2,0,13],[61,-7,1.3,4,2,1,0,12],
+	[72,16,1.4,4,3,1,0,18],[77,18,0.9,3,2,1,0,17],
+]
+
 static func banks(isles: RefCounted, origin: Vector2) -> Array:
 	var yaw: float = isles.yaw("coast/drums")
 	var across := Vector2.RIGHT.rotated(-yaw)
@@ -62,39 +71,11 @@ static func banks(isles: RefCounted, origin: Vector2) -> Array:
 	var stacks := {"name":"coast/drums_stacks","kind":"boulders","yaw":yaw,
 		"pos":Vector3(origin.x,SEA,origin.y),"mesher":new().get_script()}
 	var rows := []
-	for bed: Array in TALUS + TEETH:
+	for bed: Array in TALUS:
 		var row := bed.duplicate()
 		row[2] += SEA
 		rows.append(row)
 	var feet := Bank.bank(origin,across,along,rows,SEA,452,"coast/drums_feet")
-	# Small tongues of stone breaking through the grass along the faults.
-	# The kit runs from -7 to h. Lift and shorten each to sit in the turf.
-	var chips := Bank.bank(origin,across,along,[
-		[-70,-28,1,4,3,1,0,8],[-66,-26,0,2,2,1,1,6],
-		[-53,-22,1,3,2,1,0,-8],[-46,-24,0,2,2,1,0,-8],
-		[-76,-3,1,4,3,0,1,9],[-71,-1,0,2,2,0,0,-9],
-		[-55,5,1,4,2,-1,0,6],[-50,6,0,2,2,0,0,11],
-		[-41,12,1,3,2,1,0,7],[-62,20,0,3,2,1,0,6],
-		[48,-16,0,3,2,1,1,5],[65,-19,1,4,3,1,1,6],
-		[72,-19,0,2,2,0,1,-6],[84,-5,1,3,2,-1,0,4],
-		[58,3,1,3,2,0,0,-5],[62,4,0,2,2,0,0,3],
-		[66,17,1,3,2,-1,0,9],[81,18,0,2,2,0,0,11]
-	],-2.0,49,"coast/drums_chips")
-	var chip_origin: Vector3 = chips.pos
-	chip_origin.y = SEA
-	for shard: Dictionary in chips.pillars:
-		shard.at += chip_origin-feet.pos
-		var p: Vector3 = shard.at+feet.pos-Vector3(origin.x,SEA,origin.y)
-		var q := Vector2(p.x,p.z).rotated(yaw)
-		var cap := -INF
-		for row: Array in BEDS:
-			var delta := (q-Vector2(row[0],row[1])).rotated(-deg_to_rad(row[7]))
-			if absf(delta.x) > row[3] or absf(delta.y) > row[4]: continue
-			cap = maxf(cap,row[2]+_grade(row).dot(q-Vector2(row[0],row[1])))
-		if cap == -INF: continue
-		shard.at.y += cap-1.0
-		shard.profile[0][0] = -3.0
-		feet.pillars.append(shard)
 	feet["mesher"] = Kit
 	# The templates end at a single point. Keep the flight envelope
 	# around the shoulders of each ledge as the section shrinks rapidly
@@ -112,7 +93,11 @@ static func turf(ground: ShaderMaterial) -> ShaderMaterial:
 	var mat := ground.duplicate() as ShaderMaterial
 	mat.set_shader_parameter("summit_mode",0.0)
 	mat.set_shader_parameter("alpine_lift",94.0)
-	mat.set_shader_parameter("vertex_hue",0.74)
+	mat.set_shader_parameter("vertex_hue",0.90)
+	mat.set_shader_parameter("rock_up",0.70)
+	mat.set_shader_parameter("thin_up",0.83)
+	mat.set_shader_parameter("bloom_amount",0.0)
+	mat.set_shader_parameter("velvet",0.78)
 	mat.set_shader_parameter("rock_tint",Vector3(0.76,0.78,0.84))
 	return mat
 
@@ -129,6 +114,18 @@ static func build(spec: Dictionary) -> Dictionary:
 	for row: Array in BEDS:
 		var first := bank.verts.size()
 		solid.append(bank._bed(row,spec.yaw))
+		faces.append(bank.verts.slice(first))
+	for row: Array in TEETH + OUTCROPS:
+		var first := bank.verts.size()
+		var base := 0.0
+		if row in OUTCROPS:
+			var q := Vector2(row[0],row[1])
+			for bed: Array in BEDS:
+				var d := q-Vector2(bed[0],bed[1])
+				var local := d.rotated(-deg_to_rad(bed[7]))
+				if absf(local.x) < bed[3] and absf(local.y) < bed[4]:
+					base = maxf(base,bed[2]+_grade(bed).dot(d))
+		solid.append(bank._wedge(row,spec.yaw,base))
 		faces.append(bank.verts.slice(first))
 	var idx := PackedInt32Array()
 	idx.resize(bank.verts.size())
@@ -152,7 +149,7 @@ const CUT := [
 ]
 
 static func _grade(row: Array) -> Vector2:
-	return Vector2(0.31 if row[0] < 0 else -0.34,-0.27)
+	return Vector2(0.31,-0.49) if row[0] < 0 else Vector2(-0.34,-0.38)
 
 func _bed(row: Array, yaw: float) -> Dictionary:
 	var lip := Vector2(row[0],row[1]).rotated(-yaw)
@@ -163,13 +160,13 @@ func _bed(row: Array, yaw: float) -> Dictionary:
 	var low := INF
 	var high := -INF
 	for pt: Vector2 in CUT:
-		var d := (pt*size*rng.randf_range(0.94,1.05)).rotated(deg_to_rad(row[7])-yaw)
+		var d := (pt*size*rng.randf_range(0.89,1.08)).rotated(deg_to_rad(row[7])-yaw)
 		outline.append(d)
 		low = minf(low,row[2]+grade.dot(d))
 		high = maxf(high,row[2]+grade.dot(d))
 
 	const BASE := -8.0
-	var y1 := low-1.4
+	var y1 := low-2.6
 	var count := ceili((y1-BASE)/7.0)+1
 	var centres := PackedVector2Array()
 	var radii := PackedFloat32Array()
@@ -186,7 +183,7 @@ func _bed(row: Array, yaw: float) -> Dictionary:
 		var curr := PackedVector3Array()
 		var scale := 1.0+0.14*(1.0-t)+rng.randf_range(-0.04,0.04)
 		for delta in outline:
-			var d := delta if k == count-1 else delta*scale*rng.randf_range(0.946,1.04)
+			var d := delta if k == count-1 else delta*scale*rng.randf_range(0.91,1.06)
 			ring.append(d)
 			curr.append(Vector3(c.x+d.x,y,c.y+d.y))
 		Build._sectors(ring,radii,k*Build.SECTORS)
@@ -196,16 +193,68 @@ func _bed(row: Array, yaw: float) -> Dictionary:
 		prev = curr
 	var roof := prev.duplicate()
 	var hub := Vector3(lip.x,row[2],lip.y)
-	for j in roof.size(): roof[j].y = hub.y+grade.dot(outline[j])
-	_join(prev,roof)
+	# The inner turf follows the pitch. Sink the perimeter below the next
+	# bed's grass so overlaps become low folds instead of straight steps.
+	var crown := roof.duplicate()
 	for j in roof.size():
-		_tri(hub,roof[j],roof[(j+1)%roof.size()],Color(0.79,0.85,0.25,0.96))
+		roof[j].y = hub.y+grade.dot(outline[j])
+		crown[j] = hub.lerp(roof[j],rng.randf_range(0.54,0.78))
+		crown[j].y -= rng.randf_range(0.0,0.5)
+		roof[j].y -= rng.randf_range(0.8,2.3)
+	_join(prev,roof)
+	const SOD := Color(0.79,0.92,0.19,1.0)
+	for j in roof.size():
+		var n := (j+1)%roof.size()
+		_tri(hub,crown[j],crown[n],SOD)
+		_tri(crown[j],roof[j],roof[n],SOD)
+		_tri(crown[j],roof[n],crown[n],SOD)
 	return {"c":centres,"r":radii,"y0":BASE,"dy":(y1-BASE)/(count-1),
 		"rings":count,"top":high,"mid":mid,"reach":reach,"size":minf(size.x,size.y),
 		"base":BASE,"pitch":Vector3(grade.x,hub.y-y1-grade.dot(lip),grade.y)}
 
+const STONE := Color(0.31,0.32,0.34,0.0)
+
+# Long drowned bevel on the right, short steep fracture to the left.
+# The last ring narrows to a chisel edge displaced from the foot.
+func _wedge(row: Array, yaw: float, base: float) -> Dictionary:
+	var peak := Vector2(row[0],row[1]).rotated(-yaw)
+	var foot := Vector2(row[5],row[6]).rotated(-yaw)
+	var size := Vector2(row[3],row[4])
+	var angle := deg_to_rad(row[7])-yaw
+	var bottom := base-4.0
+	var top: float = base+row[2]
+	const CUTS := [
+		Vector2(1,-0.32),Vector2(0.85,0.62),Vector2(0.28,1),
+		Vector2(-0.2,0.81),Vector2(-0.47,0.93),Vector2(-0.92,0.25),
+		Vector2(-0.74,-0.6),Vector2(-0.35,-0.96),Vector2(0.63,-0.8)]
+	var centres := PackedVector2Array()
+	var radii := PackedFloat32Array()
+	const RINGS := 5
+	radii.resize(RINGS*Build.SECTORS)
+	var prev := PackedVector3Array()
+	var mid := peak+foot*0.5
+	var reach := 0.0
+	for k in RINGS:
+		var t := float(k)/(RINGS-1)
+		var c := peak+foot*(1.0-t)
+		centres.append(c)
+		var ring := PackedVector2Array()
+		var curr := PackedVector3Array()
+		var scale := Vector2(1.24,1.22).lerp(Vector2(0.06,0.26),t)
+		for point: Vector2 in CUTS:
+			var d := (point*size*scale*rng.randf_range(0.78,1.16)).rotated(angle)
+			ring.append(d)
+			reach = maxf(reach,mid.distance_to(c)+d.length())
+			curr.append(Vector3(c.x+d.x,lerpf(bottom,top,t),c.y+d.y))
+		Build._sectors(ring,radii,k*Build.SECTORS)
+		if k > 0: _join(prev,curr)
+		prev = curr
+	for j in prev.size():
+		_tri(Vector3(peak.x,top,peak.y),prev[j],prev[(j+1)%prev.size()],STONE)
+	return {"c":centres,"r":radii,"y0":bottom,"dy":(top-bottom)/(RINGS-1),
+		"rings":RINGS,"top":top,"mid":mid,"reach":reach,"size":minf(size.x,size.y),"base":bottom}
+
 func _join(a: PackedVector3Array, b: PackedVector3Array) -> void:
-	const STONE := Color(0.31,0.32,0.34,0.0)
 	for i in a.size():
 		var j := (i+1)%a.size()
 		_tri(a[i],a[j],b[i],STONE)
