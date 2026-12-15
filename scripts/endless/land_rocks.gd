@@ -260,7 +260,11 @@ func _build_cell(key: Vector2i, field: RefCounted) -> Dictionary:
 	if isles != null and _coast_rocks:
 		var drums: Vector2 = isles.centre("coast/drums")
 		if drums != Vector2.INF and Plan.cell_of(drums.x,drums.y) == key:
-			specs.append_array(Drums.banks(isles,drums))
+			var groups := Drums.banks(isles,drums)
+			if field.world.id == "stunt_park" and "--drums-bake" in LaunchArgs.user_args():
+				for group: Dictionary in groups:
+					group["drums_bake"] = true
+			specs.append_array(groups)
 		if field.world.id == "stunt_park" and Plan.cell_of(2600.0,6960.0) == key:
 			specs.append_array(preload("res://scripts/endless/rocks/keep_rocks.gd").banks())
 		if field.world.id == "stunt_park":
@@ -347,6 +351,12 @@ func _commit_one(done: Dictionary) -> void:
 		var surface := ice if spec.has("ice") and ice != null else (bare if bool(spec.get("bare",false)) else material)
 		if spec.get("mesher") == Drums and material is ShaderMaterial:
 			surface = Drums.turf(material)
+		if spec.get("drums_bake",false) and surface is ShaderMaterial:
+			# The bare foot material is shared by unrelated banks.
+			var stone := surface.duplicate() as ShaderMaterial
+			stone.set_shader_parameter("drums_bake",true)
+			stone.set_shader_parameter("crag_tex",load("res://assets/textures/drums_stone.png"))
+			surface = stone
 		mesh.surface_set_material(0,surface)
 		var mi := MeshInstance3D.new()
 		mi.name = "Mesh"

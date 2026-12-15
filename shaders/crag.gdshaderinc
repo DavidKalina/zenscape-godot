@@ -18,6 +18,44 @@ vec2 crag_tile(vec3 p, vec3 w, float fp, float span, out vec3 gradient) {
 	return front.ba * w.z + side.ba * w.x + top.ba * w.y;
 }
 
+// The Drums use a different bake in the same sampler. The tilt stretches
+// the broken joints along the stacks. Project the same beds on loose rock.
+uniform bool drums_bake = false;
+
+vec3 drums_stone(vec3 p, vec3 n, float fp, vec4 shape, vec3 sun, out vec3 bumped) {
+	vec3 q = p;
+	q.xz -= vec2(0.145, -0.07) * q.y;
+	q.y += dot(q.xz, vec2(-0.19, 0.13));
+	vec3 w = n * n;
+	w *= w;
+	w /= dot(w, vec3(1.0));
+	vec3 slope;
+	vec2 bed = crag_tile(q, w, fp, 76.0, slope);
+	float fine = er_keep(0.56, fp);
+	if (fine > 0.0) {
+		vec3 flake;
+		vec2 coat = crag_tile(q + vec3(8.1, 2.7, -4.2), w, fp, 13.7, flake);
+		slope += 0.37 * fine * flake;
+		bed += 0.36 * fine * (coat - vec2(0.82, 0.48));
+	}
+	slope -= n * dot(slope, n);
+	bumped = normalize(n + 0.29 * slope);
+
+	// Keep broad blue-grey faces in shade. Let sharp convex flakes and
+	// the lips of projecting shoulders pick up the warm key.
+	vec3 wear = (shape.rgb * 2.0 - 1.0) * shape.a * rock_shape;
+	float shoulder = dot(wear, vec3(0.52, 0.31, 0.17));
+	float facing = dot(n, sun);
+	float lit = smoothstep(-0.13, 0.54, facing);
+	float chip = smoothstep(0.66, 0.92, bed.y + 0.16 * shoulder);
+	float catch_sun = smoothstep(0.61, 0.97, facing + 0.18 * shoulder + 0.13 * dot(slope, sun));
+	float rim = lit * max(catch_sun, max(chip, smoothstep(0.18, 0.64, bumped.y) * 0.74));
+	vec3 basalt = mix(vec3(0.176, 0.208, 0.244), vec3(0.062, 0.076, 0.097), lit);
+	vec3 stone = mix(basalt, vec3(0.47, 0.29, 0.145), rim);
+	float relief = 0.64 + 0.72 * bed.y + 0.34 * shoulder;
+	return stone * max(relief, 0.40) * mix(0.34, 1.12, clamp(bed.x, 0.0, 1.0));
+}
+
 void crag_weather(vec3 p, vec3 n, float fp, vec4 shape, float above_sea,
 		float strength, inout vec3 stone, inout vec3 bumped) {
 	// A single dip crosses neighbouring blocks. Let the beds wander and

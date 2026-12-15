@@ -15,13 +15,13 @@ SIZE = 1024
 OUT = Path(__file__).resolve().parents[1] / "assets/textures/crag.png"
 
 
-def save_png(rgba):
+def save_png(rgba, out=OUT):
     # The Python bundled with Blender has NumPy but no Pillow.
     def chunk(name, data):
         return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
     header = struct.pack(">IIBBBBB", SIZE, SIZE, 8, 6, 0, 0, 0)
     rows = b"".join(b"\0" + row.tobytes() for row in rgba)
-    OUT.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
+    out.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
                     + chunk(b"IDAT", zlib.compress(rows, 8)) + chunk(b"IEND", b""))
 
 

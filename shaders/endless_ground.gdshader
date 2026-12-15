@@ -1749,6 +1749,7 @@ void fragment() {
 	vec3 lit_n = n;
 	vec3 rock_glow = vec3(0.0);
 	float cliff = cliff_material && !old_rock ? 1.0 - smoothstep(0.45, 0.72, n.y) : 0.0;
+	if (drums_bake) cliff = 1.0;
 	if (!old_rock && rocky > 0.002) {
 		// (The Peak's beds: the same paint on a coordinate stretched up and folded,
 		// so a smooth face wears big tilted bands, not a stack of even plates.)
@@ -1774,10 +1775,15 @@ void fragment() {
 		rock_glow *= mix(1.0, fill_level, clamp(rock_follow * zs_light_follow, 0.0, 1.0));
 		if (cliff > 0.0) {
 			vec3 cliff_n;
-			vec3 stone = split_cliff(p, n, fp3, zs_sun_direction, cliff_n);
+			vec3 stone;
+			if (drums_bake) {
+				stone = drums_stone(p, n, fp3, rock_shape_in, zs_sun_direction, cliff_n);
+			} else {
+				stone = split_cliff(p, n, fp3, zs_sun_direction, cliff_n);
+			}
 			if (crag_weathering && p.x < 4800.0) {
 				float coast = 1.0 - smoothstep(4300.0, 4800.0, p.x);
-				crag_weather(p, n, fp3, rock_shape_in, over, coast, stone, cliff_n);
+				if (!drums_bake) crag_weather(p, n, fp3, rock_shape_in, over, coast, stone, cliff_n);
 				// Extend the Meadow wet rock response to steep coastal faces.
 				// The Drums already have their own spray and brine wash.
 				if (!sod_mask && over < 7.0) {
@@ -1993,7 +1999,7 @@ void fragment() {
 		bank_c = mix(bank_c, gravel, amount);
 		sand = mix(sand, gravel, amount * 0.8 * (1.0 - smoothstep(1.1,2.8,over)));
 	}
-	if (crag_basalt && rocky > 0.002 && p.x < 4800.0) {
+	if (crag_basalt && !drums_bake && rocky > 0.002 && p.x < 4800.0) {
 		float west = 1.0 - smoothstep(4300.0, 4800.0, p.x);
 		rock = mix(rock, crag_basalt_color(rock, n, lit_n, zs_sun_direction, over, mid), west);
 	}
