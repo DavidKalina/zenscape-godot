@@ -521,7 +521,11 @@ func _draw_hint(k: float) -> void:
 	var m := _a*_menu_a
 	if m <= 0.003: return
 	var at := Vector2(28.0*k,size.y-50.0*k)
-	if _hint_a > 0.003: Kit.prompts(self,Kit.pick(HINTS),at,k,false,true,_hint_a*m)
+	if _hint_a > 0.003:
+		var cues := HINTS
+		if game.get("crossing") != null:
+			cues = HINTS.slice(0,5)+[["Z","A","roll"],["U","↓","mark line"],["I","←","retry"]]
+		Kit.prompts(self,Kit.pick(cues),at,k,false,true,_hint_a*m)
 	# Over the hint while it shows, in its place once it has gone.
 	at.y -= 30.0*k*smoothstep(0.0,1.0,_hint_a)
 	# A note (F2, F3): in the hint's place, over the hint and the stop cue

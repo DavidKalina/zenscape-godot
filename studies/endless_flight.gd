@@ -303,6 +303,7 @@ var plane_figure: Node3D
 var chase: RefCounted
 var hand_landing := ManualLanding.new()
 var bush_plane := false
+var crossing: Node3D
 var _start_parked := false
 ## Lift (scripts/endless/air_lift.gd): rising air along the paths places
 ## add to it, still air elsewhere; `air` is the plane's air callable.
@@ -597,6 +598,7 @@ var pause_menu: Control
 const NATIVE_3D := 0.75
 
 func _ready() -> void:
+	get_window().title = "Stunt Park"
 	# Which hands are on it, the pad's or the keyboard's (Pad `note`): the
 	# rumble and the prompts follow it.
 	get_tree().root.window_input.connect(Pad.note)
@@ -965,6 +967,10 @@ func _ready() -> void:
 	parry = Parry.new()
 	add_child(parry)
 	parry.setup(self)
+	if bush_plane and world.id == "three_regions" and field.pieces() != null:
+		crossing = preload("res://scripts/endless/stunt_crossing.gd").new()
+		add_child(crossing)
+		crossing.setup(self)
 	if spots.is_empty(): _launch(Vector3(_start.x,_start_height(),_start.y),_heading,park_here)
 	else: _park_for_menu(spots)
 	if race != null and RivalRace.near_start_wanted(): race.place_near_start(self)
@@ -1207,6 +1213,8 @@ func _build_ui() -> void:
 	_hint.add_theme_color_override("font_outline_color",Color(0,0,0,0.8))
 	_hint.add_theme_constant_override("outline_size",4)
 	_hint.text = "A D bank  ·  W S pitch  ·  mouse steers  ·  Space boost  ·  Shift brake  ·  Z roll (full meter: surge roll)  ·  Q E knife edge  ·  F flaps  ·  J logbook  ·  M map  ·  O photo  ·  R up again  ·  B surge  ·  Tab (hold) race a plane  ·  P pace  ·  C clouds  ·  G grass  ·  H score  ·  F1 numbers  ·  F2 3D scale  ·  F3 graphics"
+	if bush_plane and world.id == "three_regions":
+		_hint.text = "STUNT PARK   ·   U mark line   ·   I retry   ·   Z roll through cracked stone   ·   Shift brake   ·   Space boost"
 	layer.add_child(_hint)
 	_hint.visible = GameSettings.hud_hints()
 	_stop_cue = Label.new()
@@ -1316,6 +1324,7 @@ func _build_ui() -> void:
 ## or, `parked`, stood still on its wheels on the land at `at` (the main
 ## menu's), the engine off.
 func _launch(at: Vector3, heading: float, parked := false) -> void:
+	if crossing != null: crossing.reset()
 	plane = SkyPlane.new()
 	plane.use_flight_speed()
 	plane.use_pace(FlightPace.speed(pace))
@@ -1430,6 +1439,7 @@ func bore_keep(p: Vector3) -> Vector3:
 ## In the way of the rolling plane: an arch's leg or pier, a rock, a tree.
 func _blocked(p: Vector3) -> bool:
 	if GroundTally.on: GroundTally.tick(&"_blocked")
+	if crossing != null and crossing.wall.visible and crossing.PANEL.has_point(p): return true
 	if doors != null and doors.holds(p): return false
 	var m := _stone_near(p)
 	return (m & GroundNative.ARCHES and arches.inside(p)) or (m & GroundNative.ROCKS and rocks.inside(p)) or trees.inside(p) or halls.inside(p) or tunnels.inside(p) or ice.inside(p) or (coast != null and coast.inside(p)) or placed.inside(p)
@@ -1438,6 +1448,9 @@ func _blocked(p: Vector3) -> bool:
 ## river's water (the land field's `last_river`, from the same sample).
 func floor_at(p: Vector2) -> float:
 	if GroundTally.on: GroundTally.tick(&"floor_at")
+	if crossing != null and plane != null:
+		var deck: float = crossing.floor_y(p,plane.position.y)
+		if not is_nan(deck): return deck
 	if doors != null and plane != null and doors.holds(Vector3(p.x,plane.position.y,p.y)): return doors.hall_floor()
 	var h: float = field.height(p.x,p.y)
 	if (h < Field.SEA_Y+0.2 and not tunnels.dry(Vector3(p.x,h,p.y))) or _on_river(): return NAN
@@ -1607,6 +1620,7 @@ func tick(delta: float) -> void:
 	# A beat route's preview pan holds the flight (beat_routes.gd).
 	var held: bool = beats != null and beats.holding()
 	# A replay sets the plane and the landing from its tape in the step's place.
+	var before_move: Vector3 = plane.position
 	var events: Dictionary = replay.step(delta,self) if replay != null else ({} if held else hand_landing.step(delta,input,Callable(self,"plane_ground"),Callable(self,"floor_at"),air,Callable(self,"_blocked")))
 	FrameLog.mark(&"landing")
 	if events.has("lifted"): book.new_flight()
@@ -1618,7 +1632,16 @@ func tick(delta: float) -> void:
 	# The roll's parry window, before the shots fly and meet the plane.
 	if parry != null: parry.step(delta)
 	if coast != null: coast.after(delta,events)
-	_near_misses(delta,events)
+	var impact := {}
+	if crossing != null and replay == null:
+		impact = crossing.step(delta,before_move,events)
+		if events.has("touch") and hand_landing.on_ground() and not is_nan(crossing.floor_y(Vector2(plane.position.x,plane.position.z),plane.position.y)):
+			near.deck_landing(self,events)
+		if events.has("stopped") and not near.freestyle and near.chain_points > 0.0:
+			var line: Dictionary = near.finish_combo(self)
+			events["banked"] = {"points":line.points,"line":line}
+			events["line"] = line
+	_near_misses(delta,events,impact)
 	FrameLog.mark(&"near")
 	if water != null: water.step(delta,events)
 	FrameLog.mark(&"water")
@@ -1788,16 +1811,16 @@ func _rumble(delta: float, events: Dictionary, boost: float) -> void:
 ## frame's `events` get "near", "banked", "scrape", "crash", "lost", "surge"
 ## for the rumble, the sound and the HUD, and the punch, shake and debris
 ## fire off them.
-func _near_misses(delta: float, events: Dictionary) -> void:
+func _near_misses(delta: float, events: Dictionary, impact := {}) -> void:
 	_fade_left = maxf(0.0,_fade_left-delta)
-	if not plane.weighted or not hand_landing.flying():
+	if impact.is_empty() and (not plane.weighted or not hand_landing.flying()):
 		plane.surge = 0.0
 		near.surge = 0.0
 		debris.spray(false,Vector3.ZERO,Vector3.ZERO)
 		return
 	near.measure(delta,self)
 	if smash != null: smash.touch(near)
-	var hit := contact.step(delta,self,near.touching)
+	var hit := impact if not impact.is_empty() else contact.step(delta,self,near.touching)
 	if hit.is_empty() and not _glanced.is_empty(): hit = _glanced
 	_glanced = {}
 	if hit.has("knock"): _knocked(events,hit.knock)

@@ -302,6 +302,7 @@ func _clear_line() -> void:
 
 ## Everything back to nothing but the meter (a respawn).
 func reset() -> void:
+	_gate_last = Vector3.INF
 	_ground.cancel()
 	_stone.cancel()
 	_ground.armed = true
@@ -323,7 +324,6 @@ func start_attempt() -> void:
 	moves = LineMoves.new()
 	_gate_t = -INF
 	_recent.clear()
-	_gate_last = Vector3.INF
 	freestyle = true
 
 func finish_combo(game: Node3D) -> Dictionary:
@@ -541,6 +541,8 @@ func score(delta: float, game: Node3D, surge_held: bool) -> Dictionary:
 	if _gate_last != Vector3.INF and fast and bool(game.hand_landing.flying()):
 		var arches = game.get("arches")
 		var hit: Dictionary = arches.gate_crossed(_gate_last,p_now) if arches != null else {}
+		if hit.is_empty() and game.get("crossing") != null and _gate_last.distance_to(p_now) <= speed*delta+1.0:
+			hit = game.crossing.crossed(_gate_last,p_now)
 		# A plug's hole in a bore (BorePlugs `crossed`) is threaded the same way.
 		if hit.is_empty() and game.tunnels != null and game.tunnels.plugs != null: hit = game.tunnels.plugs.crossed(_gate_last,p_now)
 		if not hit.is_empty():
@@ -642,6 +644,18 @@ func _track(t: Tracker, clear: float, reach: float, speed: float, game: Node3D) 
 		t.active = false
 		return true
 	return false
+
+## Grounded frames skip score(). Count the touchdown before a full
+## stop can secure the line, and restart the gate sweep after taxiing.
+func deck_landing(game: Node3D, out: Dictionary) -> void:
+	_gate_last = Vector3.INF
+	var p: Vector3 = game.plane.position
+	var speed := float(game.plane.speed)
+	var id := hash(Vector2i(0,roundi(p.z)))
+	var m := {"kind":"deck landing","of":"deck landing","band":"near","at":p,
+		"points":180.0,"speed":speed,"pace":speed/maxf(1.0,game.plane.cruise()),
+		"surface":"stone","terrain":"ruin","clear":INF,"id":id,"farm":_farm(p,id)}
+	_chain(m,out,game)
 
 ## A moment of `kind` scored from tracker `t`, named for how it was flown
 ## (LineMoves `dress`), chained, the speed kicked.

@@ -229,11 +229,11 @@ func _draw() -> void:
 	var center := Vector2(size.x*0.5,51.0*k)
 	Kit.plate(self,Rect2(center-Vector2(176,36)*k,Vector2(352,72)*k),k)
 	var high := str(best) if best >= 0 else "—"
-	var total := "NEW BEST RUN   %d" % points if status == "NEW BEST" else "%s   %d      ·      BEST   %s" % [status,points,high]
+	var total := "NEW BEST   %d STUNT POINTS" % points if status == "NEW BEST" else "%s   %d SP   ·   BEST   %s" % [status,points,high]
 	Kit.text(self,Kit.MED,total,center-Vector2(0,19)*k,16.0,k,0.04,Kit.GOLD,0.5)
 	var top := str(best_combo) if best_combo >= 0 else "—"
 	var combo := "NEW BEST COMBO   %d" % peak if _new_combo else "TOP COMBO   %d      ·      BEST   %s" % [peak,top]
 	Kit.text(self,Kit.MED,combo,center,14.0,k,0.04,Kit.GOLD if _new_combo else Kit.CREAM,0.5)
 	var keys := "← retry   ↓ leave" if Pad.using_pad() else "I retry   U leave"
-	var hint := "Land and stop to bank   ·   " if running else ""
+	var hint := "Stop to bank stunt points   ·   " if running else ""
 	Kit.text(self,Kit.MED,hint+keys,center+Vector2(0,20)*k,12.0,k,0.03,Kit.CREAM,0.5)

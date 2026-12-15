@@ -40,6 +40,8 @@ func _make_map(_size: float, band: float, layout_seed: int, _shares: PackedFloat
 	pieces.append(preload("res://scripts/endless/world/wilderness/hidden_lake.gd").row(layout_seed))
 	pieces.append_array(preload("res://scripts/endless/world/north_places.gd").rows(layout_seed))
 	pieces.append_array(preload("res://scripts/endless/world/south_places.gd").rows(layout_seed))
+	pieces.append({"piece":preload("res://scripts/endless/world/wilderness/banked_bend.gd"),
+		"at":Vector2(-537,7010),"level":-8.0})
 	return ThreeMap.new(band)
 
 func _place_start() -> void:
