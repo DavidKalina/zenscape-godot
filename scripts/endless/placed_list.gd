@@ -30,10 +30,15 @@ static func wanted() -> bool:
 static func in_play(profile: RefCounted) -> Array:
 	var out: Array = []
 	var lists := region_lists()
+	# Seed-specific sites must leave no clearings on other terrain.
+	var seed := 1
+	for arg in LaunchArgs.user_args():
+		if arg.begins_with("--seed="): seed = int(arg.get_slice("=",1))
 	for region: String in lists:
 		for row: Array in lists[region]:
 			var s := site_of(row,region)
 			if s.is_empty(): continue
+			if int(s.params.get("seed",seed)) != seed: continue
 			# params.off: the launch flag (or flags) that leaves this row out (its
 			# clears too); params.on: the one it needs to be in.
 			var off: Variant = (s.params as Dictionary).get("off","")

@@ -52,6 +52,7 @@ var stats := {"listed":0,"built":0,"freed":0}
 ## The land's ground material (endless_look.gd `ground`), handed to the
 ## kinds as site.ground (null: a kind's own plain one).
 var ground_material: Material
+var wind_direction := Vector2.RIGHT
 ## The built pieces' solids: handle -> {inv, oy, g, x, z, reach2}.
 var _solids := {}
 
@@ -109,6 +110,7 @@ func _build(s: Dictionary) -> bool:
 	site["xform"] = LayoutOverrides.xform(handle,coded)
 	site["field"] = field
 	site["ground"] = ground_material
+	site["wind"] = wind_direction
 	var node := Kinds.build(site)
 	if node == null:
 		# An unknown kind: never asked again this run.

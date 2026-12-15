@@ -859,6 +859,7 @@ func _ready() -> void:
 	add_child(placed)
 	placed.setup(field,world)
 	placed.ground_material = look.ground if look != null else null
+	if look != null: placed.wind_direction = look.wind_direction
 	trees = LandTrees.new()
 	trees.name = "Trees"
 	add_child(trees)

@@ -24,13 +24,23 @@ func setup(plane) -> void:
 	name = "Windfish"
 	position = plane.position
 	rotation.y = plane.heading
+	for arg in preload("res://scripts/launch_args.gd").user_args():
+		if arg.begins_with("--windfish="):
+			_count = clampi(int(arg.get_slice("=",1)),1,ROUTE.size())
+	_build_route()
+
+static func build(site: Dictionary) -> Node3D:
+	if site.field.isles() == null: return null
+	var group = new()
+	group._count = clampi(site.params.count,1,ROUTE.size())
+	group._build_route()
+	return group
+
+func _build_route() -> void:
 	_model = (load(Balloons.MODEL) as PackedScene).instantiate()
 	_canvas.shader = preload("res://shaders/balloon_canvas.gdshader")
 	_gear.shader = preload("res://shaders/balloon_gear.gdshader")
 	_rope.albedo_color = Color("ae7139")
-	for arg in preload("res://scripts/launch_args.gd").user_args():
-		if arg.begins_with("--windfish="):
-			_count = clampi(int(arg.get_slice("=",1)),1,ROUTE.size())
 	for i in _count:
 		var fish := Node3D.new()
 		fish.name = ["Koi","Trout","Goldfish"][i]

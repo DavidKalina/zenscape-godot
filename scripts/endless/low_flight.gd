@@ -29,6 +29,17 @@ func _gate(game: Node, kind: String, distance: float, offset: float, wind: Vecto
 	var at := to_global(Vector3(offset,0,-distance))
 	at.y = game.field.height(at.x,at.z)
 	gate.global_position = at
+	_fill(gate,kind,wind)
+
+static func build(site: Dictionary) -> Node3D:
+	if site.field.isles() == null: return null
+	var gate := Node3D.new()
+	var wind: Vector2 = site.get("wind",Vector2.RIGHT)
+	var local: Vector3 = site.xform.basis.inverse()*Vector3(wind.x,0,wind.y)
+	_fill(gate,site.skin,Vector2(local.x,local.z))
+	return gate
+
+static func _fill(gate: Node3D, kind: String, wind: Vector2) -> void:
 	if kind not in ["posts","line","sock"]:
 		var ruins := Ruins.new()
 		gate.add_child(ruins)
