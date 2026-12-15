@@ -58,6 +58,7 @@ const LIGHT_TOP := 64.0
 ## bow points (radians about up from +u).
 const BOAT_AT := Vector2(70.0,0.0)
 
+var _terraces := false
 var _name: PackedStringArray = []
 var _kind := PackedInt32Array()
 var _cx := PackedFloat64Array()
@@ -76,6 +77,7 @@ static func make(land_seed: int, world_id: String) -> RefCounted:
 	return new(world_id == "wilderness" and "--split-coast" in LaunchArgs.user_args())
 
 func _init(sound := false) -> void:
+	_terraces = sound and "--coast-shelves" in LaunchArgs.user_args()
 	var spots := SPOTS + [SOUND_SITE] if sound else SPOTS
 	for s: Array in spots:
 		var a := deg_to_rad(float(s[4]))
@@ -146,7 +148,10 @@ func apply(got: Vector2, x: float, z: float) -> Vector2:
 		if _below(_kind[i],u,v,got.x): continue
 		var p: Vector2
 		match _kind[i]:
-			SOUND: p = _sound(u,-v,x,z)
+			SOUND:
+				p = _sound(u,-v,x,z)
+				if _terraces and u > 8.0 and u < 170.0 and v < -130.0 and v > -288.0:
+					p = _benches(p,u,-v,x,z)
 			LONG: p = _long(u,v,x,z)
 			LIGHT: p = _light(u,v,x,z)
 			_: p = _horn(u,v,x,z)
@@ -217,6 +222,45 @@ func _sound(u: float, s: float, x: float, z: float) -> Vector2:
 		var apron := (1.0-smoothstep(203.0,285.0,s))*smoothstep(5.0,28.0,u)*(1.0-smoothstep(90.0,116.0,u))
 		y = lerpf(y,_strata(y,22.0,0.78,x,z),apron)
 	return Vector2(lerpf(y,top,lip),lip*0.97)
+
+# Beds breaking south from the point. Depth is positive inside a bed and
+# negative out at sea. Preserve the underwater slope to either side.
+func _bench(land: Vector2, depth: float, cap: float, wall: float, x: float, z: float) -> Vector2:
+	if depth <= -12.0: return land
+	if depth <= 0.0:
+		var bed := _shelf(depth*3.6)
+		if bed <= land.x: return land
+		return Vector2(lerpf(maxf(land.x,-100.0),bed,smoothstep(-12.0,-7.0,depth)),0.0)
+	if land.x >= cap: return land
+	var rise := cap*clampf(depth/wall,0.0,1.0)
+	var turf := smoothstep(wall-2.0,wall,depth)
+	var h := lerpf(_strata(rise,8.0,0.50,x,z),cap,turf)
+	return Vector2(h,turf) if h > land.x else land
+
+func _benches(land: Vector2, u: float, s: float, x: float, z: float) -> Vector2:
+	var fold := _n(x*0.024,z*0.034)-0.5
+	var edge := 9.0*fold+2.3*(_n(x*0.098,z*0.098)-0.5)
+	# The low spur falls away to the skerries. Cut two bays out of its toe.
+	var toe := Vector2(u-clampf(u,79.0,111.0),s-196.0+0.44*(u-90.0))
+	var low := 25.0-toe.length()+edge
+	low -= 9.0*(1.0-smoothstep(0.0,14.0,absf(u-97.0)))
+	low -= 13.0*smoothstep(110.0,134.0,u)
+	land = _bench(land,low,23.0-0.32*(u-90.0)+0.20*(s-177.0)+5.0*fold,10.0,x,z)
+	# The middle bed has a shallow crossfall. Steepen its two shoulders
+	# outside the wheel track and taper the west tip back into the fault.
+	var front := 174.0+0.39*maxf(65.0-u,0.0)+0.36*maxf(u-102.0,0.0)
+	front += 8.0*(1.0-smoothstep(0.0,17.0,absf(u-80.0)))
+	var west := 29.0+0.74*maxf(211.0-s,0.0)
+	var east := 131.0-0.39*absf(215.0-s)
+	var mid := minf(minf(u-west,east-u),minf(s-front,249.0-s))+edge
+	var shoulder := smoothstep(4.0,18.0,absf(s-201.0))
+	var crown := 48.0-0.036*(u-76.0)+0.025*(s-201.0)
+	crown += shoulder*(4.0*fold+0.19*(s-201.0)-0.13*(u-75.0))
+	land = _bench(land,mid,crown,11.0,x,z)
+	# High tongue tapers toward the channel and exposes the eastern wall.
+	var tongue := Vector2(u-clampf(u,49.0,73.0),s-237.0+0.24*(u-62.0))
+	var high := 23.0-tongue.length()+edge-0.30*maxf(60.0-u,0.0)
+	return _bench(land,high,66.0-0.23*(u-47.0)+0.10*(s-222.0)+3.7*fold,10.0,x,z)
 
 ## Long Isle: beach, a low turf back, the strip down it, a bluff at the east.
 func _long(u: float, v: float, x: float, z: float) -> Vector2:
