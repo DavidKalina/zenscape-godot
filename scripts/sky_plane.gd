@@ -675,6 +675,7 @@ func step(delta: float, input: Dictionary, ground: Callable, air := Callable()) 
 	# Speed: the engine pulls it to the throttle's speed; the climb and the
 	# dive swing it either side.
 	var glide := bool(input.get("glide",false))
+	var jump_speed := speed
 	var target := cruise()+boost*(boost_speed()-cruise())-brake*(cruise()-brake_speed())
 	if power < 1.0: target = lerpf(CRUISE_SPEED*DEAD_GLIDE*speed_scale,target,power)
 	if approach: target = minf(target,LANDING_SPEED)
@@ -717,6 +718,10 @@ func step(delta: float, input: Dictionary, ground: Callable, air := Callable()) 
 		# is no pull back to cruise. Brake and flaps add drag.
 		var drag := 0.2+0.00034*speed*speed+brake*4.5+flap*1.3
 		speed -= (9.81*climb+drag+0.25*maxf(bleed,0.0)+DRIFT_BLEED*drift_strength*drift)*delta
+	if input.has("jump_y"):
+		# During a jump throttle sustains the run-up speed. Pulling
+		# back hands acceleration over to the flight model.
+		speed = jump_speed-(0.6*(1.0-boost)+brake*3.0)*delta
 	if surge > 0.0: _cap = maxf(_cap,boost_speed()*SURGE_OVER)
 	_cap = maxf(top_speed(),_cap-CAP_FALL*delta)
 	speed = clampf(speed-cushion_drag*delta,slow,_cap)
@@ -765,6 +770,10 @@ func step(delta: float, input: Dictionary, ground: Callable, air := Callable()) 
 		velocity += bump
 		bump *= exp(-delta/BUMP_FADE)
 		if bump.length() < 0.05: bump = Vector3.ZERO
+	# Keep steering through a wheel jump, with gravity handling height
+	# until the pilot catches it. Resolve collisions on the actual arc.
+	if input.has("jump_y"):
+		velocity.y = float(input.jump_y)
 	var was := position
 	var moved := velocity
 	position += velocity*delta

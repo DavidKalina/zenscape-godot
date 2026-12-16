@@ -1871,6 +1871,12 @@ func _near_misses(delta: float, events: Dictionary, impact := {}) -> void:
 	if hit.is_empty() and not _glanced.is_empty(): hit = _glanced
 	_glanced = {}
 	if hit.has("knock"): _knocked(events,hit.knock)
+	if bush_plane and hit.has("crash"):
+		var normal: Vector3 = hit.crash.normal
+		hand_landing.jump_y = NAN
+		plane.position = hit.crash.at+normal*0.2
+		plane.scrape(normal,0.7,7.0,0.45)
+		hit = {}
 	if hit.has("crash"):
 		var c: Dictionary = hit.crash
 		events["crash"] = c
@@ -1879,7 +1885,7 @@ func _near_misses(delta: float, events: Dictionary, impact := {}) -> void:
 		else: debris.hit(str(c.what),c.at,c.normal,true)
 		crash(c)
 		return
-	if hit.has("scrape"):
+	if not bush_plane and hit.has("scrape"):
 		var s: Dictionary = hit.scrape
 		events["scrape"] = s
 		# A wave of the swell come up under it (FlightContact "rose") keeps the line.
@@ -2324,7 +2330,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif freestyle != null and event.is_action_pressed(&"fly_freestyle"): freestyle.toggle()
 	elif freestyle != null and event.is_action_pressed(&"fly_retry"): freestyle.retry()
 	elif bush_plane and event.is_action_pressed(&"fly_glide") and hand_landing.flying():
-		hand_landing.gliding = not hand_landing.gliding
+		hand_landing.cruise_latched = not hand_landing.cruise_latched
 	elif Pad.pressed(event,&"fly_land"): _land_key()
 	elif Pad.pressed(event,&"fly_pace"): _next_pace()
 	elif Pad.pressed(event,&"map"): map_page.open_map()

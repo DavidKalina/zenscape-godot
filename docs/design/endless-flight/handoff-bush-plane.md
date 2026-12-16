@@ -1,12 +1,25 @@
 # Bush plane playtest
 
+## Hill launch playtest
+
+Start `run-grass-bowls.command` or `run-grass-bowls.cmd`. Hold Space / RT straight ahead.
+At about 5.5 seconds the ridge launches you. Leave the stick centered to bounce
+and roll, or pull back (S / down) to catch the jump. Throttle alone holds
+the wheels on flat land. Release to coast or glide. Shift / LT with steering
+swings the tail. V / L3 toggles cruise when the throttle is released.
+
+Headless import, 400-frame smoke and input checks passed. The ridge cleared
+11 m and bounced twice, a dive bounced three times, and a meadow coast from
+26 m/s stopped in 9.5 s. No known broken tests. Obstacle normals on the
+ground are estimated. Gamepad, Windows and full suite unchecked.
+
 Run `run-bush-plane.command` or `run-bush-plane.cmd` for a meadow in Three Regions.
 `run-cliff-drop.command` starts on the Amberlands shelf. On Windows pass
 `--at=-57,9398 --heading=270` to the bush plane launcher. U marks the start and I retries.
 
 - Hold Space / RT to roll, steer to carve, add Shift / LT to swing the tail.
   Straighten and pull back under power to lift. Flaps slow the approach.
-- V / L3 cuts or restarts the engine in the air. Throttle also restarts it.
+- Throttle restarts the engine in the air.
   Diving builds speed, climbing spends it. Rising air still lifts the plane.
 - On the shelf try full throttle, then retry and hold brake for six seconds
   to back up before accelerating. Release brake before accelerating.
@@ -14,8 +27,7 @@ Run `run-bush-plane.command` or `run-bush-plane.cmd` for a meadow in Three Regio
   water or a steep drop within 80 m. This samples along the last travel direction.
   It does not measure obstacle clearance or usable runway width.
 
-First pass behind `--bush-plane`. Fast touchdown needs a shallow, level approach
-up to 115% of cruise. Wheels run on existing landing surfaces. Ruin decks, water
+The prototype uses `--bush-plane`. Hard contacts bounce and obstacles deflect. Wheels run on existing landing surfaces. Ruin decks, water
 skis, independent suspension and stunt rewards are future experiments.
 
 Headless smoke on default and prototype, input-driven meadow, glide and cliff
