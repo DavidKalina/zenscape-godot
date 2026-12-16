@@ -3,7 +3,7 @@ extends RefCounted
 const ITEMS := [
 	{"who":"Mason", "where":"North Tip", "at":Vector2(2190,1230),
 		"from":Vector2(2209,1420), "to":Vector2(2121,533),
-		"ask":"Fly north under Crown arch.\nClimb between the stone piers.",
+		"stamp":"gap", "ask":"Fly north under Crown arch, then\nclimb between my stone piers.",
 		"paint":"paint/chalk", "friend":Vector3(2259,-40,1315), "photo":Vector3(2169,-40,699),
 		"moves":[
 			{"kind":"arch","at":Vector3(2190,-40,1230),"way":0,"tall":true,"hint":"Fly north through Crown arch."},
@@ -11,7 +11,7 @@ const ITEMS := [
 		]},
 	{"who":"Fishmonger", "where":"Saddle Sound", "at":Vector2(2962,1870),
 		"from":Vector2(3160,1870), "to":Vector2(1850,1890),
-		"ask":"West under Saddle Bridge. Fly\nthrough the gold koi and arch.",
+		"stamp":"arch", "ask":"Head west under Saddle Bridge.\nCatch the gold koi and slip through\nthe arch on the far side.",
 		"paint":"paint/gold","keeper":"saddle","photo":Vector3(1915,-40,1818),
 		"moves":[
 			{"kind":"bridge","id":"saddle","at":Vector3(2962,-40,1870),"way":270,"hint":"Fly west under Saddle Bridge."},
@@ -20,7 +20,7 @@ const ITEMS := [
 		]},
 	{"who":"Castellan", "where":"Low Tide", "at":Vector2(2581,6960),
 		"from":Vector2(2310,6960), "to":Vector2(3040,6960),
-		"ask":"East through both keep gates.\nDive under the bunting at sea.",
+		"stamp":"dive", "ask":"Fly east through both my gates,\nthen dive under the flags at sea!",
 		"paint":"paint/brass", "friend":Vector3(2490,-40,6992), "photo":Vector3(3080,-40,6880),
 		"moves":[
 			{"kind":"gate","glyph":"fort","at":Vector3(2581,-1,6960),"way":90,"half":11,"height":21.5,"hint":"Fly east into the keep."},
@@ -29,7 +29,7 @@ const ITEMS := [
 		]},
 	{"who":"Gull watcher", "where":"West Shoals", "at":Vector2(990,4245),
 		"from":Vector2(990,4440), "to":Vector2(868,3470),
-		"ask":"North through the lone koi. Roll,\nthen turn left to skim the flags.",
+		"stamp":"feather", "ask":"Fly north through the lone koi.\nRoll out of its tail, then turn left\nand skim under the flags.",
 		"paint":"paint/moth", "friend":Vector3(924,-40,4320), "photo":Vector3(789,-40,3465),
 		"moves":[
 			{"kind":"koi","at":Vector3(990,24,4245),"way":0,"hint":"Head north into the lone koi."},

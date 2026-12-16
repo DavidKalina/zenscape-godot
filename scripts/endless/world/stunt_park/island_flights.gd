@@ -3,7 +3,7 @@ extends RefCounted
 const ITEMS := [
 	{"who":"Ferryman", "where":"West Bridge", "at":Vector2(1770,4440),
 		"from":Vector2(1500,4440), "to":Vector2(2350,4440),
-		"ask":"Head east under the bridge. Roll,\nthen thread the Weave arch.",
+		"stamp":"arch", "ask":"Fly east under my bridge, roll,\nthen slip through the Weave arch.",
 		"paint":"paint/harbour", "keeper":"west", "photo":Vector3(2290,-40,4498),
 		"moves":[
 			{"kind":"bridge","id":"west","at":Vector3(1770,-40,4440),"way":90,"hint":"Head east under West Bridge."},
@@ -12,7 +12,7 @@ const ITEMS := [
 		]},
 	{"who":"Kite maker", "where":"Koi Festival", "at":Vector2(4050,4445),
 		"from":Vector2(4050,4660), "to":Vector2(4044,3815),
-		"ask":"Fly north through all three koi.\nRed, blue, then gold.",
+		"stamp":"slalom", "ask":"Fly north through my three koi.\nRed, blue, then gold. In that order!",
 		"paint":"paint/chequer", "friend":Vector3(3974,-40,4520), "photo":Vector3(4118,-40,3780),
 		"moves":[
 			{"kind":"koi","at":Vector3(4050,68,4445),"way":0,"hint":"Fly north into the red koi."},
@@ -21,7 +21,7 @@ const ITEMS := [
 		]},
 	{"who":"Lamplighter", "where":"The Fold Strait", "at":Vector2(2040,2086),
 		"from":Vector2(2040,1930), "to":Vector2(2040,2590),
-		"ask":"Fly south under bridge and arch.\nClimb over the pennants.",
+		"stamp":"climb", "ask":"Head south under the bridge and\narch. Pull up over my flags!",
 		"paint":"paint/filament", "keeper":"fold", "photo":Vector3(2100,-40,2580),
 		"moves":[
 			{"kind":"bridge","id":"fold","at":Vector3(2040,-40,2086),"way":180,"hint":"Go south under the Fold bridge."},
@@ -30,7 +30,7 @@ const ITEMS := [
 		]},
 	{"who":"Tide reader", "where":"South Sound", "at":Vector2(2130,5660),
 		"from":Vector2(2130,5880), "to":Vector2(2080,5020),
-		"ask":"North under the arch. Skim low,\nthen bank left through the posts.",
+		"stamp":"water", "ask":"Fly north through the arch. Skim\nunder my flags, then bank left\nbetween the posts.",
 		"paint":"paint/meridian", "friend":Vector3(2182,-40,5750), "photo":Vector3(2010,-40,5030),
 		"moves":[
 			{"kind":"arch","at":Vector3(2130,-40,5660),"way":0,"hint":"North through the Southern Arch."},

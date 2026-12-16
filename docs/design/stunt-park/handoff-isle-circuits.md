@@ -2,7 +2,7 @@
 
 Play `codex/isle-circuits` with `./run-stunt-park.command meadow` on Mac or `.\run-stunt-park.cmd meadow` on Windows. The normal flight game uses this world too. The park launcher fixes the light and weather. The plane is parked at Last Meadow. Press Space to roll.
 
-**M then F** opens the [chart index](circuits-chart.md) on the nearest unfinished request. Browse with F and R, press N to return to the nearest, Tab to hide and M to resume. Fly through the first opening in the indicated direction. No acceptance or timer. Use `--park-guide` for written hints in flight. Reprints count once on the chart.
+**M** opens [Spectator mail](circuits-chart.md). Click a flag to read a note and see its course. Click again for a closer look. F picks the nearest unfinished flight, then R and F browse. N returns to the nearest. Tab puts away the flags and M resumes. No acceptance or timer. Use `--park-guide` for written hints in flight. The green flags have scrapbook prints.
 
 ## Where to fly
 
@@ -22,8 +22,8 @@ Try `pier` straight, then add Z rolls on approach. Roll after the flags on both 
 
 ## Checks and limits
 
-There are 14 requests on three pages. Kestrel and the two channel flights are out of play. Their source data is parked. Commit `c038074b` has the full two-region build. Earlier photos and paints stay in the player's save. Only current flights count on the chart.
+All 14 requests fit on one chart. Kestrel and the two channel flights are out of play. Their source data is parked. Commit `c038074b` has the full two-region build. Earlier photos and paints stay in the player's save. Only current flights count on the chart.
 
-After the cut, the 400-frame smoke, all four bridge flights, Split retry, restored boundary, snow settings, former eastern seabed, chart browsing and older album checks passed. Inspected the map and all three request pages at 1280 × 800. The rendered run reported a shader cleanup warning at exit. No known broken tests. No full suite or Windows run.
+After the cut, the 400-frame smoke, all four bridge flights, Split retry, restored boundary, snow settings, former eastern seabed, chart browsing and older album checks passed. Checked all 14 flags through map input, with keyboard and controller browsing, zoom, drag, mouse restoration and photo counts. Inspected the full chart, postcards and quiet map at 1440 × 900 and after resizing to 960 × 600. The rendered run reported a shader cleanup warning at exit. No known broken tests. No full suite or Windows run.
 
 This checkout has the local v20 terrain kernel. Rebuild stale v12 binaries in other checkouts to avoid the slower script fallback. The binary and scratch drivers stay local. See [flight authoring](circuits-flights.md) for the course data.

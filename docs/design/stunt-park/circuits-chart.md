@@ -1,7 +1,9 @@
-# Spectator requests on the chart
+# Spectator mail
 
-Press M, then F (pad View, then RB). The first selection is the nearest request without a Scrapbook print. R and F or LB and RB browse, N or A selects the nearest unfinished one again. Pick any flight. The white dot is the approach, the number marks the first move and the arrow shows the exit. The bearing in the row points from the plane to the first move. The heading in the margin is the direction to fly through it.
+**M** or **View** opens the Western Isles chart. Each flag stands at the first move. Pick one to read a signed postcard and trace the course from the hollow dot to the arrow. The red loop circles the first move. At Last Meadow and Broken Crown you can come in from any direction. The first bearing is from the plane to the flag. The heading after “Fly” is the approach.
 
-M closes the map and remembers the selected request in this flight. Reopen to check your approach. Tab or X hides the requests. With `--park-guide` the chart starts open to the first page and F selects 1. Repeat prints count once. After all the photos are in, nearest includes everyone.
+Click the same flag again to zoom in. Drag to pan, use the wheel to zoom and click open water to put the note away. The map releases the flight mouse while it is open. M closes it and remembers the selection in this flight.
 
-The island survey spans X −1600 to 6400 and Z −100 to 7900, matching the original 8 km chart. The baked island image covers the first live survey pass. An older album can include retired routes. Those photos stay in the album and are excluded from the 14 current entries.
+**F** or **RB** picks the nearest unfinished request on the first press. Then **R / F** or **LB / RB** cycle the flags. **N** or **A** returns to the nearest unfinished request. **E** or the right trigger zooms in on a selection. **C** or **Y** centres on your plane. **Tab** or **X** puts the flags away to see landmarks. Use **F** or **RB** to bring them back. With the optional `--park-guide` launch flag the first F starts at flight 1.
+
+A green flag with a little print means the photo is in your scrapbook. Repeat prints count once. When all 14 are in, nearest includes everyone. The island survey spans X −1600 to 6400 and Z −100 to 7900. The baked island image covers the first survey pass. Photos of retired routes stay in the album and are excluded from this count.
