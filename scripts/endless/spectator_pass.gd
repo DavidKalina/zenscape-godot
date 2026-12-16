@@ -36,11 +36,18 @@ func setup(host: Node3D) -> void:
 	reset()
 
 func toggle_camera() -> void:
-	flyby.enabled = not flyby.enabled
+	if not flyby.enabled:
+		flyby.enabled = true
+		flyby.wide = true
+	elif flyby.wide:
+		flyby.wide = false
+	else:
+		flyby.enabled = false
 	flyby.clear()
 	portrait.dismiss()
 	if game.flight_hud:
-		game.flight_hud.say("Bridge camera   ·   " + ("Flyby" if flyby.enabled else "Crowd"))
+		var view := "Wide" if flyby.wide else "Deck"
+		game.flight_hud.say("Bridge camera   ·   " + (view if flyby.enabled else "Crowd"))
 
 func reset() -> void:
 	flyby.clear()
@@ -173,9 +180,9 @@ func _show_reaction(t: float, distance: float, dt: float) -> void:
 		portrait.dismiss()
 		return
 	if wanted == "arch":
-		var film := flyby.step(dt,game.plane.position,game.plane.velocity,game.crossing.decks)
+		var film := flyby.step(dt,game.plane.position,game.plane.velocity,game.crossing.decks,game.field.height)
 		if film:
-			portrait.follow(dt,position,facing,t,true,0.0,true,visitor.head,age,false,film)
+			portrait.follow(dt,position,facing,t,true,0.0,true,visitor.head,age,false,film,flyby.wide)
 			return
 	var reacting := (age < 1.95 or running>0.0 or dodging or (answered and celebration<finish))
 	portrait.follow(dt,position,facing,t if answered else 0.0,reacting,running,false,visitor.head,age,dodging)

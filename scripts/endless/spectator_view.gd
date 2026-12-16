@@ -55,7 +55,7 @@ func dismiss() -> void:
 	hide()
 	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 
-func follow(dt: float, at: Vector3, yaw: float, t: float, active: bool, running: float, group: bool, head: Node3D, age: float, surprise: bool, film: Texture2D = null) -> void:
+func follow(dt: float, at: Vector3, yaw: float, t: float, active: bool, running: float, group: bool, head: Node3D, age: float, surprise: bool, film: Texture2D = null, scenic := false) -> void:
 	fade = move_toward(fade,1.0 if active else 0.0,dt*(4.8 if active else 3.1))
 	if fade <= 0.0:
 		if visible: dismiss()
@@ -76,6 +76,7 @@ func follow(dt: float, at: Vector3, yaw: float, t: float, active: bool, running:
 	var pop := 0.76+0.24*smoothstep(0.0,1.0,fade)
 	if active: pop += 0.16*sin(fade*PI)*smoothstep(0.0,0.6,fade)
 	var diameter := minf(size.y*0.26,size.x*(0.157 if wide else 0.19))*pop
+	if scenic: diameter *= 1.28
 	var breadth := 0.37 if wide else 0.0
 	circle.material.set_shader_parameter("breadth",breadth)
 	var glow := smoothstep(4.50,4.87,t)*(1.0-smoothstep(4.93,5.59,t))

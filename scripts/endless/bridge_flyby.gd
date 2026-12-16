@@ -1,8 +1,12 @@
 extends "res://scripts/endless/flyby_camera.gd"
-## Watch from the lip the pilot approaches, then from the far lip.
+## The wide shot looks back through the arch. The deck shot cuts between the lips.
 const BRIDGE := preload("res://scripts/endless/needle.gd").BRIDGE
 const HALF_DECK := 7.5
 const END := 1.32 # Back to the hiker just as the claps start.
+const WIDE_DELAY := 0.59
+var wide := true
+var center := Vector3.ZERO
+var exit_side := 0.0
 var cut := 0.0
 var skip := 0.0
 var placed := false
@@ -13,29 +17,51 @@ func clear() -> void:
 
 func request(speed_z: float) -> void:
 	# A late toggle or binocular release can leave too little footage.
-	if not enabled or delayed(DELAY)==null: return
+	if not enabled or delayed(WIDE_DELAY if wide else DELAY)==null: return
 	event = clock
+	if wide:
+		skip = 0.0
+		return
 	# The arch scores at the midpoint. Skip the time hidden by the deck.
 	var speed := maxf(absf(speed_z),1.0)
 	cut = DELAY-minf(0.25,(HALF_DECK-2.0)/speed)
 	skip = minf(0.56,(2.0*HALF_DECK-2.0)/speed)
 
-func step(dt: float, p: Vector3, velocity: Vector3, decks: Array[AABB]) -> Texture2D:
+func step(dt: float, p: Vector3, velocity: Vector3, decks: Array[AABB], floor_at: Callable) -> Texture2D:
 	if not enabled: return null
 	clock += dt
 	var elapsed := clock-event
+	var delay := WIDE_DELAY if wide else DELAY
 	var z := p.z-BRIDGE.z
 	var inbound := z*velocity.z<0.0 and absf(z)<absf(velocity.z)*1.3
 	if elapsed>END and not inbound:
 		if placed: clear()
 		return null
-	if clock>=next and (inbound or elapsed<=END-DELAY+skip+1.0/RATE):
+	if clock>=next and (inbound or elapsed<=END-delay+skip+1.0/RATE):
 		if not placed:
-			_place(p.x-velocity.x*z/velocity.z,decks)
-		_frame(p,z)
+			var x := p.x-velocity.x*z/velocity.z
+			if wide: _wide(x,signf(velocity.z),floor_at)
+			else: _place(x,decks)
+			placed = true
+		if wide: _frame_wide(p,z)
+		else: _frame(p,z)
 		record()
 	if elapsed>END: return null
-	return delayed(DELAY if elapsed<cut else DELAY-skip)
+	return delayed(delay if wide or elapsed<cut else delay-skip)
+
+func _wide(crossing_x: float, direction: float, floor_at: Callable) -> void:
+	var bay := floorf((crossing_x-BRIDGE.x)/48.0)
+	center = BRIDGE+Vector3((bay+0.5)*48.0,-40.0,0)
+	exit_side = direction
+	var eye := center+Vector3(9.0,-16.0,direction*29.0)
+	eye.y = maxf(eye.y,float(floor_at.call(eye.x,eye.z))+4.0)
+	camera.global_position = eye
+
+func _frame_wide(p: Vector3, z: float) -> void:
+	# Hold the opening steady until the plane clears it, then follow the exit.
+	var follow := smoothstep(2.0,26.0,z*exit_side)
+	camera.look_at(center.lerp(p,follow))
+	camera.fov = lerpf(91.0,46.0,follow)
 
 func _place(crossing_x: float, decks: Array[AABB]) -> void:
 	# Stand one bay along the bridge, avoiding the missing span.
@@ -47,7 +73,6 @@ func _place(crossing_x: float, decks: Array[AABB]) -> void:
 			eye_x = clampf(eye_x,deck.position.x+1.0,deck.end.x-1.0)
 			break
 	camera.global_position = Vector3(eye_x,BRIDGE.y+2.28,BRIDGE.z)
-	placed = true
 
 func _frame(p: Vector3, z: float) -> void:
 	var side := 1.0 if z>=0.0 else -1.0
