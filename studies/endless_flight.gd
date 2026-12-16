@@ -2284,9 +2284,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if photo.handle(event): return
 	# An overlay (the shop, the logbook, photo mode) takes the keys while up.
 	if overlay != null: return
-	if crossing != null and crossing.island != null and event.is_pressed() and not event.is_echo():
+	if crossing != null and (crossing.island != null or crossing.spectator != null) and event.is_pressed() and not event.is_echo():
 		if (event is InputEventKey and event.keycode == KEY_6) or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_B):
-			crossing.island.toggle_camera()
+			if crossing.island != null: crossing.island.toggle_camera()
+			else: crossing.spectator.toggle_camera()
 			return
 	if event is InputEventMouseMotion:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: return

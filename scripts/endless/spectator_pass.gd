@@ -8,6 +8,7 @@ const SignalView = preload("res://studies/spectator_overlay.gd")
 var game
 var cue := SignalView.new()
 var portrait := preload("res://scripts/endless/spectator_view.gd").new()
+var flyby := preload("res://scripts/endless/bridge_flyby.gd").new()
 var wanted := ""
 var age := 0.0
 var celebration := 0.0
@@ -27,13 +28,22 @@ func setup(host: Node3D) -> void:
 	cue.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(cue)
 	cue.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(flyby)
 	add_child(portrait)
 	# Look over the ivy at the edge of the deck during the escape.
 	portrait.eye_height = 3.65
 	portrait.setup()
 	reset()
 
+func toggle_camera() -> void:
+	flyby.enabled = not flyby.enabled
+	flyby.clear()
+	portrait.dismiss()
+	if game.flight_hud:
+		game.flight_hud.say("Bridge camera   ·   " + ("Flyby" if flyby.enabled else "Crowd"))
+
 func reset() -> void:
+	flyby.clear()
 	reset_attention()
 	dash_time = 0.0
 	position = HOME
@@ -54,6 +64,7 @@ func reset() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PAUSED and is_node_ready():
 		cue.hide()
+		flyby.clear()
 		portrait.dismiss()
 
 func restart(index: int) -> void:
@@ -96,6 +107,7 @@ func step(dt: float, events: Dictionary) -> void:
 		if (wanted == "arch" and main_arch) or (wanted == "roll" and roll):
 			answered = true
 			celebration = 4.46
+			if wanted == "arch": flyby.request(plane.velocity.z)
 			play_flourish()
 	main_arch = false
 	_evade(dt,p,plane.velocity)
@@ -150,13 +162,20 @@ func _show_reaction(t: float, distance: float, dt: float) -> void:
 	var camera: Camera3D = game.camera
 	if game.overlay != null or game.stage != null:
 		cue.hide()
+		flyby.clear()
 		portrait.dismiss()
 		return
 	var zoom: bool = game.binoculars_active()
 	cue.signal_world(camera,self,wanted if not answered and distance<266.0 else "",age,distance>65.0,zoom)
 	if answered and celebration>4.95 and celebration<finish: game.sound.hear_applause()
 	if zoom or wanted.is_empty():
+		flyby.clear()
 		portrait.dismiss()
 		return
+	if wanted == "arch":
+		var film := flyby.step(dt,game.plane.position,game.plane.velocity,game.crossing.decks)
+		if film:
+			portrait.follow(dt,position,facing,t,true,0.0,true,visitor.head,age,false,film)
+			return
 	var reacting := (age < 1.95 or running>0.0 or dodging or (answered and celebration<finish))
 	portrait.follow(dt,position,facing,t if answered else 0.0,reacting,running,false,visitor.head,age,dodging)
