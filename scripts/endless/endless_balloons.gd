@@ -774,6 +774,8 @@ func step(delta: float, game: Node) -> void:
 func _ground_at(game: Node, p: Vector3) -> float:
 	var g: Variant = game.plane_ground(p,2.0)
 	var h: float = float(g) if g is float else float(game.field.height(p.x,p.z))
+	var bridges: Node3D = game.get("isle_bridges")
+	if bridges != null: h = maxf(h,bridges.balloon_floor(p))
 	return maxf(h,Field.SEA_Y)
 
 ## A slice of `b`'s ground samples: one of the five set places (under it, to
