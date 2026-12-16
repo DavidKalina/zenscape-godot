@@ -446,6 +446,27 @@ var carve := 0.0
 ## sideways travel at full slip, spent once on catching the slide.
 var drift_load := 0.0
 const BUSH_BRAKE := 8.5
+## The gear soaks up a touch sinking up to ABSORB m/s into the land: it
+## squats and rolls on. Harder (or on a wingtip, rolling, upside down) it hops
+## once, small, the gear having taken most of it.
+const ABSORB := 12.0
+## The squat: how far (m) and how long (s), down and back up with no hop after.
+const SQUAT := 0.1
+const SQUAT_TIME := 0.32
+## A hop springs off the slope, not off level ground: the land's own rise along
+## the way it goes, then HOP_LEAST and REBOUND of the sink past ABSORB, up to
+## HOP_MOST m/s.
+## Never over HOP_TOP m/s up in all; a hill so steep that this leaves under
+## HOP_LEAST clear of it takes the plane on its wheels instead.
+const REBOUND := 0.2
+const HOP_LEAST := 2.5
+const HOP_MOST := 5.5
+const HOP_TOP := 15.0
+const HOP_KEEP := 0.88
+## A crest under power throws it up CREST_POP m/s over the slope's own rise,
+## once it has been on its wheels CREST_AFTER s. Coasting, it stays down.
+const CREST_POP := 3.5
+const CREST_AFTER := 1.0
 const BUSH_SCRUB := 13.0
 const DROP_GRADE := 0.65
 
@@ -656,8 +677,10 @@ func _fly(delta: float, input: Dictionary, ground: Callable, floor_at: Callable,
 		input["glide"] = gliding
 		if not is_nan(jump_y):
 			var look: Vector2 = input.get("look",Vector2.ZERO)
-			if float(input.get("pitch",0.0)) > ROTATE_PULL or look.y > 0.002:
-				# Let the remaining upward momentum fade into powered flight.
+			if absf(float(input.get("pitch",0.0))) > ROTATE_PULL or absf(look.y) > 0.002:
+				# Either way on the stick takes it back: on the hop's arc the nose
+				# would point down a dive the plane isn't flying. Let the
+				# remaining upward momentum fade into powered flight.
 				_kick = maxf(0.0,jump_y-float(plane.speed)*sin(float(plane.pitch)))
 				jump_y = NAN
 			else:
@@ -765,16 +788,20 @@ func _touch(at: Vector2, land: float, floor_at: Callable, out: Dictionary) -> vo
 	var speed := Vector2(v.x,v.z).length()
 	var sink := maxf(maxf(0.0,-v.y),sink_seen)
 	var slope := _slope(floor_at,at,v)
+	var climb := 0.0
 	if bush:
 		_air_pitch = wrapf(_air_pitch,-PI,PI)
 		# Land relative to the hillside. A descending slope can catch a
 		# fast descent softly, while an uphill face hits much harder.
 		var grade_xy := _gradient(floor_at,at).limit_length(DROP_GRADE)
-		sink = maxf(0.0,Vector2(v.x,v.z).dot(grade_xy)-v.y)
+		climb = Vector2(v.x,v.z).dot(grade_xy)
+		sink = maxf(0.0,climb-v.y)
 	var kind := grade(speed,sink,_air_bank,_air_pitch,slope,_air_rolling,_air_slip,dive,dive_sink)
 	if bush:
-		if sink > 5.0 or _air_rolling or absf(_air_bank) > 0.65 or absf(_air_pitch) > PI*0.5:
+		if sink > ABSORB or _air_rolling or absf(_air_bank) > 0.65 or absf(_air_pitch) > PI*0.5:
 			kind = "tumble" if _air_rolling else "slam"
+			# Upright but driven into a hill too steep to hop clear of: it sticks.
+			if not _air_rolling and absf(_air_bank) <= 0.65 and absf(_air_pitch) <= PI*0.5 and climb*HOP_KEEP+HOP_LEAST > HOP_TOP: kind = "hard"
 		elif not sticks(kind): kind = "firm"
 	last_touch = kind
 	var touch := {"t":elapsed,"speed":speed,"sink":sink,"bank":_air_bank,"pitch":_air_pitch,"slope":slope,"grade":kind,"result":kind,
@@ -786,7 +813,7 @@ func _touch(at: Vector2, land: float, floor_at: Callable, out: Dictionary) -> vo
 	out["touch"] = touch
 	_low = true
 	if not sticks(kind):
-		_bounce(kind,sink,speed,out)
+		_bounce(kind,sink,speed,out,climb*HOP_KEEP)
 		return
 	roll_metres = 0.0
 	gliding = false
@@ -821,8 +848,8 @@ func _touch(at: Vector2, land: float, floor_at: Callable, out: Dictionary) -> vo
 	_place_on(land,floor_at,0.0)
 
 ## Back up into the air, never down: kicked up, the wings put level and the
-## nose thrown up.
-func _bounce(reason: String, sink: float, speed: float, out: Dictionary) -> void:
+## nose thrown up. `climb` is how fast the land rises under it as it goes on (m/s).
+func _bounce(reason: String, sink: float, speed: float, out: Dictionary, climb := 0.0) -> void:
 	stats.bounces += 1
 	var reasons: Dictionary = stats.bounce_reasons
 	reasons[reason] = int(reasons.get(reason,0))+1
@@ -846,8 +873,12 @@ func _bounce(reason: String, sink: float, speed: float, out: Dictionary) -> void
 		if absf(_air_pitch) > PI*0.5 and speed > 0.1:
 			plane.heading = atan2(-_air_velocity.x,-_air_velocity.z)
 		plane.heading -= clampf(_air_bank,-1.0,1.0)*0.25
-		plane.resume(maxf(speed*0.88,SkyPlane.SLOW),0.08)
-		jump_y = clampf(sink*0.48,3.4,12.0)
+		var pace := maxf(speed*HOP_KEEP,SkyPlane.SLOW)
+		# Uphill the hop has to outrun the land coming up, or it is caught
+		# again at once and slams all the way up the hill.
+		var rise := maxf(0.0,climb)
+		plane.resume(pace,clampf(atan(rise/pace),0.08,0.28))
+		jump_y = maxf(minf(rise+clampf(HOP_LEAST+(sink-ABSORB)*REBOUND,HOP_LEAST,HOP_MOST),HOP_TOP),HOP_LEAST)
 		plane.velocity.y = jump_y
 		_kick = 0.0
 		_grace = JUMP_GRACE
@@ -1082,17 +1113,19 @@ func _roll(delta: float, input: Dictionary, floor_at: Callable, blocked: Callabl
 			land = here
 			speed = 0.0
 			_v = Vector2.ZERO
-		elif speed > 10.0 and not reversing and not too_heavy and time > 0.35:
+		elif speed > 10.0 and boost > 0.3 and not reversing and not too_heavy and time > CREST_AFTER:
 			# A crest unloads the wheels when following its curvature
 			# would require more downward acceleration than gravity.
 			var behind := float(floor_at.call(at-_way*CREST_RUN))
 			var beyond := float(floor_at.call(at+_way*CREST_RUN))
 			var rise := (here-behind)/CREST_RUN
 			var curvature := (rise-(beyond-here)/CREST_RUN)/CREST_RUN
-			if rise > 0.055 and rise < DROP_GRADE and speed*speed*curvature > GRAVITY:
+			# Too steep to hop clear of yet (HOP_TOP): the wheels hold on until the
+			# crest rounds off.
+			if rise > 0.055 and rise < DROP_GRADE and speed*rise+CREST_POP <= HOP_TOP and speed*speed*curvature > GRAVITY:
 				_lift(speed,clampf(atan(rise),0.06,0.28),false)
 				plane.slip = -beta
-				jump_y = clampf(speed*rise+3.5,5.0,15.0)
+				jump_y = clampf(speed*rise+CREST_POP,5.0,HOP_TOP)
 				plane.velocity = Vector3(_v.x,jump_y,_v.y)
 				_grace = JUMP_GRACE
 				out["lifted"] = {"speed":speed,"crest":true}
@@ -1244,6 +1277,7 @@ func _place_on(land: float, floor_at: Callable, settle: float) -> void:
 ## The touch's give, `t` s after it: a greaser's two small hops, or a hard
 ## one's squash and the little hop after (by its hit), then the settle's.
 func _hops(t: float) -> float:
+	if bush: return -SQUAT*_thump_k*sin(PI*sqrt(t/SQUAT_TIME)) if t < SQUAT_TIME else 0.0
 	if _thump_k > 0.0:
 		if t < SQUASH_TIME: return -SQUASH*_thump_k*sin(PI*t/SQUASH_TIME)
 		t -= SQUASH_TIME
