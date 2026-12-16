@@ -1289,7 +1289,23 @@ void fragment() {
 		narrows_bar = smoothstep(7200.0, 7225.0, p.x) * (1.0 - smoothstep(7435.0, 7460.0, p.x));
 		bank_w = mix(bank_w, 8.0 + 3.0 * bank_noise, narrows_bar);
 	}
+	// The Braids. A belt of pale gravel follows each water margin.
+	// The raised bar between the channels carries the landing strip.
+	// Match EndlessPatch.on_river_bank and grass_cell.h.
+	float shingle_reach = 0.0;
+	float shingle_spine = 0.0;
+	if (upland_from_x > 0.0 && p.x > 5220.0 && p.x < 6680.0 && p.z > 5970.0 && p.z < 7290.0) {
+		shingle_reach = smoothstep(5220.0, 5460.0, p.x) * (1.0 - smoothstep(6430.0, 6680.0, p.x));
+		shingle_reach *= smoothstep(5970.0, 6210.0, p.z) * (1.0 - smoothstep(7050.0, 7290.0, p.z));
+		float fan = ep_noise(vec2(p.x / 163.0, (p.z + 0.44 * p.x) / 78.0));
+		bank_w = mix(bank_w, 18.0 + 48.0 * smoothstep(0.29, 0.73, fan * 0.69 + bank_noise * 0.31) + 16.0 * (bank_noise - 0.5), shingle_reach);
+		float tip = max(abs(p.x - 5920.0) - 130.0, 0.0);
+		float across = abs(p.z - 6630.0 + 0.68 * (p.x - 5900.0)) + 0.68 * tip;
+		float margin = 28.0 + 12.0 * ep_noise(p.xz / vec2(42.0, 31.0));
+		shingle_spine = 1.0 - smoothstep(margin - 7.0, margin + 4.0, across);
+	}
 	float banked = r_here * (1.0 - smoothstep(bank_w * 0.55, bank_w + r_aa, r_out + (zs_noise(p.xz / 6.1 + 3.0) - 0.5) * 2.0 * min(bank_w, 2.5) * (1.0 - smoothstep(1.0, 4.0, fp))));
+	banked = max(banked, shingle_spine);
 
 	// --- The grass carpet ---------------------------------------------------
 	// Patches over every scale: the broad drift (hue) across hundreds of
@@ -1970,6 +1986,25 @@ void fragment() {
 		if (narrows_bar > 0.0) {
 			vec3 shingle = vec3(0.41, 0.34, 0.26) * (1.0 + fine * 0.33 + 0.84 * cobbles - 0.52 * stones);
 			bank_c = mix(bank_c, shingle * (1.0 - 0.56 * damp), narrows_bar * 0.86);
+		}
+		if (shingle_reach > 0.0) {
+			// Old waterlines and overlapping streaks of limestone and slate.
+			float wet_rim = 1.0 - smoothstep(0.15, 3.0 + 4.5 * bank_noise, r_out);
+			float wash = zs_fade(vec2(p.x * 0.25, r_out + mid * 5.0), 5.6, fp);
+			float drift = clamp(0.5 + 0.65 * wide + 0.48 * mid + 0.36 * wash, 0.0, 1.0);
+			vec3 gravel = mix(vec3(0.24, 0.245, 0.26), vec3(0.49, 0.435, 0.365), drift);
+			gravel *= 1.0 + 0.30 * fine + 0.46 * zs_fade(p.zx + 3.7, 1.2, fp);
+			gravel *= 1.0 + 0.81 * stones - 0.58 * cobbles;
+			if (fp < 0.32 && r_out > -1.0) {
+				float detail = 1.0 - smoothstep(0.05, 0.32, fp);
+				float e = max(0.024, fp * 0.7);
+				float relief = zs_bank_clods(p * 0.73);
+				vec2 tilt = vec2(zs_bank_clods((p + vec3(e, 0.0, 0.0)) * 0.73), zs_bank_clods((p + vec3(0.0, 0.0, e)) * 0.73)) - relief;
+				bank_tilt = mix(bank_tilt, tilt * (0.061 / e), detail * shingle_reach);
+				gravel *= 1.0 + (relief - 0.4) * 0.64 * detail;
+			}
+			bank_c = mix(bank_c, gravel * (1.0 - 0.53 * wet_rim), shingle_reach);
+			damp = mix(damp, wet_rim, shingle_reach);
 		}
 	}
 	lit_n = normalize(lit_n + vec3(-bank_tilt.x, 0.0, -bank_tilt.y) * banked + vec3(-sand_tilt.x, 0.0, -sand_tilt.y) * sandy * (1.0 - banked));

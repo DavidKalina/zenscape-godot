@@ -249,7 +249,25 @@ struct Patch {
 			const double bar = smoothstep(7200.0, 7225.0, x) * (1.0 - smoothstep(7435.0, 7460.0, x));
 			return lerpf(width, 8.0 + 3.0 * n, bar);
 		}
+		if (in_braids(x,z)) {
+			double k = smoothstep(5220.0, 5460.0, x) * (1.0 - smoothstep(6430.0, 6680.0, x));
+			k *= smoothstep(5970.0, 6210.0, z) * (1.0 - smoothstep(7050.0, 7290.0, z));
+			const double fan = noise(x / 163.0, (z + 0.44 * x) / 78.0);
+			return lerpf(width, 18.0 + 48.0 * smoothstep(0.29, 0.73, fan * 0.69 + n * 0.31) + 16.0 * (n - 0.5), k);
+		}
 		return width;
+	}
+	static bool in_braids(double x, double z) {
+		return g_upland_from_x > 0.0 && x > 5220.0 && x < 6680.0 && z > 5970.0 && z < 7290.0;
+	}
+	static bool on_river_bank(double x, double z, double outside) {
+		if (in_braids(x,z)) {
+			const double tip = std::max(std::abs(x - 5920.0) - 130.0, 0.0);
+			const double across = std::abs(z - 6630.0 + 0.68 * (x - 5900.0)) + 0.68 * tip;
+			if (across < 28.0 + 12.0 * noise(x / 42.0, z / 31.0)) return true;
+			if (outside >= 74.0) return false;
+		} else if (outside >= 12.0) return false;
+		return outside < river_bank(x,z) * 0.85;
 	}
 	static double fade(double x, double z, double scale) { return noise(x / scale, z / scale) - 0.5; }
 	static double patch(double x, double z, double scale) { return smoothstep(0.43, 0.57, noise(x / scale, z / scale)) - 0.5; }
@@ -712,7 +730,7 @@ public:
 		const double over = h - cfg.sea_y;
 		if (over < cfg.beach_clear) return DNAN;
 		const int64_t c = (j + roundi(fz)) * n + i + roundi(fx);
-		if (double(rs[c]) < 12.0 && double(rs[c]) < Patch::river_bank(p.x, p.y) * 0.85) return DNAN;
+		if (Patch::on_river_bank(p.x, p.y, rs[c])) return DNAN;
 		double up = 2.0 / double(Vector3(dif(hs[c - 1], hs[c + 1]), 2.0f, dif(hs[c - n], hs[c + n])).length());
 		double high = 1.0;
 		const double alp_x = cfg.alpine_x, alp_y = cfg.alpine_y;
@@ -766,7 +784,7 @@ public:
 		const double top_x = lerpd(cfg.alp_top_x, cfg.alp_zone_top_x, zone), top_y = lerpd(cfg.alp_top_y, cfg.alp_zone_top_y, zone);
 		if (over >= top_y) return DNAN;
 		const int64_t c = (j + roundi(fz)) * n + i + roundi(fx);
-		if (double(rs[c]) < 12.0 && double(rs[c]) < Patch::river_bank(p.x, p.y) * 0.85) return DNAN;
+		if (Patch::on_river_bank(p.x, p.y, rs[c])) return DNAN;
 		double up = 2.0 / double(Vector3(dif(hs[c - 1], hs[c + 1]), 2.0f, dif(hs[c - n], hs[c + n])).length());
 		const double bx = clampf((double(p.x) - x0) / 64.0, 0.0, 1.0);
 		const double bz = clampf((double(p.y) - z0) / 64.0, 0.0, 1.0);

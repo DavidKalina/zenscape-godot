@@ -62,7 +62,27 @@ static func river_bank(x: float, z: float) -> float:
 	if upland_from_x > 0.0 and x > 7200.0 and x < 7460.0 and z > 4540.0 and z < 4694.0-0.25*(x-7300.0):
 		var bar := smoothstep(7200.0,7225.0,x)*(1.0-smoothstep(7435.0,7460.0,x))
 		width = lerpf(width,8.0+3.0*n,bar)
+	# Gravel fans along the lower reaches. Broad patches run with the
+	# valley, while bank noise splits their margins into narrow fingers.
+	if in_braids(x,z):
+		var k := smoothstep(5220.0,5460.0,x)*(1.0-smoothstep(6430.0,6680.0,x))
+		k *= smoothstep(5970.0,6210.0,z)*(1.0-smoothstep(7050.0,7290.0,z))
+		var fan := noise(x/163.0,(z+0.44*x)/78.0)
+		width = lerpf(width,18.0+48.0*smoothstep(0.29,0.73,fan*0.69+n*0.31)+16.0*(n-0.5),k)
 	return width
+
+static func in_braids(x: float, z: float) -> bool:
+	return upland_from_x > 0.0 and x > 5220.0 and x < 6680.0 and z > 5970.0 and z < 7290.0
+
+static func on_river_bank(x: float, z: float, outside: float) -> bool:
+	if in_braids(x,z):
+		# Raised shingle between the channels, including the landing line.
+		var tip := maxf(absf(x-5920.0)-130.0,0.0)
+		var across := absf(z-6630.0+0.68*(x-5900.0))+0.68*tip
+		if across < 28.0+12.0*noise(x/42.0,z/31.0): return true
+		if outside >= 74.0: return false
+	elif outside >= 12.0: return false
+	return outside < river_bank(x,z)*0.85
 
 ## ep_fade and ep_patch near the eye (no fade).
 static func fade(x: float, z: float, scale: float) -> float:
