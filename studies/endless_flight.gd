@@ -310,6 +310,7 @@ var _stunt_crossing := false
 var crossing: Node3D
 ## --park-people: the Stunt Park's three people (scripts/endless/park_people.gd).
 var park_people: Node3D
+var sky_line: Node3D
 var _start_parked := false
 ## Lift (scripts/endless/air_lift.gd): rising air along the paths places
 ## add to it, still air elsewhere; `air` is the plane's air callable.
@@ -1022,6 +1023,10 @@ func _ready() -> void:
 		crossing.setup(self)
 	# Three people in the Stunt Park (scripts/endless/park_people.gd).
 	if world.id == "stunt_park" and "--park-people" in preload("res://scripts/launch_args.gd").user_args():
+		if balloons != null and seed == 1 and field.isles() != null:
+			sky_line = preload("res://scripts/endless/sky_line.gd").new()
+			add_child(sky_line)
+			sky_line.setup(self)
 		park_people = preload("res://scripts/endless/park_people.gd").new()
 		add_child(park_people)
 		park_people.setup(self)
@@ -1704,6 +1709,7 @@ func tick(delta: float) -> void:
 	# The roll's parry window, before the shots fly and meet the plane.
 	if parry != null: parry.step(delta)
 	if coast != null: coast.after(delta,events)
+	if sky_line != null and replay == null: sky_line.step(delta,before_move,events)
 	var impact := {}
 	if crossing != null and replay == null:
 		impact = crossing.step(delta,before_move,events)

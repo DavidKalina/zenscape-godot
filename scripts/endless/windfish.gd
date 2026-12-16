@@ -36,7 +36,14 @@ static func build(site: Dictionary) -> Node3D:
 	group._build_route()
 	return group
 
-func _build_route() -> void:
+## A lone supported windsock, without the surrounding drifting balloons.
+func setup_gate(mouth: Vector3, heading: float) -> void:
+	_count = 1
+	rotation.y = heading
+	position = mouth-basis*ROUTE[0]
+	_build_route(false)
+
+func _build_route(drifters := true) -> void:
 	_model = (load(Balloons.MODEL) as PackedScene).instantiate()
 	_canvas.shader = preload("res://shaders/balloon_canvas.gdshader")
 	_gear.shader = preload("res://shaders/balloon_gear.gdshader")
@@ -51,7 +58,7 @@ func _build_route() -> void:
 			Vector3(52,12,-306),Vector3(-19,14,-339),Vector3(42,-21,-450),
 			Vector3(-41,8,-505),Vector3(61,4,-608),Vector3(40,-14,-787),
 			Vector3(-35,15,-830)]:
-		if p.z > ROUTE[_count-1].z-170.0:
+		if drifters and p.z > ROUTE[_count-1].z-170.0:
 			_balloon(self,p,get_child_count())
 	_model.free()
 
