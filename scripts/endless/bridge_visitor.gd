@@ -17,6 +17,8 @@ var elbow: Node3D
 var wrist: Node3D
 var free_arm: Node3D
 var wave := 0.0
+var _joy := 0.0
+var _hop := 0.0
 var time := 0.0
 var material := ShaderMaterial.new()
 var mesh_builder := SurfaceTool.new()
@@ -140,13 +142,16 @@ void fragment() {
 		else:
 			lower.rotation.x = -0.21
 
-func watch(p: Vector3, dt: float) -> void:
+func watch(p: Vector3, dt: float, excitement := 0) -> void:
+	position.y -= _hop
+	_hop = 0.0
 	var offset := p-position
 	visible = offset.length_squared() < 420.0*420.0
 	if not visible: return
 	time += dt
 	var distance := offset.length()
-	var attention := 1.0-smoothstep(95,170,distance)
+	_joy = move_toward(_joy,float(excitement),dt*5.5)
+	var attention := 1.0-smoothstep(95+20*_joy,170+25*_joy,distance)
 	wave = move_toward(wave,attention,dt*(2.3 if attention > wave else 0.85))
 	var yaw := atan2(offset.x,offset.z)
 	rotation.y = lerp_angle(rotation.y,lerp_angle(0.0,yaw,attention),1.0-exp(-dt*6.0))
@@ -162,3 +167,13 @@ func watch(p: Vector3, dt: float) -> void:
 	shoulder.rotation.z = lerpf(0.24,2.56+0.10*sin(beat),wave)
 	elbow.rotation.z = wave*(0.40+0.39*sin(beat-0.35))
 	wrist.rotation.z = 0.36*wave*sin(beat-0.82)
+	if _joy > 0.0:
+		# Everyone has a different clock. First they reach higher, then
+		# both arms go up and the people along the rail start jumping.
+		var both := smoothstep(0.4,2.0,_joy)*wave
+		var leap := smoothstep(1.6,3.0,_joy)*wave
+		free_arm.rotation.z -= both*(1.95+0.28*sin(beat*1.45))
+		torso.rotation.z += both*0.15*sin(beat*0.72)
+		var hop := clampf(fmod(time,1.07)/0.64,0.0,1.0)
+		_hop = leap*0.54*4.0*hop*(1.0-hop)
+		position.y += _hop

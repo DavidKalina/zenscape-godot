@@ -82,6 +82,7 @@ var crowd: Person
 var people: Array[Person] = []
 var photographers: Array[Person] = []
 var air := Runs.new()
+var audience := preload("res://scripts/endless/park_audience.gd").new()
 var crews := preload("res://scripts/endless/isle_crews.gd").new()
 const Progress = preload("res://scripts/endless/ui/isle_progress.gd")
 var progress: Progress
@@ -149,6 +150,12 @@ func setup(host: Node3D) -> void:
 	photographers.append(game.isle_bridges.spans.split.keeper)
 	add_child(crews)
 	crews.setup(self,Runs.Chart.ITEMS)
+	# Friends without a request can join in, too.
+	for span: Dictionary in game.isle_bridges.spans.values():
+		if span.keeper not in photographers: photographers.append(span.keeper)
+	if game.sky_line != null:
+		for rider in game.sky_line.get_children():
+			if rider is Person and rider not in photographers: photographers.append(rider)
 	# Keep the numbered route guide available for authoring flights.
 	if "--park-guide" in preload("res://scripts/launch_args.gd").user_args():
 		card = Card.new()
@@ -229,6 +236,7 @@ func reset_flight() -> void:
 		_take_in = -1.0
 	_watch(null)
 	window.reset_flight()
+	audience.reset(photographers)
 
 func step(dt: float, events: Dictionary) -> void:
 	var plane = game.plane
@@ -268,6 +276,10 @@ func step(dt: float, events: Dictionary) -> void:
 		if of == "barrel roll" and camper.done == 0 and not camper.photo and p.distance_to(camper.home) < ASK_RANGE and _saw(camper):
 			_answered(camper,"barrel roll",p)
 		_react(m,p)
+	if not flying or events.has("lost") or events.has("crash"):
+		if audience.excitement > 0.0: audience.reset(photographers)
+	else:
+		audience.step(dt,plane,m,photographers)
 	if _take_in >= 0.0:
 		_take_in -= dt
 		if _take_in < 0.0 and photographer != null and _take_for != null:
@@ -430,7 +442,7 @@ func _react(m: Dictionary, p: Vector3) -> void:
 	if grade == 1:
 		crowd.wave_back()
 	else:
-		crowd.celebrate(true)
+		if crowd.cheer < 0.0: crowd.celebrate(not crowd.photo or grade > _crowd_grade)
 	if not crowd.photo or grade >= _crowd_grade:
 		_crowd_grade = grade
 		crowd.photo = true
