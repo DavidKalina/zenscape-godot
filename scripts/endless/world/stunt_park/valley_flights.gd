@@ -14,7 +14,7 @@ const ARRIVAL := [
 	Camps.LOW,
 ]
 const SOUTH := [
-	{"who":"Angler", "where":"South Fork", "at":Vector2(11350,5010),
+	{"who":"Botanist", "where":"South Fork", "at":Vector2(11350,5010),
 		"from":Vector2(11310,4780), "to":Vector2(12080,5210),
 		"ask":"South through the posts, left\nover the flags, then under.",
 		"paint":"paint/moss", "friend":Vector3(11290,-40,4940), "photo":Vector3(12140,-40,5260),

@@ -3,7 +3,7 @@ extends RefCounted
 ## the pilot to take off again through the flags at the far end.
 const LOW := {"who":"Postmaster", "where":"Low Meadow", "at":Vector2(10345,3945),
 	"from":Vector2(10135,3945), "to":Vector2(10525,3945),
-	"ask":"East between the posts. Land\nand stop by the tent.",
+	"ask":"Fly east between the posts.\nLand beside the orange tent.",
 	"paint":"paint/night","friend":Vector3(10298,-40,3976),"photo":Vector3(10525,-40,3972),
 	"camp":Vector2(10525,3972),
 	"moves":[

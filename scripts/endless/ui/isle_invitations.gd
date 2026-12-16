@@ -127,7 +127,7 @@ static func guide(v: Control, origin: Vector2, plane: Vector2, k: float, a: floa
 		var delivery := "Collect your photo in flight."
 		if focus < 3: delivery = "Land and stop nearby for your photo."
 		elif item.has("moves") and item.moves[-1].kind == "land":
-			delivery = "Stop within 90 m of the tent."
+			delivery = "Photo at a full stop within 90 m."
 		Kit.text(v,Kit.MED,delivery,foot+Vector2(0,119)*k,15,k,0,Kit.DIM,0,a)
 	var base := origin+Vector2(0,595)*k
 	v.draw_line(base,base+Vector2(right,0)*k,Color(Kit.INK,0.32*a))
