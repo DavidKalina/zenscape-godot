@@ -1,6 +1,5 @@
-extends "res://scripts/endless/spectator_actor.gd"
+extends "res://scripts/endless/spectator_flyby_actor.gd"
 ## One optional encounter at the main Three Regions crossing.
-const Contact = preload("res://scripts/endless/spectator_contact.gd")
 const HOME := Vector3(-534,69,7506.4)
 const STARTS := [
 	Vector3(-546,77,7728), Vector3(-537,23,7728), Vector3(-534,72.8,7728),
@@ -20,29 +19,15 @@ var dodging: bool:
 	get: return reflex.kind != reflex.Kind.WATCH
 var stride := 0.0
 var running := 0.0
-var facing := 0.0
 var main_arch := false
 var watching := 0.0
 var watched := false
-var previous := Transform3D.IDENTITY
-var fresh := true
-var spring := 0.0
-var wing := false
-var spin := 1.0
-var pop: AudioStreamPlayer
 var perch := preload("res://scripts/endless/bridge_perch.gd").new()
-var hat := preload("res://scripts/endless/bridge_hat.gd").new()
 
 func setup(host: Node3D) -> void:
 	game = host
-	visitor.movable_hat = true
-	build_actor(0.01,true)
+	build_flyby_actor()
 	perch.setup(self)
-	if FlightSound.wanted():
-		pop = AudioStreamPlayer.new()
-		pop.stream = Contact.boing()
-		pop.bus = FlightSound.SFX
-		add_child(pop)
 	cue.controls = false
 	cue.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(cue)
@@ -61,11 +46,7 @@ func toggle_camera() -> void:
 
 func reset() -> void:
 	flyby.clear()
-	fresh = true
-	hat.reset(visitor)
-	spring = 0.0
-	visitor.scale = Vector3.ONE*0.01
-	if pop: pop.stop()
+	reset_contact()
 	reset_attention()
 	position = HOME
 	facing = 0.0
@@ -114,7 +95,7 @@ func step(dt: float, events: Dictionary) -> void:
 		hide()
 		return
 	show()
-	_contact(dt,game.plane_figure.global_transform,plane.velocity)
+	if check_contact(dt,game,reflex.top): reflex.clear(self)
 	if wanted.is_empty() and distance < 254.0 and offset.dot(plane.velocity) < 0.0:
 		wanted = "arch" if offset.y < -10.0 else "roll"
 	if wanted.is_empty():
@@ -153,56 +134,9 @@ func step(dt: float, events: Dictionary) -> void:
 	salute(game.camera.global_position)
 	perch.pose(self,dt)
 	reflex.pose(self)
-	if spring>0.0: spring_pose(1.0-spring,wing,spin,facing,0.01)
-	if hat.time>=0.0:
-		hat.pose(self,dt)
+	pose_contact(dt)
 	_show_reaction(t,distance,dt)
 	main_arch = false
-
-func _contact(dt: float, now: Transform3D, velocity: Vector3) -> void:
-	var start := now if fresh else previous
-	fresh = false
-	previous = now
-	if spring>0.0:
-		spring = maxf(0.0,spring-dt)
-		if spring==0.0: visitor.scale = Vector3.ONE*0.01
-		return
-	if velocity.length_squared()<=2.25: return
-	var hit := Contact.touch(position,start,now,reflex.top)
-	if hit==Contact.Hit.MISS:
-		# Use the moving head and the actual wing sweep. A hiker who has
-		# already reached safety keeps his hat even on a low, centered pass.
-		if hat.time<0.0 and velocity.length_squared()>16.0*16.0 and game.hand_landing.flying():
-			if _hat_gust(start,now):
-				hat.lift(self,velocity)
-				reflex.clear(self)
-		return
-	hat.reset(visitor)
-	wing = hit==Contact.Hit.WING
-	spin = 1.0 if (position-now.origin).dot(now.basis.x)>0.0 else -1.0
-	spring = 1.0
-	reflex.clear(self)
-	Contact.bounce(game,velocity.length(),wing,spin)
-	if pop:
-		pop.volume_db = -15.0 if wing else -10.0
-		pop.pitch_scale = 1.46 if wing else 0.79
-		pop.play()
-
-func _hat_gust(start: Transform3D, now: Transform3D) -> bool:
-	var cuff := visitor.hat.global_position
-	var path := now.origin-start.origin
-	var along := (cuff-start.origin).dot(path)
-	if along<=0.0 or along>path.length_squared(): return false
-	# Same two wing levels as the contact check, in plane figure space.
-	for y in [-0.1,0.31]:
-		var left := Vector3(-0.7,y,0)
-		var right := Vector3(0.7,y,0)
-		var fraction := along/path.length_squared()
-		var a := (start*left).lerp(now*left,fraction)
-		var b := (start*right).lerp(now*right,fraction)
-		if Geometry3D.get_closest_point_to_segment(cuff,a,b).distance_squared_to(cuff)<1.0:
-			return true
-	return false
 
 func _show_reaction(t: float, distance: float, dt: float) -> void:
 	var camera: Camera3D = game.camera
