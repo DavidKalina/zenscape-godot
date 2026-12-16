@@ -19,8 +19,10 @@ const LayoutOverrides = preload("res://scripts/layout_overrides.gd")
 
 signal handed(who: String, stunt: String)
 
-## The camp's middle on the meadow lawn; the camper stands by its fire.
-const CAMP := Vector2(2072,6256)
+## The camp's middle on the meadow lawn's level top (about 17 m), north of
+## its drop to the beach; the camper stands by its fire. A level strip runs
+## east-west just south of it along z 6085.
+const CAMP := Vector2(2050,6100)
 ## North of the Fold's exit gate, looking back down the three gates, beside
 ## the flat valley floor the plane lands on heading north.
 const WATCHER := Vector2(2514,2342)
