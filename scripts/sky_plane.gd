@@ -284,6 +284,18 @@ const LOOP_ROOM := 1.75
 ## Count complete revolutions for scoring without handing the controls to
 ## the assisted loop.
 var free_pitch := false
+## Out of speed with the engine shut, the nose falls: from STALL_SPEED.y m/s
+## over the slowest down to .x it drops at up to STALL_RATE rad/s to
+## STALL_NOSE, the stick going slack, until the dive has its speed back.
+## Within STALL_CLEAR m of the land or water it falls only to level, and only
+## from standing on its tail or its back (STALL_STEEP rad off level), so a slow
+## flare still settles. `stalled` is how far in it is, 0 to 1.
+const STALL_SPEED := Vector2(1.0,6.0)
+const STALL_RATE := 1.9
+const STALL_NOSE := -0.7
+const STALL_CLEAR := Vector2(3.0,10.0)
+const STALL_STEEP := Vector2(0.5,0.9)
+var stalled := 0.0
 var loops_on: bool = "--loops" in preload("res://scripts/launch_args.gd").user_args()
 var loop_mode := LOOP_NONE
 var loop_heading := 0.0
@@ -651,10 +663,21 @@ func step(delta: float, input: Dictionary, ground: Callable, air := Callable()) 
 		# Keep the elevator responsive at wheel-jump speeds. Neutral
 		# damps the rate, even when the plane is upside down.
 		var tight := 1.0-smoothstep(16.0,32.0,speed)
-		pitch += look.y+_pitch_rate*delta*(1.0+0.38*tight)
+		stalled = 0.0
+		var drop_to := STALL_NOSE
+		if bool(input.get("glide",false)) and not input.has("jump_y"):
+			var room := smoothstep(STALL_CLEAR.x,STALL_CLEAR.y,low_clear)
+			var steep := smoothstep(STALL_STEEP.x,STALL_STEEP.y,absf(wrapf(pitch,-PI,PI)))
+			stalled = (1.0-smoothstep(SLOW+STALL_SPEED.x,SLOW+STALL_SPEED.y,speed))*maxf(room,steep)
+			drop_to = STALL_NOSE*room
+		pitch += (look.y+_pitch_rate*delta*(1.0+0.38*tight))*(1.0-0.85*stalled)
+		# Forward over the top from nose up, on round from upside down.
+		var nose := wrapf(pitch,-PI,PI)
+		if stalled > 0.0 and (nose > drop_to or nose < -PI*0.5):
+			pitch = move_toward(pitch,pitch+angle_difference(pitch,drop_to),STALL_RATE*stalled*delta)
 	elif loop_mode != LOOP_NONE: _loop_step(delta,steer)
 	else: pitch += look.y+_pitch_rate*delta
-	if loop_mode == LOOP_NONE and is_zero_approx(steer) and is_zero_approx(look.y):
+	if loop_mode == LOOP_NONE and is_zero_approx(steer) and is_zero_approx(look.y) and (not free_pitch or stalled <= 0.0):
 		var rest := approach_pitch(ground) if approach else 0.0
 		# Over the pace, so the settle sinks as many m/s at any pace.
 		if low > 0.0 and not approach: rest = lerpf(rest,float(weight.settle_pitch)/pace_scale,low)
