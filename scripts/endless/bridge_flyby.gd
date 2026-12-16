@@ -4,10 +4,14 @@ const BRIDGE := preload("res://scripts/endless/needle.gd").BRIDGE
 const HALF_DECK := 7.5
 const END := 1.32 # Back to the hiker just as the claps start.
 const WIDE_DELAY := 0.59
-enum Angle { CLOSE, WIDE, DECK, CROWD }
-const LABELS := ["Close","Wide","Deck","Crowd"]
+enum Angle { CLOSE, WIDE, DECK, CROWD, STORY }
+const LABELS := ["Close","Wide","Deck","Crowd","Story"]
 const PASS_DELAY := 0.68
-var angle := Angle.CLOSE
+var angle := Angle.STORY
+var story := false
+var side := 1.0
+var way_out := -1.0
+var approach_time := 0.0
 var fading := false
 var center := Vector3.ZERO
 var exit_side := 0.0
@@ -23,6 +27,7 @@ func cycle() -> String:
 
 func clear() -> void:
 	super.clear()
+	story = false
 	placed = false
 	fading = false
 	skip = 0.0
@@ -54,7 +59,7 @@ func step(dt: float, p: Vector3, velocity: Vector3, decks: Array[AABB], floor_at
 			if angle!=Angle.DECK: _wide(x,signf(velocity.z),floor_at)
 			else: _place(x,decks)
 			placed = true
-		if angle==Angle.CLOSE: _track(p,4.6)
+		if angle in [Angle.CLOSE,Angle.STORY]: _track(p,4.6)
 		elif angle==Angle.WIDE: _frame_wide(p,z)
 		else: _frame(p,z)
 		record()
@@ -66,7 +71,7 @@ func _wide(crossing_x: float, direction: float, floor_at: Callable) -> void:
 	center = BRIDGE+Vector3((bay+0.5)*48.0,-40.0,0)
 	exit_side = direction
 	var eye := center+Vector3(9.0,-16.0,direction*29.0)
-	if angle==Angle.CLOSE:
+	if angle in [Angle.CLOSE,Angle.STORY]:
 		eye.x = crossing_x+12.0
 		eye.z = BRIDGE.z+direction*23.0
 		eye.y = center.y-10.0
@@ -109,11 +114,22 @@ func _track(p: Vector3, height: float) -> void:
 	camera.look_at(p,Vector3.BACK if absf(to_plane.normalized().y)>0.995 else Vector3.UP)
 	camera.fov = clampf(rad_to_deg(2.0*atan(height*0.5/to_plane.length())),1.0,85.0)
 
-func pass_by(dt: float, p: Vector3, v: Vector3, home: Vector3, hit: bool) -> Texture2D:
+func pass_by(dt: float, p: Vector3, v: Vector3, home: Vector3, hit: bool, actor: Vector3) -> Texture2D:
 	if not enabled: return null
 	clock += dt
 	var offset := p-(home+Vector3.UP*2.0)
 	var inbound := offset.dot(v)<0.0
+	if angle==Angle.STORY:
+		var lead := -offset.dot(v)/maxf(v.length_squared(),1.0)
+		var miss := p+v*lead-home
+		if not story and lead>0.0 and lead<2.15 and absf(v.z)>16.0 and absf(miss.x)<6.0 and miss.y>1.0 and miss.y<6.0 and (miss.y>3.1 or absf(miss.x)>1.80):
+			clear()
+			story = true
+			side = -1.0 if miss.x>0.0 else 1.0
+			way_out = signf(v.z)
+			approach_time = clock
+		if story:
+			return _story(lead,actor)
 	var near := offset.length_squared()<18.0*18.0
 	if placed and (hit or (near and not inbound)) and clock-event>2.0 and delayed(PASS_DELAY)!=null:
 		event = clock
@@ -136,8 +152,33 @@ func pass_by(dt: float, p: Vector3, v: Vector3, home: Vector3, hit: bool) -> Tex
 			var blend := 1.0-smoothstep(4.0,22.0,offset.length())
 			_track(p.lerp(home+Vector3.UP*1.5,0.42*blend),8.5)
 		else:
-			_track(p,4.0 if angle==Angle.CLOSE else 5.5)
+			_track(p,4.0 if angle in [Angle.CLOSE,Angle.STORY] else 5.5)
 		record()
 	if elapsed>END+0.34: return null
 	fading = elapsed>END
 	return delayed(PASS_DELAY)
+
+# Show the same camera throughout. Let the plane cross at half speed by
+# spending another 0.46 s of the existing history, then stay on the catch.
+func _story(lead: float, actor: Vector3) -> Texture2D:
+	if event<0.0 and (lead<=0.0 or clock-approach_time>2.6): event = clock
+	var t := clock-event if event>=0.0 else -lead
+	if clock>=next and t<2.61:
+		var open := smoothstep(-1.8,-0.16,t)
+		var settle := smoothstep(0.08,0.98,t)
+		var action := open*(1.0-settle)
+		var dx := lerpf(5.4,2.5,settle)+4.8*action
+		var dz := lerpf(7.2,6.2,settle)-3.9*action
+		camera.global_position = actor+Vector3(side*dx,2.15+action*0.55,way_out*dz)
+		var focus := actor+Vector3.UP*(1.45+0.25*open+0.29*_hat_room(t)-0.23*smoothstep(1.10,1.54,t))
+		focus += Vector3(-side*2.7,0.25,-way_out*1.25)*action
+		var height := 3.65+2.0*action+1.00*_hat_room(t)-0.24*settle
+		_track(focus,height)
+		record()
+	var delay := 0.36+clampf(t*0.5,0.0,0.46)
+	fading = t-delay>=2.11
+	if t-delay>2.45: return null
+	return delayed(delay)
+
+func _hat_room(t: float) -> float:
+	return smoothstep(0.02,0.46,t)*(1.0-smoothstep(0.7,1.4,t))

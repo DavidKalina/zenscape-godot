@@ -4,7 +4,7 @@ const Contact = preload("res://scripts/endless/spectator_contact.gd")
 const HOME := Vector3(-534,69,7506.4)
 const STARTS := [
 	Vector3(-546,77,7728), Vector3(-537,23,7728), Vector3(-534,72.8,7728),
-	Vector3(-534,71.0,7728)
+	Vector3(-532,71.65,7728), Vector3(-534,71.0,7728)
 ]
 const SignalView = preload("res://studies/spectator_overlay.gd")
 var game
@@ -28,9 +28,11 @@ var spring := 0.0
 var wing := false
 var spin := 1.0
 var pop: AudioStreamPlayer
+var hat := preload("res://scripts/endless/bridge_hat.gd").new()
 
 func setup(host: Node3D) -> void:
 	game = host
+	visitor.movable_hat = true
 	build_actor(0.01,true)
 	if FlightSound.wanted():
 		pop = AudioStreamPlayer.new()
@@ -56,6 +58,7 @@ func toggle_camera() -> void:
 func reset() -> void:
 	flyby.clear()
 	fresh = true
+	hat.reset(visitor)
 	spring = 0.0
 	visitor.scale = Vector3.ONE*0.01
 	if pop: pop.stop()
@@ -126,7 +129,7 @@ func step(dt: float, events: Dictionary) -> void:
 			if wanted == "arch": flyby.request(plane.velocity.z)
 			play_flourish()
 	main_arch = false
-	if spring<=0.0: _evade(dt,p,plane.velocity)
+	if spring<=0.0 and hat.time<0.0: _evade(dt,p,plane.velocity)
 	var t := minf(age,2.5)
 	if answered:
 		var before := celebration
@@ -141,10 +144,12 @@ func step(dt: float, events: Dictionary) -> void:
 	pose_actor(t,0,running,stride)
 	visitor.rotation.y = facing
 	visitor.head.rotation.x -= clampf((p.y-position.y-2.3)/maxf(distance,1.0),-0.5,0.45)*(1.0-running)
-	if dodging: scatter_pose(dash_time-0.10,0.90,stride)
+	if dodging and hat.time<0.0: scatter_pose(dash_time-0.10,0.90,stride)
 	notice_pilot(dt,game,not answered and not dodging and running==0.0)
 	salute(game.camera.global_position)
 	if spring>0.0: spring_pose(1.0-spring,wing,spin,facing,0.01)
+	if hat.time>=0.0:
+		hat.pose(self,dt)
 	_show_reaction(t,distance,dt)
 
 func _contact(dt: float, now: Transform3D, velocity: Vector3) -> void:
@@ -157,7 +162,16 @@ func _contact(dt: float, now: Transform3D, velocity: Vector3) -> void:
 		return
 	if velocity.length_squared()<=2.25: return
 	var hit := Contact.touch(position,start,now)
-	if hit==Contact.Hit.MISS: return
+	if hit==Contact.Hit.MISS:
+		# Use the moving head and the actual wing sweep. A hiker who has
+		# already reached safety keeps his hat even on a low, centered pass.
+		if hat.time<0.0 and velocity.length_squared()>16.0*16.0 and game.hand_landing.flying():
+			if _hat_gust(start,now):
+				hat.lift(self,velocity)
+				dodging = false
+				running = 0.0
+		return
+	hat.reset(visitor)
 	wing = hit==Contact.Hit.WING
 	spin = 1.0 if (position-now.origin).dot(now.basis.x)>0.0 else -1.0
 	spring = 1.0
@@ -169,13 +183,29 @@ func _contact(dt: float, now: Transform3D, velocity: Vector3) -> void:
 		pop.pitch_scale = 1.46 if wing else 0.79
 		pop.play()
 
+func _hat_gust(start: Transform3D, now: Transform3D) -> bool:
+	var cuff := visitor.hat.global_position
+	var path := now.origin-start.origin
+	var along := (cuff-start.origin).dot(path)
+	if along<=0.0 or along>path.length_squared(): return false
+	# Same two wing levels as the contact check, in plane figure space.
+	for y in [-0.1,0.31]:
+		var left := Vector3(-0.7,y,0)
+		var right := Vector3(0.7,y,0)
+		var fraction := along/path.length_squared()
+		var a := (start*left).lerp(now*left,fraction)
+		var b := (start*right).lerp(now*right,fraction)
+		if Geometry3D.get_closest_point_to_segment(cuff,a,b).distance_squared_to(cuff)<1.0:
+			return true
+	return false
+
 func _evade(dt: float, p: Vector3, velocity: Vector3) -> void:
 	# Look ahead to the closest point on the flight path, including height.
 	# Commit to one side until clear so a turning pilot can't flip the runner.
 	var time := maxf(0.0,(HOME-p).dot(velocity)/maxf(velocity.length_squared(),1.0))
 	var miss := p+velocity*time-HOME
 	# A direct approach makes the hiker hesitate. Only actual overlap bounces.
-	var direct := absf(miss.x)<1.25 and absf(miss.y-1.45)<1.65
+	var direct := absf(miss.x)<2.65 and absf(miss.y-1.45)<1.65
 	var lead := 0.07 if direct else 1.18
 	var threat := time<=lead and absf(miss.y-1.3)<4.8 and absf(miss.z)<5.0 and absf(miss.x)<7.0
 	if threat and not dodging:
@@ -214,14 +244,20 @@ func _show_reaction(t: float, distance: float, dt: float) -> void:
 		flyby.clear()
 		portrait.dismiss()
 		return
-	var reacting := (spring>0.0 or age<1.95 or running>0.0 or dodging or (answered and celebration<finish))
+	var reacting := (hat.time>=0.0 or spring>0.0 or age<1.95 or running>0.0 or dodging or (answered and celebration<finish))
 	var film: Texture2D
 	if wanted == "arch":
 		film = flyby.step(dt,previous.origin,game.plane.velocity,game.crossing.decks,game.field.height)
 	elif game.hand_landing.flying():
-		film = flyby.pass_by(dt,previous.origin,game.plane.velocity,HOME,spring==1.0)
+		film = flyby.pass_by(dt,previous.origin,game.plane.velocity,HOME,spring==1.0,position)
 	else:
 		flyby.clear()
+	if flyby.story:
+		if film:
+			portrait.follow(dt,position,facing,0.0,not flyby.fading,0.0,true,visitor.head,age,false,film,true)
+		else:
+			portrait.dismiss()
+		return
 	if film and not (flyby.fading and reacting):
 		portrait.follow(dt,position,facing,t if answered else 0.0,not flyby.fading,0.0,true,visitor.head,age,false,film,flyby.angle!=flyby.Angle.DECK)
 		return
