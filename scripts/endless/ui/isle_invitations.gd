@@ -23,7 +23,8 @@ const ITEMS := [
 		"from":Vector2(3634,4560), "to":Vector2(3634,4150),
 		"ask":"Fly under the pier pennants, then roll."},
 ] + preload("res://scripts/endless/world/stunt_park/island_flights.gd").ITEMS \
-	+ preload("res://scripts/endless/world/stunt_park/channel_flights.gd").ITEMS
+	+ preload("res://scripts/endless/world/stunt_park/channel_flights.gd").ITEMS \
+	+ preload("res://scripts/endless/world/stunt_park/valley_flights.gd").ITEMS
 
 static func number(v: Control, at: Vector2, i: int, k: float, hot: bool, a := 1.0) -> void:
 	v.draw_circle(at,13*k,Color(Kit.PAPER,a),true,-1,true)
