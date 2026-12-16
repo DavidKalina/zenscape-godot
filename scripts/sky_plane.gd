@@ -279,8 +279,10 @@ const LOOP_FALL_TO := -0.5
 ## 57 m/s, flown); one whose top would pass the ceiling (`ceiling_y`, the
 ## preset's `top_y()`) is refused at the start: the nose stops at the limit.
 const LOOP_ROOM := 1.75
-## Bush plane: pitch is a continuous control. Count complete revolutions
-## for scoring without handing the controls to the assisted loop.
+## Bush plane: pulled back, pitch goes all the way round. Pushed forward it
+## stops at the dive (PITCH_LIMIT.x), so loops are only flown by pulling.
+## Count complete revolutions for scoring without handing the controls to
+## the assisted loop.
 var free_pitch := false
 var loops_on: bool = "--loops" in preload("res://scripts/launch_args.gd").user_args()
 var loop_mode := LOOP_NONE
@@ -644,6 +646,7 @@ func step(delta: float, input: Dictionary, ground: Callable, air := Callable()) 
 	# Heavy, the stick builds the pitch's rate rather than setting it.
 	if weighted: _pitch_rate = lerpf(_pitch_rate,steer*firm*PITCH_SPEED,_ease(maxf(float(weight.pitch_build),0.0001),delta))
 	else: _pitch_rate = lerpf(_pitch_rate,steer*PITCH_SPEED,_ease(HEAVY_PITCH*heavy,delta)) if heavy > 0.0 else steer*PITCH_SPEED
+	var pitch_was := pitch
 	if free_pitch:
 		# Keep the elevator responsive at wheel-jump speeds. Neutral
 		# damps the rate, even when the plane is upside down.
@@ -678,6 +681,13 @@ func step(delta: float, input: Dictionary, ground: Callable, air := Callable()) 
 	else: _thin_nose = PITCH_LIMIT.y
 	# Held back at the top fast enough, with the whole limit to fly in: over.
 	if free_pitch:
+		# Only going down through the dive limit is stopped. A pull comes up
+		# through it, and a push from upside down backs out over the top.
+		var upright := wrapf(pitch_was,-PI,PI)
+		var past := PITCH_LIMIT.x-(upright+pitch-pitch_was)
+		if upright >= PITCH_LIMIT.x-0.01 and past > 0.0:
+			pitch += past
+			_pitch_rate = maxf(_pitch_rate,0.0)
 		if absf(pitch) <= 0.1: loop_entry_speed = speed
 		if absf(pitch) >= TAU:
 			var revolution := signf(pitch)*TAU

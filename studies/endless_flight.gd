@@ -302,6 +302,8 @@ var plane: RefCounted
 var plane_figure: Node3D
 var chase: RefCounted
 var hand_landing := ManualLanding.new()
+## --touch-log=FILE: what the wheels did, frame by frame (scripts/endless/touch_log.gd).
+var touch_log: RefCounted
 var bush_plane := true
 var _stunt_crossing := false
 var crossing: Node3D
@@ -708,6 +710,7 @@ func _ready() -> void:
 		_no_title = true
 	else: FlightTape.begin(preload("res://scripts/launch_args.gd").user_args())
 	FrameLog.begin(preload("res://scripts/launch_args.gd").user_args())
+	touch_log = preload("res://scripts/endless/touch_log.gd").open(preload("res://scripts/launch_args.gd").user_args())
 	StreamLog.begin(preload("res://scripts/launch_args.gd").user_args())
 	if FrameLog.on and not GroundTally.on and "--ground-tally" in preload("res://scripts/launch_args.gd").user_args(): GroundTally.start()
 	LineLog.begin(preload("res://scripts/launch_args.gd").user_args())
@@ -1833,6 +1836,7 @@ func tick(delta: float) -> void:
 	if FrameLog.on and GroundTally.on: _tally_row()
 	if FrameLog.on: FrameLog.end((Time.get_ticks_usec()-tick_from)/1000.0,plane.position,float(plane.speed))
 	if FlightTape.on and stage == null: FlightTape.frame(self,delta,input,events)
+	if touch_log != null and stage == null: touch_log.frame(self,delta,input,events)
 
 ## How hard the vapour pulls off the wingtips (0 to 1): the flight path's
 ## turn rate over VAPOUR_TURN, more past cruise.
