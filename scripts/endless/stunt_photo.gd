@@ -1,4 +1,4 @@
-extends Node
+﻿extends Node
 ## A person's photo of the plane (docs/design/stunt-park/spec-three-people.md,
 ## lane photos). While `watch`ing, a small lens at the person's eye frames
 ## the plane (zoomed with distance so it reads, aimed a little under it so the
@@ -18,19 +18,27 @@ extends Node
 ## The photo has been read back (also when `take` had to wait for it).
 signal photo_ready(image: Image)
 
-const SIZE := Vector2i(576,384)
+const PlaneFigure = preload("res://scripts/plane_figure.gd")
+
+## 768x512: the scrapbook shows the print about 760 px wide.
+const SIZE := Vector2i(768,512)
 const RATE := 10.0
 const SLOTS := 32
 ## How far back `snap` looks (s).
 const WINDOW := 3.0
-## The plane's wingspan (m) and how many spans the frame is wide.
-const SPAN := 9.5
-const FILL := 2.4
-const FOV_MIN := 3.5
-## How far over the middle the plane sits (of the frame's height), and how
-## much a high plane may widen the lens to bring the land in.
+## How many wingspans the frame is wide at the plane. The span is read off
+## the figure (PlaneFigure.SPAN times its scale, about 2.8 m); 3.3 spans
+## put the plane at about 0.3 of the frame's width, a banked one less.
+const FILL := 3.3
+## Camera3D takes no narrower lens.
+const FOV_MIN := 1.0
+## How far over the middle a plane above the eye sits (of the frame's
+## height), and a plane below it (under the middle, so the land beyond and
+## the skyline show over it); and how much a high plane may widen the lens
+## to bring the land in (the plane then about a fifth of the width).
 const HIGH := 0.18
-const LAND_WIDEN := 1.7
+const LOW := -0.14
+const LAND_WIDEN := 1.6
 const FOV_MAX := 50.0
 ## Beyond this the plane is a speck in the haze: no frame is kept.
 const FAR := 900.0
@@ -52,6 +60,11 @@ var _next := 0.0
 var _photo: Image
 var _pending := -1
 var _pending_id := 0
+## The slot that copies the lens's last render on the next frame (-1: none).
+## Copying a frame later, when the lens is known to have drawn, makes the
+## order the two viewports draw in not matter.
+var _copy := -1
+var _span := 2.8
 
 func setup(g: Node) -> void:
 	game = g
@@ -101,7 +114,7 @@ func watch(from: Vector3) -> void:
 func unwatch() -> void:
 	watching = false
 	if _source != null: _source.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	set_process(_pending >= 0)
+	set_process(_pending >= 0 or _copy >= 0)
 
 ## The stunt just landed (near `at`): keep the best frame of the last WINDOW s.
 func snap(at: Vector3) -> void:
@@ -112,8 +125,9 @@ func snap(at: Vector3) -> void:
 		var n: Dictionary = _notes[i]
 		if n.is_empty() or _clock-float(n.t) > WINDOW: continue
 		# The slot the ring writes next could be overwritten under the read.
-		if i == _cursor and watching: continue
-		var s := float(n.score)-0.8*smoothstep(40.0,220.0,(n.plane as Vector3).distance_to(at))
+		if i == _copy: continue
+		# The moment of the move (an arch's opening), not a steeper bank later.
+		var s := float(n.score)-1.4*smoothstep(20.0,110.0,(n.plane as Vector3).distance_to(at))
 		if s > best_score:
 			best_score = s
 			best = i
@@ -163,6 +177,9 @@ func _done(img: Image) -> void:
 
 func _process(delta: float) -> void:
 	_clock += delta
+	if _copy >= 0:
+		_frames[_copy].render_target_update_mode = SubViewport.UPDATE_ONCE
+		_copy = -1
 	if not watching:
 		if _pending < 0: set_process(false)
 		return
@@ -174,31 +191,48 @@ func _process(delta: float) -> void:
 	var p := pose.origin
 	var d := eye.distance_to(p)
 	if d > FAR or d < 2.0: return
+	_span = PlaneFigure.SPAN*pose.basis.get_scale().x
 	_aim(p,d)
 	_source.render_target_update_mode = SubViewport.UPDATE_ONCE
-	_frames[_cursor].render_target_update_mode = SubViewport.UPDATE_ONCE
+	_copy = _cursor
 	_notes[_cursor] = _note(pose,d)
 	_cursor = (_cursor+1)%SLOTS
 
 ## The lens at the eye, zoomed so the frame is FILL spans wide at the plane,
-## aimed a touch under it so the plane rides high with the land behind. A
+## aimed a touch under it so the plane rides high with the land behind (a
+## plane below the eye rides low, the land beyond over it). A
 ## plane up in the sky widens the lens (up to LAND_WIDEN times) until the
 ## land shows under it. The near plane sits well out, so the grass and
-## flowers at the person's feet don't fill a long lens.
+## flowers between the person and the plane don't fill a long lens.
 func _aim(p: Vector3, d: float) -> void:
 	var aspect := float(SIZE.x)/float(SIZE.y)
-	var vfov := rad_to_deg(2.0*atan(SPAN*FILL*0.5/aspect/d))
+	var vfov := rad_to_deg(2.0*atan(_span*FILL*0.5/aspect/d))
 	var elev := rad_to_deg(asin(clampf((p.y-eye.y)/d,-1.0,1.0)))
-	# The plane HIGH of the way up the frame: its lower edge reaches the land.
-	var land := (elev+2.0)/(0.5+HIGH)
+	var high := lerpf(LOW,HIGH,smoothstep(-3.0,4.0,elev))
+	# The plane `high` of the way up the frame: its lower edge reaches the land.
+	var land := (elev+2.0)/(0.5+high)
 	vfov = clampf(maxf(vfov,minf(land,vfov*LAND_WIDEN)),FOV_MIN,FOV_MAX)
 	_lens.fov = vfov
-	_lens.near = clampf(d*0.3,0.3,40.0)
+	# A long lens makes the grass between the person and a low plane a wall:
+	# the lens sees from 60% of the way (but at least 12 m short of the plane).
+	var near := clampf(minf(d*0.6,d-12.0),0.3,200.0)
 	var frame_h := 2.0*d*tan(deg_to_rad(vfov)*0.5)
-	var target := p-Vector3.UP*frame_h*HIGH
+	var target := p-Vector3.UP*frame_h*high
 	_lens.global_position = eye
 	var dir := (target-eye).normalized()
 	_lens.look_at(target,Vector3.UP if absf(dir.y) < 0.98 else Vector3.FORWARD)
+	# But not past where the frame's lower edge meets the ground: cut there,
+	# the lens would look under the land (a dark band along the bottom).
+	var field: Object = game.get("field") if game != null else null
+	var low := dir.rotated(_lens.global_basis.x.normalized(),-deg_to_rad(vfov)*0.5)
+	if field != null and low.y < 0.0:
+		for k in range(1,13):
+			var t := near*float(k)/12.0
+			var q := eye+low*t
+			if float(field.height(q.x,q.z)) > q.y:
+				near = maxf(0.3,t*0.85-near/12.0)
+				break
+	_lens.near = near
 
 func _note(pose: Transform3D, d: float) -> Dictionary:
 	var p := pose.origin
