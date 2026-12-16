@@ -22,6 +22,8 @@ var stride := 0.0
 var running := 0.0
 var facing := 0.0
 var main_arch := false
+var watching := 0.0
+var watched := false
 var previous := Transform3D.IDENTITY
 var fresh := true
 var spring := 0.0
@@ -72,6 +74,8 @@ func reset() -> void:
 	celebration = 0.0
 	answered = false
 	main_arch = false
+	watching = 0.0
+	watched = false
 	reflex.clear(self)
 	stride = 0.0
 	cue.hide()
@@ -104,7 +108,8 @@ func step(dt: float, events: Dictionary) -> void:
 	var leaving := offset.dot(plane.velocity)>0.0
 	# A wide turn back toward the bridge can start another request.
 	var leaving_range := distance>340.0 or (leaving and distance>175.0)
-	if events.has("crash") or (leaving_range and not (answered and (celebration<finish or portrait.visible))):
+	var performing := answered and celebration<finish
+	if events.has("crash") or (leaving_range and not performing and not portrait.visible and not flyby.story):
 		if visible: reset()
 		hide()
 		return
@@ -213,22 +218,41 @@ func _show_reaction(t: float, distance: float, dt: float) -> void:
 		flyby.clear()
 		portrait.dismiss()
 		return
-	var reacting := (hat.time>=0.0 or spring>0.0 or age<2.58 or running>0.0 or dodging or (answered and celebration<finish))
+	var velocity: Vector3 = game.plane.velocity
+	var flying: bool = game.hand_landing.flying()
+	# One glance per slow pass, even if the pilot hangs around the bridge.
+	if distance>32.0: watched = false
+	if flying and not watched and distance<16.0 and velocity.length()<22.0 and (previous.origin-HOME).dot(velocity)<0.0:
+		watching = 2.7
+		watched = true
+	watching = maxf(0.0,watching-dt)
+	var cheering := answered and celebration<finish
+	var reacting := age<2.58 or watching>0.0 or cheering or dodging or spring>0.0 or hat.time>=0.0
 	var film: Texture2D
 	if flyby.use_arch(previous.origin.y<HOME.y-10.0):
 		if main_arch: flyby.request(game.plane.velocity.z)
 		film = flyby.step(dt,previous.origin,game.plane.velocity,game.crossing.decks,game.field.height)
-	elif game.hand_landing.flying():
-		film = flyby.pass_by(dt,previous.origin,game.plane.velocity,HOME,spring==1.0,position)
+	elif flying or flyby.story:
+		film = flyby.pass_by(dt,previous.origin,velocity,self)
 	else:
 		flyby.clear()
-	if flyby.story:
-		if film:
-			portrait.follow(dt,position,facing,0.0,not flyby.fading,0.0,true,visitor.head,age,false,film,true)
-		else:
-			portrait.dismiss()
+	# A live greeting or earned jump can finish while the delayed view
+	# fills. Make room in time for the recorded reflex, before contact.
+	var live := portrait.visible and not portrait.wide
+	if flyby.story and live and flyby.event<0.0 and not dodging:
+		if age<2.30 or (cheering and celebration<6.05):
+			film = null
+	if film and live:
+		reacting = false
+	elif film or (portrait.visible and portrait.wide):
+		# Keep the outgoing composition until transparent, including if
+		# an approach was abandoned or a recorded sample is unavailable.
+		var active := film!=null and not flyby.fading
+		if not active and not portrait.visible: return
+		if not film: film = portrait.circle.texture
+		portrait.follow(dt,position,facing,t if answered else 0.0,active,0.0,true,visitor.head,age,false,film,flyby.angle!=flyby.Angle.DECK)
 		return
-	if film and not (flyby.fading and reacting):
-		portrait.follow(dt,position,facing,t if answered else 0.0,not flyby.fading,0.0,true,visitor.head,age,false,film,flyby.angle!=flyby.Angle.DECK)
+	elif flyby.story and not live:
+		# Don't flash a live hit for the few frames before playback starts.
 		return
 	portrait.follow(dt,position,facing,t if answered else 0.0,reacting,running,false,visitor.head,age,dodging)
