@@ -24,3 +24,7 @@ scripts/endless/ui/isle_invitations.gd keeps const ITEMS and the original six in
 ## Proof
 
 Each round leaves a short note and a commit with decisions, checks, look-at and merge or next notes. Headless import and 400-frame smoke of studies/endless_flight.tscn, scratch drivers through real play and inputs with isolated pilot and album. Rendered stills for visual work via short watchdog captures, --no-title, one window at a time coordinated with root. Inspect and improve the results. No committed tests, no full suite. Verify combined old and new routes, failure and retry, saved prints, progress, chart and the actual crossing. Report any known broken tests and unverified parts. Local launch from this branch at handoff.
+
+## Optional crowd reactions
+
+Make degree of difficulty visible in the people watching a flight. Reward close passes and additional stunts with progressively more attention and excitement from individual spectators and the crowd. Use actual flight events. Allow a run to cool off and reset. A straightforward completion still earns its normal print and paint. Keep the response legible in the existing world and greeting window without a compulsory score HUD. Compare a plain approach with more ambitious flying, plus resets and ordinary completion, through the controls. This lane owns reactions to flight, including the shared park_people.gd. Other lanes own the flight listings, camps, bridges and chart. Coordinate rendered windows.
