@@ -1,4 +1,10 @@
-# Isle circuits and the Kestrel Range
+# Western Isles only
+
+Keep this round in the Western Isles. Park the Kestrel Range and the eastbound crossing, including their chart entries, approaches and launch shortcuts. Restore the island sea, flight limits and square chart. Keep snow off. Keep the first 14 flights, the four rebuilt bridges, the optional crowd reactions and all existing player saves. The two-region version remains at `c038074b`.
+
+Check the island chart, the former eastern sites, spectator progress on an older album and flight through a rebuilt bridge. Follow the existing prototype checks below.
+
+## Earlier two-region brief (superseded)
 
 Prototype on codex/isle-circuits, studies/endless_flight.tscn, default Western Isles (stunt_park seed 1). Local commits only. Keep main, existing launches, profile saves, other worlds and the six existing spectator requests intact. Iterate cap and budgets are the skill's default.
 
