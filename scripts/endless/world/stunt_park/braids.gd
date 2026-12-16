@@ -7,24 +7,30 @@ const Detail = preload("res://scripts/endless/bank_details.gd")
 
 # XZ endpoints, spread across, number of candidates, mature spruce height.
 const GROVES := [
-	[5810,6740,5920,6668,11,28,11],
-	[5850,6604,5950,6544,15,23,9],
+	[5810,6742,5918,6668,12,40,11],
+	[5850,6604,5950,6544,15,32,9],
 	[5620,6890,5720,6840,12,22,12],
-	[5510,6760,5430,6774,14,28,15],
+	[5440,6720,5390,6800,14,33,14],
 	[5545,6690,5670,6510,32,96,25],
-	[5795,6550,5855,6455,13,24,13],
+	[5625,6670,5680,6596,13,36,12],
 	[5940,6390,6170,6258,24,86,21],
 	[6180,6350,6350,6275,17,65,19],
-	[6150,6480,6070,6582,19,49,17],
+	[6130,6578,6220,6490,24,61,17],
 	[5945,6804,6080,6735,34,76,26],
-	[5830,6925,5910,6840,23,47,20],
-	[5460,6984,5590,6970,14,29,14],
+	[5786,6887,5862,6802,19,53,17],
+	[5520,7028,5700,6919,16,45,12],
 	[5360,6450,5650,6310,54,125,29],
 	[5750,6270,6030,6100,68,137,28],
 	[6300,6770,6470,6460,56,151,29],
 	[6480,6140,6730,6250,51,113,29],
 	[5660,7140,5800,7080,32,51,22],
 	[6030,7000,6280,6890,44,86,27],
+	[5505,6722,5568,6597,14,64,16],
+	[5650,6724,5722,6595,14,47,14],
+	[5974,6834,6037,6739,12,38,10],
+	[5579,6512,5695,6490,11,48,12],
+	[6040,6356,6160,6260,16,51,15],
+	[6304,6290,6396,6252,14,38,13],
 ]
 
 static func plant(flowers: Array) -> void:
@@ -51,6 +57,7 @@ static func build(parent: Node3D, field: RefCounted) -> void:
 		spruce[1] = Hero.spruce_mid_mesh(0,spruce[1].surface_get_material(0))
 	var green: Color = sky.get("_canopy_tint")
 	_groves(root,field,rng,spruce,close,green)
+	_woods(root,field,spruce,green)
 	_stones(root,field,rng)
 	_mist(root,field,rng)
 
@@ -72,14 +79,18 @@ static func _groves(root: Node3D,field: RefCounted,rng: RandomNumberGenerator,sp
 			var b := Vector2(q[2],q[3])
 			var side := (b-a).normalized().orthogonal()
 			var count := int(q[5]*[1.0,0.18,0.17][kind])
+			if kind==2 and q[6] <= 20: count *= 3
 			var phase := rng.randf()*TAU
 			for i in count:
 				var u := rng.randf()
 				var spread := rng.randf_range(-1,1)
 				var breadth: float = q[4]*(0.33+0.68*sin(u*PI))
+				# Low willow clumps grow together along the fringes.
+				if kind==2:
+					spread = (0.83+0.42*spread)*(1.0 if sin(phase+u*13.0)>0 else -1.0)
 				var p := a.lerp(b,u)+side*breadth*(spread+0.31*sin(phase+u*10.0))
 				if absf(p.x-5920)<198 and absf(p.y-6630+0.68*(p.x-5900))<44: continue
-				var y: float = field.height(p.x,p.y)
+				var y: float = field.sample(p.x,p.y).x
 				if y < -38.5 or field.last_river < [24.0,19.0,9.0][kind]: continue
 				var h: float = q[6]*(0.45+0.55*sin(u*PI))*rng.randf_range(0.62,1.23)
 				var tint := green*rng.randf_range(0.56,1.08)
@@ -88,11 +99,12 @@ static func _groves(root: Node3D,field: RefCounted,rng: RandomNumberGenerator,sp
 					tint = Color("fca52b").lerp(Color("ffe359"),rng.randf()).srgb_to_linear()*1.32
 					if near_bar: tint = Color.WHITE
 				elif kind == 2:
-					h = rng.randf_range(2.8,5.4)
-					tint = Color("c99717").lerp(Color("ffd43d"),rng.randf()).srgb_to_linear()
+					h = rng.randf_range(1.85,4.35)
+					tint = Color("818838").lerp(Color("ce952b"),rng.randf()).srgb_to_linear()
 				var k := h/top
 				var w := k*rng.randf_range(1.34,1.91)
 				if near_bar and kind==1: w *= 0.76
+				if kind==2: w *= 0.69
 				var turn := Basis(Vector3.UP,rng.randf()*TAU)
 				var place := Vector3(p.x,y-minf(0.5,h*0.06),p.y)
 				poses.append(Transform3D(turn.scaled_local(Vector3(w,k,w)),place))
@@ -102,6 +114,91 @@ static func _groves(root: Node3D,field: RefCounted,rng: RandomNumberGenerator,sp
 			var key := "%d_%d"%[kind,index]
 			Bank._batch(root,"IslandTrunks"+key,parts[0],poses,bark,reach)
 			Bank._batch(root,"IslandCrowns"+key,parts[1],poses,tones,reach)
+
+# Low, wind-shaped stands run along the dry spine of a bar. Farther
+# up the valley the wider stands leave meadows between the shoulders.
+# Same rows as GROVES, independent of the seed for the landing details.
+const WOODS := [
+	# Downstream spits and the narrow bar between the two west channels.
+	[5394,6824,5432,6731,22,90,18],
+	[5552,6709,5558,6629,14,68,16],
+	[5555,6622,5653,6505,25,132,20],
+	[5568,7030,5716,6930,20,89,16],
+	[5797,6883,5871,6806,14,72,14],
+	[5965,6773,6010,6757,12,37,11],
+	# Inner arcs. Gaps at the ends let the gravel points run out.
+	[5880,6411,6008,6338,18,80,16],
+	[6006,6345,6130,6252,22,134,21],
+	[6204,6377,6289,6293,15,66,15],
+	[6315,6353,6416,6313,14,69,14],
+	[6084,6599,6210,6475,25,139,18],
+	[5806,6746,5932,6664,15,60,11],
+	[5832,6615,5998,6493,12,74,11],
+	# Spruce extending to the uphill flanks, with breaks across the grade.
+	[5190,6600,5480,6250,68,475,28],
+	[5330,6465,5540,6314,49,309,25],
+	[5530,6318,5830,6274,74,478,25],
+	[5650,6135,6090,6010,85,608,30],
+	[5810,6307,5985,6169,44,274,22],
+	[6040,6127,6428,6080,61,497,24],
+	[6300,5940,6704,6148,84,563,31],
+	[6446,6170,6775,6360,52,423,26],
+	[6040,6838,6240,6717,44,354,25],
+	[6184,6809,6456,6477,60,472,29],
+	[6420,6605,6689,6505,68,451,27],
+	[6530,6940,6920,6670,92,621,32],
+	[6058,7090,6500,6771,75,627,32],
+	[5740,7138,6075,6932,53,480,27],
+	[5528,7330,5908,7210,68,475,32],
+	[6800,6038,7082,6237,68,472,29],
+	[6916,6836,7225,6559,72,480,28],
+	[6110,5740,6550,5910,64,461,27],
+	[6490,5770,6800,5995,75,406,26],
+	[6700,6360,7050,6423,52,327,24],
+	[6250,7230,6760,7040,79,502,26],
+]
+
+static func _woods(root: Node3D,field: RefCounted,spruce: Array,green: Color) -> void:
+	var crown: Mesh = spruce[1]
+	if Hero.enabled() and Hero.spruce_has_far():
+		crown = Hero.spruce_low_mesh(0,crown.surface_get_material(0))
+	var top := crown.get_aabb().end.y
+	var rng := RandomNumberGenerator.new()
+	var clearings := FastNoiseLite.new()
+	clearings.seed = 46529
+	clearings.frequency = 0.016
+	clearings.fractal_octaves = 2
+	for index in WOODS.size():
+		rng.seed = 84601+index
+		var q: Array = WOODS[index]
+		var a := Vector2(q[0],q[1])
+		var b := Vector2(q[2],q[3])
+		var side := (b-a).normalized().orthogonal()
+		var phase := rng.randf()*TAU
+		var trees: Array[Transform3D] = []
+		var bark: Array[Color] = []
+		var needles: Array[Color] = []
+		for i in int(q[5]):
+			var t := rng.randf()
+			var spread := rng.randf_range(-1,1)
+			var edge := sin(PI*t)
+			var across := spread*(0.32+0.68*edge)+0.34*sin(8.0*t+phase)
+			var p := a.lerp(b,t)+side*across*float(q[4])
+			if absf(p.x-5920)<198 and absf(p.y-6630+0.68*(p.x-5900))<44: continue
+			var pocket := clearings.get_noise_2d(p.x,p.y)
+			if pocket < -0.48+0.32*absf(spread): continue
+			var y: float = field.sample(p.x,p.y).x
+			if y < -38.5 or field.last_river < 13.0: continue
+			var h: float = q[6]*(0.58+0.42*edge)*(0.93+0.24*pocket)*rng.randf_range(0.56,1.20)
+			var k := h/top
+			var w := k*rng.randf_range(1.28,1.95)
+			var turn := Basis(Vector3.UP,rng.randf()*TAU)
+			var place := Vector3(p.x,y-minf(0.78,h*0.075),p.y)
+			trees.append(Transform3D(turn.scaled_local(Vector3(w,k,w)),place))
+			bark.append(Color("674936").srgb_to_linear())
+			needles.append(green*rng.randf_range(0.55,1.14))
+		Bank._batch(root,"Timber%d"%index,spruce[0],trees,bark,2070)
+		Bank._batch(root,"Needles%d"%index,crown,trees,needles,2070)
 
 static func _stones(root: Node3D,field: RefCounted,rng: RandomNumberGenerator) -> void:
 	var stone: Mesh = Detail.new().meshes[Detail.STONE]
@@ -122,7 +219,7 @@ static func _stones(root: Node3D,field: RefCounted,rng: RandomNumberGenerator) -
 				for j in 22:
 					var a := x+rng.randf_range(-8,8)
 					var b := z-(a-x)*0.68+rng.randf_range(-2.6,2.6)
-					var y: float = field.height(a,b)
+					var y: float = field.sample(a,b).x
 					if field.last_river < -2.8: continue
 					var r := rng.randf_range(0.22,0.75)
 					if j==0 or field.last_river < 1.2: r *= rng.randf_range(1.3,2.6)
