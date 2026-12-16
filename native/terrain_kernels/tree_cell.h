@@ -61,7 +61,7 @@ constexpr double DINF = std::numeric_limits<double>::infinity();
 // --- tree_plan.gd's constants (Vector2/3 ones read as floats: fq) -------------------
 enum { DENSE = 0, GROVE = 1, LONE = 2 };
 constexpr int STRIDE = 8;
-constexpr double CELL = 128.0, SLOT = 6.0, FAR_CELL = 1024.0, FAR_SLOT = 24.0;
+constexpr double CELL = 128.0, SLOT = 6.0, FAR_SLOT = 24.0, FAR_CELL = 42.0 * FAR_SLOT;
 constexpr double SPACE_AT = 0.5, BORDER = 2.0, GAP_LONE = 9.0;
 constexpr double TAKE_DENSE = 0.95, TAKE_GROVE = 0.85, LONE_P = 0.0022;
 constexpr double DENSE_AT = 0.47, GROVE_AT = 0.36, EDGE = 0.035, SHARE_SHIFT = 0.4;
@@ -837,7 +837,7 @@ protected:
 	}
 
 public:
-	int64_t version() const { return 3; }
+	int64_t version() const { return 4; }
 
 	int64_t hash_check(int64_t a, int64_t b, int64_t c, int64_t d) const { return int64_t(zstrees::hash4(a, b, c, d)); }
 

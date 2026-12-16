@@ -46,8 +46,9 @@ const CELL := 128.0
 const SLOT := 6.0
 ## The far plan (`far_cell`): its cell, its lattice's slot, and the share of
 ## the near trees it keeps (each grown FAR_GROW wide and tall to cover).
-const FAR_CELL := 1024.0
 const FAR_SLOT := 24.0
+# Tile whole slots. A fractional row leaves gaps in the distant canopy.
+const FAR_CELL := 42.0 * FAR_SLOT
 ## Toy widths (WorldScale.opening): the least gap between two crowns in the
 ## dense woods (where their radius is SPACE_AT of their widest), and a
 ## lane's width.

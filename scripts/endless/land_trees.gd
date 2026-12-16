@@ -442,7 +442,7 @@ func setup(land_seed: int) -> void:
 ## the library is built and current (--trees-native=0 or --gdscript-kernels:
 ## GDScript).
 const NATIVE_CLASS := &"ZenScapeTrees"
-const NATIVE_VERSION := 3
+const NATIVE_VERSION := 4
 static func native_wanted() -> bool:
 	var args := LaunchArgs.user_args()
 	if "--trees-native=0" in args or "--gdscript-kernels" in args or "--land-native=0" in args: return false
