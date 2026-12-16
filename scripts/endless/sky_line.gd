@@ -20,6 +20,12 @@ var _rigs: Array[Fleet.Balloon] = []
 var _people: Array[Person] = []
 var _sock := Fish.new()
 var _inside := false
+var _springs := {}
+var struck := Vector3.INF
+
+func add_spring(move: Dictionary) -> Person:
+	_springs[_rigs.size()] = move
+	return _board("the aeronaut",move.at-Vector3.UP*8.5,1.65,move.cloth,move.cloth)
 
 func setup(host: Node) -> void:
 	name = "SkyLine"
@@ -55,13 +61,19 @@ func basket_eye() -> Vector3:
 	return _floor(_rigs[1])+Vector3(-1.3,1.65,-0.55)
 
 func step(dt: float, prev: Vector3, events: Dictionary) -> void:
+	struck = Vector3.INF
 	var flying: bool = game.hand_landing.flying() and not events.has("crash")
 	var eye: Vector3 = game.camera.global_position
 	for i in _rigs.size():
 		var b := _rigs[i]
 		var who := _people[i]
 		var westbound: bool = i == 0 and game.plane.path_now().x < -0.65
-		if _fleet.step_anchored(b,game,dt,westbound) and flying:
+		var crown := false
+		if _springs.has(i):
+			var f := Vector3.FORWARD.rotated(Vector3.UP,-deg_to_rad(_springs[i].way))
+			crown = game.plane.path_now().dot(f) > 0.65 and game.plane.position.y > b.at.y+2.5
+		if _fleet.step_anchored(b,game,dt,westbound or crown) and flying:
+			if crown: struck = _springs[i].at
 			who.wave_back()
 			if i == 0: events[MARK] = "bounce"
 		who.home = _floor(b)

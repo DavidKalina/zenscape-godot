@@ -37,13 +37,13 @@ static func build(site: Dictionary) -> Node3D:
 	return group
 
 ## A lone supported windsock, without the surrounding drifting balloons.
-func setup_gate(mouth: Vector3, heading: float) -> void:
+func setup_gate(mouth: Vector3, heading: float, species := 0) -> void:
 	_count = 1
 	rotation.y = heading
 	position = mouth-basis*ROUTE[0]
-	_build_route(false)
+	_build_route(false,species)
 
-func _build_route(drifters := true) -> void:
+func _build_route(drifters := true, species := 0) -> void:
 	_model = (load(Balloons.MODEL) as PackedScene).instantiate()
 	_canvas.shader = preload("res://shaders/balloon_canvas.gdshader")
 	_gear.shader = preload("res://shaders/balloon_gear.gdshader")
@@ -53,7 +53,7 @@ func _build_route(drifters := true) -> void:
 		fish.name = ["Koi","Trout","Goldfish"][i]
 		add_child(fish)
 		fish.position = ROUTE[i]
-		_build(fish,i)
+		_build(fish,(species+i)%DYES.size())
 	for p in [Vector3(-26,4,-53),Vector3(24,-9,-96),Vector3(-36,-22,-206),
 			Vector3(52,12,-306),Vector3(-19,14,-339),Vector3(42,-21,-450),
 			Vector3(-41,8,-505),Vector3(61,4,-608),Vector3(40,-14,-787),

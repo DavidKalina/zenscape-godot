@@ -1,5 +1,5 @@
 extends RefCounted
-## The last three numbers on the chart. A run starts with a physical pass,
+## A run starts with a physical pass,
 ## whether or not the pilot has the invitation on screen. Only an unbroken
 ## flight to the next opening can finish it.
 const Chart = preload("res://scripts/endless/ui/isle_invitations.gd")
@@ -15,6 +15,7 @@ const SPLIT := Vector3(2070,-40,4110)
 const ROLL_RANGE := 300.0
 const CAPTIONS := {BALLOON:"Balloon, Koi & Arch", BRIDGE:"Bridge & Arch", BEACH:"Pier Roll"}
 
+var circuit := preload("res://scripts/endless/isle_circuit.gd").new()
 var route := -1
 var done := 0
 var notice := ""
@@ -27,12 +28,15 @@ var _rolling := false
 static func label(i: int) -> String:
 	return "the " + str(Chart.ITEMS[i].who).to_lower()
 
+static func caption(i: int) -> String:
+	return CAPTIONS[i] if CAPTIONS.has(i) else Chart.ITEMS[i].where
+
 static func actor(game: Node, i: int) -> Person:
 	match i:
 		BALLOON: return game.sky_line.spotter
 		BRIDGE: return game.isle_bridges.spans.split.keeper
 		BEACH: return game.coast.pier.keeper
-	return null
+	return game.park_people.crews.lenses.get(i)
 
 ## The balloonist has a friend in the basket down by the arch. The bridge
 ## keeper leans past the rail to see the exit. Hold each eye through the shot.
@@ -43,6 +47,7 @@ func eye(game: Node) -> Vector3:
 	return at
 
 func reset() -> void:
+	circuit.reset()
 	route = -1
 	done = 0
 	_rolling = false
@@ -73,6 +78,10 @@ func step(dt: float, game: Node, was: Vector3, events: Dictionary) -> int:
 		if route >= 0: reset()
 		return -1
 	var p: Vector3 = game.plane.position
+	if route > BEACH or route == -1:
+		var was_running := route > BEACH
+		var finish := circuit.step(self,game,was,p)
+		if was_running or route > BEACH: return finish
 	var sky: String = events.get(SkyLine.MARK,"")
 	var rolling: bool = game.plane.rolling
 	var bridge: Vector3 = game.isle_bridges.spans.split.center

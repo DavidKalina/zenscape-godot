@@ -36,7 +36,7 @@ func step(dt: float, park: Node, hidden: bool) -> void:
 	if i < 0:
 		var nearest := 820.0
 		for j in Chart.ITEMS.size():
-			if j == Runs.BALLOON and game.sky_line == null: continue
+			if (j == Runs.BALLOON or Chart.ITEMS[j].has("basket")) and game.sky_line == null: continue
 			if j == Runs.BEACH and game.coast.pier == null: continue
 			var off: Vector2 = Chart.ITEMS[j].at-at
 			var dist := off.length()
@@ -79,6 +79,14 @@ func _describe(park: Node, at: Vector2) -> void:
 		return
 	elif i == air.route:
 		_done = air.done
+	if Chart.ITEMS[i].has("moves"):
+		var m: Dictionary = Chart.ITEMS[i].moves[_done]
+		_action = m.hint
+		_bearing = Chart._bearing(Vector2(m.at.x,m.at.z)-at)
+		if m.kind == "roll":
+			_action += "  ·  "+roll
+			_bearing = ""
+		return
 	match i:
 		0: _action = "Fly through the gate or roll over the fort  ·  "+roll
 		1:
@@ -118,7 +126,7 @@ func _draw() -> void:
 	if _index < 0:
 		Kit.plate(self,Rect2(top-Vector2(188,0)*k,Vector2(376,34)*k),k,false,a)
 		Kit.text(self,Kit.NUM,map,top+Vector2(-170,17)*k,14,k,0.03,Kit.GOLD,0,a)
-		Kit.text(self,Kit.MED,"Six spectator requests around the isles",top+Vector2(-78,17)*k,14,k,0,Kit.CREAM,0,a)
+		Kit.text(self,Kit.MED,"Spectator requests on the map",top+Vector2(-78,17)*k,14,k,0,Kit.CREAM,0,a)
 		return
 	var origin := top-Vector2(216,0)*k
 	Kit.plate(self,Rect2(origin,Vector2(432,65)*k),k,false,a)
@@ -128,7 +136,7 @@ func _draw() -> void:
 	Kit.text(self,Kit.NUM,_bearing,origin+Vector2(320,18)*k,14,k,0.03,Kit.PALE,1,a)
 	Kit.text(self,Kit.NUM,map,origin+Vector2(412,18)*k,13,k,0.04,Kit.CREAM,1,a)
 	Kit.text(self,Kit.MED,_action,origin+Vector2(51,43)*k,17,k,0,Kit.CREAM,0,a)
-	var total: int = TOTAL[_index]
+	var total: int = TOTAL[_index] if _index < TOTAL.size() else Chart.ITEMS[_index].moves.size()
 	for i in total:
 		var filled := i < _done
 		var start := origin+Vector2(51+354.0*i/total,60)*k

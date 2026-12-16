@@ -22,6 +22,11 @@ case "${1:-}" in
     fold) shift; set -- --at=2570,2780 --alt=55 --heading=350 "$@" ;;
     strand) shift; set -- --at=3550,4560 --alt=14 --heading=0 "$@" ;;
     split) shift; set -- --at=1446,4140 --alt=7 --heading=2.4 "$@" ;;
+    ferry) shift; set -- --at=1510,4440 --alt=19 --heading=90 "$@" ;;
+    lamps) shift; set -- --at=2040,1930 --alt=19 --heading=180 "$@" ;;
+    tide) shift; set -- --at=2130,5820 --alt=17 --heading=0 "$@" ;;
+    relay) shift; set -- --at=4620,4100 --alt=42 --heading=90 "$@" ;;
+    buoys) shift; set -- --at=6500,4100 --alt=24 --heading=90 "$@" ;;
 esac
 exec python3 tools/play.py --no-pull -- --no-title --world=stunt_park --seed=1 \
     --hour=9.28 --day=0 --sun-bearing=96 --mood=alpine_morning \
