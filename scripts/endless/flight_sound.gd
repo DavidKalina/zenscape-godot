@@ -254,6 +254,8 @@ class Bed extends RefCounted:
 		player.pitch_scale = clampf(pitch,0.1,4.0)
 
 # Voices.
+var binoculars := false
+var _applause_left := 0.0
 var rush: Bed
 var whistle: Bed
 var howl: Bed
@@ -358,6 +360,24 @@ static func ensure_buses() -> void:
 	var limiter := AudioEffectHardLimiter.new()
 	limiter.ceiling_db = -0.5
 	AudioServer.add_bus_effect(0,limiter)
+
+# Only the flight studies use this short, damped tail. The claps stay on
+# the user's effects mix, independent of the listener moving away.
+static func applause_bus() -> StringName:
+	const BUS := &"SFX Applause"
+	if AudioServer.get_bus_index(BUS) < 0:
+		ensure_buses()
+		var tail := AudioEffectReverb.new()
+		tail.room_size = 0.33
+		tail.damping = 0.65
+		tail.predelay_msec = 23
+		tail.dry = 1.0
+		tail.wet = 0.23
+		_bus(BUS,SFX,[tail])
+	return BUS
+
+func hear_applause() -> void:
+	_applause_left = 0.2
 
 ## The stone room's reverb, dry in full and no wet (`_bore` eases it).
 static func _bore_reverb() -> AudioEffectReverb:
@@ -671,6 +691,12 @@ func step(delta: float, game: Node3D, events: Dictionary, boost: float) -> void:
 		_read_place(game)
 	_ambience(on_wheels)
 	_grass(game,speed)
+	# These goals are recomputed each tick. Their existing attack and release
+	# ease the mix back even if the encounter disappears in a reset.
+	if binoculars or _applause_left > 0.0:
+		var gain := 0.57 if _applause_left > 0.0 else 0.72
+		_applause_left = maxf(0.0,_applause_left-delta)
+		for voice in [rush,whistle,howl,engine,wires,breeze]: voice.goal *= gain
 	for bed in _beds: bed.step(delta)
 	if ambient != null: ambient.step(delta,game,self)
 	if music != null: music.step(delta,game.get("stage") == null and landing.flying(),in_bore,agl,water)

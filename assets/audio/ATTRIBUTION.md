@@ -77,3 +77,11 @@ creeeeak "bell8.wav", `gong-369428.mp3` cabled_mess "Small Gong_Soft Hit_RAW",
 `gong-711881.mp3` robin.kaf "Street Sign Gong - 03"); pages at
 https://freesound.org/people/<author>/sounds/<id>/. CC0 asks for no credit.
 The orb's blip is synthesised in `scripts/burrower/push_ups.gd`.
+
+## Spectator study (`spectator/`)
+
+`clap-1.wav` through `clap-3.wav` are excerpts from
+[Small Clap by kellieskitchen](https://freesound.org/people/kellieskitchen/sounds/209989/)
+on Freesound, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+The high-quality MP3 preview was trimmed to three 70 ms hits beginning at
+7.139, 7.627 and 8.021 seconds, faded at the edges and converted to mono PCM.

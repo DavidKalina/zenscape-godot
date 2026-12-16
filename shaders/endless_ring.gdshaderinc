@@ -10,6 +10,9 @@
 // height over a disc: d = sqrt(R*R + z*z)), so from high up they shrink as
 // a 3D distance would. `.w` 0: the plain 3D distance (the isles' rule).
 uniform vec4 ring_lead = vec4(0.0);
+// Spectator centre (xz), main eye (xz). Both preview lenses stay
+// within 12 m of the spectator. Leave the main flight rings alone.
+uniform vec4 ring_preview = vec4(0.0);
 
 // Short grass on the exposed lip of the pass.
 uniform bool far_side_turf = false;
@@ -21,6 +24,11 @@ float saddle_growth(vec2 point) {
 }
 
 float endless_ring_d(vec3 eye, vec3 p) {
+	if (ring_preview.xy != ring_preview.zw && distance(eye.xz,ring_preview.xy) < 12.0 && distance(eye.xz,ring_preview.zw) > 0.01) {
+		float d = distance(p.xz,ring_preview.xy);
+		// Fade the distant tufts out by PREVIEW_RADIUS.
+		return d + 240.0 * smoothstep(35.0,56.0,d);
+	}
 	if (ring_lead.w <= 0.0) return distance(eye, p);
 	vec2 q = p.xz - eye.xz;
 	vec2 l = ring_lead.xy;

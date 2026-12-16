@@ -10,6 +10,8 @@ const INK := Color("303643")
 
 var torso: Node3D
 var head: Node3D
+var movable_hat := false
+var hat: Node3D
 var shoulder: Node3D
 var elbow: Node3D
 var wrist: Node3D
@@ -106,10 +108,18 @@ void fragment() {
 	for s in [-1,1]:
 		_shape(SKIN,[[6,1,2,s*10,0],[10,2,3,s*10,0],[13,1,2,s*10,0]],6)
 		_shape(HAIR,[[12,0.8,0.9,s*4,11.5],[14,0.8,0.9,s*4,11.5]],5)
+	if movable_hat:
+		_shape(HAIR,[[22,11,12,0,0],[25,7,8,0,0],[26,3,3,0,0]])
+		_finish(head)
+		hat = _joint(head,Vector3(0,18,0))
 	_shape(GOLD,[[16,14,15,0,0],[24,14,15,0,-1],[30,10,10,0,-4],[33,5,5,0,-6]])
 	_shape(Color("ff9712"),[[15,15,16,0,0],[21,15,16,0,0]])
 	_shape(GOLD,[[30,4,4,0,-6],[35,6,6,0,-7],[39,3,3,0,-7]],6)
-	_finish(head)
+	if movable_hat:
+		_finish(hat)
+		hat.get_child(0).position = -hat.position
+	else:
+		_finish(head)
 	shoulder = _joint(torso,Vector3(18,59,0))
 	free_arm = _joint(torso,Vector3(-18,59,0))
 	for arm in [shoulder,free_arm]:
