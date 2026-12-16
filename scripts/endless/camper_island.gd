@@ -120,6 +120,7 @@ func step(dt: float, events: Dictionary) -> void:
 		answered = true
 		ask = false
 		for who in people: who.cheer()
+		people[0].play_flourish()
 		focus = 0
 	hush = maxf(0.0,hush-dt)
 	var fast: bool = game.hand_landing.flying() and velocity.length_squared()>=16.0*16.0

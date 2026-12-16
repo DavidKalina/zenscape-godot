@@ -16,6 +16,7 @@ var legs := ShaderMaterial.new()
 var other_elbow: Node3D
 var other_wrist: Node3D
 var applause: AudioStreamPlayer
+var flourish: AudioStreamPlayer
 
 var beats := CLAPS
 var finish := PERIOD
@@ -58,6 +59,21 @@ void vertex() {
 }
 """
 	visitor.get_child(0).material_override = legs
+
+# Only the lead spectator plays the accent, once when the request is answered.
+func play_flourish() -> void:
+	if applause == null: return
+	if flourish == null:
+		flourish = AudioStreamPlayer.new()
+		flourish.stream = preload("res://assets/audio/spectator/rainbow.wav")
+		flourish.bus = applause.bus
+		flourish.volume_db = -17.5
+		add_child(flourish)
+	flourish.play()
+
+func stop_celebration() -> void:
+	if applause: applause.stop()
+	if flourish: flourish.stop()
 
 func play_claps(previous: float, current: float) -> void:
 	if applause:

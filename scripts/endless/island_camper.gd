@@ -108,7 +108,7 @@ func reset() -> void:
 	moving = 0.0
 	bounces = 0
 	_enter(State.STROLL)
-	if applause: applause.stop()
+	stop_celebration()
 	if pop: pop.stop()
 	_neutral()
 

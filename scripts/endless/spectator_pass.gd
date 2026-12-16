@@ -43,7 +43,7 @@ func reset() -> void:
 	running = 0.0
 	cue.hide()
 	portrait.dismiss()
-	if applause: applause.stop()
+	stop_celebration()
 	pose_actor(0.0,0)
 
 func _notification(what: int) -> void:
@@ -84,6 +84,7 @@ func step(dt: float, events: Dictionary) -> void:
 		if (wanted == "arch" and main_arch) or (wanted == "roll" and roll):
 			answered = true
 			celebration = 4.46
+			play_flourish()
 	main_arch = false
 	_evade(dt,p,plane.velocity)
 	var t := minf(age,2.5)
