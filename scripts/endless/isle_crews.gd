@@ -8,10 +8,13 @@ const Boxes = preload("res://scripts/endless/box_solid.gd")
 const Ground = preload("res://scripts/endless/ground_native.gd")
 const Person = preload("res://scripts/endless/park_person.gd")
 const COLORS := [Color("d54729"),Color("138879"),Color("ec9f23"),Color("3e6992")]
+const Camp = preload("res://scripts/endless/lake_camp.gd")
+const Beacon = preload("res://scripts/endless/park_signal.gd")
 const SEA := -40.0
 
 var lenses := {}
 var starters := {}
+var camps: Array[Camp] = []
 var _flags := PeakFlags.new()
 var _rng := RandomNumberGenerator.new()
 var _timber := StandardMaterial3D.new()
@@ -25,19 +28,20 @@ func setup(park: Node, routes: Array) -> void:
 		var item: Dictionary = routes[i]
 		if not item.has("moves"): continue
 		if item.has("basket") and park.game.sky_line == null: continue
+		if item.has("camp"): _camp(park.game,item.camp)
+		var who := "the "+str(item.who).to_lower()
 		var basket: Person
 		var ask: Array[String] = []
 		for m: Dictionary in item.moves:
 			ask.append(m.get("glyph",m.kind))
 			if m.kind == "bounce":
-				var rider: Person = park.game.sky_line.add_spring(m)
+				var rider: Person = park.game.sky_line.add_spring(m,who)
 				if basket == null: basket = rider
 			if m.kind == "koi" and m.has("species"):
 				var sock := preload("res://scripts/endless/windfish.gd").new()
 				add_child(sock)
 				sock.setup_gate(m.at,-deg_to_rad(m.way),m.species)
 			if m.kind in ["over","under","posts"]: _gate(park.game,m)
-		var who := "the "+str(item.who).to_lower()
 		var person := _place(park,who,item.photo,i)
 		lenses[i] = person
 		var start := person
@@ -53,6 +57,17 @@ func setup(park: Node, routes: Array) -> void:
 		if start != person: park.photographers.append(person)
 	_flags.commit()
 	Ground.bump_loose()
+
+func _camp(game: Node, at: Vector2) -> void:
+	var camp := Camp.new()
+	add_child(camp)
+	camp.setup_island(game.field,at)
+	camps.append(camp)
+	var wind: Vector2 = game.look.wind_direction if game.look != null else Vector2.RIGHT
+	var sun: Vector3 = game.look.sun.global_transform.basis.z if game.look != null and game.look.sun != null else Vector3.UP
+	var smoke := Beacon.smoke(Color("ede6d4"),Color("484d52"),78,7,wind.normalized(),sun,0.68,60)
+	add_child(smoke)
+	smoke.position = Vector3(at.x+8,game.field.height(at.x+8,at.y+1)+1.5,at.y+1)
 
 func _place(park: Node, who: String, at: Vector3, index: int) -> Person:
 	var p := Person.new()
@@ -115,15 +130,18 @@ func _gate(game: Node, move: Dictionary) -> void:
 	var local := poles.basis.inverse()*Vector3(wind.x,0,wind.y)
 	poles.setup("posts" if move.kind == "posts" else "line", Vector2(local.x,local.z))
 	var boxes := []
+	# FlightFlags builds trunks from -4 up to 21 (posts) or 20.2 (lines).
+	var top := (21.0 if move.kind == "posts" else 20.2)*tie
+	if move.kind == "over": top = maxf(top,high*1.1+11.0)
 	for side: float in [-1,1]:
 		var x := axis*side*half
 		var base := frame.position+x
 		var low := minf(0.0,maxf(SEA,float(game.field.height(base.x,base.z)))-base.y)
-		if low < -3.0:
+		if low < -4.0*tie+0.5:
 			_flags.add_pole(base+Vector3.UP*low,{"pennant":false,"height":-low+1.0,"lean":0,"radius":0.75})
 		if move.kind == "over":
 			_flags.add_pole(base+Vector3.UP*(high*1.1),{"height":11.0,"lean":0,"cairn":false,"wear":0.06})
-		boxes.append(AABB(x+Vector3(-0.85,low,-0.85),Vector3(1.7,high*1.26-low,1.7)))
+		boxes.append(AABB(x+Vector3(-0.85,low,-0.85),Vector3(1.7,top-low,1.7)))
 	_solid(game,frame,boxes,half+4.0)
 
 func _solid(game: Node, part: Node3D, boxes: Array, radius: float) -> void:

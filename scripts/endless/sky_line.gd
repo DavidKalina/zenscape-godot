@@ -23,9 +23,9 @@ var _inside := false
 var _springs := {}
 var struck := Vector3.INF
 
-func add_spring(move: Dictionary) -> Person:
+func add_spring(move: Dictionary, who: String) -> Person:
 	_springs[_rigs.size()] = move
-	return _board("the aeronaut",move.at-Vector3.UP*8.5,1.65,move.cloth,move.cloth)
+	return _board(who,move.at-Vector3.UP*8.5,1.65,move.cloth,move.cloth)
 
 func setup(host: Node) -> void:
 	name = "SkyLine"

@@ -27,6 +27,13 @@ if /I "%~1"=="lamps" set "start=--at=2040,1930 --alt=19 --heading=180"
 if /I "%~1"=="tide" set "start=--at=2130,5820 --alt=17 --heading=0"
 if /I "%~1"=="relay" set "start=--at=4620,4100 --alt=42 --heading=90"
 if /I "%~1"=="buoys" set "start=--at=6500,4100 --alt=24 --heading=90"
+if /I "%~1"=="north" set "start=--at=2209,1420 --alt=24 --heading=354.34"
+if /I "%~1"=="saddle" set "start=--at=3160,1870 --alt=16 --heading=270"
+if /I "%~1"=="castellan" set "start=--at=2310,6960 --alt=49 --heading=90"
+if /I "%~1"=="shoals" set "start=--at=990,4440 --alt=64 --heading=0"
+if /I "%~1"=="range" set "start=--at=8020,4100 --alt=85 --heading=90"
+if /I "%~1"=="post" set "start=--at=10226,3945 --alt=25.3 --heading=90"
+if /I "%~1"=="bush" set "start=--at=13027.12,4685.62 --alt=48.1 --heading=85"
 set "park=--no-title --world=stunt_park --seed=1 --hour=9.28 --day=0 --sun-bearing=96 --mood=alpine_morning --weather=off --cloud-cover=0.66 --cloud-clock=49 --cloud-lighting --preset=full --key=1.04 --fill=1.04 --haze-end=0.82"
 if not defined start (
     call "%~dp0run-endless-flight.cmd" %park% %*

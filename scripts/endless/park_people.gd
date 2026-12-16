@@ -234,7 +234,9 @@ func step(dt: float, events: Dictionary) -> void:
 	var plane = game.plane
 	var p: Vector3 = plane.position
 	var flying: bool = game.hand_landing.flying()
-	camp.step(p,game.look.celestial.daylight if game.look != null else 1.0,dt)
+	var daylight: float = game.look.celestial.daylight if game.look != null else 1.0
+	camp.step(p,daylight,dt)
+	for site in crews.camps: site.step(p,daylight,dt)
 	if events.has("crash") or (_last != Vector3.INF and _last.distance_to(p) > JUMP):
 		reset_flight()
 	var route := air.step(dt,game,_last,events)

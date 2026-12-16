@@ -24,7 +24,9 @@ const ITEMS := [
 		"from":Vector2(3634,4560), "to":Vector2(3634,4150),
 		"ask":"Fly under the pier pennants, then roll."},
 ] + preload("res://scripts/endless/world/stunt_park/island_flights.gd").ITEMS \
-	+ preload("res://scripts/endless/world/stunt_park/channel_flights.gd").ITEMS
+	+ preload("res://scripts/endless/world/stunt_park/channel_flights.gd").ITEMS \
+	+ preload("res://scripts/endless/world/stunt_park/outer_flights.gd").ITEMS \
+	+ preload("res://scripts/endless/world/stunt_park/meadow_flights.gd").ITEMS
 
 static func total(i: int) -> int:
 	var item: Dictionary = ITEMS[i]
@@ -119,7 +121,10 @@ static func guide(v: Control, origin: Vector2, plane: Vector2, k: float, a: floa
 		for line: String in item.ask.split("\n"):
 			_line(v,Kit.MED,line,foot+Vector2(0,y)*k,17,k,0,Kit.INK,a,right*k)
 			y += 21
-		var delivery := "Land and stop nearby for your photo." if focus < 3 else "Collect your photo in flight."
+		var delivery := "Collect your photo in flight."
+		if focus < 3: delivery = "Land and stop nearby for your photo."
+		elif item.has("moves") and item.moves[-1].kind == "land":
+			delivery = "Stop within 90 m of the tent."
 		Kit.text(v,Kit.MED,delivery,foot+Vector2(0,119)*k,15,k,0,Kit.DIM,0,a)
 	var base := origin+Vector2(0,595)*k
 	v.draw_line(base,base+Vector2(right,0)*k,Color(Kit.INK,0.32*a))

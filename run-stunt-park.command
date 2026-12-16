@@ -27,6 +27,13 @@ case "${1:-}" in
     tide) shift; set -- --at=2130,5820 --alt=17 --heading=0 "$@" ;;
     relay) shift; set -- --at=4620,4100 --alt=42 --heading=90 "$@" ;;
     buoys) shift; set -- --at=6500,4100 --alt=24 --heading=90 "$@" ;;
+    north) shift; set -- --at=2209,1420 --alt=24 --heading=354.34 "$@" ;;
+    saddle) shift; set -- --at=3160,1870 --alt=16 --heading=270 "$@" ;;
+    castellan) shift; set -- --at=2310,6960 --alt=49 --heading=90 "$@" ;;
+    shoals) shift; set -- --at=990,4440 --alt=64 --heading=0 "$@" ;;
+    range) shift; set -- --at=8020,4100 --alt=85 --heading=90 "$@" ;;
+    post) shift; set -- --at=10226,3945 --alt=25.3 --heading=90 "$@" ;;
+    bush) shift; set -- --at=13027.12,4685.62 --alt=48.1 --heading=85 "$@" ;;
 esac
 exec python3 tools/play.py --no-pull -- --no-title --world=stunt_park --seed=1 \
     --hour=9.28 --day=0 --sun-bearing=96 --mood=alpine_morning \

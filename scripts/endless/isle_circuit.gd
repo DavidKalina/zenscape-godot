@@ -17,6 +17,10 @@ func reset() -> void:
 
 func _cross(game: Node, m: Dictionary, was: Vector3, p: Vector3) -> Pass:
 	var f: Vector3 = Vector3.FORWARD.rotated(Vector3.UP,-deg_to_rad(m.way))
+	# The gate plane of a bridge follows its actual footings.
+	if m.kind == "bridge":
+		if (p-was).dot(f) > 0 and game.isle_bridges.passed(m.id,was,p): return Pass.CLEAR
+		return Pass.WAIT
 	var right := f.cross(Vector3.UP)
 	var before: float = (was-m.at).dot(f)
 	var after: float = (p-m.at).dot(f)
@@ -33,8 +37,6 @@ func _cross(game: Node, m: Dictionary, was: Vector3, p: Vector3) -> Pass:
 	var x := q.dot(right)
 	var clear := false
 	match m.kind:
-		"bridge":
-			clear = game.isle_bridges.passed(m.id,was,p)
 		"arch":
 			if m.get("reverse",false): x = -x
 			var roof := Rock.soffit(x/(1.44 if m.get("wide",false) else 1.0))
@@ -74,7 +76,17 @@ func step(air: RefCounted, game: Node, was: Vector3, p: Vector3) -> int:
 	var m: Dictionary = item.moves[air.done]
 	var prior: Vector3 = item.moves[maxi(0,air.done-1)].at
 	var result := Pass.WAIT
-	if m.kind == "roll":
+	if m.kind == "land":
+		if game.hand_landing.can_exit() and Vector2(p.x,p.z).distance_to(item.camp) < 90.0:
+			result = Pass.CLEAR
+		elif p.distance_to(Geometry3D.get_closest_point_to_segment(p,prior,m.at)) > 180.0:
+			result = Pass.MISS
+	elif not game.hand_landing.flying():
+		# A stop in the middle of a flight leaves the exit open until
+		# takeoff. A touchdown elsewhere interrupts an airborne run.
+		if air.done == 0 or item.moves[air.done-1].kind != "land" or p.distance_to(prior) > 180: air.reset()
+		return -1
+	elif m.kind == "roll":
 		var rolling: bool = game.plane.rolling
 		if p.distance_to(m.at) > float(m.get("radius",340)): result = Pass.MISS
 		elif rolling and not _rolling: _started = true

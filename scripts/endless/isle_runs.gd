@@ -44,6 +44,11 @@ func eye(game: Node) -> Vector3:
 	if route == BALLOON: return game.sky_line.basket_eye()
 	var at := actor(game,route).home + Vector3.UP*1.65
 	if route == BRIDGE: at += Vector3.FORWARD*2.2
+	# The postmaster mounts the camera on the flagpole to see the
+	# parked plane above the tall flowers. The other shots are airborne.
+	var item: Dictionary = Chart.ITEMS[route]
+	if item.has("moves") and item.moves[-1].kind == "land":
+		at = actor(game,route).avoid + Vector3.UP*13.0
 	return at
 
 func reset() -> void:
@@ -74,14 +79,15 @@ func _begin(game: Node, i: int) -> void:
 func step(dt: float, game: Node, was: Vector3, events: Dictionary) -> int:
 	_remaining -= dt
 	if _remaining <= 0.0: recent = -1
+	if was != Vector3.INF and route > BEACH:
+		return circuit.step(self,game,was,game.plane.position)
 	if not game.hand_landing.flying() or was == Vector3.INF:
 		if route >= 0: reset()
 		return -1
 	var p: Vector3 = game.plane.position
-	if route > BEACH or route == -1:
-		var was_running := route > BEACH
-		var finish := circuit.step(self,game,was,p)
-		if was_running or route > BEACH: return finish
+	if route == -1:
+		circuit.step(self,game,was,p)
+		if route > BEACH: return -1
 	var sky: String = events.get(SkyLine.MARK,"")
 	var rolling: bool = game.plane.rolling
 	var bridge: Vector3 = game.isle_bridges.spans.split.center
