@@ -1,6 +1,5 @@
 # Title and pause
 
-The default Stunt Park title and in-flight pause menu keep the live scene, input and page handoffs. IllustratedMenu draws the actions and their hit areas together. The flag moves at once and the biplane banks to follow it.
-Reuse `assets/ui/stunt_park_wordmark.svg` at 1.8 to 1. The 13 cells in `menu_actions.svg` follow `ICONS` in `illustrated_menu.gd`.
+The original title menu and pause slip now draw their row glyphs from menu_actions.svg. The small serif heading uses Western Isles as a place label until a game title is chosen. The earlier wordmark, wings, prop cursor and racing ribbon were removed after review.
 
-Checked the headless import, 400 flight frames, keyboard, mouse and simulated pad input with an isolated pilot. Reviewed 1440×900 and 960×540 captures. The rendered runs logged a shader cleanup warning at exit. Review shared keycaps and prompts after integration.
+The real input driver passed 26 checks headless and 26 at 1440×900 and 960×540, including keyboard, mouse, simulated controller, Credits, Start, all 11 pause actions and the trip to the Logbook and back. Godot logged unfreed shaders on renderer exit. No known broken tests. No full suite.

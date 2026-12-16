@@ -263,7 +263,7 @@ func _draw_hint() -> void:
 	_hint.draw_circle(c,23*k,Kit.Notes.INK,true,-1,true)
 	_hint.draw_circle(c,20*k,Kit.Notes.IVORY,true,-1,true)
 	Kit.Notes.icon(_hint,"Photo",c,34*k)
-	Kit.text(_hint,Kit.BRUSH,"%d°" % roundi(fov),c+Vector2(42,0)*k,19,k,0,Kit.Notes.SUN,0.5)
+	Kit.text(_hint,Kit.MED,"%d°" % roundi(fov),c+Vector2(42,0)*k,19,k,0,Kit.Notes.SUN,0.5)
 	if _flash_t > 0.0:
 		var mid := Vector2(size.x*0.5,size.y-92*k)
 		var px := minf(16,16*(size.x-80*k)/maxf(1,Kit.text_w(Kit.NUM,_notice,16,k)))

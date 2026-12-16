@@ -110,7 +110,7 @@ const OFF := -1000.0
 ## The faces: MED is Barlow Semi Condensed 500 upright (labels, words); NUM
 ## is 600 italic with tabular figures (numerals, key names, anything
 ## selected); SERIF is Newsreader 500 (the game's name).
-enum {MED, NUM, SERIF, BRUSH}
+enum {MED, NUM, SERIF}
 
 const FONT_DIR := "res://assets/fonts/"
 ## The design's files, then the ones the repo has. The loader takes the
@@ -119,7 +119,6 @@ const FILES := {
 	MED: ["barlow-semi-condensed-500-latin.woff2","barlow-semi-condensed-800-latin.woff2"],
 	NUM: ["barlow-semi-condensed-600-italic-latin.woff2","barlow-semi-condensed-800-italic-latin.woff2"],
 	SERIF: ["newsreader-latin.woff2"],
-	BRUSH: ["barlow-semi-condensed-800-italic-latin.woff2"],
 }
 ## How much the 800 fallback is thinned towards the design's weight
 ## (FontVariation.variation_embolden; 0 leaves it at 800).
@@ -242,6 +241,7 @@ static func slip_in(t: float) -> Vector2:
 ## edges, the chosen option a slanted stamp, a slider with a thick track and
 ## a gilt diamond, key names on caps, a brass tab on the dark chips. 2 is 1
 ## with colour: an ember bar, teal tabs and tracks, a ruled frame.
+## 3 is the default paper with ink drawings and an ochre selection.
 const LaunchArgs = preload("res://scripts/launch_args.gd")
 const TEAL := Color("1f6a70")
 const EMBER := Color("cf5a22")
@@ -326,11 +326,11 @@ static func _cols(sel: bool) -> Dictionary:
 ## A key's name on a small cap ended at `at_r` (its right edge, middle line).
 static func keycap(ci: CanvasItem, key: String, at_r: Vector2, k: float, col: Color, a := 1.0) -> void:
 	if look() == ILLUSTRATED:
-		var width := maxf(text_w(BRUSH,key,12,k)+10*k,18*k)
+		var width := maxf(text_w(MED,key,12,k)+10*k,18*k)
 		var r := Rect2(at_r-Vector2(width,8*k),Vector2(width,16*k))
 		if col.v > 0.7: Notes.key(ci,r.grow(1.5*k),k,Notes.INK,a)
 		Notes.key(ci,r,k,col,a*0.95)
-		text(ci,BRUSH,key,r.get_center(),12,k,0,Notes.INK if col.v > 0.7 else Notes.IVORY,0.5,a)
+		text(ci,MED,key,r.get_center(),12,k,0,Notes.INK if col.v > 0.7 else Notes.IVORY,0.5,a)
 		return
 	if _cap == null:
 		_cap = StyleBoxFlat.new()
@@ -353,7 +353,8 @@ static func _slip_cut(r: Rect2, k: float) -> PackedVector2Array:
 static func _slip_game(ci: CanvasItem, r: Rect2, k: float, a: float, _menu: bool) -> void:
 	if look() == ILLUSTRATED:
 		var page := Notes.sheet(ci,r,k,a)
-		_mottle_over(ci,page,r,0.65*a)
+		_mottle_over(ci,page,r,a)
+		if _menu: Notes.tape(ci,Vector2(r.get_center().x,r.position.y-2*k),k,a)
 		return
 	var base := _slip_cut(r,k)
 	var pts := rough(base,k,0.9,15.0,roundi(r.size.x)*31+roundi(r.size.y))
@@ -383,17 +384,14 @@ static func _slip_game(ci: CanvasItem, r: Rect2, k: float, a: float, _menu: bool
 static func _head_game(ci: CanvasItem, r: Rect2, cy: float, k: float, label: String, _pad_r: float, a: float) -> void:
 	var x := r.position.x+LABEL_X*k
 	if look() == ILLUSTRATED:
-		var label_w := text_w(BRUSH,label,19,k)
-		var px := 19.0*clampf((r.size.x-(_pad_r+LABEL_X+19)*k)/maxf(1.0,label_w),0.5,1.0)
-		var width := text_w(BRUSH,label,px,k)
-		var at := Vector2(x+12*k,cy)
-		Notes.icon(ci,label,at-Vector2(20*k,0),26*k,a)
-		text(ci,BRUSH,label,at,px,k,0,Notes.TEAL,0,a)
-		var start := at.x+width+10*k
+		var icon := Notes.MOTIFS.has(label)
+		var at := Vector2(x+(17*k if icon else 0.0),cy)
 		var end := r.end.x-_pad_r*k
-		if end-start > 18*k:
-			ci.draw_polyline(PackedVector2Array([Vector2(start,cy),Vector2(lerpf(start,end,0.65),cy-k),Vector2(end,cy)]),Color(Notes.TEAL,0.34*a),maxf(1.35*k,1.0),true)
-			Notes.star(ci,Vector2(start,cy),4.3*k,Color(Notes.RED,a))
+		if icon: Notes.icon(ci,label,at-Vector2(20*k,0),24*k,a)
+		var width := text_w(SERIF,label,18,k)
+		var px := 18.0*clampf((end-at.x)/maxf(1.0,width),0.65,1.0)
+		var start := at.x+text(ci,SERIF,label,at,px,k,0,Notes.TEAL,0,a)+12*k
+		if end-start > 18*k: hair(ci,Vector2(start,cy),end,k,Color(Notes.TEAL,0.23*a))
 		return
 	var w := text_w(MED,label.to_upper(),10.5,k,0.26)
 	var x0 := r.position.x-7.0*k
@@ -410,20 +408,24 @@ static func _head_game(ci: CanvasItem, r: Rect2, cy: float, k: float, label: Str
 ## The selected row's bar (ink, or ember in look 2) with cream words: it
 ## pokes out past both of the slip's edges, its ends slanted, its long edges
 ## hand-cut.
-static func _row_game(ci: CanvasItem, r: Rect2, y: float, k: float, label: String, sel_t: float, h: float, px: float, a: float) -> float:
+static func _row_game(ci: CanvasItem, r: Rect2, y: float, k: float, label: String, sel_t: float, h: float, px: float, a: float, action := "") -> float:
 	var cy := y+h*k*0.5
 	var sel := sel_t >= 0.0
 	var lean := ease_out(sel_t/T_LEAN) if sel else 1.0-ease_out(-sel_t/T_LEAN)
 	if look() == ILLUSTRATED:
 		if sel:
-			var band := Rect2(r.position.x+4*k,y+k,r.size.x-13*k,(h-2)*k)
-			Notes.brush(ci,band,k,Color(Notes.TEAL,a))
-			var f := bez(sel_t/T_TICK,0.2,0.9,0.3,1.4)
-			var p := Vector2(r.position.x+(13+9*f)*k,cy)
-			ci.draw_colored_polygon(PackedVector2Array([p+Vector2(-4,-6)*k,p+Vector2(6,0)*k,p+Vector2(-4,6)*k,p+Vector2(-2,0)*k]),Color(Notes.SUN,a))
-		var words := label.capitalize() if label == label.to_lower() else label
-		var pos := Vector2(r.position.x+(LABEL_X+LEAN*lean)*k,cy)
-		text(ci,BRUSH if sel else MED,words,pos,px+1,k,0,Notes.IVORY if sel else Notes.INK,0,a)
+			var band := Rect2(r.position.x+8*k,y+k,r.size.x-16*k,(h-2)*k)
+			Notes.brush(ci,band,k,Color(Notes.SUN,0.52*a*ease_out(sel_t/T_BAND)))
+			ci.draw_line(Vector2(band.position.x+4*k,cy-6*k),Vector2(band.position.x+4*k,cy+6*k),Color(Notes.RED,a),2.4*k,true)
+		var icon := Notes.ROW_ICONS.find(action)
+		var pos := Vector2(r.position.x+(LABEL_X+4*lean)*k,cy)
+		if icon >= 0:
+			var d := (h-6)*k
+			var side := float(Notes.ACTIONS.get_height())
+			ci.draw_texture_rect_region(Notes.ACTIONS,Rect2(pos-Vector2.ONE*d*0.5,Vector2.ONE*d),
+				Rect2(icon*side,0,side,side),Color(1,1,1,a))
+			pos.x += 22*k
+		text(ci,MED,label,pos,px+1,k,0.012,Notes.INK,0,a)
 		return cy
 	if sel:
 		var e := ease_out(sel_t/T_BAND)
@@ -562,8 +564,8 @@ static func row_rect(r: Rect2, y: float, k: float, h := 30.0) -> Rect2:
 
 ## The selection's furniture and the label, shared by every row. Returns
 ## the row's middle y.
-static func _row_base(ci: CanvasItem, r: Rect2, y: float, k: float, label: String, sel_t: float, h: float, px: float, a: float) -> float:
-	if look() > 0: return _row_game(ci,r,y,k,label,sel_t,h,px,a)
+static func _row_base(ci: CanvasItem, r: Rect2, y: float, k: float, label: String, sel_t: float, h: float, px: float, a: float, action := "") -> float:
+	if look() > 0: return _row_game(ci,r,y,k,label,sel_t,h,px,a,action)
 	var cy := y+h*k*0.5
 	var sel := sel_t >= 0.0
 	var lean := ease_out(sel_t/T_LEAN) if sel else 1.0-ease_out(-sel_t/T_LEAN)
@@ -590,9 +592,11 @@ static func _row_base(ci: CanvasItem, r: Rect2, y: float, k: float, label: Strin
 ## 16 on a menu and 15 on the settings, controls and credits pages. A gap
 ## before a row (8 before Quit) is the caller's: add it to `y`.
 ## Returns the row's rect for the mouse.
-static func row(ci: CanvasItem, r: Rect2, y: float, k: float, label: String, sel_t := OFF, h := 30.0, px := 16.0, key := "", key_pad := 36.0, a := 1.0) -> Rect2:
-	var cy := _row_base(ci,r,y,k,label,sel_t,h,px,a)
-	if not key.is_empty() and look() > 0:
+static func row(ci: CanvasItem, r: Rect2, y: float, k: float, label: String, sel_t := OFF, h := 30.0, px := 16.0, key := "", key_pad := 36.0, a := 1.0, action := "") -> Rect2:
+	var cy := _row_base(ci,r,y,k,label,sel_t,h,px,a,action)
+	if not key.is_empty() and look() == ILLUSTRATED:
+		text(ci,MED,key,Vector2(r.end.x-23*k,cy),13,k,0.025,DIM,1,a)
+	elif not key.is_empty() and look() > 0:
 		var dim: Color = _cols(sel_t >= 0.0)["dim"]
 		keycap(ci,key.to_upper(),Vector2(r.end.x-(key_pad-4.0)*k,cy),k,dim,a)
 	elif not key.is_empty():
@@ -624,14 +628,13 @@ static func seg_row(ci: CanvasItem, r: Rect2, y: float, k: float, label: String,
 	if look() == ILLUSTRATED:
 		for i in opts.size():
 			var o := rects[i]
-			var hot := sel_t >= 0.0
-			var col := CREAM if hot else DIM
+			var ink := DIM
 			if i == on:
-				var pulse := sin(PI*clampf(on_t/T_BAND,0.0,1.0))
-				var fill := Rect2(o.position.x-8*k,cy-9.0*k,o.size.x+16*k,18*k).grow(pulse*k)
-				Notes.brush(ci,fill,k,Color(Notes.SUN if hot else Notes.TEAL,a))
-				col = Notes.INK if hot else Notes.IVORY
-			text(ci,BRUSH if i == on else MED,opts[i],Vector2(o.get_center().x,cy),14.5,k,0,col,0.5,a)
+				ink = Notes.TEAL
+				var y0 := cy+9*k
+				var left := Vector2(o.position.x,y0)
+				ci.draw_line(left,Vector2(left.x+o.size.x*ease_out(on_t/T_BAND),y0-k),Color(Notes.RED,a),1.7*k,true)
+			text(ci,NUM if i == on else MED,opts[i],Vector2(o.get_center().x,cy),14.5,k,0,ink,0.5,a)
 		return rects
 	if look() > 0:
 		# The chosen option is a slanted stamp, not an underline.
@@ -683,8 +686,8 @@ static func slider_row(ci: CanvasItem, r: Rect2, y: float, k: float, label: Stri
 		var left := Vector2(track.position.x,line_y)
 		var right := Vector2(track.end.x,line_y)
 		var m := left.lerp(right,f)
-		var ink := Notes.IVORY if hot else Notes.INK
-		var fill := Notes.SUN if hot else Notes.TEAL
+		var ink := Notes.INK
+		var fill := Notes.TEAL
 		ci.draw_line(left,right,Color(ink,0.28*a),3.0*k,true)
 		if f > 0.0: ci.draw_line(left,m,Color(fill,a),4.0*k,true)
 		for i in 5:
@@ -692,7 +695,7 @@ static func slider_row(ci: CanvasItem, r: Rect2, y: float, k: float, label: Stri
 		ci.draw_circle(m,7.1*k,Color(Notes.INK,a),true,-1,true)
 		ci.draw_circle(m,5.5*k,Color(Notes.SUN if hot else Notes.IVORY,a),true,-1,true)
 		ci.draw_circle(m,2.8*k,Color(Notes.RED,a),true,-1,true)
-		text(ci,BRUSH,value,Vector2(r.end.x-VALUE_PAD*k,cy),15,k,0,ink,1,a)
+		text(ci,MED,value,Vector2(r.end.x-VALUE_PAD*k,cy),15,k,0,ink,1,a)
 		return track
 	if look() > 0:
 		# A thick track filled in colour and a gilt diamond for the mark.
@@ -727,7 +730,7 @@ static func ctrl_row(ci: CanvasItem, r: Rect2, y: float, k: float, action: Strin
 	if look() == ILLUSTRATED:
 		text(ci,MED,action,Vector2(x,cy),15,k,0,Notes.INK,0,a)
 		text(ci,NUM,keys,Vector2(x+175*k,cy),15,k,0,Notes.TEAL,0,a)
-		text(ci,NUM,pad if not pad.is_empty() else "–",Vector2(x+365*k,cy),15,k,0,Notes.TEAL,0,a)
+		text(ci,NUM,pad if not pad.is_empty() else "–",Vector2(x+353*k,cy),15,k,0,Notes.TEAL,0,a)
 		return
 	text(ci,MED,action.to_upper(),Vector2(x,cy),14.0,k,0.09,LAND,0.0,a)
 	text(ci,NUM,keys,Vector2(x+160.0*k,cy),14.0,k,0.05,INK,0.0,a)
@@ -737,8 +740,8 @@ static func ctrl_row(ci: CanvasItem, r: Rect2, y: float, k: float, action: Strin
 static func ctrl_cols(ci: CanvasItem, r: Rect2, y: float, k: float, keys := "Keyboard and mouse", pad := "Gamepad", a := 1.0) -> void:
 	var x := r.position.x+LABEL_X*k
 	if look() == ILLUSTRATED:
-		text(ci,BRUSH,keys,Vector2(x+175*k,y+11*k),14,k,0,HEAD,0,a)
-		text(ci,BRUSH,pad,Vector2(x+365*k,y+11*k),14,k,0,HEAD,0,a)
+		text(ci,MED,keys,Vector2(x+175*k,y+11*k),14,k,0,HEAD,0,a)
+		text(ci,MED,pad,Vector2(x+353*k,y+11*k),14,k,0,HEAD,0,a)
 		return
 	text(ci,MED,keys.to_upper(),Vector2(x+160.0*k,y+11.0*k),10.5,k,0.14,DIM,0.0,a)
 	text(ci,MED,pad.to_upper(),Vector2(x+320.0*k,y+11.0*k),10.5,k,0.14,DIM,0.0,a)
@@ -880,9 +883,9 @@ static func _keys(ci: CanvasItem, pairs: Array, at: Vector2, k: float, right: bo
 	var widths := PackedFloat32Array()
 	var w := 10.0*k
 	for pair: Array in pairs:
-		var key := maxf(17*k,text_w(BRUSH,str(pair[0]),px-1,k)+9*k)
+		var key := maxf(17*k,text_w(MED,str(pair[0]),px-1,k)+9*k)
 		widths.append(key)
-		w += key+text_w(NUM,str(pair[1]),px,k)+21*k
+		w += key+text_w(MED,str(pair[1]),px,k)+21*k
 	var r := Rect2(at.x-(w if right else 0.0),at.y,w,24*k)
 	Notes.brush(ci,r.grow(1.5*k),k,Color(Notes.INK,0.86*a))
 	var p := r.position+Vector2(15,12)*k
@@ -890,25 +893,7 @@ static func _keys(ci: CanvasItem, pairs: Array, at: Vector2, k: float, right: bo
 		var pair: Array = pairs[i]
 		var key := Rect2(p-Vector2(0,8*k),Vector2(widths[i],16*k))
 		Notes.key(ci,key,k,Notes.IVORY,a)
-		text(ci,BRUSH,str(pair[0]),key.get_center(),px-1,k,0,Notes.INK,0.5,a)
+		text(ci,MED,str(pair[0]),key.get_center(),px-1,k,0,Notes.INK,0.5,a)
 		p.x += widths[i]+6*k
-		p.x += text(ci,NUM,str(pair[1]),p,px,k,0,Notes.IVORY,0,a)+15*k
+		p.x += text(ci,MED,str(pair[1]),p,px,k,0,Notes.IVORY,0,a)+15*k
 	return r
-
-## A folded, winged heading for the full-size loose sheets.
-static func leaf_title(ci: CanvasItem, r: Rect2, k: float, label: String, a: float) -> void:
-	if look() != ILLUSTRATED: return
-	var origin := r.position+Vector2(-12,-5)*k
-	var w := text_w(BRUSH,label.to_upper(),29,k,0.02)
-	var ribbon := Rect2(origin+Vector2(11,-26)*k,Vector2(w+91*k,45*k))
-	Notes.brush(ci,ribbon.grow(3*k),k,Color(Notes.INK,a))
-	Notes.brush(ci,ribbon,k,Color(Notes.RED,a))
-	var at := origin+Vector2(61,-4)*k
-	text(ci,BRUSH,label.to_upper(),at+Vector2(1,2)*k,29,k,0.02,Color(INK,0.6),0,a)
-	text(ci,BRUSH,label.to_upper(),at,29,k,0.02,Notes.IVORY,0,a)
-	var c := origin+Vector2(25,-5)*k
-	ci.draw_circle(c+Vector2(0,2)*k,32*k,Color(Notes.INK,a),true,-1,true)
-	ci.draw_circle(c,29.5*k,Color(Notes.IVORY,a),true,-1,true)
-	ci.draw_arc(c,26.0*k,0.12,TAU-0.32,50,Color(Notes.RED,a),maxf(1.6*k,1.0),true)
-	Notes.icon(ci,label,c,42*k,a)
-	Notes.star(ci,ribbon.end+Vector2(-10,-42)*k,9*k,Color(Notes.SUN,a))

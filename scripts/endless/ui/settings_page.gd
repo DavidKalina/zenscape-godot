@@ -55,12 +55,12 @@ const ROWS: Array[Dictionary] = [
 	{"back":true},
 ]
 ## The mock-up's measures (px in its 1280x800 frame).
-const SLIP_AT := Vector2(78.0,112.0)
-const SLIP_W := 488.0
-const PAD_TOP := 19.0
+const SLIP_AT := Vector2(72.0,150.0)
+const SLIP_W := 452.0
+const PAD_TOP := 8.0
 const PAD_FOOT := 12.0
-const HEAD_H := 37.0
-const ROW_H := 30.0
+const HEAD_H := 30.0
+const ROW_H := 28.0
 const BACK_H := 30.0
 const BACK_GAP := 8.0
 const WASH_T := 0.2
@@ -258,7 +258,6 @@ func _draw() -> void:
 	var slip := slip_rect()
 	slip.position.x -= roundf(arrive.x*k)
 	Kit.slip(self,slip,k,a)
-	Kit.leaf_title(self,slip,k,"Settings",a)
 	for i in ROWS.size():
 		var row := ROWS[i]
 		var y := row_top(i)

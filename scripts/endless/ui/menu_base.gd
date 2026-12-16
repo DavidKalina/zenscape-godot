@@ -20,8 +20,8 @@ const Kit = preload("res://scripts/endless/ui/ui_kit.gd")
 const Pad = preload("res://scripts/pad.gd")
 const StickSteps = preload("res://scripts/endless/ui/stick_steps.gd")
 
-## The game's name, as the title and the credits show it. The one place.
-const GAME_NAME := "STUNT PARK"
+## Provisional place heading shared by the title, loading screen and credits.
+const GAME_NAME := "Western Isles"
 ## The credits' "a game by" line.
 const GAME_BY := "[YOUR NAME]"
 ## The settings page (lane settings). Until it is there, a toast.
@@ -220,7 +220,7 @@ func draw_rows(slip: Rect2, y: float, s: float, h: float, px: float, key_pad: fl
 		var r: Dictionary = rows[i]
 		y += float(r.get("gap",0.0))*s
 		var key := str(r.get("pad","")) if pad else str(r.get("key",""))
-		_rects.append(Kit.row(self,slip,y,s,str(r.label),_sel_t[i] if i < _sel_t.size() else Kit.OFF,h,px,key,key_pad,a))
+		_rects.append(Kit.row(self,slip,y,s,str(r.label),_sel_t[i] if i < _sel_t.size() else Kit.OFF,h,px,key,key_pad,a,str(r.id)))
 		y += h*s
 	return y
 
