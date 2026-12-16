@@ -354,6 +354,16 @@ func _draw() -> void:
 	draw_polygon(PackedVector2Array([Vector2(gx,top),Vector2(gx+16.0*k,top),Vector2(gx+16.0*k,foot),Vector2(gx,foot)]),
 		PackedColorArray([shade,Color(shade,0.0),Color(shade,0.0),shade]))
 	draw_rect(Rect2(gx,top,maxf(roundf(k),1.0),foot-top),Color(Kit.RULE,Kit.RULE.a*a))
+	if Kit.look() == Kit.ILLUSTRATED:
+		# Thread through pairs of eyelets, clear of the tabs and stamps.
+		for i in 8:
+			var at := Vector2(gx,lerpf(top,foot,(i+0.5)/8.0))
+			for dx in [-6,6]:
+				draw_circle(at+Vector2(dx,0)*k,3.7*k,Color("987046",0.46*a),true,-1,true)
+				draw_circle(at+Vector2(dx,0)*k,2.6*k,Color(Kit.INK,0.88*a),true,-1,true)
+			var loop := PackedVector2Array([at+Vector2(-6,0)*k,at-Vector2(0,2)*k,at+Vector2(6,0)*k])
+			draw_polyline(loop,Color("604337",a),3.4*k,true)
+			draw_polyline(loop,Color("ecbf77",a),1.8*k,true)
 	_draw_left(r,k,a)
 	var pa := a*smoothstep(0.0,0.14,_page_age)
 	if on_slots(): _draw_slots(r,gx,k,pa)
@@ -378,13 +388,13 @@ func _draw_left(r: Rect2, k: float, a: float) -> void:
 	for i in pages.size():
 		var id := str(pages[i])
 		var hint := "%d / %d" % [_got(),slots.size()] if id == "wilderness" else ""
-		_tabs.append(Kit.row(self,lp,y,k,id,_tab_t[i],30.0,15.0,hint,16.0,a))
+		_tabs.append(Kit.row(self,lp,y,k,id.capitalize(),_tab_t[i],30.0,15.0,hint,16.0,a))
 		y += 30.0*k
 	y += 14.0*k
 	Kit.hair(self,Vector2(left,y),right,k,Color(Kit.RULE_SOFT,Kit.RULE_SOFT.a*a))
 	y += 18.0*k
 	if on_slots(): _draw_detail(left,right,y,r.end.y,k,a)
-	else: _draw_pilot_left(left,right,y,k,a)
+	else: _draw_pilot_left(left,right,y,r.end.y,k,a)
 
 ## What the cursor is on, from `y` down the left page.
 func _draw_detail(left: float, right: float, y: float, foot: float, k: float, a: float) -> void:
@@ -429,7 +439,7 @@ func _draw_detail(left: float, right: float, y: float, foot: float, k: float, a:
 	Kit.hair(self,Vector2(left,by+46.0*k),right,k,Color(Kit.TRACK,Kit.TRACK.a*a),2.0)
 	Kit.hair(self,Vector2(left,by+46.0*k),left+(right-left)*float(got)/maxf(slots.size(),1.0),k,Color(Kit.INK,a),2.0)
 
-func _draw_pilot_left(left: float, right: float, y: float, k: float, a: float) -> void:
+func _draw_pilot_left(left: float, right: float, y: float, foot: float, k: float, a: float) -> void:
 	var book: PilotBook = game.book
 	var half := (right-left)*0.5
 	var large: Dictionary = _pilot.large
@@ -439,6 +449,11 @@ func _draw_pilot_left(left: float, right: float, y: float, k: float, a: float) -
 	Book.stat(self,Vector2(left+half,y+46.0*k),k,"Flown",str(large.get("metres","0 m")),a)
 	y += 108.0*k
 	var worn: Array = _pilot.worn
+	if Kit.look() == Kit.ILLUSTRATED:
+		var room := foot-y-(56+22*worn.size())*k
+		var wide := minf(right-left,room*2.0)
+		if wide > 110*k:
+			Book.sketch(self,Book.COAST,Vector2((left+right)*0.5,foot-26*k-wide*0.25),wide,a)
 	if worn.is_empty(): return
 	Kit.text(self,Kit.MED,"WORN",Vector2(left,y),9.5,k,0.2,Kit.DIM,0.0,a)
 	y += 20.0*k

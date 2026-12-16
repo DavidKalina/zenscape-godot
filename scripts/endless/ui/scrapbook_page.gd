@@ -8,6 +8,7 @@ extends "res://scripts/endless/ui/menu_base.gd"
 
 signal closed
 
+const Art = preload("res://scripts/endless/ui/book_kit.gd")
 const PER_PAGE := 7
 
 var book: Scrapbook
@@ -19,6 +20,7 @@ var _tex := {}
 func _init() -> void:
 	super()
 	name = "ScrapbookPage"
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 func setup(game: Node) -> void:
 	host = game
@@ -79,7 +81,10 @@ func _draw() -> void:
 	var slip := Rect2(72.0*s-arrival.x*s,150.0*s,380.0*s,(8.0+30.0+24.0+rows_height(30.0)+12.0)*s)
 	Kit.slip(self,slip,s,a)
 	var y := slip.position.y+8.0*s
+	var illustrated := Kit.look() == Kit.ILLUSTRATED
 	Kit.head(self,slip,y,s,"Scrapbook",30.0,0.0,38.0,a)
+	if illustrated:
+		Art.tape(self,Vector2(slip.get_center().x,slip.position.y),s*0.9,-0.03,a)
 	y += 30.0*s
 	var hint := "No photos yet." if _all.is_empty() else ("%d photos" % _all.size() if _all.size() > PER_PAGE else "%d photo%s" % [_all.size(),"" if _all.size() == 1 else "s"])
 	if _all.size() > PER_PAGE: hint += "  ·  page %d of %d" % [_at/PER_PAGE+1,(_all.size()+PER_PAGE-1)/PER_PAGE]
@@ -88,7 +93,7 @@ func _draw() -> void:
 	draw_rows(slip,y,s,30.0,15.0,42.0,a)
 	for i in _shown.size():
 		if i >= _rects.size(): break
-		Kit.text(self,Kit.MED,str(_shown[i].stunt),Vector2(slip.end.x-24.0*s,_rects[i].get_center().y),12.0,s,0.06,Kit.CREAM if i == sel else Kit.LAND,1.0,a*0.85)
+		Kit.text(self,Kit.MED,str(_shown[i].stunt),Vector2(slip.end.x-24.0*s,_rects[i].get_center().y),12.0,s,0.06,Kit.CREAM if i == sel and not illustrated else Kit.LAND,1.0,a*0.85)
 	if sel < _shown.size(): _draw_print(_shown[sel],slip,s,a)
 	var footer := [P_SELECT]
 	if _all.size() > PER_PAGE: footer.append(["Left Right","LB RB","page"])
@@ -106,8 +111,11 @@ func _draw_print(e: Dictionary, slip: Rect2, s: float, a: float) -> void:
 	var centre := paper.get_center()
 	draw_set_transform(centre,deg_to_rad(1.4),Vector2.ONE)
 	var r := Rect2(-paper.size*0.5,paper.size)
-	draw_rect(Rect2(r.position+Vector2(5.0,7.0)*s,r.size),Color(Kit.NIGHT,0.18*a))
-	draw_rect(r,Color(Kit.PAPER,a))
+	if Kit.look() == Kit.ILLUSTRATED:
+		Art.print_stock(self,r,s,a)
+	else:
+		draw_rect(Rect2(r.position+Vector2(5.0,7.0)*s,r.size),Color(Kit.NIGHT,0.18*a))
+		draw_rect(r,Color(Kit.PAPER,a))
 	var photo := Rect2(r.position+Vector2(border,border),Vector2(pw,ph))
 	var tex := _texture(e)
 	if tex != null:
@@ -116,8 +124,15 @@ func _draw_print(e: Dictionary, slip: Rect2, s: float, a: float) -> void:
 		draw_rect(photo,Color(Kit.PALE,a))
 		Kit.text(self,Kit.MED,"This photo is missing.",photo.get_center(),14.0,s,0.06,Kit.DIM,0.5,a)
 	draw_rect(photo,Color(Kit.INK,0.25*a),false,1.0)
+	if Kit.look() == Kit.ILLUSTRATED:
+		Art.tape(self,Vector2(r.position.x+58*s,r.position.y),s*1.13,-0.11,a)
+		Art.tape(self,Vector2(r.end.x-57*s,r.position.y),s*1.07,0.04,a)
 	var y := photo.end.y+26.0*s
-	Kit.text(self,Kit.NUM,str(e.who),Vector2(photo.position.x+2.0*s,y),18.0,s,0.02,Kit.INK,0.0,a)
+	var x := photo.position.x+2*s
+	if Kit.look() == Kit.ILLUSTRATED:
+		Art.sketch(self,Art.CAMERA,Vector2(x+28*s,y),59*s,a)
+		x += 65*s
+	Kit.text(self,Kit.NUM,str(e.who),Vector2(x,y),18.0,s,0.02,Kit.INK,0.0,a)
 	var when := int(e.get("when",0))
 	var stunt := str(e.stunt)
 	if when > 0: stunt += "  ·  "+Time.get_date_string_from_unix_time(when)

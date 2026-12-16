@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2688" height="384" viewBox="0 0 896 128">
+<g stroke="#202936" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+  <!-- The north rose. -->
+  <g transform="translate(64 66)">
+    <path d="M-34-31L33 33M34-30L-33 33" fill="none" stroke="#fff3d5" stroke-width="8"/>
+    <circle r="48" cy="1" fill="#202936" stroke="#fff3d5" stroke-width="5"/>
+    <circle r="46" fill="#ffd077"/>
+    <circle r="38" fill="#fff3d5"/>
+    <path d="M-30 31L-6-6L31-31L7 7Z M-31-31L6-6L31 31L-6 6Z" fill="#226573"/>
+    <path d="M-56 0L-12-11L0-56L11-12L56 0L12 11L0 54L-11 12Z" fill="#fff3d5"/>
+    <path d="M-54 0L0 0L-12 10Z M0 54L0 0L10 11Z M0 0L54 0L11-10Z" fill="#226573" stroke-width="1.5"/>
+    <path d="M0-57L11-10L0 0L-12-11Z" fill="#e65332"/>
+    <path d="M-7-12L-1-41L-1-6Z" fill="#ffb435" stroke="none"/>
+    <circle r="10" fill="#ffb435"/>
+    <circle r="3" fill="#202936"/>
+    <path d="M-21-42L-18-36 M19 36L22 42 M-42 20L-36 17 M42-19L36-16 M-41-20L-36-17 M41 20L36 17 M20-42L17-36 M-20 42L-17 36" stroke-width="2.6"/>
+  </g>
+  <!-- The pilot, from directly above. -->
+  <g transform="translate(128)" stroke-width="6">
+    <path d="M44 92L8 89Q1 85 2 60L4 38Q6 31 37 30L40 17L55 16L64 3L73 16L91 16L95 30Q123 31 124 37L126 80Q125 90 90 91L99 114L68 117L64 124L58 117L27 114Z" fill="#fff3d5" stroke="#fff3d5"/>
+    <path d="M52 92Q35 94 33 108L95 108Q93 94 76 92" fill="#e65332"/>
+    <path d="M53 31Q55 15 64 12Q73 13 76 31L69 91L64 114L58 91Z" fill="#ffb435"/>
+    <path d="M13 40Q64 33 115 39Q121 42 119 70L78 72L64 61L49 72L9 69Q7 41 13 40Z" fill="#e65332"/>
+    <path d="M27 42L27 67 M101 42L101 67" stroke="#fff3d5" stroke-width="9"/>
+    <path d="M56 42L71 42L68 53L58 53Z" fill="#202936" stroke="none"/>
+  </g>
+  <!-- A flight over the coast, with the propeller catching the sun. -->
+  <g transform="translate(256)" fill="none" stroke-width="2.8">
+    <circle cx="166" cy="58" r="42" stroke="none" fill="#ffb435"/>
+    <path d="M41 68Q67 52 88 63Q101 46 128 58Q142 60 144 76L207 55L239 66L212 105L50 105Z" fill="#8bcfc4" stroke="none"/>
+    <path d="M37 94Q58 81 81 86Q83 74 94 77Q95 65 111 67L128 67L143 83Q167 77 198 77L215 91L224 105L24 104Z" fill="#438890" stroke="none"/>
+    <path d="M9 106Q16 97 33 98L48 78Q63 81 67 93L78 99L91 99L98 106Z M138 105Q143 100 162 99L169 89L172 69L194 62L211 64L229 75L235 101L246 106Z" fill="#226573"/>
+    <path d="M22 101L47 80L40 94L34 94L31 101M167 99L175 75L185 70L181 86L177 86L174 99M202 68L196 86L197 96L191 100L191 79Z" fill="#fff3d5" stroke="none"/>
+    <path d="M171 73L175 63L198 58L220 64L231 75L204 68L190 72Z" fill="#99b852"/>
+    <path d="M13 106L240 106 M39 113L85 113M92 113L158 113M176 112L186 112M201 113L215 113M117 119L161 119" stroke="#226573"/>
+    <path d="M16 62Q23 56 31 51C94 8 89 96 52 66C32 48 72 29 111 52" stroke="#226573" stroke-dasharray="5 7" stroke-width="2.5"/>
+    <path d="M196 15Q201 13 206 21Q209 13 220 12M218 33Q221 32 225 37Q227 32 234 31M55 15Q63 11 68 20Q70 14 79 13"/>
+    <path d="M74 78L104 75M64 84L84 83M125 90L165 88M139 95L152 95" stroke="#fff3d5"/>
+    <g transform="rotate(-14 137 47)">
+      <path d="M118 61Q124 76 131 71L137 60M155 65L159 74L163 75L169 64"/>
+      <circle cx="130" cy="72" r="5" fill="#202936"/><circle cx="160" cy="76" r="6" fill="#202936"/>
+      <path d="M116 42L102 25Q96 19 93 24L94 46L83 48Q76 53 86 55L118 56" fill="#e65332"/>
+      <path d="M94 34L103 34" stroke="#fff3d5" stroke-width="5"/>
+      <path d="M132 43C130 26 146 28 142 46M151 42L155 32L159 48" fill="#202936"/>
+      <path d="M92 45L131 41Q136 48 148 45L150 40Q157 38 166 40Q175 49 167 65Q129 63 92 51Z" fill="#e65332"/>
+      <path d="M100 46L119 45L125 55L118 54L114 48Z M153 42L160 41L159 61L151 60Z" fill="#fff3d5" stroke="none"/>
+      <path d="M151 41L144 21M131 40L121 20M119 59L109 24M186 55L193 23M192 23L154 57M110 57L125 23"/>
+      <path d="M109 56Q106 56 108 62L188 66Q197 61 189 56L156 54Z" fill="#ffb435"/>
+      <path d="M100 18Q97 23 105 25L199 25Q213 17 202 16L129 13Z" fill="#e65332"/>
+      <path d="M119 17L125 22M181 18L186 22" stroke="#fff3d5" stroke-width="5"/>
+      <ellipse cx="167" cy="52" rx="9" ry="13" fill="#202936"/>
+      <ellipse cx="170" cy="52" rx="7" ry="11" fill="#ffb435"/>
+      <path d="M172 51Q168 39 174 31Q178 27 174 52Q178 69 170 72Q167 62 172 51Z" fill="#202936" stroke-width="1"/>
+      <circle cx="173" cy="52" r="4" fill="#fff3d5"/>
+      <path d="M182 35Q188 41 187 52M186 62L184 68" stroke="#fff3d5" stroke-width="2.5"/>
+    </g>
+  </g>
+  <!-- A folding viewfinder and its roll of film. -->
+  <g transform="translate(512)" fill="#ffb435" stroke-width="3.8">
+    <path d="M151 73Q177 60 185 86L176 90L168 109Q154 84 144 108Q118 122 109 95Z" fill="#226573"/>
+    <path d="M120 78Q168 54 185 86M135 109Q164 78 174 100" fill="none" stroke="#fff3d5" stroke-width="3" stroke-dasharray="4 5"/>
+    <g transform="rotate(9 124 73)">
+      <path d="M122 54L152 54L151 101Q138 113 119 102Z"/>
+      <ellipse cx="136" cy="53" rx="17" ry="5" fill="#226573"/>
+      <path d="M130 49L130 42Q136 40 143 42L143 49Z" fill="#e65332"/>
+      <path d="M123 73L150 73L150 87L124 88Z" fill="#e65332"/>
+    </g>
+    <g transform="rotate(-10 80 63)">
+      <path d="M46 37Q27 30 15 48Q0 80 31 99L43 96" fill="none" stroke-width="7"/>
+      <path d="M44 37L44 29L64 29L65 39M101 37L101 29L116 29L116 42" fill="#e65332"/>
+      <path d="M30 46Q30 36 39 36L68 36L74 24L99 24L103 37L119 38Q126 37 126 49L126 90Q126 98 117 98L40 98Q31 99 31 92Z" fill="#ffce75"/>
+      <path d="M33 50Q60 46 125 50L125 83L31 84Z" fill="#e65332"/>
+      <path d="M42 55L49 55L47 79L41 79Z" fill="#fff3d5" stroke="none"/>
+      <path d="M83 31L93 31L93 39L83 39Z" fill="#fff3d5"/>
+      <circle cx="85" cy="70" r="31" fill="#fff3d5"/>
+      <circle cx="85" cy="70" r="23" fill="#226573" stroke-width="5"/>
+      <circle cx="85" cy="70" r="12" fill="#202936"/>
+      <circle cx="77" cy="62" r="7" fill="#fff3d5" stroke="none"/>
+      <path d="M95 82Q102 76 101 68" stroke="#8bcfc4" fill="none" stroke-width="3"/>
+    </g>
+    <path d="M39 25L34 10M27 30L12 25M49 20L54 7" fill="none" stroke="#e65332" stroke-width="5"/>
+  </g>
+  <!-- Woodcut breakers and gulls, for the chart's open water. -->
+  <g transform="translate(704)" fill="none" stroke="#fff3d5" stroke-width="4">
+    <path d="M8 31Q25 22 42 33Q59 43 75 32Q93 22 110 32Q127 44 144 32Q160 22 183 32M31 44Q48 56 64 47M131 51Q144 50 157 44M71 17Q90 7 111 15"/>
+  </g>
+  <!-- A sea arch, a ridge and a little keep. -->
+  <g transform="translate(704 64)" stroke-width="4">
+    <path d="M3 52L7 27L22 14L39 11L54 20L61 51L44 52L40 35L30 30L23 36L20 52Z" fill="#f2b158"/>
+    <path d="M7 47L11 30L23 20L15 33L14 47M41 32L51 27L56 48L46 47Z" fill="#fff3d5" stroke="none"/>
+    <path d="M4 29L19 12L39 8L53 15L57 22L43 21L31 25L21 23Z" fill="#8ab459"/>
+    <path d="M5 55L23 54M43 55L58 55M25 60L39 60" stroke="#226573"/>
+  </g>
+  <g transform="translate(768 64)" stroke-width="4">
+    <path d="M4 52L18 22L25 28L37 8L60 51Z" fill="#226573"/>
+    <path d="M36 13L50 41L34 31L24 37Z" fill="#fff3d5" stroke="none"/>
+    <path d="M9 48L17 31L20 36L16 47Z" fill="#ffb435" stroke="none"/>
+  </g>
+  <g transform="translate(832 64)" stroke-width="4">
+    <path d="M11 53L14 27L9 20L9 9L20 9L20 15L28 15L28 7L38 7L38 15L46 15L46 9L56 9L56 20L50 26L53 53Z" fill="#ffb435"/>
+    <path d="M25 52L25 40Q31 29 39 40L39 52Z" fill="#202936"/>
+    <path d="M15 27L46 27M6 54L58 54"/>
+    <path d="M20 32L19 48M14 19L32 19" stroke="#fff3d5"/>
+  </g>
+</g>
+</svg>

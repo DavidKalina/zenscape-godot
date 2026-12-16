@@ -209,6 +209,8 @@ func _draw() -> void:
 	var x := size.x-RIGHT*k-w+arrive.x*s+(1.0-_a)*Kit.SLIP_CUT*s
 	var r := Rect2(roundf(x),roundf(maxf((size.y-h)*MIDDLE,TOP_MOST*k*0.5)),w,h)
 	Kit.slip(self,r,s,a)
+	if Kit.look() == Kit.ILLUSTRATED:
+		Book.tape(self,Vector2(r.get_center().x,r.position.y-2*s),s*0.91,-0.07,a)
 	var y := r.position.y
 	for i in _parts.size():
 		var p: Dictionary = _parts[i]
@@ -274,7 +276,11 @@ func _part(p: Dictionary, r: Rect2, y: float, k: float, a: float) -> void:
 		"row":
 			var x := left
 			if bool(p.get("tick",false)):
-				Kit.slant(self,Rect2(left+1.0*k,cy-6.0*k,3.5*k,12.0*k),Color(Kit.TICK,a))
+				if Kit.look() == Kit.ILLUSTRATED:
+					var at := Vector2(left+3*k,cy)
+					draw_polyline(PackedVector2Array([at+Vector2(-4,0)*k,at+Vector2(-1,3)*k,at+Vector2(5,-4)*k]),Color(Kit.TEAL,a),maxf(1.5*k,1.0),true)
+				else:
+					Kit.slant(self,Rect2(left+1.0*k,cy-6.0*k,3.5*k,12.0*k),Color(Kit.TICK,a))
 				x += 12.0*k
 			var vw := Kit.text(self,Kit.NUM,str(p.value),Vector2(right,cy),14.5,k,0.0,Kit.INK,1.0,a)
 			_fit(str(p.label).to_upper(),Vector2(x,cy),12.0,k,0.1,Kit.LAND,right-vw-10.0*k-x,a)

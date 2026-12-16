@@ -47,6 +47,7 @@ const BridgeSite = preload("res://scripts/endless/bridge_site.gd")
 const WildPlaced = preload("res://scripts/endless/world/wilderness/placed.gd")
 const Glyphs = preload("res://scripts/endless/near_glyphs.gd")
 const Book = preload("res://scripts/endless/ui/book_kit.gd")
+const Menu = preload("res://scripts/endless/ui/menu_base.gd")
 const LaunchArgs = preload("res://scripts/launch_args.gd")
 
 ## The sheet, mock px (the 1280x800 frame), and the map's frame inside it.
@@ -525,12 +526,16 @@ func _draw() -> void:
 	var r := _sheet()
 	Kit.slip(self,r,k,a)
 	Kit.head(self,r,r.position.y+8.0*k,k,"Map",30.0,0.0,Kit.VALUE_PAD+150.0,a)
-	var where := "Stunt Park" if _park else ("Wilderness" if _land else ("Nahanni" if survey else "Uncharted"))
+	var where := Menu.GAME_NAME if _park else ("Wilderness" if _land else ("Nahanni" if survey else "Uncharted"))
 	Kit.text(self,Kit.MED,where.to_upper(),Vector2(r.end.x-Kit.VALUE_PAD*k-10.0*k,r.position.y+23.0*k),10.5,k,0.2,Kit.DIM,1.0,a)
 	# The frame: a fine double rule round the map, as a printed sheet's.
 	var f := _frame()
 	draw_rect(f.grow(4.0*k),Color(Kit.INK,0.55*a),false,maxf(roundf(1.0*k),1.0))
 	draw_rect(f.grow(1.0*k),Color(Kit.INK,0.25*a),false,1.0)
+	if Kit.look() == Kit.ILLUSTRATED:
+		Book.tape(self,Vector2(f.position.x+125*k,r.position.y),k*0.85,-0.12,a)
+		if not _guide:
+			Book.tape(self,Vector2(f.end.x-146*k,r.end.y+k),k*0.9,-0.08,a)
 	_view.modulate.a = a
 	if _guide: Invitations.guide(self,Vector2(f.end.x+24*k,f.position.y),plane_at(),k,a,_request,_prints)
 	Kit.prompts(self,Kit.pick(SURVEY_FOOT if survey else (PARK_FOOT if _guide else FOOT)),size-Vector2(28.0,50.0)*k,k,true,false,a)
@@ -548,6 +553,13 @@ func _draw_sheet() -> void:
 		if _survey_tex != null: v.draw_texture_rect(_survey_tex,Rect2(tl,br-tl),false)
 		if show_open and _open_tex != null: v.draw_texture_rect(_open_tex,Rect2(tl,br-tl),false)
 	_draw_grid(v,k)
+	if _park and Kit.look() == Kit.ILLUSTRATED:
+		# Sparse waves on the unprinted margins only, outside the chart.
+		for side in [Rect2(0,0,tl.x,v.size.y),Rect2(br.x,0,v.size.x-br.x,v.size.y)]:
+			if side.size.x < 100*k: continue
+			for i in 3:
+				var pos := Vector2(side.position.x+side.size.x*(0.4+0.2*(i%2)),v.size.y*(0.2+0.29*i))
+				Book.sketch(v,Book.WAVES,pos,(66-9*i)*k,0.26)
 	if _land:
 		for p: Dictionary in _places:
 			if p.has("line"): _draw_line(v,p.line,k)
@@ -568,8 +580,8 @@ func _draw_sheet() -> void:
 	_draw_start(v,to_screen(_start()),k)
 	_draw_places(v,k)
 	if survey: _draw_pins(v,k)
-	_draw_plane(v,k)
 	_draw_furniture(v,k)
+	_draw_plane(v,k)
 	if survey: _draw_cursor(v,k)
 
 ## This world's pins: a numbered disc on a short stem, its foot on the spot.
@@ -673,6 +685,7 @@ func _draw_places(v: Control, k: float) -> void:
 		for f: Dictionary in _finds: taken.append(_mark_rect(to_screen(f.at),FIND_D,k))
 		taken.append(_mark_rect(to_screen(_start()),START_D,k))
 	var order := _places.duplicate()
+	if Kit.look() == Kit.ILLUSTRATED: taken.append(Rect2(v.size.x-74*k,0,74*k,84*k))
 	# The Peak's name first, then the rest by kind.
 	order.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return _rank(p) < _rank(q))
 	for p: Dictionary in order:
@@ -777,6 +790,9 @@ func _mark(v: Control, id: String, at: Vector2, d: float, k: float, rim: Color) 
 	var w := RIM*k
 	v.draw_circle(at+Vector2(0.0,1.4*k),r+w+0.6*k,Color(Kit.NIGHT,0.3),true,-1.0,true)
 	v.draw_circle(at,r+w,rim,true,-1.0,true)
+	if _park and Kit.look() == Kit.ILLUSTRATED and Book.ISLES.has(id) and rim == MARK_RIM:
+		Book.sketch(v,Book.ISLES[id],at,d*k)
+		return
 	v.draw_circle(at,r,Kit.INK,true,-1.0,true)
 	Book.glyph(v,id,"icon",at,d*GLYPH_IN*k)
 
@@ -845,9 +861,13 @@ func _arrow(v: Control, at: Vector2, way: Vector2, k: float, sc: float) -> void:
 	v.draw_colored_polygon(pts,Color(Kit.TICK,1.0))
 	v.draw_polyline(pts+PackedVector2Array([pts[0]]),Color(Kit.INK,0.9),maxf(1.0*k,1.0),true)
 
-## The plane: the dart glyph (nose up, the tick's colour) turned to
-## `way`, cut out of the land by an ink line and a paper rim round it.
+## Turn the biplane, or the original dart, nose-first toward `way`.
 func _plane_mark(v: Control, at: Vector2, way: Vector2, k: float, sc: float) -> void:
+	if Kit.look() == Kit.ILLUSTRATED:
+		v.draw_set_transform(at,atan2(way.x,-way.y))
+		Book.sketch(v,Book.PLANE,Vector2.ZERO,PLANE_D*k*sc)
+		v.draw_set_transform(Vector2.ZERO)
+		return
 	var px := maxf(roundf(PLANE_D*k*sc),6.0)
 	var body := Glyphs.texture("dart","icon",px)
 	var cut := Glyphs.texture("dart","shadow",px)
@@ -869,12 +889,23 @@ func _plane_mark(v: Control, at: Vector2, way: Vector2, k: float, sc: float) -> 
 
 ## The north mark and the scale bar.
 func _draw_furniture(v: Control, k: float) -> void:
+	if Kit.look() == Kit.ILLUSTRATED:
+		var at := Vector2(v.size.x-41*k,50*k)
+		Book.sketch(v,Book.ROSE,at,58*k)
+		_label(v,Kit.SERIF,"N",at-Vector2(Kit.text_w(Kit.SERIF,"N",15,k)*0.5,34*k),15,k,0,Kit.INK)
+	else:
+		_draw_north(v,k)
+	_draw_scale(v,k)
+
+func _draw_north(v: Control, k: float) -> void:
 	# North: an arrow and N, top right.
 	var n := Vector2(v.size.x-26.0*k,30.0*k)
 	v.draw_circle(n+Vector2(0,4.0)*k,17.0*k,Color("efe8d4",0.8))
 	v.draw_colored_polygon(PackedVector2Array([n+Vector2(0,-14)*k,n+Vector2(5,4)*k,n+Vector2(0,0)*k]),Color(Kit.INK,0.85))
 	v.draw_colored_polygon(PackedVector2Array([n+Vector2(0,-14)*k,n+Vector2(0,0)*k,n+Vector2(-5,4)*k]),Color(Kit.INK,0.3))
 	_label(v,Kit.SERIF,"N",n+Vector2(-Kit.text_w(Kit.SERIF,"N",13.0,k)*0.5,14.0*k),13.0,k,0.0,Kit.INK)
+
+func _draw_scale(v: Control, k: float) -> void:
 	# The scale: the round length nearest a fifth of the frame.
 	var want := v.size.x*0.16/zoom
 	var span := 100.0

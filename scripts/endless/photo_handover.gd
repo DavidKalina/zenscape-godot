@@ -1,11 +1,12 @@
 extends Control
 ## A person hands the player their photo (docs/design/stunt-park/spec-three-people.md):
-## a print, tilted a little, slides up at the left of the screen over the
+## a print, tilted a little, slides in at the top left over the
 ## flight, holds HOLD s with who took it and the stunt under it, then slides
 ## away. Takes no input and pauses nothing. `show_photo` while one is up
 ## replaces it.
 
 const Kit = preload("res://scripts/endless/ui/ui_kit.gd")
+const Art = preload("res://scripts/endless/ui/book_kit.gd")
 
 signal finished
 
@@ -13,11 +14,13 @@ const IN := 0.45
 const HOLD := 6.5
 const OUT := 0.4
 ## The print's photo width, mock px (Kit.FRAME), and its paper border.
-const PHOTO_W := 430.0
-const BORDER := 9.0
-const CAPTION := 46.0
-const REWARD := 48.0
-const TILT := -3.2
+const PHOTO_W := 300.0
+const BORDER := 6.0
+const CAPTION := 27.0
+const REWARD := 29.0
+const TILT := -1.8
+const TOP := 88.0
+const BOTTOM := 0.39
 
 var _tex: ImageTexture
 var _who := ""
@@ -70,38 +73,43 @@ func _draw() -> void:
 	var leave := clampf((_t-IN-HOLD)/OUT,0.0,1.0)
 	leave = leave*leave
 	var a := minf(clampf(_t/(IN*0.6),0.0,1.0),1.0-leave)
-	var pw := PHOTO_W*s
-	var ph := pw*float(_tex.get_height())/float(_tex.get_width())
+	# Leave the HUD's top lines and the live streak below the print clear.
+	# Fit the image, tilted corners, shadow and optional paint strip together.
+	var ratio := float(_tex.get_height())/float(_tex.get_width())
 	var extra := 0.0 if _skin.is_empty() else REWARD
-	var paper := Vector2(pw+2.0*BORDER*s,ph+(BORDER+CAPTION+extra)*s)
-	# On the left: the landing card takes the right as the plane stops.
-	var rest := Vector2(paper.x*0.5+64.0*s,size.y*0.45)
-	var centre := rest+Vector2(0.0,(1.0-arrive)*90.0*s)-Vector2(leave*(paper.x+90.0*s),0.0)
-	var tilt := deg_to_rad(TILT+(1.0-arrive)*4.0)
+	var trim := (BORDER+CAPTION+extra)*s
+	var tilt := deg_to_rad(TILT)
+	var slope := absf(sin(tilt))
+	var room := size.y*BOTTOM-(TOP+9.0+2*BORDER*slope)*s-trim
+	var pw := minf(PHOTO_W*s,room/(ratio+slope))
+	var ph := pw*ratio
+	var paper := Vector2(pw+2.0*BORDER*s,ph+trim)
+	var rest := paper*0.5+Vector2(30,TOP)*s+Vector2(0,paper.x*slope*0.5)
+	var centre := rest-Vector2((1.0-arrive)*80.0*s+leave*(paper.x+60.0*s),0.0)
 	draw_set_transform(centre,tilt,Vector2.ONE)
 	var r := Rect2(-paper*0.5,paper)
-	# A soft shadow, the paper, the photo.
-	for i in 3:
-		var grow := (3.0+float(i)*3.0)*s
-		draw_rect(Rect2(r.position+Vector2(4.0,6.0)*s-Vector2.ONE*grow*0.5,r.size+Vector2.ONE*grow),Color(Kit.NIGHT,0.10*a))
-	draw_rect(r,Color(Kit.PAPER,a))
+	if Kit.look() == Kit.ILLUSTRATED: Art.print_stock(self,r,s,a)
+	else: draw_rect(r,Color(Kit.PAPER,a))
 	var photo := Rect2(r.position+Vector2(BORDER,BORDER)*s,Vector2(pw,ph))
 	draw_texture_rect(_tex,photo,false,Color(1,1,1,a))
 	draw_rect(photo,Color(Kit.INK,0.25*a),false,1.0)
-	var y := photo.end.y+CAPTION*0.42*s
-	Kit.text(self,Kit.NUM,_who,Vector2(photo.position.x+2.0*s,y),17.0,s,0.02,Kit.INK,0.0,a)
-	var room := photo.size.x-24.0*s-Kit.text_w(Kit.NUM,_who,17.0,s,0.02)
-	var px := 14.0
-	while px > 8 and Kit.text_w(Kit.MED,_stunt,px,s,0.06) > room: px -= 1.0
-	Kit.text(self,Kit.MED,_stunt,Vector2(photo.end.x-2.0*s,y),px,s,0.06,Kit.DIM,1.0,a)
+	if Kit.look() == Kit.ILLUSTRATED:
+		Art.tape(self,Vector2(0,r.position.y+2*s),s*0.73,0.05,a)
+	var y := photo.end.y+CAPTION*0.46*s
+	_caption(_who,_stunt,photo.position.x,photo.end.x,y,s,a,Kit.INK,Kit.DIM)
 	if not _skin.is_empty():
-		var band := Rect2(photo.position.x,photo.end.y+(CAPTION-BORDER)*s,pw,REWARD*s)
-		draw_rect(band,Color(Kit.INK,a))
-		var x := band.position.x+12.0*s
+		var band := Rect2(photo.position.x,photo.end.y+CAPTION*s,pw,(REWARD-BORDER)*s)
+		draw_rect(band,Color("273b44",a))
+		var x := band.position.x+5*s
 		for part in ["body","trim","dark"]:
-			draw_rect(Rect2(x,band.position.y+12.0*s,9.0*s,24.0*s),Color(_skin.livery[part],a))
-			x += 9.0*s
-		var cy := band.get_center().y
-		Kit.text(self,Kit.NUM,"%s unlocked" % _skin.name,Vector2(x+10.0*s,cy),17.0,s,0.02,Kit.GOLD,0.0,a)
-		Kit.text(self,Kit.MED,"Hangar  /  Preset",Vector2(band.end.x-12.0*s,cy),14.0,s,0.04,Kit.CREAM,1.0,a)
+			draw_rect(Rect2(x,band.position.y+5*s,5*s,13*s),Color(_skin.livery[part],a))
+			x += 5*s
+		_caption("%s unlocked" % _skin.name,"Hangar / Preset",x+5*s,band.end.x-5*s,band.get_center().y,s,a,Kit.GOLD,Kit.CREAM)
 	draw_set_transform(Vector2.ZERO,0.0,Vector2.ONE)
+
+func _caption(left: String, right: String, x: float, end: float, y: float, k: float, a: float, ink: Color, dim: Color) -> void:
+	var px := 14.0
+	while px > 9 and Kit.text_w(Kit.NUM,left,px,k)+Kit.text_w(Kit.MED,right,px-1,k)+9*k > end-x:
+		px -= 0.5
+	Kit.text(self,Kit.NUM,left,Vector2(x,y),px,k,0,ink,0,a)
+	Kit.text(self,Kit.MED,right,Vector2(end,y),px-1,k,0,dim,1,a)
