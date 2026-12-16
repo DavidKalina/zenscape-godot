@@ -39,6 +39,8 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 // riffles, bars and fringe); the wind's fields, the edges and patches the CPU or the tufts
 // mirror (rock, sand, snow, the banks, endless_patch.gd) keep their own.
 // ZS_LAND_OLD (--land-paint=old): zs_noise (ep_noise where it stood in).
+// Linear slope and mineral data from tools/bake_river_shingle.py.
+uniform sampler2D river_shingle : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D zs_noise_tex : filter_linear, repeat_enable;
 #ifdef ZS_LAND_OLD
 #define ZS_EP_T ep_noise
@@ -1988,20 +1990,33 @@ void fragment() {
 			bank_c = mix(bank_c, shingle * (1.0 - 0.56 * damp), narrows_bar * 0.86);
 		}
 		if (shingle_reach > 0.0) {
-			// Old waterlines and overlapping streaks of limestone and slate.
-			float wet_rim = 1.0 - smoothstep(0.15, 3.0 + 4.5 * bank_noise, r_out);
-			float wash = zs_fade(vec2(p.x * 0.25, r_out + mid * 5.0), 5.6, fp);
-			float drift = clamp(0.5 + 0.8 * wide + 0.62 * mid + 0.48 * wash, 0.0, 1.0);
-			vec3 gravel = mix(vec3(0.21, 0.25, 0.303), vec3(0.51, 0.505, 0.486), drift);
-			gravel *= 1.0 + 0.30 * fine + 0.46 * zs_fade(p.zx + 3.7, 1.2, fp);
-			gravel *= 1.0 + 0.81 * stones - 0.58 * cobbles;
-			if (fp < 0.32 && r_out > -1.0) {
-				float detail = 1.0 - smoothstep(0.05, 0.32, fp);
-				float e = max(0.024, fp * 0.7);
-				float relief = zs_bank_clods(p * 0.73);
-				vec2 tilt = vec2(zs_bank_clods((p + vec3(e, 0.0, 0.0)) * 0.73), zs_bank_clods((p + vec3(0.0, 0.0, e)) * 0.73)) - relief;
-				bank_tilt = mix(bank_tilt, tilt * (0.061 / e), detail * shingle_reach);
-				gravel *= 1.0 + (relief - 0.4) * 0.64 * detail;
+			// Gravel sorted into broad fans and finer seams by successive floods.
+			// Bend the old deposits along the valley and the newest with the bank.
+			vec2 bar_axis = mat2(vec2(0.84,0.543),vec2(-0.543,0.84)) * p.xz;
+			bar_axis.y += 38.0*wide + 9.0*mid + 1.5*fine;
+			float fan = zs_fade(bar_axis * vec2(0.24,1.0), 12.4, fp);
+			float seam = zs_fade(vec2(bar_axis.x*0.25, bar_axis.y + 3.0*fan), 3.7, fp);
+			float run = zs_fade(vec2(bar_axis.x*0.29, r_out + 5.5*mid + 1.3*fine), 5.3, fp);
+			float grit = zs_fade(p.xz+2.5, 1.15, fp);
+			float sort_key = fan + 0.48*seam + 0.43*mid + 0.37*run;
+			float coarse = smoothstep(-0.24,0.21,sort_key+0.27*grit);
+			float wet_rim = 1.0 - smoothstep(0.0, 2.8 + 5.5*bank_noise, r_out + 1.3*fine + 0.9*grit);
+			vec3 gravel = mix(vec3(0.50,0.50,0.515),vec3(0.228,0.251,0.295),coarse);
+			float ochre = smoothstep(0.10,0.42,wide + 0.45*seam - 0.24*run);
+			gravel *= mix(vec3(0.94,0.99,1.09),vec3(1.18,1.02,0.83),ochre);
+			gravel *= 1.0 + 0.39*fine + 0.54*grit + 0.25*run + 0.26*seam;
+			// Two grades of worn stone. Rotate the second tile and its slopes
+			// together. Explicit gradients keep glancing views stable.
+			if (r_out > -1.5 && fp < 0.8) {
+				mat2 turn = mat2(vec2(0.6,0.8),vec2(-0.8,0.6));
+				vec4 chip = textureGrad(river_shingle, p.xz/3.15, dpx/3.15, dpy/3.15);
+				vec4 block = textureGrad(river_shingle, turn*p.xz/7.8, turn*dpx/7.8, turn*dpy/7.8);
+				float size_mix = smoothstep(-0.17,0.21,sort_key + 0.63*grit + 0.74*fine);
+				vec2 tilt = mix(chip.rg-0.5,transpose(turn)*(block.rg-0.5),size_mix);
+				vec2 mineral = mix(chip.ba,block.ba,size_mix) - vec2(0.441,0.522);
+				float detail = (1.0-smoothstep(0.18,0.8,fp))*smoothstep(-1.5,-0.25,r_out);
+				bank_tilt = mix(bank_tilt,tilt*1.44,shingle_reach*detail);
+				gravel *= 1.0 + detail*(1.96*mineral.x + vec3(0.38,0.03,-0.43)*mineral.y);
 			}
 			bank_c = mix(bank_c, gravel * (1.0 - 0.53 * wet_rim), shingle_reach);
 			damp = mix(damp, wet_rim, shingle_reach);

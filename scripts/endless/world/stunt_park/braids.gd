@@ -228,6 +228,53 @@ static func _stones(root: Node3D,field: RefCounted,rng: RandomNumberGenerator) -
 					poses.append(Transform3D(rot.scaled_local(scale),Vector3(a,y,b)))
 					tones.append(slate.lerp(pale,rng.randf()).lightened(0.16))
 		Bank._batch(root,"Gravel%d"%section,stone,poses,tones,310)
+	_cobbles(root,field,stone)
+
+# Exposed stone runs on gravel points. The fine shingle above fades near the
+# plane. These wider, half-buried clusters carry the silhouette from the air.
+static func _cobbles(root: Node3D, field: RefCounted, stone: Mesh) -> void:
+	var mesh: Mesh = stone.duplicate()
+	var material: ShaderMaterial = stone.surface_get_material(0).duplicate()
+	material.set_shader_parameter("detail_fade",Vector2(610,880))
+	mesh.surface_set_material(0,material)
+	var rng := RandomNumberGenerator.new()
+	var slate := Color("575667").srgb_to_linear()
+	var chalk := Color("cfc4ae").srgb_to_linear()
+	# Keep batches local. Trace short deposits tangent to the live channel
+	# rather than drawing a continuous ring around each bar.
+	for iz in 4:
+		for ix in 5:
+			var tile := ix+5*iz
+			rng.seed = 69831+tile
+			var poses: Array[Transform3D] = []
+			var tones: Array[Color] = []
+			var origin := Vector2(5360+ix*240,6150+iz*222)
+			for i in 37:
+				var p := origin+Vector2(rng.randf()*240,rng.randf()*222)
+				field.sample(p.x,p.y)
+				var d: float = field.last_river
+				if d < -0.8 or d > 22.0: continue
+				field.sample(p.x+1,p.y)
+				var dx: float = field.last_river-d
+				field.sample(p.x,p.y+1)
+				var normal := Vector2(dx,field.last_river-d).normalized()
+				if normal.is_zero_approx(): continue
+				var along := normal.orthogonal()
+				var size := rng.randf_range(0.64,1.68)
+				var length := rng.randf_range(4,18)
+				var tone := rng.randf_range(0.16,0.84)
+				for j in rng.randi_range(10,26):
+					var t := rng.randf_range(-1,1)
+					var q := p+along*(length*t)+normal*(2.8*t*t+rng.randfn()*size*1.7)
+					if absf(q.x-5920)<178 and absf(q.y-6630+0.68*(q.x-5900))<25: continue
+					var y: float = field.sample(q.x,q.y).x
+					if y < -39.8 or field.last_river < -1.7 or field.last_river > 24.0: continue
+					var r := size*lerpf(1.0,0.46,absf(t))*rng.randf_range(0.36,1.07)
+					var turn := Basis(Vector3.UP,rng.randf()*TAU)*Basis(Vector3.RIGHT,rng.randf_range(-0.36,0.36))
+					var axes := Vector3(r,r*rng.randf_range(0.46,0.95),r*rng.randf_range(0.73,1.36))
+					poses.append(Transform3D(turn.scaled_local(axes),Vector3(q.x,y-0.07*r,q.y)))
+					tones.append(slate.lerp(chalk,clampf(tone+rng.randfn()*0.27,0.0,1.0)))
+			Bank._batch(root,"Cobbles%d"%tile,mesh,poses,tones,1190)
 
 static func _mist(root: Node3D,field: RefCounted,rng: RandomNumberGenerator) -> void:
 	var mm := MultiMesh.new()

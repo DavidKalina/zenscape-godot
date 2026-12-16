@@ -34,6 +34,7 @@ func _init() -> void:
 	flora["scatter"] = 1.25
 	flora["scatter_lone"] = 0.54
 	paint.ground["upland_from_x"] = MAINLAND
+	paint.ground["river_shingle"] = load("res://assets/textures/river_shingle.png")
 	flora["grass_tall"] = 3.2
 	flora["grass"] = 1.25
 	flora["grass_silver"] = 0.6
