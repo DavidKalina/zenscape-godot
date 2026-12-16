@@ -4,6 +4,9 @@ set -eu
 cd "${0:A:h}"
 case "${1:-}" in
     crossing) shift; exec ./run-endless-flight.command --no-title --world=three_regions --seed=1 --bush-plane --at=-537,7800 --heading=0 --alt=48 "$@" ;;
+    ravine) shift; set -- --at=1100,3030 --alt=22 --heading=113 "$@" ;;
+    arch) shift; set -- --at=2130,5820 --alt=17 --heading=0 "$@" ;;
+    basin) shift; set -- --at=3210,3095 --alt=16 --heading=270 "$@" ;;
     keep) shift; set -- --at=1990,6960 --alt=49 --heading=90 "$@" ;;
     dive) shift; set -- --at=1460,1502 --alt=205 --heading=0 "$@" ;;
     skylight) shift; set -- --at=1440,1780 --alt=16 --heading=0 "$@" ;;

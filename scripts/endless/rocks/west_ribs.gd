@@ -5,7 +5,7 @@ const Cliff = preload("res://scripts/endless/rocks/jointed_cliff.gd")
 const Kit = preload("res://scripts/endless/rocks/coast_kit.gd")
 const West = preload("res://scripts/endless/world/stunt_park/western_isles.gd")
 
-const SITES := [Vector2(1620,4725),Vector2(1880,5020),Vector2(1580,5370),Vector2(1560,5680)]
+const SITES := [Vector2(1620,4725),Vector2(1880,5020),Vector2(1580,5370),Vector2(1390,3040)]
 
 static func bank(site: Vector2) -> Dictionary:
 	var land := West.new()

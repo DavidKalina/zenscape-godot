@@ -5,6 +5,9 @@ if /I "%~1"=="crossing" (
     exit /b
 )
 set "start="
+if /I "%~1"=="basin" set "start=--at=3210,3095 --alt=16 --heading=270"
+if /I "%~1"=="arch" set "start=--at=2130,5820 --alt=17 --heading=0"
+if /I "%~1"=="ravine" set "start=--at=1100,3030 --alt=22 --heading=113"
 if /I "%~1"=="keep" set "start=--at=1990,6960 --alt=49 --heading=90"
 if /I "%~1"=="dive" set "start=--at=1460,1502 --alt=205 --heading=0"
 if /I "%~1"=="skylight" set "start=--at=1440,1780 --alt=16 --heading=0"

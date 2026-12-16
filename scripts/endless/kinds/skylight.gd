@@ -20,9 +20,11 @@ static func build(site: Dictionary) -> Node3D:
 	cave.rng.seed = 6129
 	cave._vault(site)
 	cave._joints()
-	return cave._finish(site)
+	var root := cave.finish_rock(site)
+	cave._beam(root)
+	return root
 
-func _finish(site: Dictionary) -> Node3D:
+func finish_rock(site: Dictionary) -> Node3D:
 	var root := Node3D.new()
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -51,6 +53,10 @@ func _finish(site: Dictionary) -> Node3D:
 	body.collision_mask = 0
 	root.add_child(body)
 	root.set_meta("solid",{"g":BoxSolid.build(boxes),"reach":304.0})
+	_plant(root)
+	return root
+
+func _beam(root: Node3D) -> void:
 	var light := MeshInstance3D.new()
 	var volume := BoxMesh.new()
 	volume.size = Vector3(258,112,258)
@@ -65,8 +71,6 @@ func _finish(site: Dictionary) -> Node3D:
 	light.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(light)
-	_plant(root)
-	return root
 
 func _tri(a: Vector3,b: Vector3,c: Vector3,paint: Color) -> void:
 	var normal := (c-a).cross(b-a).normalized()

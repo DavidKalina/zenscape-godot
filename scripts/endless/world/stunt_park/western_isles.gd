@@ -120,13 +120,34 @@ func _spine(x: float,z: float,west: float,east: float,raw: float,altitude: float
 		# A brackish basin in the saddle immediately north of the Strand.
 		var c := Vector2(x-2650.0,z-3120.0)
 		var inlet := Vector2(c.x+0.42*c.y,c.y*1.56).length()-296.0+edge*0.85
-		var throat := absf(c.y+sin(c.x*0.013)*24.0)-31.0+fold*13.0
+		var throat := absf(c.y-9.0*sin(c.x*0.013))-100.0+fold*13.0
 		inlet = minf(inlet,maxf(throat,30.0-c.x))
 		var stack := 27.0-Vector2(c.x-38.0,(c.y-27.0)*1.45).length()+fine*4.5
 		if stack > 0.0: return Vector2(14.0*smoothstep(0.0,23.0,stack),0.4)
 		inlet = maxf(inlet,stack*1.7)
 		hollow = (1.0-smoothstep(0.0,216.0,inlet))*(1.0-smoothstep(3150.0,3290.0,x))
 		d = minf(d,inlet)
+	# The west cleft opens into the tidal basin. Flare both approaches,
+	# leaving two opposing noses of rock in the middle of the turn.
+	var gorge := INF
+	if z > 2730.0 and z < 3510.0 and x < 2630.0:
+		var bend := 82.0*sin((x-1300.0)*TAU/1080.0)
+		var mouth := 1.0-smoothstep(1260.0,1570.0,x)
+		var pool := smoothstep(2140.0,2540.0,x)
+		var axis := 3120.0+bend*(1.0-pool)
+		var width := 61.0+64.0*mouth+45.0*pool+9.0*cos((x-1810.0)*0.012)
+		gorge = absf(z-axis)-width+fold*10.0+fine*4.5
+		d = minf(d,gorge)
+
+	# A broad sound at the southern saddle. Unequal capes shelter the
+	# meadow, with a low notch beyond the freestanding arch.
+	var sound := INF
+	if z > 5100.0 and z < 6070.0:
+		var cape := sin((x-1800.0)*0.009)
+		var north := 5410.0+57.0*cape+edge*0.7-80.0*smoothstep(2390.0,2810.0,x)
+		var south := 5910.0+42.0*sin(x*0.013)+edge*0.5
+		sound = maxf(north-z,z-south)
+		d = minf(d,sound)
 	if d <= 0.0:
 		return Vector2(0.19*d+0.43*minf(0.0,d+30.0),0.0)
 
@@ -180,6 +201,15 @@ func _spine(x: float,z: float,west: float,east: float,raw: float,altitude: float
 	wall = lerpf(wall,46.0+fold*8.0,split*(1.0-across))
 	wall = lerpf(wall,31.0,strand*across)
 	wall = lerpf(wall,28.0+4.0*fold,cleft)
+	if gorge < 165.0:
+		var bluff := (1.0-smoothstep(32.0,165.0,gorge))*(1.0-smoothstep(2080.0,2410.0,x))
+		h += bluff*(25.0+14.0*broad+9.0*fold)
+		wall = lerpf(wall,16.0+4.0*fold,bluff)
+	if sound < 250.0:
+		var notch := (1.0-smoothstep(20.0,150.0,absf(x-2130.0+18.0*fold)))
+		notch *= 1.0-smoothstep(55.0,250.0,sound)
+		h = lerpf(h,9.0+fold*3.0+0.15*sound,notch)
+		wall = lerpf(wall,82.0,notch)
 	var rim := clampf(d/wall,0.0,1.0)
 	var meadow := smoothstep(0.58,1.0,rim)
 	# Successive slips expose shelves under the western cliff. Their
