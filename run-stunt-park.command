@@ -4,6 +4,7 @@ set -eu
 cd "${0:A:h}"
 light=(--hour=9.28 --sun-bearing=96 --cloud-cover=0.66 --cloud-clock=49 --key=1.04 --fill=1.04)
 case "${1:-}" in
+    braids|braids-land|braids-bar) light=(--hour=8.05 --sun-bearing=155 --cloud-cover=0.48 --cloud-clock=49 --key=1.10 --fill=1.03) ;;
     hidden|hidden-lawn|hidden-land) light=(--hour=8.32 --sun-bearing=246 --cloud-cover=0.43 --cloud-clock=49 --key=1.10 --fill=1.02) ;;
     falls|falls-low) light=(--hour=8.88 --sun-bearing=139 --cloud-cover=0.32 --cloud-clock=255 --key=1.03 --fill=1.10) ;;
     narrows) light=(--hour=10.4 --sun-bearing=261 --cloud-cover=0.56 --cloud-clock=49 --key=0.92 --fill=1.07) ;;
@@ -11,6 +12,9 @@ case "${1:-}" in
 esac
 case "${1:-}" in
     crossing) shift; exec ./run-endless-flight.command --no-title --world=three_regions --seed=1 --bush-plane --at=-537,7800 --heading=0 --alt=48 "$@" ;;
+    braids) shift; set -- --at=5400,6900 --alt=85 --heading=62 "$@" ;;
+    braids-land) shift; set -- --at=5800,6698 --alt=7 --heading=55.78 "$@" ;;
+    braids-bar) shift; set -- --start-parked --at=5825,6681 --heading=55.78 "$@" ;;
     pass) shift; set -- --at=4800,7090 --alt=49 --heading=71 "$@" ;;
     narrows) shift; set -- --at=7220,4723 --alt=15 --heading=75 "$@" ;;
     falls-low) shift; set -- --at=8459.914,3466.129 --alt=16 --heading=342.21 "$@" ;;

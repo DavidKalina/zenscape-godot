@@ -86,7 +86,7 @@ const HIDDEN := [
 	[8720,3650,208,126,0.13,0.10,0,24],
 ]
 
-# LandField takes the lowest floor, but the closest channel. Keep the two
+# LandField blends the lowest floors and uses the outer bank at forks. Keep the two
 # arms' floors about 36 m above the floodplain to cut their channels into
 # MAIN without the 40 m smooth join dropping the bars below sea level.
 const NORTH_ARM := [
@@ -115,8 +115,8 @@ const SOUTH_ARM := [
 const RUNS := [
 	[[6400,6220,16],[6240,6284,14],[6150,6390,19],[6050,6428,23]],
 	[[6200,6440,32],[6120,6540,17],[6020,6630,21],[5930,6720,19]],
-	[[5840,6440,29],[5780,6530,13],[5720,6650,22],[5670,6770,37]],
-	[[5930,6720,19],[5850,6880,15],[5700,7040,29],[5480,7060,17],[5270,7120,41]],
+	[[5840,6440,29],[5740,6535,15],[5650,6630,19],[5670,6770,47]],
+	[[5930,6720,19],[5910,6870,18],[5700,7040,29],[5480,7060,17],[5270,7120,41]],
 	[[5470,6610,30],[5550,6740,17],[5470,6840,29]],
 ]
 

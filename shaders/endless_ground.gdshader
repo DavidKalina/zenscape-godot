@@ -1991,8 +1991,8 @@ void fragment() {
 			// Old waterlines and overlapping streaks of limestone and slate.
 			float wet_rim = 1.0 - smoothstep(0.15, 3.0 + 4.5 * bank_noise, r_out);
 			float wash = zs_fade(vec2(p.x * 0.25, r_out + mid * 5.0), 5.6, fp);
-			float drift = clamp(0.5 + 0.65 * wide + 0.48 * mid + 0.36 * wash, 0.0, 1.0);
-			vec3 gravel = mix(vec3(0.24, 0.245, 0.26), vec3(0.49, 0.435, 0.365), drift);
+			float drift = clamp(0.5 + 0.8 * wide + 0.62 * mid + 0.48 * wash, 0.0, 1.0);
+			vec3 gravel = mix(vec3(0.21, 0.25, 0.303), vec3(0.51, 0.505, 0.486), drift);
 			gravel *= 1.0 + 0.30 * fine + 0.46 * zs_fade(p.zx + 3.7, 1.2, fp);
 			gravel *= 1.0 + 0.81 * stones - 0.58 * cobbles;
 			if (fp < 0.32 && r_out > -1.0) {
@@ -2569,6 +2569,11 @@ void fragment() {
 			live_foam = max(live_foam, stream * contact * flecks);
 			live_foam *= mix(1.0, aerated * 0.36, stream);
 			rush_white *= mix(1.0, aerated, stream);
+			// A broken trace of white over the gravel lip, still visible on approach.
+			if (braid_break > 0.0) {
+				float threads = zs_fade(drift, 5.6, r_fp) + 0.63 * churn;
+				rush_white = max(rush_white, braid_break * smoothstep(0.045, 0.29, threads) * 0.76);
+			}
 			rush *= mix(1.0, aerated, stream);
 			tb *= mix(1.0, aerated, stream);
 		}
@@ -2615,7 +2620,7 @@ void fragment() {
 			vec3 silt = mix(vec3(0.126, 0.225, 0.19), vec3(0.023, 0.128, 0.123), smoothstep(0.0, 1.45, depth));
 			silt = mix(silt, vec3(0.013, 0.076, 0.088), smoothstep(1.2, 4.5, depth));
 			if (braid_reach > 0.0) {
-				vec3 glacier = mix(vec3(0.112, 0.335, 0.325), vec3(0.036, 0.198, 0.234), smoothstep(0.0, 2.45, depth));
+				vec3 glacier = mix(vec3(0.108, 0.397, 0.397), vec3(0.036, 0.241, 0.294), smoothstep(0.0, 2.45, depth));
 				glacier = mix(glacier, vec3(0.020, 0.107, 0.166), smoothstep(1.6, 4.7, depth));
 				silt = mix(silt, glacier, braid_reach);
 			}

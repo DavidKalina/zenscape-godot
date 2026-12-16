@@ -2452,6 +2452,9 @@ class GDField extends RefCounted:
 		var best_s := INF
 		var best_rock := 0.0
 		var near := INF
+		# At a confluence the nearer centreline may belong to a narrower
+		# arm. Use the outer envelope of the banks so the cuts meet.
+		var braid := r_vale_shore > 0.0 and not r_vale_widths.is_empty() and x>5130.0 and x<6700.0 and z>5960.0 and z<7360.0
 		_vale_r = INF
 		_vale_width = r_vale_river
 		_vale_busy = 0.0
@@ -2523,8 +2526,10 @@ class GDField extends RefCounted:
 					line_dc = dc
 					line_way = lerpf(float(r_vale[p+7]),float(r_vale[q+7]),t)
 					line_r = dc
-				if dc < near:
-					near = dc
+				var edge := dc
+				if braid: edge -= lerpf(r_vale_widths[i-1],r_vale_widths[i],t)
+				if edge < near:
+					near = edge
 					var el := maxf(sqrt(ex*ex+ez*ez),1e-6)
 					_vale_dir = Vector2(ex/el,ez/el)
 					_vale_r = dc if left else -dc

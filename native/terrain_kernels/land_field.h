@@ -891,6 +891,8 @@ private:
 			pz = z + nz(n_valley_warp, x - 4111.0, z + 2027.0) * VALE_WARP;
 		}
 		double best = INF, best_s = INF, best_rock = 0.0, near = INF;
+		// Compare bank distances at the Braids, matching GDField._vale.
+		const bool braid = VALE_SHORE > 0.0 && !vale_widths.empty() && x>5130.0 && x<6700.0 && z>5960.0 && z<7360.0;
 		vale_r = INF;
 		vale_width = VALE_RIVER;
 		vale_busy = 0.0;
@@ -964,8 +966,9 @@ private:
 					line_way = lerpf(double(vale[p + 7]), double(vale[q + 7]), t);
 					line_r = dc;
 				}
-				if (dc < near) {
-					near = dc;
+				const double edge = braid ? dc - lerpf(vale_widths[p / ROW], vale_widths[q / ROW], t) : dc;
+				if (edge < near) {
+					near = edge;
 					const double el = maxf(std::sqrt(ex * ex + ez * ez), 1e-6);
 					vale_dx = ex / el;
 					vale_dz = ez / el;

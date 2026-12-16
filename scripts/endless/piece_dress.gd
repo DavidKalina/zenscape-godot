@@ -41,6 +41,7 @@ static func _fin_falls_of(field: RefCounted) -> Array:
 func setup(game: Node) -> void:
 	var field: RefCounted = game.field
 	if field.world.id == "stunt_park":
+		preload("res://scripts/endless/world/stunt_park/braids.gd").build(self,field)
 		preload("res://scripts/endless/world/stunt_park/narrows_bank.gd").build(self,field)
 		preload("res://scripts/endless/world/stunt_park/narrows_light.gd").build(self,field)
 		if game.look != null and game.look.ground != null:

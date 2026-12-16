@@ -68,6 +68,7 @@ func _init() -> void:
 	# The Great Falls. Follow the low bank below the rapids.
 	flowers.append({"kind":"lupine","heart":1.20,"feather":4.0,"keep":0.62,"spine":[Vector3(8374,3345,5),Vector3(8402,3403,6)]})
 	preload("res://scripts/endless/world/stunt_park/hidden_lake.gd").plant(flowers)
+	preload("res://scripts/endless/world/stunt_park/braids.gd").plant(flowers)
 	flora["flower_fields"] = flowers
 	land.merge({"coast_x":9620.0,"coast_z":4050.0,"coast_half":5500.0,
 		"coast_corner":1100.0,"coast_ramp":1100.0,"coast_depth":630.0,
