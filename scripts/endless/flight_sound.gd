@@ -264,6 +264,7 @@ class Bed extends RefCounted:
 		player.pitch_scale = clampf(pitch,0.1,4.0)
 
 # Voices.
+var binoculars := false
 var _applause_left := 0.0
 var rush: Bed
 var whistle: Bed
@@ -690,9 +691,10 @@ func step(delta: float, game: Node3D, events: Dictionary, boost: float) -> void:
 	_grass(game,speed)
 	# These goals are recomputed each tick. Their existing attack and release
 	# ease the mix back even if the encounter disappears in a reset.
-	if _applause_left > 0.0:
+	if binoculars or _applause_left > 0.0:
+		var gain := 0.57 if _applause_left > 0.0 else 0.72
 		_applause_left = maxf(0.0,_applause_left-delta)
-		for voice in [rush,whistle,howl,engine,wires,breeze]: voice.goal *= 0.57
+		for voice in [rush,whistle,howl,engine,wires,breeze]: voice.goal *= gain
 	for bed in _beds: bed.step(delta)
 	if ambient != null: ambient.step(delta,game,self)
 

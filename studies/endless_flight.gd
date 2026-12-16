@@ -161,7 +161,7 @@ const EndlessFish = preload("res://scripts/endless/endless_fish.gd")
 const EndlessBalloons = preload("res://scripts/endless/endless_balloons.gd")
 ## Other planes and their trails (--traffic=0 off).
 const EndlessTraffic = preload("res://scripts/endless/endless_traffic.gd")
-## The rival race against one of them (Tab / R3 held on a bracketed plane).
+## The rival race against one of them (Tab held on a bracketed plane).
 const RivalRace = preload("res://scripts/endless/rival_race.gd")
 const GhostLines = preload("res://scripts/endless/ghost_lines.gd")
 ## The shops beside their strips (scripts/endless/shop_sites.gd; --shops=0 none).
@@ -298,6 +298,7 @@ var world: RefCounted
 var land: Node3D
 var field: RefCounted
 var camera: Camera3D
+var _binoculars := preload("res://scripts/endless/flight_binoculars.gd").new()
 var plane: RefCounted
 var plane_figure: Node3D
 var chase: RefCounted
@@ -555,7 +556,10 @@ var crashes := 0
 var book: PilotBook
 ## The overlay that holds the keys while it is up (the shop, the logbook,
 ## photo mode; null: none). One at a time: open one only when this is null.
-var overlay: Object = null
+var overlay: Object = null:
+	set(value):
+		if value != null: _binoculars.close(camera,plane_figure)
+		overlay = value
 ## Photo mode (scripts/endless/photo_mode.gd): O; the flight held while up.
 var photo: PhotoMode
 ## A find appearing shown (scripts/endless/find_reveal.gd): the flight held
@@ -1199,6 +1203,7 @@ func _build_sea() -> void:
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
+	layer.add_child(_binoculars)
 	_hud = Label.new()
 	_hud.position = Vector2(16,12)
 	_hud.add_theme_color_override("font_outline_color",Color(0,0,0,0.8))
@@ -1324,6 +1329,7 @@ func _build_ui() -> void:
 ## or, `parked`, stood still on its wheels on the land at `at` (the main
 ## menu's), the engine off.
 func _launch(at: Vector3, heading: float, parked := false) -> void:
+	_binoculars.close(camera,plane_figure)
 	if crossing != null: crossing.reset()
 	plane = SkyPlane.new()
 	plane.use_flight_speed()
@@ -1666,6 +1672,7 @@ func tick(delta: float) -> void:
 	_feel_sink(events)
 	if replay == null: _rumble(delta,events,float(input.get("boost",0.0)))
 	FrameLog.mark(&"rumble")
+	sound.binoculars = binoculars_active()
 	sound.step(delta,self,events,float(input.get("boost",0.0)))
 	FrameLog.mark(&"sound")
 	ground_scale.step(delta,hand_landing.on_ground(),hand_landing.dipping(),plane)
@@ -2061,10 +2068,13 @@ func _stop_note() -> void:
 	_stop_cue.text = words
 	_stop_cue.visible = words != "" and _hint.visible and stage == null
 
+func binoculars_active() -> bool:
+	return _binoculars.active()
+
 func _frame(delta: float) -> void:
 	var right := Vector2.ZERO if stage != null and stage.holding() else Pad.stick(&"look_left",&"look_right",&"look_up",&"look_down")
-	if right != Vector2.ZERO: chase.turn(Vector2(-right.x,-right.y)*STICK_LOOK*delta)
-	chase.free_held = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or right != Vector2.ZERO
+	if not binoculars_active() and right != Vector2.ZERO: chase.turn(Vector2(-right.x,-right.y)*STICK_LOOK*delta)
+	chase.free_held = binoculars_active() or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or right != Vector2.ZERO
 	if coast != null: coast.watch(chase)
 	FrameLog.mark(&"c_look")
 	chase.tight = tunnels.near(plane.position) or ice.near(plane.position) or (doors != null and doors.holds(plane.position))
@@ -2081,6 +2091,7 @@ func _frame(delta: float) -> void:
 	_punch_want *= exp(-delta/PUNCH_FADE)
 	_punch = lerpf(_punch,_punch_want,1.0-exp(-delta/PUNCH_IN)) if delta > 0.0 else _punch_want
 	camera.fov = chase.fov+_punch+_speed_wide(delta)
+	_binoculars.frame(delta,Pad.curve(right,1.45),camera,plane_figure)
 
 ## Stutter hunt (drop when done): a fixed loop timed each frame (slow while
 ## the rest is slow: the main thread is crowded, not our code), whether the
@@ -2280,6 +2291,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		else: _roll_asked = -1.0 if float(plane.bank) < -0.05 else 1.0
+	elif Pad.pressed(event,&"fly_binoculars") and stage == null:
+		_binoculars.toggle(camera)
 	elif freestyle != null and event.is_action_pressed(&"fly_freestyle"): freestyle.toggle()
 	elif freestyle != null and event.is_action_pressed(&"fly_retry"): freestyle.retry()
 	elif bush_plane and event.is_action_pressed(&"fly_glide") and hand_landing.flying():

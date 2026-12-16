@@ -12,7 +12,7 @@ extends Node
 ## faint bracket (scripts/endless/rival_race_hud.gd). It lets go past
 ## LET_GO_RANGE or LET_GO_VIEW, or out of sight, after LOSE_AFTER s.
 ##
-## The challenge: `fly_challenge` (Tab, the pad's R3) held HOLD_TIME s on a
+## The challenge: `fly_challenge` (Tab) held HOLD_TIME s on a
 ## bracketed plane. While it is held the focus pulls onto it (the depth of
 ## field, below). Full, the plane accepts: it waggles its wings, and
 ## scripts/endless/rival_line.gd flies it from now on.
