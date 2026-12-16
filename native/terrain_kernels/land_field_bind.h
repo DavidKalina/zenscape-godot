@@ -126,7 +126,8 @@ public:
 	// 14: the Hanging Garden terrace, tarn and outlet.
 	// 15: the Long Narrows point bar and sloped bank.
 	// 16: Hidden Lake. 17: Braids. 18: Far Side shelf and inlet.
-	int64_t version() const { return 18; }
+	// 19: extended Far Side inlet and layered ridges.
+	int64_t version() const { return 19; }
 
 	// The flags LandField parsed (see land_field.gd), then the noises built.
 	void configure(int64_t seed, double floor_half, const Dictionary &knobs) {

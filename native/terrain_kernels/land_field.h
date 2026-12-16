@@ -388,7 +388,7 @@ public:
 		const double span = 344.0+2556.0*north+32.0*std::sin(v*0.028)*(1.0-north);
 		const double source = smoothstep(6.0,108.0,last_river);
 		const double approach = smoothstep(-372.0,-6.0,v)*lerpf(source,1.0,smoothstep(-104.0,-20.0,v));
-		const double blend = (1.0-smoothstep(span*0.40,span,side))*approach*(1.0-smoothstep(5090.0,6190.0,v));
+		const double blend = (1.0-smoothstep(span*0.40+655.0*north,span,side))*approach*(1.0-smoothstep(5490.0,6190.0,v));
 		if (blend <= 0.0) return s;
 
 		// A glacial trough cuts between the two ranges. As the inlet turns,
@@ -397,36 +397,45 @@ public:
 		const double broad = nz(n_valley_wide,x,z);
 		const double cut = nz(n_hills,x*1.34,z*1.34);
 		const double grain = nz(n_hills,x*5.4,z*5.4);
-		const double bend = 164.0*std::sin(v*0.0046+0.31)+122.0*std::sin(v*0.0024)+67.0*broad;
-		const double bay = 87.0+47.0*std::sin(v*0.0035)+36.0*broad;
-		const double bank = absf(u-bend+bay)-184.0-bay-65.0*std::sin(v*0.0092)-75.0*cut-22.0*grain;
-		const double divide = maxf(bank,v-3790.0+140.0*cut);
-		const double foothill = smoothstep(-40.0,830.0,divide);
+		// The inlet narrows as it winds east into the back range. Keep
+		// the water's edge low even where a spur runs out into a bend.
+		const double tail = smoothstep(2800.0,4750.0,v);
+		const double bend = 113.0+434.0*tail+(198.0-95.0*tail)*std::sin(v*0.006+2.9)+51.0*broad;
+		const double width = 159.0-87.0*tail+31.0*std::sin(v*0.0092)+32.0*cut+12.0*grain;
+		const double bank = maxf(absf(u-bend)-width,v-4710.0+64.0*cut);
+		const double shore = smoothstep(-7.0,375.0,bank);
+		const double foothill = smoothstep(0.0,1120.0,bank);
 		const double stone = ridge*106.0+cut*49.0+grain*14.0;
-		const double far = smoothstep(445.0,1510.0,divide+74.0*broad);
-		double h = -80.0+190.0*smoothstep(-150.0,210.0,divide);
-		const double bench = divide+107.0*broad+42.0*cut;
-		h += 57.0*smoothstep(125.0,279.0,bench)+92.0*smoothstep(587.0,732.0,bench);
-		h += foothill*(91.0+stone+110.0*broad)+far*(361.0+stone+172.0*broad);
+		double h = -52.0+89.0*smoothstep(-85.0,62.0,bank);
+		h += foothill*(138.0+stone*0.45+65.0*broad);
 
-		// Offset summits break the skyline. Erode each crest with the same
-		// ridged field so it carries through the snow line into the spurs.
+		// Slant successive spurs across the valley, with lower noses
+		// reaching toward the water and an open saddle behind each one.
 		const double ledge = u+52.0*cut+24.0*grain;
 		const double crest = v+89.0*broad+33.0*cut;
-		const double west = 790.0-0.73*absf(ledge+1005.0+0.48*(crest-1890.0))-0.74*absf(crest-1890.0);
-		const double east = 858.0-0.67*absf(ledge-1330.0+0.32*(crest-2870.0))-0.64*absf(crest-2870.0);
-		const double crown = 1460.0-0.62*absf(ledge+460.0-0.31*(crest-4670.0))-0.66*absf(crest-4670.0);
-		const double horn = 1160.0-0.72*absf(ledge-830.0)-0.65*absf(crest-4500.0);
-		const double peaks = maxf(maxf(west,east),maxf(crown,horn))+stone*1.62;
-		h = maxf(h,smoothstep(0.0,474.0,divide)*peaks-90.0);
+		const double near_west = 345.0-0.41*absf(ledge+488.0)-0.62*absf(crest-1710.0+0.48*(ledge+488.0));
+		const double near_east = 410.0-0.45*absf(ledge-890.0)-0.66*absf(crest-2130.0-0.34*(ledge-890.0));
+		const double west = 446.0-0.36*absf(ledge+701.0)-0.65*absf(crest-2600.0+0.34*(ledge+701.0));
+		const double east = 546.0-0.32*absf(ledge-1270.0)-0.68*absf(crest-3340.0-0.46*(ledge-1270.0));
+		const double spurs = maxf(maxf(near_west,near_east),maxf(west,east));
+		h += shore*maxf(0.0,spurs+stone*0.62-h);
 
-		// Two fractured walls immediately below the saddle, with an open
-		// centre and a steep broken drop under the turf.
+		// Two tiers of summits behind the foothills. Flatten the nearer
+		// tier toward the mouth of the pass at the head of the inlet.
+		const double range_west = 678.0-0.32*absf(ledge+1300.0)-0.65*absf(crest-3850.0+0.27*(ledge+1300.0));
+		const double range_east = 682.0-0.37*absf(ledge-1640.0)-0.71*absf(crest-4280.0-0.26*(ledge-1640.0));
+		const double crown = 1070.0-0.52*absf(ledge+616.0-0.29*(crest-5350.0))-0.83*absf(crest-5350.0);
+		const double horn = 904.0-0.4*absf(ledge-1380.0)-0.84*absf(crest-5410.0);
+		const double peaks = maxf(maxf(range_west,range_east),maxf(crown,horn))+stone*1.07;
+		h += smoothstep(0.0,665.0,bank)*maxf(0.0,peaks-h);
+
+		// Broken shoulders descend from the rock on both sides of the
+		// saddle. Their toes reach in toward the lower valley.
 		const double wall = side+cut*39.0+grain*17.0;
-		const double left = 1080.0-1.82*absf(wall-340.0)-1.08*absf(v-616.0);
-		const double right = 1010.0-1.54*absf(wall-359.0)-1.19*absf(v-710.0);
-		const double rock = (u < 0.0 ? left : right)+stone*1.12;
-		const double gap = smoothstep(126.0,295.0,wall-0.41*maxf(v-570.0,0.0));
+		const double left = 908.0-1.31*absf(wall-294.0)-0.87*absf(v-661.0);
+		const double right = 863.0-1.27*absf(wall-325.0)-0.89*absf(v-725.0);
+		const double rock = (u < 0.0 ? left : right)+stone*0.85;
+		const double gap = smoothstep(91.0,287.0,wall-0.16*maxf(v-625.0,0.0));
 		h = maxf(h,lerpf(-100.0,rock,gap));
 
 		// Grade only the landing centre. Wind scours the lip unevenly and
