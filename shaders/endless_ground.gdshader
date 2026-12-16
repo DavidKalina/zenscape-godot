@@ -2399,6 +2399,29 @@ void fragment() {
 			float fall = pow(max(spd - 0.35, 0.0) / 9.0, 2.0);
 			slope -= dir * fall;
 		}
+		// The Braids. Fine glacial silt travels a little farther upstream
+		// than the gravel. Stay clear of the handover to open sea.
+		float braid_reach = 0.0;
+		float braid_depth = 0.0;
+		float braid_break = 0.0;
+		if (upland_from_x > 0.0 && stream > 0.0) {
+			braid_reach = stream * (1.0 - r_sea) * smoothstep(5220.0, 5510.0, p.x)
+				* (1.0 - smoothstep(6430.0, 6850.0, p.x)) * smoothstep(5920.0, 6190.0, p.z)
+				* (1.0 - smoothstep(7120.0, 7390.0, p.z));
+		}
+		if (braid_reach > 0.0) {
+			// Shallow fans grow on the insides of bends. Let their toes
+			// wander with the bars, so the fast water veers between them.
+			float braid_bar = ZS_EP_T(p.xz / 72.0 + vec2(2.7, 7.3)) + 0.21 * shoal
+				- clamp(river_frame.z * river.x, -0.24, 0.24);
+			float braid_fan = mix(4.0, min(24.0, 0.82 * r_w), smoothstep(0.25, 0.87, braid_bar));
+			braid_depth = max(-r_out, 0.0) / braid_fan;
+			// Only short reaches of the fan's lip break white. Use the
+			// existing advected rush texture for threads within each run.
+			float braid_lip = 1.0 - smoothstep(0.05, 0.42, abs(braid_depth - 0.78));
+			braid_break = braid_reach * braid_lip * smoothstep(0.32, 0.92, rif)
+				* (1.0 - 0.8 * live_eddy);
+		}
 		// The rush (river_rush): how much (by the level's fall, a share on any
 		// running stretch, none on still water, a lake, the mouth or an eddy)
 		// and its streaks. The ripples calm under it: it is matte white water.
@@ -2411,7 +2434,7 @@ void fragment() {
 			// Patches down a reach a little rougher or calmer.
 			rush *= mix(0.75, 1.15, ZS_EP_T(p.xz / 90.0 + 4.7));
 			rush *= (1.0 - step(river_lake_w, r_w)) * (1.0 - r_sea) * (1.0 - live_eddy * 0.8) * river_rush;
-			rush = clamp(rush, 0.0, 1.0);
+			rush = clamp(max(rush, 0.78 * braid_break * river_rush), 0.0, 1.0);
 			if (rush > 0.0) {
 				vec2 vel = (river_live > 0.5 ? live_vel : dir * spd * mix(0.4, 1.0, smoothstep(r_w, r_w * 0.4, r_s)));
 				float vv = length(vel);
@@ -2495,6 +2518,8 @@ void fragment() {
 		float broken = smoothstep(0.025, 0.105, r_grade) * mix(0.23, 1.0, rif);
 		if (stream > 0.0) {
 			depth *= 1.0 - 0.63 * shoal;
+			// Shoals retain more of the bed and run out into a blue pool.
+			depth = mix(depth, min(river_depth.y, 2.8 * braid_depth) * (1.0 - 0.18 * rif), braid_reach);
 			// Break long ribbons into drifting patches. A second, smaller
 			// pattern erodes their edges and fades when seen from altitude.
 			vec2 drift = p.xz - dir * t * 1.35;
@@ -2502,6 +2527,9 @@ void fragment() {
 			float flecks = smoothstep(0.08, 0.35, churn);
 			float aerated = max(broken, live_white * 0.65) * smoothstep(0.2, 1.6, d_in);
 			float contact = smoothstep(0.08, 0.5, r_rise) * (1.0 - smoothstep(0.5, 1.25, r_rise));
+			// Keep the coarser streaks when individual flecks fall below a pixel.
+			aerated = max(aerated, braid_break);
+			flecks = mix(flecks, 0.82, braid_break * smoothstep(0.08, 0.68, r_fp));
 			rush_white *= mix(1.0, 0.08 + 0.82 * flecks, stream);
 			live_foam = max(live_foam, stream * contact * flecks);
 			live_foam *= mix(1.0, aerated * 0.36, stream);
@@ -2551,6 +2579,11 @@ void fragment() {
 			// quickly at a grazing angle, leaving gravel in the shallows.
 			vec3 silt = mix(vec3(0.126, 0.225, 0.19), vec3(0.023, 0.128, 0.123), smoothstep(0.0, 1.45, depth));
 			silt = mix(silt, vec3(0.013, 0.076, 0.088), smoothstep(1.2, 4.5, depth));
+			if (braid_reach > 0.0) {
+				vec3 glacier = mix(vec3(0.112, 0.335, 0.325), vec3(0.036, 0.198, 0.234), smoothstep(0.0, 2.45, depth));
+				glacier = mix(glacier, vec3(0.020, 0.107, 0.166), smoothstep(1.6, 4.7, depth));
+				silt = mix(silt, glacier, braid_reach);
+			}
 			silt *= 1.0 + 0.18 * (rush_fine - 0.5) + 0.14 * rif + 0.29 * zs_fade(p.xz - dir * t, 2.7, r_fp);
 			column = mix(column, silt * zs_palette_water, stream);
 			light = mix(light, (ambient + key * 0.86) * 1.65, stream);
