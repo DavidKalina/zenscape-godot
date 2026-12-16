@@ -1403,6 +1403,7 @@ func _launch(at: Vector3, heading: float, parked := false) -> void:
 	else:
 		plane.launch(at,heading,plane.cruise(),false)
 		if stage != null: _menu_done()
+	plane.free_pitch = bush_plane
 	hand_landing.bush = bush_plane
 	hand_landing.begin(plane,parked)
 	hand_landing.land_most = FlightContact.LAND_MOST if plane.weighted else INF

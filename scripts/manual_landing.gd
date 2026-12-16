@@ -721,7 +721,8 @@ func _dip(delta: float, input: Dictionary, out: Dictionary) -> void:
 
 ## The dive now: Vector2(radians nose down, m/s down the nose's line).
 func _dive_now() -> Vector2:
-	var nose := maxf(0.0,-float(plane.pitch))
+	var pitch := float(plane.pitch)
+	var nose := maxf(0.0,-asin(sin(pitch)) if bush else -pitch)
 	return Vector2(nose,float(plane.speed)*sin(nose))
 
 ## The dive and the sink remembered: each the larger of now and the last
@@ -765,13 +766,14 @@ func _touch(at: Vector2, land: float, floor_at: Callable, out: Dictionary) -> vo
 	var sink := maxf(maxf(0.0,-v.y),sink_seen)
 	var slope := _slope(floor_at,at,v)
 	if bush:
+		_air_pitch = wrapf(_air_pitch,-PI,PI)
 		# Land relative to the hillside. A descending slope can catch a
 		# fast descent softly, while an uphill face hits much harder.
 		var grade_xy := _gradient(floor_at,at).limit_length(DROP_GRADE)
 		sink = maxf(0.0,Vector2(v.x,v.z).dot(grade_xy)-v.y)
 	var kind := grade(speed,sink,_air_bank,_air_pitch,slope,_air_rolling,_air_slip,dive,dive_sink)
 	if bush:
-		if sink > 5.0 or _air_rolling or absf(_air_bank) > 0.65:
+		if sink > 5.0 or _air_rolling or absf(_air_bank) > 0.65 or absf(_air_pitch) > PI*0.5:
 			kind = "tumble" if _air_rolling else "slam"
 		elif not sticks(kind): kind = "firm"
 	last_touch = kind
@@ -840,6 +842,9 @@ func _bounce(reason: String, sink: float, speed: float, out: Dictionary) -> void
 	if bush:
 		# Lose energy on every rebound. Reset the weighted path too,
 		# otherwise the old dive keeps steering the nose into the turf.
+		# Righting the wings should leave the nose on the incoming track.
+		if absf(_air_pitch) > PI*0.5 and speed > 0.1:
+			plane.heading = atan2(-_air_velocity.x,-_air_velocity.z)
 		plane.heading -= clampf(_air_bank,-1.0,1.0)*0.25
 		plane.resume(maxf(speed*0.88,SkyPlane.SLOW),0.08)
 		jump_y = clampf(sink*0.48,3.4,12.0)
