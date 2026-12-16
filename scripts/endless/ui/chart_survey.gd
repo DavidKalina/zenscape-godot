@@ -1,6 +1,6 @@
 extends Node
 ## World X,Z at texel centres. Linear RGBA = height over sea (m), surface
-## water, forest floor weight, 1.0. The page keeps this child between opens.
+## water, forest floor weight, water coverage for the thin stream brush.
 
 signal updated
 
@@ -154,6 +154,7 @@ class Survey:
 	func _rows(field: RefCounted, plans: Array[RefCounted], size: Vector2i, start: int, end: int) -> Image:
 		var result := Image.create_empty(size.x,size.y-start,false,Image.FORMAT_RGBAH)
 		var step := bounds.size/Vector2(size)
+		var radius := 0.8*step.x
 		var above := _row(field,size.x,step.x,bounds.position.y+(start-0.5)*step.y)
 		if above.is_empty(): return null
 		var row := _row(field,size.x,step.x,bounds.position.y+(start+0.5)*step.y)
@@ -171,14 +172,23 @@ class Survey:
 					var intervals := []
 					Solid.stretches(roof.g,x-centre.x,z-centre.z,0.0,centre.y,intervals)
 					for span: Vector2 in intervals: h = maxf(h,span.y)
-				var wet := h <= Field.SEA_Y or (float(s.river) < 0.0 and float(s.river_w) > 0.0 and float(s.river_y) > h)
+				var bank := float(s.river)
+				var half_width := float(s.river_w)
+				var wet := h <= Field.SEA_Y or (bank < 0.0 and half_width > 0.0 and float(s.river_y) > h)
+				var coverage := float(wet)
+				# Integrate a soft footprint between the banks. Even a dry
+				# sample can catch a stream narrower than the sample spacing.
+				if half_width > 0.0 and half_width < step.x and bank < radius and h > Field.SEA_Y and (wet or bank >= 0.0):
+					var overlap := smoothstep(-radius,radius,bank+2.0*half_width)-smoothstep(-radius,radius,bank)
+					# Two coats make thin streams legible without a wide halo.
+					coverage = overlap*(2.0-overlap)
 				var forest := 0.0
 				if not wet and not plans.is_empty() and h == float(s.height):
 					var gx := (float(row[i+2].height)-float(row[i].height))/(2.0*step.x)
 					var gz := (float(below[i+1].height)-float(above[i+1].height))/(2.0*step.y)
 					var up := 1.0/sqrt(1.0+gx*gx+gz*gz)
 					forest = _trees(field,plans,x,z,s,up)
-				result.set_pixel(i,j-start,Color(h-Field.SEA_Y,float(wet),forest,1.0))
+				result.set_pixel(i,j-start,Color(h-Field.SEA_Y,float(wet),forest,coverage))
 			above = row
 			row = below
 			for plan in plans: plan._forget()

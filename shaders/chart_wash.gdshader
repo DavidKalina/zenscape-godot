@@ -75,8 +75,8 @@ void fragment() {
 
 	float res = float(textureSize(height_water_forest,0).x);
 	vec2 here = uv+(grain*0.85+salt*0.28)/1700.;
-	vec3 map = textureLod(height_water_forest,here,0.0).rgb;
-	vec3 near = textureLod(height_water_forest,here,max(0.,log2(res/305.))).rgb;
+	vec4 map = textureLod(height_water_forest,here,0.0);
+	vec4 near = textureLod(height_water_forest,here,max(0.,log2(res/305.)));
 	float bay = textureLod(height_water_forest,here,max(0.,log2(res/132.))).g;
 	vec2 tide_uv = here+(drift*0.003+pigment*0.004);
 	float shelf = textureLod(height_water_forest,tide_uv,max(0.,log2(res/36.))).g;
@@ -124,7 +124,7 @@ void fragment() {
 	// Narrow inland channels get a single blue brush, no foamy double
 	// keyline. Feather between adjacent samples of the same stream.
 	float thin = (1.-smoothstep(0.14,0.42,bay))*(1.-margin);
-	float channel = smoothstep(0.036,0.64,mix(map.g,near.g,0.56));
+	float channel = smoothstep(0.036,0.64,engraved ? mix(map.g,near.g,0.56) : mix(map.a,near.a,0.56));
 	wash = mix(wash,mix(land,vec3(0.215,0.54,0.56),channel),thin);
 	wash += pigment*0.054+tooth*0.037-bloom*0.033;
 	// An inland sheet ends in dry paper, an ocean continues to the frame.
