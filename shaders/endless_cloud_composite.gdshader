@@ -165,9 +165,10 @@ void fragment() {
 		float zone = 1.0 - smoothstep(1800.0,3950.0,distance(eye.xz+rd.xz*met,pass_cloud.xy));
 		float low = smoothstep(-0.055,0.07,sun.y) * (1.0-smoothstep(0.23,0.46,sun.y));
 		float tint = zone * low * zs_celestial_clear * (1.0-fog_share) * smoothstep(40.0,420.0,met);
-		float exposed = smoothstep(0.07,0.95,terms.y);
+		float bank = 1.0-smoothstep(490.0,700.0,y1);
+		float exposed = smoothstep(0.07,0.95 + 0.73 * bank,terms.y);
 		vec3 ice = scene_linear_for_display(mix(vec3(0.57,0.59,0.82),vec3(0.99,0.84,0.82),exposed));
-		col = mix(col,ice,0.55*tint);
+		col = mix(col,ice,(0.55 + 0.09 * bank)*tint);
 	}
 	col = mix(col, sky, fog);
 	col += flash * (1.0 - 0.7 * fog);

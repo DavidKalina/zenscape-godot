@@ -30,7 +30,17 @@ static func build(parent: Node3D,field: RefCounted,clouds: Object) -> void:
 	_alpine(root,field)
 	# Hold a low bank of the same volumetric cloud used by the sky.
 	if clouds != null:
-		clouds.set_collar(Vector2(8550,-945),493.0,141.0,360.0,0.0,1040.0)
+		# The first two rolls meet below the lip. A lower saddle between
+		# two long arms keeps the distant bends of the inlet in view.
+		# Each row is an offset from the bank centre, radii and top over sea.
+		clouds.set_collar(Vector2(8550,-1530),1240.0,203.0,527.0,0.0,1040.0,[
+			[Vector2(-163,688),Vector2(464,349),491.0],
+			[Vector2(232,397),Vector2(481,406),506.0],
+			[Vector2(-117,187),Vector2(396,346),475.0],
+			[Vector2(-473,-237),Vector2(456,442),390.0],
+			[Vector2(429,-76),Vector2(410,487),412.0],
+			[Vector2(617,-576),Vector2(460,334),362.0],
+		])
 
 # The grass cells paint whole fields. Smaller pockets along the lip
 # need their own stems to stand just above the wind-scoured turf.

@@ -1139,20 +1139,46 @@ float collar_inside(vec3 p, bool fine, out float hh, out float wisp) {
 	float lo = P.spare[4].x;
 	float hi = P.spare[4].y;
 	if (r > outer + OVER || r < inner - OVER || p.y < lo - OVER || p.y > hi + OVER + COLLAR_SWELL) return -1e3;
+	// The enclosing ring still bounds the march. Each crown can only
+	// lower its ceiling. The flight queries use the same smooth surface.
+	bool bank = P.spare[9].x > 0.5;
+	if (bank) {
+		hi = -1e4;
+		for (int i = 0; i < int(P.spare[9].x); ++i) {
+			vec4 crown = P.spare[10+i];
+			vec2 d = rel-crown.xy;
+			hi = max(hi,P.spare[16+i/4][i%4]-dot(d*d,crown.zw));
+		}
+	}
 	float ca = cos(P.spare[4].z);
 	float sa = sin(P.spare[4].z);
 	vec3 q = vec3(c.x + ca * rel.x - sa * rel.y, p.y, c.y + sa * rel.x + ca * rel.y);
+	// Broader lobes in the standing wave, broken by the fine noise.
+	if (bank) q.xz *= vec2(0.56,0.66);
 	vec3 boil = BOIL * P.eye.w;
 	vec2 n = textureLod(cauliflower, (q + boil) / TILE_HIGH, 0.0).rg;
 	float nm = textureLod(cauliflower, (q + boil * 1.3 + 37.0) / MID, 0.0).r;
 	float nf = fine && P.quality.w > 0.5 ? FINE_SWELL * (textureLod(cauliflower, (q + boil * 1.6 + 71.0) / FINE, 0.0).r - 0.5) : 0.0;
 	float swell = textureLod(cauliflower, (q + boil * 0.4 + 17.0) / COLLAR_SWELL_TILE, 0.0).r;
+	if (bank) {
+		// Fewer detached wisps over the strath. Stretch the large
+		// folds across the wind and leave a fine edge on their crests.
+		n.r = mix(0.45,n.r,0.86);
+		nm = mix(0.45,nm,0.62);
+	}
 	float top = hi + COLLAR_SWELL * (swell - 0.5) * 2.0;
-	float inside = layer_inside(q, top, lo, 0.0, 0.0, n.r, n.g, nm, nf, hh);
+	float inside = layer_inside(q, top, lo, bank ? 0.85 : 0.0, 0.0, n.r, n.g, nm, nf, hh);
+	if (bank) {
+		// Round off the ends instead of leaving a thin horizontal skirt.
+		inside = min(inside,(hi-lo)*0.5-9.0);
+		// A parabola falls increasingly fast outside its footprint. Keep
+		// the march from leaping across an adjacent crown in clear air.
+		inside = max(inside, -82.0);
+	}
 	// The ring's walls, billowed as the top is.
 	float thick = hi - lo;
 	float billow = clamp(thick / 110.0, 0.45, 2.6) * LOBE * (n.r - 0.45) + MID_SWELL * (nm - 0.45);
-	float walls = min(outer - r, r - inner) + billow;
+	float walls = (inner > 0.0 ? min(outer - r, r - inner) : outer - r) + billow;
 	wisp = n.g;
 	return min(inside, walls);
 }
@@ -1309,13 +1335,14 @@ Sample cloud_at(vec3 p, float t, float immersed, bool fine) {
 	float inside = collar_inside(p, fine, hh, wisp);
 	if (inside <= -999.0) return s;
 	float soft = mix(SOFT.y, SOFT.x, hh) * mix(0.5, 1.0, sstep(40.0, 300.0, t));
+	if (P.spare[9].x > 0.5) soft *= 2.6;
 	float d = sstep(0.0, soft, inside) * mix(0.8, 1.0, sstep(0.3, 0.68, wisp));
 	s.inside = max(s.inside, inside);
 	if (d > s.density) {
 		s.density = d;
 		s.h = hh;
 		s.pocket = wisp;
-		s.sigma = mix(SIGMA, COLLAR_SIGMA_IN, immersed);
+		s.sigma = mix(P.spare[9].x > 0.5 ? 0.115 : SIGMA, COLLAR_SIGMA_IN, immersed);
 		s.collar = 1.0;
 	}
 	return s;
@@ -1806,6 +1833,14 @@ void march_pass() {
 			float beer = exp(-tau);
 			float ambient = SKY * sky_open * mix(mix(0.32, COLLAR_UNDER, s.collar), 1.0, s.h) * mix(1.0, DEEP, deep * (1.0 - COLLAR_DEEP_CUT * s.collar)) * mix(1.0, 0.45, beer) * mix(1.0, COLLAR_SKY, s.collar);
 			float bounce = BOUNCE * pow(1.0 - s.h, 2.0);
+			// Broad, overlapping rolls. Let the troughs fall into sky
+			// shadow and the windward crests take the low sun.
+			if (s.collar > 0.5 && P.spare[9].x > 0.5) {
+				ambient *= mix(0.62,0.96,sky_open);
+				float crest = sstep(0.37,0.98,s.h);
+				sun_light *= (0.39 + 0.72 * turned) * mix(0.54,1.0,crest);
+				bounce *= 0.45;
+			}
 			if (sculpt_clouds() && g_new && s.collar < 0.5) {
 				// Model the light falling into folds separately from the
 				// thin backlit edge. Leave the immersed whiteout unchanged.

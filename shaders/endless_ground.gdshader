@@ -1892,7 +1892,14 @@ void fragment() {
 		vec4 rock_shape_in = land_shape;
 		if (land_shape.a < 0.9) rock_shape_in.a = 0.0;
 		if (cliff < 1.0) {
-			rock = er_rock_shaped(bed_p, n, fp3, zs_sun_direction, moss_grass * 0.85, land_carve, rock_shape_in, 1.0 - smoothstep(ROCK_EASE.x, ROCK_EASE.y, distance(p, CAMERA_POSITION_WORLD)), simple, lit_n, rock_glow);
+			float ease = 1.0 - smoothstep(ROCK_EASE.x,ROCK_EASE.y,distance(p,CAMERA_POSITION_WORLD));
+			// From the saddle the long, steep triangles of the two spurs
+			// still fill the frame. Ease the snapped lighting on their faces.
+			if (upland_from_x > 0.0 && p.z < -300.0 && p.z > -1150.0) {
+				float spur = smoothstep(300.0,515.0,-p.z) * (1.0-smoothstep(835.0,1150.0,-p.z));
+				ease = max(ease,0.86*spur*(1.0-smoothstep(365.0,500.0,abs(p.x-8550.0))));
+			}
+			rock = er_rock_shaped(bed_p, n, fp3, zs_sun_direction, moss_grass * 0.85, land_carve, rock_shape_in, ease, simple, lit_n, rock_glow);
 		}
 		// Its bounce glow at the sky fill's strength (ER_REF_FILL its luma at
 		// the reference light), so it eases with the fill.
@@ -2294,7 +2301,13 @@ void fragment() {
 		float drift = smoothstep(0.59,0.74,lee + 0.14*cold + 0.09*shoulder + 0.51*(chute-0.5));
 		// A steep face sheds its snow even in the coldest pocket.
 		drift *= mix(1.0,smoothstep(0.55,0.76,n.y),shoulder);
-		snowy = max(snowy, cirque * smoothstep(0.25,0.82,cold) * drift);
+		// Wind packs snow into the sheltered benches above the cloud.
+		float shelf = shoulder * smoothstep(464.0,603.0,over + mid * 47.0);
+		float apron = smoothstep(0.67,0.86,n.y + (chute-0.5)*0.34 + fine*0.15);
+		apron *= smoothstep(0.16,0.48,chute + 0.25*mid);
+		snowy = max(snowy, cirque * max(smoothstep(0.25,0.82,cold) * drift,shelf*apron));
+		// Let the snow soften bedding detail but retain the bench tilt.
+		lit_n = normalize(mix(lit_n,n,snowy * shoulder * cirque * 0.92));
 		albedo *= mix(vec3(1.0),vec3(0.54,0.68,0.95),cirque * rocky);
 	}
 	albedo = mix(albedo, snow, snowy);
@@ -2352,7 +2365,11 @@ void fragment() {
 	// Sky bounce from the inversion below the cliffs.
 	if (cirque > 0.0) {
 		float wall = cirque * (1.0-smoothstep(800.0,1290.0,-p.z)) * rocky;
-		EMISSION += wall * (albedo + vec3(0.035,0.045,0.072)) * hemi * 2.4;
+		// The pale sky on the opposite wall reaches the inward folds.
+		float facing = clamp(sign(8550.0-p.x)*lit_n.x,0.0,1.0);
+		float rim = smoothstep(0.18,0.82,facing) * smoothstep(525.0,820.0,over);
+		vec3 bounce = mix(vec3(0.053,0.066,0.115),vec3(0.28,0.21,0.22),rim);
+		EMISSION += wall * (albedo + bounce) * hemi * (2.85 + 1.2*rim);
 	}
 	if (film > 0.0) {
 		// Project the reflected view into the same cloud field as the sea.
@@ -2984,7 +3001,13 @@ void fragment() {
 		float reach = length(VERTEX);
 		float light = cirque * smoothstep(-0.065,0.11,zs_sun_direction.y) * zs_celestial_clear;
 		vec4 air = pass_air(p,reach);
-		land_haze.rgb = mix(land_haze.rgb,air.rgb,light * smoothstep(0.0,760.0,reach));
+		// Moist air rises out of the notch below the benches. Keep the
+		// rock clear at wing distance, even inside this band.
+		float notch = (1.0-smoothstep(450.0,745.0,over)) * (1.0-smoothstep(820.0,1210.0,-p.z));
+		float mist = notch * smoothstep(45.0,430.0,reach);
+		air.a += 0.40 * mist;
+		air.rgb = mix(air.rgb,scene_linear_for_display(vec3(0.65,0.66,0.83)),mist);
+		land_haze.rgb = mix(land_haze.rgb,air.rgb,light * smoothstep(0.0,540.0,reach));
 		land_haze.a = mix(land_haze.a,max(land_haze.a,air.a*(1.0-0.33*snowy)),light);
 	}
 	FOG = land_haze;

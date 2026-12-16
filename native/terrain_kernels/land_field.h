@@ -440,10 +440,12 @@ public:
 		if (relief > 0.0) {
 			// Ribs lean into the opening. Warp the bedding along strike
 			// and across it, then cut each tooth at a different angle.
-			const double q = side-200.0+17.0*cut+8.0*grain;
-			const double p = v+0.56*q+14.0*cut+9.0*grain;
-			const double across = q+5.8*std::sin(p*0.149+q*0.053)+1.2*std::cos(v*0.31-q*0.12);
-			const double along = p+8.2*std::sin(q*0.105+p*0.033)+1.9*std::cos(q*0.265-p*0.104);
+			// Keep short waves out of the coordinate warp. The slope
+			// of the ribs multiplies them into needles on distant grids.
+			const double q = side-200.0+15.0*cut+1.55*grain;
+			const double p = v+0.56*q+13.0*cut+2.1*grain;
+			const double across = q+5.1*std::sin(p*0.105+q*0.043);
+			const double along = p+7.4*std::sin(q*0.09+p*0.031);
 			double teeth;
 			if (u < 0.0) {
 				teeth = 921.0-2.6*absf(across-91.0)-1.94*absf(along-704.0);
@@ -463,12 +465,12 @@ public:
 			}
 			// Two inclined benches on the faces. Taper the shelves into
 			// the valley and leave some of the ribs standing proud.
-			const double bed = along+13.0*cut+8.0*grain+(u < 0.0 ? 28.0 : -27.0);
+			const double bed = along+9.0*cut+2.5*grain+(u < 0.0 ? 28.0 : -27.0);
 			const double tilt = 0.85*(side-200.0)+8.0*cut+4.0*grain+4.3*std::sin(u*0.12+v*0.068)+1.9*std::cos(u*0.14-v*0.12);
 			const double upper = 659.0+tilt+0.29*(v-650.0)+(u < 0.0 ? 7.0 : -18.0)-2.7*maxf(0.0,absf(bed-655.0-0.4*q)-21.0);
 			const double lower = 630.0+tilt+0.14*(v-556.0)-2.4*maxf(0.0,absf(bed-565.0-0.29*q)-19.0);
 			const double benches = maxf(minf(upper,642.0+3.7*(q+36.0)),minf(lower,594.0+3.4*(q+50.0)))-2.0*maxf(0.0,q-99.0);
-			const double face = maxf(teeth+0.75*stone,benches);
+			const double face = maxf(teeth+0.61*stone,benches);
 			foot = lerpf(foot,maxf(face,foot-154.0),relief);
 		}
 		h = maxf(h,foot);

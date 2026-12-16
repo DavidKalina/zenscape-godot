@@ -445,8 +445,8 @@ func step(delta: float, view: Camera3D, wind: Vector2, time: float) -> void:
 ## still, turns slowly, and takes no part in `--cloud-cover`. `--collar=0`
 ## keeps it out. Optional lift_to raises passing clouds to that world Y near
 ## the collar. See endless_collar.gd.
-func set_collar(centre: Variant, radius: float, lo: float, hi: float, hole := -1.0, lift_to := 0.0) -> void:
-	collar.set_ring(centre,radius,lo,hi,hole,lift_to)
+func set_collar(centre: Variant, radius: float, lo: float, hi: float, hole := -1.0, lift_to := 0.0, rolls: Array = []) -> void:
+	collar.set_ring(centre,radius,lo,hi,hole,lift_to,rolls)
 	material.set_shader_parameter("pass_cloud",Vector3(collar.centre.x,collar.centre.y,collar.lift if collar.on else 0.0))
 
 ## Keeps the valley fog off the meadow at `at` (xz; see FOG_CLEAR); the map

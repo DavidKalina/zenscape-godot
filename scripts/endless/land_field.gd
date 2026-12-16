@@ -2278,10 +2278,12 @@ class GDField extends RefCounted:
 		if relief > 0.0:
 			# Ribs lean into the opening. Warp the bedding along strike
 			# and across it, then cut each tooth at a different angle.
-			var q := side-200.0+17.0*cut+8.0*grain
-			var p := v+0.56*q+14.0*cut+9.0*grain
-			var across := q+5.8*sin(p*0.149+q*0.053)+1.2*cos(v*0.31-q*0.12)
-			var along := p+8.2*sin(q*0.105+p*0.033)+1.9*cos(q*0.265-p*0.104)
+			# Keep short waves out of the coordinate warp. The slope
+			# of the ribs multiplies them into needles on distant grids.
+			var q := side-200.0+15.0*cut+1.55*grain
+			var p := v+0.56*q+13.0*cut+2.1*grain
+			var across := q+5.1*sin(p*0.105+q*0.043)
+			var along := p+7.4*sin(q*0.09+p*0.031)
 			var teeth: float
 			if u < 0.0:
 				teeth = 921.0-2.6*absf(across-91.0)-1.94*absf(along-704.0)
@@ -2300,12 +2302,12 @@ class GDField extends RefCounted:
 				teeth = maxf(teeth,693.0-5.2*absf(across-35.0+0.26*(p-629.0))-2.4*absf(along-629.0))
 			# Two inclined benches on the faces. Taper the shelves into
 			# the valley and leave some of the ribs standing proud.
-			var bed := along+13.0*cut+8.0*grain+(28.0 if u < 0.0 else -27.0)
+			var bed := along+9.0*cut+2.5*grain+(28.0 if u < 0.0 else -27.0)
 			var tilt := 0.85*(side-200.0)+8.0*cut+4.0*grain+4.3*sin(u*0.12+v*0.068)+1.9*cos(u*0.14-v*0.12)
 			var upper := 659.0+tilt+0.29*(v-650.0)+(7.0 if u < 0.0 else -18.0)-2.7*maxf(0.0,absf(bed-655.0-0.4*q)-21.0)
 			var lower := 630.0+tilt+0.14*(v-556.0)-2.4*maxf(0.0,absf(bed-565.0-0.29*q)-19.0)
 			var benches := maxf(minf(upper,642.0+3.7*(q+36.0)),minf(lower,594.0+3.4*(q+50.0)))-2.0*maxf(0.0,q-99.0)
-			var face := maxf(teeth+0.75*stone,benches)
+			var face := maxf(teeth+0.61*stone,benches)
 			foot = lerpf(foot,maxf(face,foot-154.0),relief)
 		h = maxf(h,foot)
 
