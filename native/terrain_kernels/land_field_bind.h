@@ -122,7 +122,13 @@ public:
 	// rim's relief (rim_relief); 9: blocks and scars (vale_blocks); 10: gorges
 	// (a vale row's wall over 1) and falls down a line (vale_falls); 11: a fin's
 	// notch; 12: hill country (vale_hills, vale_hills_keep).
-	int64_t version() const { return 12; }
+	// 13: coastal watersheds and per-row channel widths.
+	// 14: the Hanging Garden terrace, tarn and outlet.
+	// 15: the Long Narrows point bar and sloped bank.
+	// 16: Hidden Lake. 17: Braids. 18: Far Side shelf and inlet.
+	// 19: extended Far Side inlet and layered ridges.
+	// 20: Far Side ribs and inclined benches.
+	int64_t version() const { return 20; }
 
 	// The flags LandField parsed (see land_field.gd), then the noises built.
 	void configure(int64_t seed, double floor_half, const Dictionary &knobs) {
@@ -209,6 +215,11 @@ public:
 		ZS_RECIPE("vale_keep", VALE_KEEP);
 		ZS_RECIPE("vale_warp", VALE_WARP);
 		ZS_RECIPE("vale_river", VALE_RIVER);
+		ZS_RECIPE("vale_shore", VALE_SHORE);
+		ZS_RECIPE("far_side", FAR_SIDE);
+		ZS_RECIPE("hidden_lake", HIDDEN);
+		ZS_RECIPE("hanging_garden", GARDEN);
+		ZS_RECIPE("long_narrows", NARROWS);
 		ZS_RECIPE("vale_wall", VALE_WALL);
 		ZS_RECIPE("vale_knoll", VALE_KNOLL);
 		{
@@ -243,6 +254,9 @@ public:
 		{
 			const PackedFloat32Array vale = knobs.get("vale", PackedFloat32Array());
 			f.vale.assign(vale.ptr(), vale.ptr() + vale.size());
+			const PackedFloat32Array widths = knobs.get("vale_widths", PackedFloat32Array());
+			f.vale_widths.clear();
+			if (!widths.is_empty() && widths.size() * 9 == vale.size()) f.vale_widths.assign(widths.ptr(), widths.ptr() + widths.size());
 		}
 		ZS_RECIPE2("mesa_band", MESA_BAND_X, MESA_BAND_Y);
 #undef ZS_RECIPE

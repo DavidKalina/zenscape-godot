@@ -7,6 +7,8 @@ uniform bool isles_green = false;
 uniform vec4 dune_wash = vec4(0.0);
 uniform vec4 glen_wash = vec4(0.0);
 uniform vec4 meadow_wash = vec4(0.0);
+uniform vec4 lake_wash = vec4(0.0);
+uniform vec4 garden_wash = vec4(0.0);
 
 float turf_wash(vec2 p, vec4 area) {
 	vec2 d = (p - area.xy) * area.zw;
@@ -48,6 +50,15 @@ vec3 trial_turf(vec2 p) {
 		vec3 fold = mix(vec3(0.78, 0.90, 0.88), vec3(1.13, 1.04, 0.80), sun);
 		turf *= mix(vec3(1.0), fold, turf_wash(p, glen_wash));
 		turf *= mix(vec3(1.0), vec3(1.01, 1.08, 0.89), turf_wash(p, meadow_wash));
+	}
+	if (garden_wash.z > 0.0 && p.x > 7200.0) {
+		float garden = turf_wash(p, garden_wash);
+		// Amber tips in direct sun and cooler seams at the roots.
+		vec3 upland = mix(vec3(0.40, 0.62, 0.32), vec3(1.56, 1.14, 0.27), smoothstep(0.33,0.66,patchiness));
+		turf = mix(turf, upland, garden);
+		float lake = turf_wash(p, lake_wash);
+		vec3 slope = mix(vec3(0.39,0.65,0.26),vec3(1.23,1.04,0.26),smoothstep(0.27,0.71,patchiness));
+		turf = mix(turf, slope, lake * 0.86);
 	}
 	return turf;
 }

@@ -89,7 +89,7 @@ var last_lift := 0.0
 
 ## The isles for this land, or null: seed 1's wilderness, no `--isles=0`.
 static func make(land_seed: int, world_id: String) -> RefCounted:
-	if land_seed != 1 or not world_id in ["wilderness","doors","stunt_park"]: return null
+	if world_id != "stunt_park" and (land_seed != 1 or not world_id in ["wilderness","doors"]): return null
 	if "--isles=0" in LaunchArgs.user_args(): return null
 	if world_id == "stunt_park": return new(true,true)
 	return new(world_id == "wilderness" and "--split-coast" in LaunchArgs.user_args())

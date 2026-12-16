@@ -37,6 +37,8 @@ func step(dt: float, game: Node) -> void:
 
 func _wild(game: Node, p: Vector2) -> bool:
 	if game.world.id == "wilderness": return true
+	if game.world.id == "stunt_park":
+		return Rect2(5300,6090,1310,1050).has_point(p)
 	var weights: Dictionary = game.world.weights_at(p.x,p.y)
 	for r: RefCounted in weights:
 		if r.id == "wilderness" and weights[r] > 0.65: return true
@@ -82,6 +84,7 @@ func _populate(game: Node, key: Vector2i) -> Array:
 
 func _clearing(game: Node, p: Vector2) -> bool:
 	if not _wild(game,p): return false
+	if game.world.id == "stunt_park" and absf(p.x-5920.0)<190.0 and absf(p.y-6630.0+0.68*(p.x-5900.0))<42.0: return false
 	var s: Dictionary = game.field.shape(p.x,p.y)
 	if s.meadow<0.45 or s.river<6.0 or not is_finite(game._grass_at(p.x,p.y)): return false
 	for dir in [Vector2.ZERO,Vector2.RIGHT,Vector2.LEFT,Vector2.UP,Vector2.DOWN]:

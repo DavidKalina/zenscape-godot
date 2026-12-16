@@ -51,7 +51,15 @@
 namespace zsgrass {
 
 // endless_patch.gd `alpine_lift` (ZenScapeGrass::configure sets it).
-inline double g_alpine_lift = 0.0;
+inline double g_alpine_lift = 0.0, g_upland_from_x = 0.0;
+// The sheltered saddle stays green above treeline. Match EndlessPatch.
+inline double lift_at(double x, double z) {
+	if (g_upland_from_x > 0.0 && std::abs(x-8550.0) < 320.0 && std::abs(z+148.0) < 395.0) {
+		const double dx = (x-8550.0)/320.0, dz = (z+148.0)/395.0;
+		return g_alpine_lift + 148.0*(1.0-zsland::smoothstep(0.32,1.0,dx*dx+dz*dz));
+	}
+	return g_upland_from_x > 0.0 && x < g_upland_from_x ? 180.0 : g_alpine_lift;
+}
 
 using godot::Basis;
 using godot::Color;
@@ -240,7 +248,31 @@ struct Patch {
 	}
 	static double river_bank(double x, double z) {
 		const double n = noise(x / 55.0 + 11.0, z / 55.0 + 11.0) * 0.45 + noise(x / 19.0 + 5.0, z / 19.0 + 5.0) * 0.55;
-		return 3.5 * lerpf(0.0, 1.8, smoothstep(0.42, 0.62, n));
+		const double width = 3.5 * lerpf(0.0, 1.8, smoothstep(0.42, 0.62, n));
+		// Long Narrows gravel. Mirror EndlessPatch.river_bank.
+		if (g_upland_from_x > 0.0 && x > 7200.0 && x < 7460.0 && z > 4540.0 && z < 4694.0 - 0.25 * (x - 7300.0)) {
+			const double bar = smoothstep(7200.0, 7225.0, x) * (1.0 - smoothstep(7435.0, 7460.0, x));
+			return lerpf(width, 8.0 + 3.0 * n, bar);
+		}
+		if (in_braids(x,z)) {
+			double k = smoothstep(5220.0, 5460.0, x) * (1.0 - smoothstep(6430.0, 6680.0, x));
+			k *= smoothstep(5970.0, 6210.0, z) * (1.0 - smoothstep(7050.0, 7290.0, z));
+			const double fan = noise(x / 163.0, (z + 0.44 * x) / 78.0);
+			return lerpf(width, 18.0 + 48.0 * smoothstep(0.29, 0.73, fan * 0.69 + n * 0.31) + 16.0 * (n - 0.5), k);
+		}
+		return width;
+	}
+	static bool in_braids(double x, double z) {
+		return g_upland_from_x > 0.0 && x > 5220.0 && x < 6680.0 && z > 5970.0 && z < 7290.0;
+	}
+	static bool on_river_bank(double x, double z, double outside) {
+		if (in_braids(x,z)) {
+			const double tip = std::max(std::abs(x - 5920.0) - 130.0, 0.0);
+			const double across = std::abs(z - 6630.0 + 0.68 * (x - 5900.0)) + 0.68 * tip;
+			if (across < 28.0 + 12.0 * noise(x / 42.0, z / 31.0)) return true;
+			if (outside >= 74.0) return false;
+		} else if (outside >= 12.0) return false;
+		return outside < river_bank(x,z) * 0.85;
 	}
 	static double fade(double x, double z, double scale) { return noise(x / scale, z / scale) - 0.5; }
 	static double patch(double x, double z, double scale) { return smoothstep(0.43, 0.57, noise(x / scale, z / scale)) - 0.5; }
@@ -319,7 +351,7 @@ struct Patch {
 		const double dry_far = smoothstep(0.05, 0.32, broad + wide * 0.6 + 0.1);
 		const double dry = clampf(DRY_NEAR * 0.6 + dry_far * 0.55, 0.0, 1.0) * (1.0 - meadow * 0.6);
 		g = g.lerp(DRY, float(dry * 0.4));
-		const double alpine = smoothstep(42.0, 78.0, over - g_alpine_lift + broad * 30.0);
+		const double alpine = smoothstep(42.0, 78.0, over - lift_at(x,z) + broad * 30.0);
 		g = g.lerp(TUNDRA * float(1.0 + mid * 0.6), float(alpine * 0.8));
 		const double thin = smoothstep(THIN_UP, ROCK_UP, up);
 		g = g.lerp(OLIVE, float(thin * 0.7));
@@ -358,7 +390,7 @@ struct Patch {
 	static double rock_ragged(const Vector3 &p) {
 		return (rock_noise(p / 7.0f) - 0.5) * 0.10 + (rock_noise(p / 31.0f + Vector3(4.0, 4.0, 4.0)) - 0.5) * 0.16;
 	}
-	static double alpine_of(double over, double broad_patch) { return smoothstep(42.0, 78.0, over - g_alpine_lift + broad_patch * 30.0); }
+	static double alpine_of(double over, double broad_patch, double x, double z) { return smoothstep(42.0, 78.0, over - lift_at(x,z) + broad_patch * 30.0); }
 	static double broad(double x, double z) { return fade(x + 71.0, z + 13.0, 260.0); }
 
 	static Vector2 layer(const Vector2 &q, double cell, double chance, const Vector2 &rad, int64_t salt, Vector2 best) {
@@ -401,7 +433,7 @@ struct Patch {
 	void set_fields(const PackedFloat32Array &rows) {
 		fields.clear();
 		const int64_t n = (rows.size() / FIELD_ROW) * FIELD_ROW;
-		for (int64_t i = 0; i < n && i < 16 * FIELD_ROW; ++i) fields.push_back(rows[i]);
+		for (int64_t i = 0; i < n; ++i) fields.push_back(rows[i]);
 		double bx0 = INFINITY, bz0 = INFINITY, bx1 = -INFINITY, bz1 = -INFINITY;
 		for (size_t s = 0; s < fields.size(); s += FIELD_ROW) {
 			const double reach = std::max(double(fields[s + 4]), double(fields[s + 5]));
@@ -415,10 +447,64 @@ struct Patch {
 	// The most of a flower try kept at the warped point p: each piece's keep
 	// (field_keeps) as far as p lies in it, the least of them; 1 outside.
 	std::vector<float> field_keeps;
+	// The same immutable tile lists as EndlessPatch and the ground. Store
+	// original span numbers so packing and equal-weight ties stay in order.
+	Vector4 field_grid;
+	std::vector<std::vector<size_t>> field_tiles;
+	void set_tiles(const Dictionary &d) {
+		field_tiles.clear();
+		field_grid = Vector4();
+		if (fields.empty()) return;
+		const Vector4 grid = d.get("bloom_grid", Vector4());
+		const PackedInt32Array starts = d.get("bloom_starts", PackedInt32Array());
+		const PackedInt32Array ids = d.get("bloom_ids", PackedInt32Array());
+		const size_t n = fields.size() / FIELD_ROW;
+		// A standalone caller can still supply the original rows alone.
+		if (grid.z <= 0 || grid.w < 1 || starts.size() < 2) {
+			field_tiles.resize(1);
+			for (size_t k = 0; k < n; ++k) field_tiles[0].push_back(k);
+			return;
+		}
+		field_grid = grid;
+		field_tiles.resize(size_t(starts.size() - 1));
+		for (int64_t i = 0; i + 1 < starts.size(); ++i) {
+			const int end = starts[i + 1];
+			if (starts[i] < 0 || end > ids.size()) continue;
+			for (int j = starts[i]; j < end; ++j) {
+				if (size_t(ids[j]) < n) field_tiles[size_t(i)].push_back(size_t(ids[j]));
+			}
+		}
+	}
+	const std::vector<size_t> &tile_at(const Vector2 &p) const {
+		const int x = int(std::floor(p.x * field_grid.z) - field_grid.x);
+		const int z = int(std::floor(p.y * field_grid.z) - field_grid.y);
+		const size_t slot = size_t(z) * size_t(field_grid.w) + size_t(x);
+		static const std::vector<size_t> empty;
+		return slot < field_tiles.size() ? field_tiles[slot] : empty;
+	}
+	// A padded 64 m grow cell can cross multiple tiles, even when wholly
+	// outside the flower beds. Do not build its keep grid in the gaps.
+	bool touches_fields(double x, double z) const {
+		if (field_keeps.empty() || fields.empty()) return false;
+		const double pad = 40.0; // Includes bloom's 15 m warp and the tint grid.
+		if (x+64.0 < field_box.x-pad || x > field_box.z+pad ||
+				z+64.0 < field_box.y-pad || z > field_box.w+pad) return false;
+		if (field_grid.z <= 0) return true;
+		const int w = int(field_grid.w), h = int(field_tiles.size()) / w;
+		const int x0 = std::max(0, int(std::floor((x-pad)*field_grid.z)-field_grid.x));
+		const int z0 = std::max(0, int(std::floor((z-pad)*field_grid.z)-field_grid.y));
+		const int x1 = std::min(w-1, int(std::floor((x+64.0+pad)*field_grid.z)-field_grid.x));
+		const int z1 = std::min(h-1, int(std::floor((z+64.0+pad)*field_grid.z)-field_grid.y));
+		for (int j = z0; j <= z1; ++j)
+			for (int i = x0; i <= x1; ++i)
+				if (!field_tiles[size_t(j*w+i)].empty()) return true;
+		return false;
+	}
 	double field_cap(const Vector2 &p) const {
 		if (fields.empty() || p.x < field_box.x || p.y < field_box.y || p.x > field_box.z || p.y > field_box.w) return 1.0;
 		double cap = 1.0;
-		for (size_t s = 0, k = 0; s < fields.size(); s += FIELD_ROW, ++k) {
+		for (const size_t k : tile_at(p)) {
+			const size_t s = k * FIELD_ROW;
 			const Vector2 a(fields[s], fields[s + 1]);
 			const Vector2 ab = Vector2(fields[s + 2], fields[s + 3]) - a;
 			const double t = clampf(double((p - a).dot(ab)) / std::max(double(ab.dot(ab)), 1e-6), 0.0, 1.0);
@@ -433,7 +519,8 @@ struct Patch {
 	Vector2 field(const Vector2 &p, double clump, Vector2 best) const {
 		if (p.x < field_box.x || p.y < field_box.y || p.x > field_box.z || p.y > field_box.w) return best;
 		const double thin = lerpf(FIELD_CLUMP, 1.0, clump);
-		for (size_t s = 0; s < fields.size(); s += FIELD_ROW) {
+		for (const size_t k : tile_at(p)) {
+			const size_t s = k * FIELD_ROW;
 			const Vector2 a(fields[s], fields[s + 1]);
 			const Vector2 ab = Vector2(fields[s + 2], fields[s + 3]) - a;
 			const double t = clampf(double((p - a).dot(ab)) / std::max(double(ab.dot(ab)), 1e-6), 0.0, 1.0);
@@ -648,7 +735,7 @@ public:
 		const double over = h - cfg.sea_y;
 		if (over < cfg.beach_clear) return DNAN;
 		const int64_t c = (j + roundi(fz)) * n + i + roundi(fx);
-		if (double(rs[c]) < 12.0 && double(rs[c]) < Patch::river_bank(p.x, p.y) * 0.85) return DNAN;
+		if (Patch::on_river_bank(p.x, p.y, rs[c])) return DNAN;
 		double up = 2.0 / double(Vector3(dif(hs[c - 1], hs[c + 1]), 2.0f, dif(hs[c - n], hs[c + n])).length());
 		double high = 1.0;
 		const double alp_x = cfg.alpine_x, alp_y = cfg.alpine_y;
@@ -657,7 +744,7 @@ public:
 			const double bx = clampf((double(p.x) - x0) / 64.0, 0.0, 1.0);
 			const double bz = clampf((double(p.y) - z0) / 64.0, 0.0, 1.0);
 			const double broad = lerpf(lerpf(b00, b10, bx), lerpf(b01, b11, bx), bz);
-			high = 1.0 - smoothstep(alp_x, alp_y, Patch::alpine_of(over, broad));
+			high = 1.0 - smoothstep(alp_x, alp_y, Patch::alpine_of(over, broad, p.x, p.y));
 			if (high <= 0.0) return DNAN;
 		}
 		if (alp_y > 0.0 && up < cfg.rock_near) {
@@ -702,12 +789,12 @@ public:
 		const double top_x = lerpd(cfg.alp_top_x, cfg.alp_zone_top_x, zone), top_y = lerpd(cfg.alp_top_y, cfg.alp_zone_top_y, zone);
 		if (over >= top_y) return DNAN;
 		const int64_t c = (j + roundi(fz)) * n + i + roundi(fx);
-		if (double(rs[c]) < 12.0 && double(rs[c]) < Patch::river_bank(p.x, p.y) * 0.85) return DNAN;
+		if (Patch::on_river_bank(p.x, p.y, rs[c])) return DNAN;
 		double up = 2.0 / double(Vector3(dif(hs[c - 1], hs[c + 1]), 2.0f, dif(hs[c - n], hs[c + n])).length());
 		const double bx = clampf((double(p.x) - x0) / 64.0, 0.0, 1.0);
 		const double bz = clampf((double(p.y) - z0) / 64.0, 0.0, 1.0);
 		const double broad = lerpf(lerpf(b00, b10, bx), lerpf(b01, b11, bx), bz);
-		const double alpine = Patch::alpine_of(over, broad);
+		const double alpine = Patch::alpine_of(over, broad, p.x, p.y);
 		double w = cfg.alpine_y <= 0.0f ? smoothstep(cfg.high_x, cfg.high_y, over) : smoothstep(cfg.alpine_x, cfg.alpine_y, alpine);
 		// Off the Peak's zone the high ground goes to stone and scree (the
 		// ground's `bare`, alpine_from): none there.
@@ -1121,8 +1208,9 @@ public:
 	// drifts' flowers grown apart from the rest). 7: the placed flower fields
 	// (config `bloom_fields`, `bloom_field_keep`), bloom_check. 8: dandelions
 	// (config `weed_amount`, `weed_share`, `weed_clock_share`, `weed_dandelion`,
-	// `weed_clock`, a kind's `lift`), weed_check.
-	int64_t version() const { return 8; }
+	// `weed_clock`, a kind's `lift`), weed_check. 9: indexed flower spans.
+	// 10: Local treeline lift for the Far Side.
+	int64_t version() const { return 10; }
 
 	// The configured Patch `bloom` at a world point (endless_patch.gd `bloom`).
 	Vector2 bloom_check(double x, double z) const { return cfg.patch.bloom(x, z); }
@@ -1184,6 +1272,7 @@ public:
 	void configure(const Dictionary &d) {
 		using namespace zsgrass;
 		g_alpine_lift = num(d, "alpine_lift", 0.0);
+		g_upland_from_x = num(d, "upland_from_x", 0.0);
 		cfg.tufts = num(d, "tufts", 4.6);
 		cfg.tuft_bump = num(d, "tuft_bump", 1.0);
 		cfg.shag = num(d, "shag", 0.0);
@@ -1215,6 +1304,7 @@ public:
 		cfg.patch.region_amount = num(d, "region_amount", 1.0);
 		cfg.patch.bloom_amount = num(d, "bloom_amount", 1.0);
 		cfg.patch.set_fields(d.get("bloom_fields", PackedFloat32Array()));
+		cfg.patch.set_tiles(d);
 		{
 			const PackedFloat32Array fk = d.get("bloom_field_keep", PackedFloat32Array());
 			cfg.patch.field_keeps.clear();
@@ -1345,7 +1435,8 @@ public:
 		out["parts"] = parts_out;
 		out["records"] = PackedFloat64Array();
 		// No turf in it at all (the sea, the peaks): nothing to grow.
-		const double top = cfg.alpine_y > 0.0f ? cfg.alpine_top : double(cfg.high_y);
+		const bool saddle = g_upland_from_x > 0.0 && x0+n >= 8230.0 && x0 <= 8870.0 && z0+n >= -543.0 && z0 <= 247.0;
+		const double top = cfg.alpine_y > 0.0f ? cfg.alpine_top + (saddle ? 148.0 : 0.0) : double(cfg.high_y);
 		bool any = false;
 		for (int64_t i = 0; i < hs_a.size(); ++i) {
 			const double over = double(hs[i]) - cfg.sea_y;
@@ -1385,9 +1476,7 @@ public:
 			cell.blooms.resize(size_t(tg * tg));
 			for (int tj = 0; tj < tg; ++tj)
 				for (int ti = 0; ti < tg; ++ti) cell.blooms[size_t(tj * tg + ti)] = cfg.patch.bloom(x0 + ti * cfg.tint_step, z0 + tj * cfg.tint_step);
-			const Vector4 &fb = cfg.patch.field_box;
-			const double pad = 40.0; // (bloom's warp reaches 15 m)
-			if (!cfg.patch.field_keeps.empty() && !cfg.patch.fields.empty() && x0 + 64.0 > fb.x - pad && x0 < fb.z + pad && z0 + 64.0 > fb.y - pad && z0 < fb.w + pad) {
+			if (cfg.patch.touches_fields(x0,z0)) {
 				cell.fshare.resize(size_t(tg * tg));
 				for (int tj = 0; tj < tg; ++tj)
 					for (int ti = 0; ti < tg; ++ti) cell.fshare[size_t(tj * tg + ti)] = float(cfg.patch.field_cap(cfg.patch.warped_at(x0 + ti * cfg.tint_step, z0 + tj * cfg.tint_step)));

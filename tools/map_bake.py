@@ -56,7 +56,7 @@ def dump(box, step, park=False):
     cmd = [sys.executable, os.path.join(ROOT, "tools", "drive.py"), "tools/harness/site_dump.gd", "--",
            "--box=" + box, "--step=%g" % step, "--out=" + jpath.replace("\\", "/"), "--timeout=480"]
     if park:
-        cmd.extend(["--scene-args", "--world=stunt_park", "--seed=1"])
+        cmd.extend(["--water=yes", "--scene-args", "--no-title", "--world=stunt_park", "--seed=1"])
     r = subprocess.run(cmd, cwd=ROOT)
     if r.returncode != 0:
         sys.exit(r.returncode)
@@ -113,6 +113,11 @@ def bake(data, px):
     # Ponds: water discs at their level (the dump's sites).
     yy, xx = np.mgrid[0:rows * 2, 0:big]
     pond = np.zeros(h.shape, dtype=bool)
+    if data.get("wet"):
+        river = np.zeros(nx * nz, dtype=np.uint8)
+        river[data["wet"]] = 255
+        mask = Image.fromarray(river.reshape(nz, nx)).resize((big, rows * 2), Image.BILINEAR)
+        pond |= np.asarray(mask) >= 128
     for s in data["sites"]:
         if s["kind"] != "pond":
             continue
@@ -165,7 +170,7 @@ def main():
     ap.add_argument("--from-json", default="", help="a site_dump JSON already made (its box is used)")
     args = ap.parse_args()
     if not args.box:
-        args.box = "-1800,-100,11800,7900" if args.park else BOX
+        args.box = "-1600,-100,6400,7900" if args.park else BOX
     if args.from_json:
         jpath = args.from_json
     else:
@@ -180,7 +185,7 @@ def main():
     img = bake(data, args.px).quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG)
     if args.park:
         path = os.path.join(os.path.dirname(OUT), "land_stunt_park.png")
-        if data["box"] != [-1800, -100, 11800, 7900] or data["seed"] != 1:
+        if data["box"] != [-1600, -100, 6400, 7900] or data["seed"] != 1:
             sys.exit("Stunt Park requires its seed 1 chart bounds")
         img.save(path, optimize=True)
         print("map_bake:", path, img.size)

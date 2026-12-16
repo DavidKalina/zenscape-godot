@@ -770,30 +770,36 @@ func setup(land_seed: int, ground_material: ShaderMaterial = null) -> void:
 				one[1] = ClassDB.instantiate(NATIVE_CLASS)
 				(one[1] as Object).configure(native_config(one[0],layer.share,lod))
 
-## The placed flower fields for the ground's ep_bloom (EP_FLOWER_FIELDS):
-## each piece's ends, its half-widths, feather and heart, its kind, and the
-## box round them all.
+## Read-only table shared by all terrain chunks. One header texel per
+## tile, then three texels per local span (ends, shape, species/paint).
+## Keep the rows adjacent for the shader, avoiding an extra indirect fetch.
 static func _field_uniforms(m: ShaderMaterial) -> void:
-	var seg := PackedVector4Array()
-	var arg := PackedVector4Array()
-	var kind := PackedFloat32Array()
-	var paint := Patch.field_paint.duplicate()
 	var f := Patch.fields
-	for s in range(0,f.size(),Patch.FIELD_ROW):
-		seg.append(Vector4(f[s],f[s+1],f[s+2],f[s+3]))
-		arg.append(Vector4(f[s+4],f[s+5],f[s+6],f[s+7]))
-		kind.append(f[s+8])
-	var n := seg.size()
-	seg.resize(Patch.FIELD_MOST)
-	arg.resize(Patch.FIELD_MOST)
-	kind.resize(Patch.FIELD_MOST)
-	paint.resize(Patch.FIELD_MOST)
-	m.set_shader_parameter("flower_field_count",n)
+	m.set_shader_parameter("flower_field_count",f.size()/Patch.FIELD_ROW)
 	m.set_shader_parameter("flower_field_box",Patch.field_box)
-	m.set_shader_parameter("flower_field_seg",seg)
-	m.set_shader_parameter("flower_field_arg",arg)
-	m.set_shader_parameter("flower_field_kind",kind)
-	m.set_shader_parameter("flower_field_paint",paint)
+	m.set_shader_parameter("flower_grid",Patch.field_grid)
+	if f.is_empty():
+		m.set_shader_parameter("flower_table",null)
+		return
+	var tiles := Patch.field_starts.size()-1
+	var texels := tiles+3*Patch.field_ids.size()
+	var width := maxi(64,ceili(sqrt(float(texels))))
+	var height := ceili(float(texels)/width)
+	var image := Image.create(width,height,false,Image.FORMAT_RGBAF)
+	for i in tiles:
+		var start := Patch.field_starts[i]
+		image.set_pixel(i%width,i/width,Color(tiles+3*start,Patch.field_starts[i+1]-start,0,0))
+	var cursor := tiles
+	for id in Patch.field_ids:
+		var s := id*Patch.FIELD_ROW
+		var paint := Patch.field_paint[id] if id < Patch.field_paint.size() else 1.0
+		image.set_pixel(cursor%width,cursor/width,Color(f[s],f[s+1],f[s+2],f[s+3]))
+		cursor += 1
+		image.set_pixel(cursor%width,cursor/width,Color(f[s+4],f[s+5],f[s+6],f[s+7]))
+		cursor += 1
+		image.set_pixel(cursor%width,cursor/width,Color(f[s+8],paint,0,0))
+		cursor += 1
+	m.set_shader_parameter("flower_table",ImageTexture.create_from_image(image))
 
 ## Where the drifts' painted heads take over from their drawn flowers (ring
 ## m; the ground's `bloom_fade`, the far tufts' `wash_in`): from where the
@@ -998,15 +1004,20 @@ const NATIVE_CLASS := &"ZenScapeGrass"
 ## dither; 3: the alpine tufts, ALP_*; 4: the grass areas, area_amount;
 ## 5: their retune; 6: flower_part, the bloom layer's drifts; 7: the placed
 ## flower fields, bloom_fields and field_keep; 8: dandelions, weed_* and a
-## kind's lift); any from 1 places the tufts.
-const NATIVE_VERSION := 8
+## kind's lift; 9: spatially indexed flower spans, 10: the Far Side meadow).
+const NATIVE_VERSION := 10
 static func native_wanted() -> bool:
 	var args := LaunchArgs.user_args()
 	if "--grass-native=0" in args or "--gdscript-kernels" in args: return false
 	Field.native_available()
 	if not ClassDB.class_exists(NATIVE_CLASS): return false
 	var probe: Object = ClassDB.instantiate(NATIVE_CLASS)
-	return probe.has_method("version") and probe.has_method("assets") and int(probe.version()) >= 1 and int(probe.version()) <= NATIVE_VERSION
+	if not probe.has_method("version") or not probe.has_method("assets"): return false
+	var version := int(probe.version())
+	if version < 10 and Patch.upland_from_x > 0.0: return false
+	# Older growers silently discarded spans past their fixed array.
+	if version < 9 and Patch.fields.size() > 24*Patch.FIELD_ROW: return false
+	return version >= 1 and version <= NATIVE_VERSION
 
 ## The alpine tufts' settings for the native placement (Config `alp_*`): the
 ## top under the ground's snow line, the Peak's zone and the ground they keep
@@ -1100,6 +1111,7 @@ static func native_config(site_values: Dictionary, far_share: float, rings: Vect
 		if site_values.has(k): c[k] = site_values[k]
 	c.sub = site_values.get("sub",0.0)
 	c.alpine_lift = Patch.alpine_lift
+	c.upland_from_x = Patch.upland_from_x
 	c.flowers = bool(site_values.get("flowers",true)) and far_share < 1.0
 	c.flower_tries = (BLOOM_TRIES if c.flowers else 0.0001) if Patch.bloom_amount > 0.0 else KitFlora.FLOWER_TRIES
 	c.high = HIGH
@@ -1112,6 +1124,9 @@ static func native_config(site_values: Dictionary, far_share: float, rings: Vect
 	c.area_amount = Patch.area_amount
 	c.area_edge = Patch.area_edge
 	c.bloom_amount = Patch.bloom_amount
+	c.bloom_grid = Patch.field_grid
+	c.bloom_starts = Patch.field_starts
+	c.bloom_ids = Patch.field_ids
 	c.bloom_fields = Patch.fields
 	c.bloom_field_keep = Patch.field_keep
 	c.plain = Patch.plain()
@@ -1875,6 +1890,7 @@ func _calm(batch: MultiMeshInstance3D, bloom := false) -> void:
 	var m := batch.material_override as ShaderMaterial
 	if m == null or _calmed.has(m.get_instance_id()) or _fars.values().has(m): return
 	_calmed[m.get_instance_id()] = true
+	m.set_shader_parameter("far_side_turf",Patch.upland_from_x > 0.0)
 	_ring_mats[m.get_instance_id()] = m
 	m.set_shader_parameter("ring_lead",Vector4(lead_now.x,lead_now.y,rise,0.0 if rings_3d else 1.0))
 	m.set_shader_parameter("cloud_sun_shade",CLOUD_SUN)
@@ -1977,6 +1993,7 @@ func _far(key: String, ring: Dictionary) -> Material:
 	# Each comes up over the soft metres where a near tuft at its rank goes.
 	m.set_shader_parameter("grass_ring_in",Vector4(lod_v.x-soft,lod_v.y-soft,soft,0.0))
 	m.set_shader_parameter("grow_near",Vector2(FAR_NEAR.x,FAR_NEAR.y*tall))
+	m.set_shader_parameter("far_side_turf",Patch.upland_from_x > 0.0)
 	m.set_shader_parameter("grass_ring_grow",Vector4(lod_v.y,lod_v.z,grow.x,grow.y*tall))
 	# The drift's tufts come up as the flowers go (reference_surface
 	# `flower_far`: over wash_fade, as the last kept go).
@@ -2117,6 +2134,8 @@ static func grow_cell(land_seed: int, key: Vector2i, site_values: Dictionary, ri
 	var x0 := key.x*CELL
 	var z0 := key.y*CELL
 	var n := int(CELL)+1+PAD*2
+	if alp.y > 0.0 and Patch.upland_from_x > 0.0 and x0+n>=8230 and x0<=8870 and z0+n>=-543 and z0<=247:
+		top += 148.0
 	# The cell's 1 m grid in one call (LandField.grid; native when built):
 	# heights, meadows and how far outside a river's water each node is
 	# (land_field `last_river`): no tuft or flower on its bank.
@@ -2188,7 +2207,7 @@ static func grow_cell(land_seed: int, key: Vector2i, site_values: Dictionary, ri
 		var c := (j+roundi(fz))*n+i+roundi(fx)
 		# By a river: none on its bank's stones (EndlessPatch.river_bank, as
 		# the ground paints them), a tuft or two leaning out over their edge.
-		if rs[c] < 12.0 and rs[c] < Patch.river_bank(p.x,p.y)*0.85: return NAN
+		if Patch.on_river_bank(p.x,p.y,rs[c]): return NAN
 		var up := 2.0/Vector3(hs[c-1]-hs[c+1],2.0,hs[c-n]-hs[c+n]).length()
 		var high := 1.0
 		if alp.y <= 0.0: high = 1.0-smoothstep(HIGH.x,HIGH.y,over)
@@ -2196,7 +2215,7 @@ static func grow_cell(land_seed: int, key: Vector2i, site_values: Dictionary, ri
 			var bx := clampf((p.x-x0)/CELL,0.0,1.0)
 			var bz := clampf((p.y-z0)/CELL,0.0,1.0)
 			var broad := lerpf(lerpf(b00,b10,bx),lerpf(b01,b11,bx),bz)
-			high = 1.0-smoothstep(alp.x,alp.y,Patch.alpine_of(over,broad))
+			high = 1.0-smoothstep(alp.x,alp.y,Patch.alpine_of(over,broad,p.x,p.y))
 			if high <= 0.0: return NAN
 		# Near the rock (not with --grass-cover=old): its edge as the ground
 		# paints it, ragged (EndlessPatch.rock_ragged, kept per node), so the

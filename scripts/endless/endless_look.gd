@@ -349,6 +349,7 @@ func setup(land_seed: int) -> void:
 	# The world's mood and hour (its paint), then the flags over them.
 	var world: RefCounted = WorldProfile.current()
 	preload("res://scripts/endless/endless_patch.gd").alpine_lift = float(world.paint.get("alpine_lift",0.0))
+	preload("res://scripts/endless/endless_patch.gd").upland_from_x = float(world.flora_value("upland_from_x",0.0))
 	var world_mood := str(world.paint.get("mood",MOOD))
 	if world_mood in MOODS: mood = world_mood
 	var hour := -1.0
@@ -428,6 +429,7 @@ func setup(land_seed: int) -> void:
 		var sky := environment.sky.sky_material as ShaderMaterial
 		sky.set_shader_parameter("ground_horizon",1.0)
 		sky.set_shader_parameter("flight_night",true)
+		sky.set_shader_parameter("far_side_sky",world.land.get("far_side",0.0) > 0.0)
 		sky.set_shader_parameter("sun_radius",lerpf(0.032,0.014,celestial.dawn_clarity))
 		if lighting.sky_objects != null:
 			var stars := lighting.sky_objects.stars.material_override as ShaderMaterial

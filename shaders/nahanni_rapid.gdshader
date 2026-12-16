@@ -6,6 +6,10 @@ render_mode cull_disabled, unshaded, depth_draw_never;
 
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
 uniform vec4 rocks[12];
+uniform vec2 downstream = vec2(0.0,-1.0);
+uniform float wave_scale = 1.0;
+uniform bool shoal = false;
+uniform bool valley = false;
 varying vec3 world;
 varying vec4 hydraulic;
 varying vec2 drift;
@@ -25,6 +29,7 @@ void vertex() {
 	// face, and two diverging tongues of aerated water in its lee.
 	float wake = 0.0;
 	float pillow = 0.0;
+	float shoal_flow = 0.0;
 	float bend = 0.0;
 	float breaker = 0.0;
 	float lee = 0.0;
@@ -33,6 +38,11 @@ void vertex() {
 		vec3 d = vec3(UV-rocks[i].xy,rocks[i].z);
 		float r = d.z;
 		float aft = max(0.0,d.y);
+		if (shoal || valley) {
+			// Each boulder stirs its own tongue in the wide plunge pool.
+			vec2 scaled = vec2(d.x, (d.y-2.0)*0.64) / (r+5.8);
+			shoal_flow = max(shoal_flow, 1.0-smoothstep(0.32,1.5,dot(scaled,scaled)));
+		}
 		float side = abs(d.x)-r*0.83-aft*0.20;
 		float fan = smoothstep(-r,0.0,d.y)*exp(-aft*0.145);
 		float surge = rapid_surge(rocks[i].y,t);
@@ -52,6 +62,7 @@ void vertex() {
 	}
 	// Steeper upstream faces, long turbulent backs. Water moves through
 	// these trains while the main crests stay over the same bed features.
+	if (shoal) edge *= shoal_flow;
 	float q = x-bend;
 	float chute = 0.5+0.5*sin(q*0.92+0.27*s+sin(s*0.53));
 	// Offset the crest spacing over broad submerged ledges, leaving
@@ -72,6 +83,16 @@ void vertex() {
 		+0.36*cos(2.7*t-s*1.6+q)*vec2(1.0,-1.6);
 	float boil = textureLod(grain,vec2(q,s-4.8*t)/13.0,1.9).r;
 	float active_flow = (0.31+0.66*chute)*(0.76+0.29*smoothstep(-1.3,0.6,ledge))+0.52*min(wake,1.0);
+	// Across a wide section the fast stream splits into tongues. Pin them
+	// to the bed, with open lanes between the wakes of the large rocks.
+	if (valley) {
+		vec2 bar = vec2(q + 3.1*sin(s*0.19 + q*0.07),s + 0.38*q);
+		float split = textureLod(grain,bar/vec2(34.0,48.0),2.0).r;
+		float tongues = smoothstep(0.37,0.67,split);
+		float current = max(shoal_flow,tongues);
+		edge *= 0.12 + 0.88*current;
+		active_flow *= 0.31 + 0.70*current;
+	}
 	// The bed holds the standing wave in place. Individual sections build
 	// slowly, pitch forward, then shed a shorter roller into the trough.
 	// Keep frequency independent of position to prevent shearing over time.
@@ -99,12 +120,14 @@ void vertex() {
 	// Foam persists after the water falls. Carry it past the new lip.
 	float wash = drop*(1.0-refill)*strength*active_flow;
 	tumble = vec2(roller,wash*(0.5+0.5*cos(front-0.56)));
-	wave_normal = normalize(vec3(-slope.x,1.0,slope.y));
+	vec2 across = vec2(-downstream.y,downstream.x);
+	vec2 normal_xz = -(across*slope.x+downstream*slope.y)*wave_scale;
+	wave_normal = normalize(vec3(normal_xz.x,1.0,normal_xz.y));
 	// Soften only the highest peaks where a lip meets a rock cushion.
 	float excess = max(0.0,rise-1.42);
-	lift = edge*(min(rise,1.42)+excess/(1.0+0.92*excess));
+	lift = wave_scale*edge*(min(rise,1.42)+excess/(1.0+0.92*excess));
 	VERTEX.y += lift;
-	VERTEX.z -= edge*(spill*(0.12+0.19*pitch*strength)+0.08*roller+0.21*breaker);
+	VERTEX.xz += downstream*wave_scale*edge*(spill*(0.12+0.19*pitch*strength)+0.08*roller+0.21*breaker);
 	world = VERTEX;
 	hydraulic = vec4(edge,cap,wake,lee);
 	drift = vec2(q,s+0.44*sin(x*0.79+s*0.36));
@@ -138,7 +161,8 @@ void fragment() {
 	// Keep a rim of tiny bubbles along each gap as the raft pulls apart.
 	float range_to_eye = distance(world,CAMERA_POSITION_WORLD);
 	float detail = 1.0-smoothstep(7.0,32.0,range_to_eye);
-	vec2 sheet = vec2(world.x,-world.z-5.3*t)+0.24*(vec2(b,c)-0.5);
+	vec2 cross_flow = vec2(-downstream.y,downstream.x);
+	vec2 sheet = vec2(dot(world.xz,cross_flow),dot(world.xz,downstream)-5.3*t)+0.24*(vec2(b,c)-0.5);
 	float raft = texture(grain,sheet/vec2(3.7,4.9)).r;
 	float coverage = 0.63*raft+0.21*c+0.16*bubbles;
 	float gaps = 1.0-smoothstep(0.32,0.58,coverage);
@@ -161,6 +185,15 @@ void fragment() {
 	water += zs_key_irradiance*pow(max(0.0,dot(reflect(-eye,normal),zs_key_direction)),140.0)*0.32;
 	vec3 white = vec3(0.83,0.94,0.98)*light*(0.19+0.28*b+0.32*c+0.34*bubbles);
 	float shade = 1.0-0.29*clamp(hydraulic.w,0.0,1.0);
+	if (shoal) {
+		water *= vec3(0.94,1.06,1.30);
+		white *= vec3(0.85,0.99,1.10);
+	}
+	if (valley) {
+		water = water*vec3(0.89,1.36,1.75) + light*vec3(0.042,0.138,0.184);
+		white *= vec3(0.87,1.0,1.14);
+		foam = max(foam*0.96, smoothstep(0.51,0.77,trail + 0.36*wake)*0.49);
+	}
 	ALBEDO = mix(water,white,foam)*shade;
 	ALPHA = hydraulic.x * (0.78+0.22*smoothstep(0.45,0.84,foam)) * (1.0-smoothstep(300.0,750.0,range_to_eye));
 }

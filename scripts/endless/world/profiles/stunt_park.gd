@@ -1,6 +1,5 @@
 extends "res://scripts/endless/world/profiles/wilderness.gd"
-## The west is an authored island. The eastern mainland uses the original
-## mountain recipe while its river valley and passes are being laid out.
+## The Western Isles rise from an open seabed.
 func _init() -> void:
 	super()
 	id = "stunt_park"
@@ -31,7 +30,7 @@ func _init() -> void:
 	flora["grass_silver"] = 0.6
 	paint["meadow_tint"] = Vector3(0.98,0.16,0.85)
 	# XZ centre and reciprocal reach in metres. Use the same washes
-	# at every grass distance, fading out before the eastern mainland.
+	# at every grass distance.
 	flora["turf_washes"] = {
 		"isles_green":"--no-isles-green" not in LaunchArgs.user_args(),
 		"dune_wash":Vector4(3570,4260,1.0/650.0,1.0/1110.0),
@@ -56,11 +55,10 @@ func _init() -> void:
 		{"kind":"lupine","heart":1.08,"feather":5.0,"keep":0.49,"spine":[Vector3(2070,6231,6),Vector3(2094,6216,8)]},
 	])
 	flora["flower_fields"] = flowers
-	land.merge({"coast_x":9620.0,"coast_z":4050.0,"coast_half":5500.0,
-		"coast_corner":1100.0,"coast_ramp":1100.0,"coast_depth":630.0,
-		"coast_wobble":345.0,"continent_lift":65.0,"continent_swing":45.0,
-		"range_width":0.54,"range_band":Vector2(-0.68,-0.16),"peak_tall":Vector2(220,460),
-		"ridge_crisp":0.36,"hill_tall":24.0,"snow":305.0,"outer_edge":Vector4(6200,4150,8100,2000),
-		"ponds":0.0,"rivers":0.0},true)
+	# Keep the flight boundary independent of the authored coast.
+	land.merge({"coast_x":2350.0,"coast_z":3850.0,"coast_half":5200.0,
+		"coast_depth":0.0,"continent_lift":-240.0,"continent_swing":0.0,
+		"hill_tall":0.0,"mountains":0.0,"peaks":0.0,"valleys":0.0,
+		"outer_edge":Vector4(2350,3850,5200,1600),"ponds":0.0,"rivers":0.0},true)
 	layers.merge({"peak":false,"splits":0.0,"arches":0.0,"tunnels":0.0,"stacks":0.0},true)
 	spawn = {"at":Vector2(1466,4360),"alt":35.0,"heading":0.0}

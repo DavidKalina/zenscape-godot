@@ -4,6 +4,7 @@ render_mode unshaded, cull_disabled, depth_draw_never, world_vertex_coords;
 #include "res://shaders/nahanni_surge.gdshaderinc"
 
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
+uniform vec2 downstream = vec2(0.0,-1.0);
 varying float opacity;
 varying vec2 cloud_uv;
 varying flat float mist;
@@ -18,7 +19,11 @@ void vertex() {
 	float hit = rapid_surge(abs(seed.w),zs_flow_time-t);
 	vec3 v = vec3((seed.y-0.5)*(2.9+2.4*hit),2.3+seed.z*1.8+hit*2.6,-2.7-seed.y*2.1);
 	vec3 offset = v*t-vec3(0.0,4.9*t*t,0.0);
-	vec3 center = MODEL_MATRIX[3].xyz+mix(offset,vec3(v.x*0.38,0.29+hit*0.53,v.z*0.78)*t,mist);
+	vec3 travel = mix(offset,vec3(v.x*0.38,0.29+hit*0.53,v.z*0.78)*t,mist);
+	vec2 across = vec2(-downstream.y,downstream.x);
+	travel.xz = across*travel.x-downstream*travel.z;
+	v.xz = across*v.x-downstream*v.z;
+	vec3 center = MODEL_MATRIX[3].xyz+travel;
 	vec2 q = UV*2.0-1.0;
 	cloud_uv = UV*0.38+seed.xy+vec2(0.0,age*0.24);
 	float radius = mix(0.008+seed.x*0.022,0.39+age*1.62,mist);

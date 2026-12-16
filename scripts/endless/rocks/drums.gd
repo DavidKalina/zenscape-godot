@@ -163,11 +163,11 @@ const CUT := [
 static func _grade(row: Array) -> Vector2:
 	return Vector2(0.31,-0.49) if row[0] < 0 else Vector2(-0.34,-0.38)
 
-func _bed(row: Array, yaw: float) -> Dictionary:
+func _bed(row: Array, yaw: float, pitch := Vector2.INF) -> Dictionary:
 	var lip := Vector2(row[0],row[1]).rotated(-yaw)
 	var size := Vector2(row[3],row[4])
 	var foot := Vector2(row[5],row[6]).rotated(-yaw)
-	var grade := _grade(row).rotated(-yaw)
+	var grade := (_grade(row) if pitch == Vector2.INF else pitch).rotated(-yaw)
 	var outline := PackedVector2Array()
 	var low := INF
 	var high := -INF

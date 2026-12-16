@@ -58,7 +58,7 @@ func step(dt: float, plane: RefCounted, wheels: RefCounted, input: Dictionary, e
 	# Pitch, roll, axle travel and wing bend settle at different rates.
 	var pose := Vector4(pitch,roll,heave,tips)
 	const OMEGA := Vector4(17.0,19.0,23.0,26.0)
-	const DAMP := Vector4(0.50,0.44,0.39,0.32)
+	const DAMP := Vector4(0.70,0.60,0.70,0.40)
 	var left := minf(dt,0.1)
 	while left > 0.0:
 		var h := minf(left,1.0/120.0)

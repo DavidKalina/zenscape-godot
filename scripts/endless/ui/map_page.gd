@@ -92,11 +92,13 @@ var _zoom_to := 1.0
 var _tex: Texture2D
 var _land := false
 var _park := false
-const PARK_BOX := Rect2(-1800,-100,13600,8000)
+const PARK_BOX := Rect2(-1600,-100,8000,8000)
 const PARK_PICTURE := "res://assets/ui/map/land_stunt_park.png"
 const PARK_PLACES := [
 	{"name":"The Skylight","neighbour":Vector2(1650,1230),"kind":"coast","glyph":"arch","at":Vector2(1500,1400)},
 	{"name":"The Broken Crown","kind":"coast","glyph":"arch","at":Vector2(1650,1230)},
+	{"name":"The Ravine","kind":"coast","glyph":"arch","at":Vector2(1840,3120)},
+	{"name":"Southern Arch","kind":"coast","glyph":"arch","at":Vector2(2130,5660)},
 	{"name":"The Fold","kind":"coast","glyph":"peak","at":Vector2(2550,2260)},
 	{"name":"The Drums","kind":"coast","glyph":"peak","at":Vector2(950,1300)},
 	{"name":"The Split Headland","kind":"coast","glyph":"arch","at":Vector2(1460,3900)},

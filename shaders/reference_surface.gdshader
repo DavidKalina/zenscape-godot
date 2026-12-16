@@ -542,6 +542,16 @@ void vertex() {
 		// (a vertex function cannot return early, so the rest is skipped).
 		flower_gone = fade <= 0.0;
 	}
+	if (far_side_turf && (grass_blades || flower_heads)) {
+		vec2 foot = MODEL_MATRIX[3].xz - look_shift.xz;
+		float h = saddle_growth(foot);
+		if (flower_heads) {
+			VERTEX *= vec3(sqrt(h),h,sqrt(h));
+			flower_offset *= vec3(sqrt(h),h,sqrt(h));
+		} else {
+			VERTEX.y *= h;
+		}
+	}
 	if (grass_blades && grass_ring.y > 0.0) {
 		float ring_d = endless_ring_d(CAMERA_POSITION_WORLD, MODEL_MATRIX[3].xyz);
 		float ring_rank = fract(sin(dot(MODEL_MATRIX[3].xz - look_shift.xz, vec2(19.31, 71.87))) * 43758.5453);

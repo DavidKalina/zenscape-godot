@@ -61,7 +61,7 @@ constexpr double DINF = std::numeric_limits<double>::infinity();
 // --- tree_plan.gd's constants (Vector2/3 ones read as floats: fq) -------------------
 enum { DENSE = 0, GROVE = 1, LONE = 2 };
 constexpr int STRIDE = 8;
-constexpr double CELL = 128.0, SLOT = 6.0, FAR_CELL = 1024.0, FAR_SLOT = 24.0;
+constexpr double CELL = 128.0, SLOT = 6.0, FAR_SLOT = 24.0, FAR_CELL = 42.0 * FAR_SLOT;
 constexpr double SPACE_AT = 0.5, BORDER = 2.0, GAP_LONE = 9.0;
 constexpr double TAKE_DENSE = 0.95, TAKE_GROVE = 0.85, LONE_P = 0.0022;
 constexpr double DENSE_AT = 0.47, GROVE_AT = 0.36, EDGE = 0.035, SHARE_SHIFT = 0.4;
@@ -157,7 +157,7 @@ struct Config {
 	// tree_plan.gd `scatter`, `lone`.
 	double scatter = 0.0, lone = 1.0;
 	// tree_plan.gd `tree_line` (the world's, else TREE_LINE).
-	double tree_line_x = 60.0, tree_line_y = 82.0;
+	double tree_line_x = 60.0, tree_line_y = 82.0, upland_from_x = 0.0;
 	double gap = 0.0, lane_open = 0.0;
 	// tree_plan.gd `gap_dense` and `dense_per` (the dense woods' gap spread and
 	// the far plan's dense density, both following the woods' gap).
@@ -361,12 +361,15 @@ struct Planner {
 		const double over = s.height - SEA_Y;
 		last_wild = 0.0;
 		last_base = 0.0;
+		// Match TreePlan's open shingle at the Braids.
+		if (cfg.upland_from_x > 0.0 && std::abs(x-5920.0) < 191.0 && std::abs(z-6630.0+0.68*(x-5900.0)) < 37.0) return 0.0;
 		if (over < BEACH_CLEAR) return 0.0;
 		if (s.river < RIVER_KEEP) return 0.0;
 		if (up < double(STEEP.x)) return 0.0;
 		double k = smoothstep(STEEP.x, STEEP.y, up);
-		k *= 1.0 - smoothstep(cfg.tree_line_x, cfg.tree_line_y, over);
-		if (cfg.scatter > 0.0 && s.river >= SCATTER_RIVER) last_base = k;
+		const bool local = cfg.upland_from_x == 0.0 || x >= cfg.upland_from_x;
+		k *= 1.0 - (local ? smoothstep(cfg.tree_line_x, cfg.tree_line_y, over) : smoothstep(TREE_LINE.x, TREE_LINE.y, over));
+		if (local && cfg.scatter > 0.0 && s.river >= SCATTER_RIVER) last_base = k;
 		F2 off = MEADOW_OFF;
 		const double v = s.valley;
 		if (v < DINF && v < s.half) return 0.0;
@@ -425,6 +428,28 @@ struct Planner {
 			const double c = bare * smoothstep(on - COPSE_SOFT, on + COPSE_SOFT, zsgrass::nz(cfg.copse, x, z));
 			out.y += float(c);
 			last_scatter = bare - c;
+		}
+		// On the shelf keep the landing meadow open between small spruce stands.
+		// Below it, close the canopy except on river bars and steep scree.
+		if (cfg.upland_from_x > 0.0 && x > 7470.0 && x < 10050.0 && z > 1450.0 && z < 3040.0) {
+			const double u = -0.28*(x-9620.0)-0.96*(z-2410.0);
+			const double v = -0.96*(x-9620.0)+0.28*(z-2410.0);
+			const double over = s.height - SEA_Y;
+			const double site = smoothstep(0.79,0.94,up) * smoothstep(5.0,13.0,s.river);
+			if (over > 504.0 && u > -198.0 && u < 50.0 && v > -195.0 && v < 173.0) {
+				const double group = std::min({std::hypot(u+101.0,v+38.0)-16.0, std::hypot(u+128.0,v-86.0)-19.0,
+						std::hypot(u+81.0,v-139.0)-22.0, std::hypot(u-7.0,v-96.0)-15.0, std::hypot(u+31.0,v-145.0)-11.0});
+				const double w = site*(1.0-smoothstep(-3.0,4.0,group));
+				last_scatter = 0.0;
+				return Vector3(float(w*0.25),float(w*0.75),0.0f);
+			}
+			const double belt = smoothstep(56.0,175.0,v)*(1.0-smoothstep(1450.0,1980.0,v))*(1.0-smoothstep(380.0,752.0,std::abs(u-225.0)));
+			const double canopy = site*belt*(1.0-smoothstep(426.0,566.0,over));
+			if (canopy > 0.0) {
+				const double wood = smoothstep(-0.48,0.02,zsgrass::nz(cfg.forest,x,z));
+				last_scatter *= 1.0-canopy;
+				out = out.lerp(Vector3(float(wood*0.84),float(wood*0.16),0.0f),float(canopy));
+			}
 		}
 		return out;
 	}
@@ -812,7 +837,7 @@ protected:
 	}
 
 public:
-	int64_t version() const { return 2; }
+	int64_t version() const { return 4; }
 
 	int64_t hash_check(int64_t a, int64_t b, int64_t c, int64_t d) const { return int64_t(zstrees::hash4(a, b, c, d)); }
 
@@ -826,6 +851,7 @@ public:
 			const Vector2 tl = d.get("tree_line", Vector2(60.0f, 82.0f));
 			cfg.tree_line_x = tl.x;
 			cfg.tree_line_y = tl.y;
+			cfg.upland_from_x = double(d.get("upland_from_x", 0.0));
 		}
 		cfg.gap = double(d.get("gap", 0.0));
 		cfg.lane_open = double(d.get("lane_open", 0.0));

@@ -443,9 +443,11 @@ func step(delta: float, view: Camera3D, wind: Vector2, time: float) -> void:
 ## x and z), `radius` m out, its base `lo` and top `hi` m over the sea, the
 ## hole `hole` m across (default 0.9 of the radius; 0 a whole disc). It stands
 ## still, turns slowly, and takes no part in `--cloud-cover`. `--collar=0`
-## keeps it out. See endless_collar.gd.
-func set_collar(centre: Variant, radius: float, lo: float, hi: float, hole := -1.0) -> void:
-	collar.set_ring(centre,radius,lo,hi,hole)
+## keeps it out. Optional lift_to raises passing clouds to that world Y near
+## the collar. See endless_collar.gd.
+func set_collar(centre: Variant, radius: float, lo: float, hi: float, hole := -1.0, lift_to := 0.0, rolls: Array = []) -> void:
+	collar.set_ring(centre,radius,lo,hi,hole,lift_to,rolls)
+	material.set_shader_parameter("pass_cloud",Vector3(collar.centre.x,collar.centre.y,collar.lift if collar.on else 0.0))
 
 ## Keeps the valley fog off the meadow at `at` (xz; see FOG_CLEAR); the map
 ## is baked again with the clearing in it.
@@ -455,6 +457,7 @@ func clear_fog_at(at: Vector2) -> void:
 
 func clear_collar() -> void:
 	collar.clear()
+	material.set_shader_parameter("pass_cloud",Vector3.ZERO)
 
 func _sync_cirrus() -> void:
 	if sky_material != null:
@@ -973,7 +976,11 @@ func _recipe_lift(k: Dictionary) -> void:
 	var c: Vector2i = k.cell
 	var h := hash3(c.x,c.y,int(k.salt))
 	var s := hash3(c.x,c.y,int(k.salt)+1)
-	var fl := _cloud_floor(Vector2(k.middle)+_layer_drift(bool(k.low)),float(k.r)*float(k.ext),bool(k.low))
+	var middle := Vector2(k.middle)+_layer_drift(bool(k.low))
+	var fl := _cloud_floor(middle,float(k.r)*float(k.ext),bool(k.low))
+	if collar.on and collar.lift > 1.0:
+		var distance := middle.distance_to(collar.centre)
+		fl.x = maxf(fl.x,collar.lift*(1.0-smoothstep(2350.0,3850.0,distance)))
 	# Under weather a grown cloud lifted less, by its push (the march's note).
 	if fl.x > float(k.b0): k.b0 = lerpf(fl.x+30.0*fposmod(s.y*13.7+h.x,1.0),float(k.b0),float(k.get("wx",0.0))*WX_UNLIFT)
 	if k.low: k.tall = float(k.tall)*lerpf(1.0,0.6,fl.y)
