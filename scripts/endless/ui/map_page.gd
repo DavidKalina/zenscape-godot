@@ -1,9 +1,7 @@
 extends Control
 ## The map (M, the pad's View, or the pause menu's Map): one cream sheet over
-## the held flight with the land from above, north (-z) up. The land is a
-## picture baked once for seed 1's wilderness (tools/map_bake.py:
-## assets/ui/map/land_seed1.png, its box in map_land.gd); on another seed or
-## world the sheet is bare paper with a kilometre grid and the marks alone.
+## the held flight with the land from above, north (-z) up. ChartSurvey
+## samples the flight's terrain. ChartWash paints it under the marks.
 ##
 ## On it: the built places by name (PLACES, read off their own scripts), the
 ## Peak, the finds already found as small marks, the start, and the plane with
@@ -19,6 +17,8 @@ extends Control
 
 const Kit = preload("res://scripts/endless/ui/ui_kit.gd")
 const Pad = preload("res://scripts/pad.gd")
+const ChartSurvey = preload("res://scripts/endless/ui/chart_survey.gd")
+const ChartWash = preload("res://scripts/endless/ui/chart_wash.gd")
 const Land = preload("res://scripts/endless/ui/map_land.gd")
 ## Nahanni's survey (tools/map_survey.py): land, water, the woods' density,
 ## open ground as a layer, its places. On it the page has a cursor (the
@@ -96,9 +96,14 @@ var game: Node
 var centre := Vector2.ZERO
 var zoom := 1.0
 var _zoom_to := 1.0
+var _sample := ChartSurvey.new()
+var _wash := ChartWash.new()
+var _bounds := Land.BOX
+var _title := ""
 var _tex: Texture2D
 var _land := false
 var _park := false
+var _isles := false
 const PARK_BOX := Rect2(-1600,-100,8000,8000)
 const PARK_PICTURE := "res://assets/ui/map/land_stunt_park.png"
 const PARK_PLACES := [
@@ -127,7 +132,6 @@ var survey := false
 var show_open := false
 var pins: Array = []
 var _open_tex: Texture2D
-var _survey_tex: Texture2D
 var _cursor_y := NAN
 var _cursor_at := Vector2.INF
 
@@ -148,6 +152,10 @@ func _init(host: Node = null) -> void:
 	_view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_view.draw.connect(_draw_sheet)
 	add_child(_view)
+	_view.add_child(_wash)
+	_sample.name = "ChartSurvey"
+	_sample.updated.connect(_view.queue_redraw)
+	add_child(_sample)
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -155,8 +163,8 @@ func _ready() -> void:
 	set_process(false)
 	set_process_input(false)
 	resized.connect(_layout)
-	# The survey's pictures load on a thread once the world stands.
-	get_tree().create_timer(2.0).timeout.connect(_warm)
+	# Start the preview after the scene settles, or on M if that's sooner.
+	get_tree().create_timer(0.5).timeout.connect(_warm)
 
 func is_open() -> bool:
 	return game != null and game.overlay == self
@@ -167,7 +175,7 @@ func open_map() -> void:
 	game.overlay = self
 	_build()
 	_layout()
-	zoom = _fit()*(1.0 if _park else ZOOM_OPEN)
+	zoom = _fit()*(1.0 if _isles else ZOOM_OPEN)
 	_zoom_to = zoom
 	centre = _clamp(plane_at())
 	_age = 0.0
@@ -195,25 +203,52 @@ func _exit_tree() -> void:
 
 # --- What it shows -----------------------------------------------------------------------
 
-## The land's picture and places when this is the land they were made for.
+## Keep each published sheet's box for its marks and printed overlays.
+## Ask the whole profile, not a spot on it: a patchwork can include
+## Nahanni or Wilderness without having either one's geography.
+func _chart() -> void:
+	if game == null or game.get("field") == null or game.get("world") == null: return
+	var world: RefCounted = game.world
+	var land_seed := int(game.field.seed)
+	_isles = str(world.id) == "stunt_park"
+	_park = _isles and land_seed == 1
+	_land = _park or (land_seed == Land.SEED and str(world.id) in [Land.WORLD,"doors"])
+	survey = land_seed == Survey.SEED and str(world.id) == Survey.WORLD
+	_title = Menu.GAME_NAME if _isles else ("Wilderness" if _land else str(world.title))
+	if _park: _bounds = PARK_BOX
+	elif _land: _bounds = Land.BOX
+	elif survey: _bounds = Survey.BOX
+	else: _bounds = _field_box()
+	_sample.start(game,_bounds)
+
+## A new field's own coast or rim, or a local sheet on endless land.
+## Extend it on reopening if the flight has left the last sheet.
+func _field_box() -> Rect2:
+	var edge: Vector4 = game.field.edge()
+	var start := _start()
+	var b := Rect2(start-Land.BOX.size*0.5,Land.BOX.size)
+	if _isles:
+		b = PARK_BOX
+	elif edge.z > 0.0:
+		b = Rect2(Vector2(edge.x,edge.y)-Vector2.ONE*edge.z,Vector2.ONE*(edge.z*2.0))
+	for pos: Vector2 in [start,plane_at()]:
+		if b.grow(-200.0).has_point(pos): continue
+		b = b.merge(Rect2(pos.snapped(Vector2(1000,1000))-Vector2(1500,1500),Vector2(3000,3000)))
+	var side := maxf(b.size.x,b.size.y)
+	return Rect2(b.get_center()-Vector2.ONE*side*0.5,Vector2.ONE*side)
+
 func _build() -> void:
-	var land_seed := int(game.field.seed) if game.get("field") != null else -1
-	# The world as it stands at the picture's start (the doors world is the
-	# wilderness there).
-	var world: RefCounted = game.get("world")
-	var world_id := str(world.at(Land.START.x,Land.START.y).id) if world != null else ""
-	_park = land_seed == 1 and world_id == "stunt_park"
+	_chart()
 	_guide = _park and game.get("park_people") != null and "--park-guide" in LaunchArgs.user_args()
 	_request = -1
 	if _guide: _prints = Invitations.collected()
-	_land = _park or (land_seed == Land.SEED and world_id == Land.WORLD)
-	if _land:
-		var picture := PARK_PICTURE if _park else Land.PICTURE
-		if _tex == null or _tex.resource_path != picture: _tex = load(picture)
+	# Old engravings cover an early open during the first survey pass.
+	# Nahanni's fine river and wood detail stays available at full zoom.
+	if _tex == null and (survey or (_land and _sample.texture == null)):
+		_tex = _take(Survey.PICTURE if survey else (PARK_PICTURE if _park else Land.PICTURE))
 	_places = PARK_PLACES if _park else (places(game) if _land else [])
-	survey = not _land and _is_survey()
 	if survey:
-		_land_survey()
+		if _open_tex == null: _open_tex = _take(Survey.OPEN)
 		for row: Array in Survey.PLACES:
 			_places.append({"name":str(row[0]),"kind":"falls" if str(row[1]) == "falls" else "ruin","glyph":str(row[2]),"at":Vector2(float(row[3]),float(row[4]))})
 		if pins.is_empty(): pins = load_pins()
@@ -225,28 +260,17 @@ func _build() -> void:
 			if str(e.get("world","")) == str(finds.world) and e.at != Vector3.INF and finds.is_found(e):
 				_finds.append({"at":Vector2(e.at.x,e.at.z),"glyph":Book.find_glyph(e)})
 
-## Whether the world at Nahanni's start is the one its survey was baked for.
-func _is_survey() -> bool:
-	if game == null or game.get("field") == null: return false
-	var world: RefCounted = game.get("world")
-	return world != null and int(game.field.seed) == Survey.SEED and str(world.at(Survey.START.x,Survey.START.y).id) == Survey.WORLD
-
-## The survey's pictures, asked on a loader thread a moment after the world
-## stands (`_warm`) so the first open has them without a long frame.
 func _warm(tries := 10) -> void:
 	if not is_inside_tree(): return
 	if game == null or game.get("field") == null or game.get("world") == null:
 		# The world isn't up yet: ask again in a moment.
 		if tries > 0: get_tree().create_timer(2.0).timeout.connect(_warm.bind(tries-1))
 		return
-	if not _is_survey(): return
+	_chart()
+	if not survey: return
 	for p: String in [Survey.PICTURE,Survey.OPEN]:
 		if ResourceLoader.load_threaded_get_status(p) == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
 			ResourceLoader.load_threaded_request(p)
-
-func _land_survey() -> void:
-	if _survey_tex == null: _survey_tex = _take(Survey.PICTURE)
-	if _open_tex == null: _open_tex = _take(Survey.OPEN)
 
 static func _take(path: String) -> Texture2D:
 	if ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
@@ -353,12 +377,8 @@ func _heading() -> float:
 	# Over the top of a loop (`--loops`) the nose points back along the heading.
 	return float(plane.heading)+(PI if cos(float(plane.pitch)) < 0.0 else 0.0)
 
-## The mapped box: the picture's, else a box of the same size round the start.
 func box() -> Rect2:
-	if _park: return PARK_BOX
-	if _land: return Land.BOX
-	if survey: return Survey.BOX
-	return Rect2(_start()-Land.BOX.size*0.5,Land.BOX.size)
+	return _bounds
 
 func _start() -> Vector2:
 	if _park: return game._start
@@ -369,7 +389,7 @@ func _start() -> Vector2:
 
 ## The page as text lines (for drivers and checks).
 func lines() -> Array:
-	var out := ["land | %s" % ("seed %d picture" % Land.SEED if _land else ("%s survey" % Survey.WORLD if survey else "none")),
+	var out := ["land | %s survey" % _title,
 		"open | %s" % ("on" if show_open else "off"),"cursor | %.1f %.1f ground %.1f" % [centre.x,centre.y,cursor_height()],
 		"pins | %s" % ", ".join(world_pins().map(func(p: Dictionary) -> String: return "%d@%.0f,%.0f" % [int(p.n),float(p.x),float(p.z)])),
 		"centre | %.0f %.0f" % [centre.x,centre.y],"zoom | %.3f px/m (%.2f of fit)" % [zoom,zoom/_fit()],
@@ -438,7 +458,7 @@ func zoom_by(by: float, about := Vector2.INF) -> void:
 	var fit := _fit()
 	var most := fit*ZOOM_MOST
 	# The survey's closest: a picture's pixel SURVEY_TEXEL_PX screen px across.
-	if survey: most = maxf(most,SURVEY_TEXEL_PX*(float(_survey_tex.get_width()) if _survey_tex != null else SURVEY_PX)/Survey.BOX.size.x)
+	if survey: most = maxf(most,SURVEY_TEXEL_PX*(float(_tex.get_width()) if _tex != null else SURVEY_PX)/Survey.BOX.size.x)
 	var to := clampf(_zoom_to*by,fit*ZOOM_LEAST,most)
 	if about.is_finite():
 		# The world point under `about` stays there.
@@ -466,6 +486,7 @@ func _process(delta: float) -> void:
 	elif zoom != _zoom_to:
 		zoom = _zoom_to
 		centre = _clamp(centre)
+		moved = true
 	if moved or _age < 0.4: _view.queue_redraw()
 	if _age < 0.4: queue_redraw()
 
@@ -526,8 +547,7 @@ func _draw() -> void:
 	var r := _sheet()
 	Kit.slip(self,r,k,a)
 	Kit.head(self,r,r.position.y+8.0*k,k,"Map",30.0,0.0,Kit.VALUE_PAD+150.0,a)
-	var where := Menu.GAME_NAME if _park else ("Wilderness" if _land else ("Nahanni" if survey else "Uncharted"))
-	Kit.text(self,Kit.MED,where.to_upper(),Vector2(r.end.x-Kit.VALUE_PAD*k-10.0*k,r.position.y+23.0*k),10.5,k,0.2,Kit.DIM,1.0,a)
+	Kit.text(self,Kit.MED,_title.to_upper(),Vector2(r.end.x-Kit.VALUE_PAD*k-10.0*k,r.position.y+23.0*k),10.5,k,0.2,Kit.DIM,1.0,a)
 	# The frame: a fine double rule round the map, as a printed sheet's.
 	var f := _frame()
 	draw_rect(f.grow(4.0*k),Color(Kit.INK,0.55*a),false,maxf(roundf(1.0*k),1.0))
@@ -546,20 +566,9 @@ func _draw_sheet() -> void:
 	var b := box()
 	var tl := to_screen(b.position)
 	var br := to_screen(b.end)
-	v.draw_rect(Rect2(Vector2.ZERO,v.size),Color("ece5d0") if not _land else Color("2c7096"))
-	if _land and _tex != null:
-		v.draw_texture_rect(_tex,Rect2(tl,br-tl),false)
-	if survey:
-		if _survey_tex != null: v.draw_texture_rect(_survey_tex,Rect2(tl,br-tl),false)
-		if show_open and _open_tex != null: v.draw_texture_rect(_open_tex,Rect2(tl,br-tl),false)
+	_wash.paint(v,Rect2(tl,br-tl),b.size.x,_sample.image,_sample.texture,_tex,survey,k)
+	if survey and show_open and _open_tex != null: v.draw_texture_rect(_open_tex,Rect2(tl,br-tl),false)
 	_draw_grid(v,k)
-	if _park and Kit.look() == Kit.ILLUSTRATED:
-		# Sparse waves on the unprinted margins only, outside the chart.
-		for side in [Rect2(0,0,tl.x,v.size.y),Rect2(br.x,0,v.size.x-br.x,v.size.y)]:
-			if side.size.x < 100*k: continue
-			for i in 3:
-				var pos := Vector2(side.position.x+side.size.x*(0.4+0.2*(i%2)),v.size.y*(0.2+0.29*i))
-				Book.sketch(v,Book.WAVES,pos,(66-9*i)*k,0.26)
 	if _land:
 		for p: Dictionary in _places:
 			if p.has("line"): _draw_line(v,p.line,k)
@@ -636,10 +645,10 @@ func _draw_cursor(v: Control, k: float) -> void:
 		v.draw_rect(Rect2(tag.position+Vector2(8.0,8.0)*k,Vector2(8.0,8.0)*k),OPEN_INK)
 		v.draw_string(fo,Vector2(roundf(tag.position.x+22.0*k),roundf(tag.get_center().y+(fo.get_ascent(maxi(roundi(10.0*k),4))-fo.get_descent(maxi(roundi(10.0*k),4)))*0.5)),o,HORIZONTAL_ALIGNMENT_LEFT,-1,maxi(roundi(10.0*k),4),Kit.INK)
 
-## Faint kilometre lines (the only land there is off the picture).
+## Faint kilometre lines across the whole sheet.
 func _draw_grid(v: Control, k: float) -> void:
 	var grid := 1000.0
-	var col := Color(Kit.INK,0.07 if (_land or survey) else 0.12)
+	var col := Color(Kit.INK,0.07)
 	var w0 := centre-v.size*0.5/zoom
 	var w1 := centre+v.size*0.5/zoom
 	var x := ceilf(w0.x/grid)*grid
