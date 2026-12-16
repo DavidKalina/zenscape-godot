@@ -1,4 +1,4 @@
-extends "res://scripts/endless/spectator_actor.gd"
+extends "res://scripts/endless/spectator_flyby_actor.gd"
 ## One person in the park (park_people.gd): stands by their signal, waves at
 ## a plane coming near, cheers a stunt and holds its photo until the pilot
 ## lands beside them. Posed only while the plane is near.
@@ -19,7 +19,6 @@ var stunt := ""
 var cheer := -1.0
 ## A small reaction: one arm up, its clock (< 0 none).
 var nod := -1.0
-var face := 0.0
 ## Waving at an approaching plane.
 var greeting := false
 var near := false
@@ -29,8 +28,7 @@ func setup_person(who: String, at: Vector3, wants: Array[String]) -> void:
 	home = at
 	ask = wants
 	position = at
-	build_actor(0.01,true)
-	visitor.scale = Vector3.ONE*0.01
+	build_flyby_actor()
 	pose_actor(0.0,0)
 
 ## Big: the full jump, cheer and claps.
@@ -52,13 +50,13 @@ func raise_arm() -> void:
 	nod = 0.0
 
 func busy() -> bool:
-	return cheer >= 0.0 or salute_time >= 0.0 or nod >= 0.0
+	return reacting() or cheer >= 0.0 or salute_time >= 0.0 or nod >= 0.0
 
 func pose(dt: float, eye: Vector3, plane: Vector3, rolling: bool) -> void:
 	var t := 0.0
 	if cheer >= 0.0:
 		var before := cheer
-		cheer += dt
+		if not reacting(): cheer += dt
 		play_claps(before,cheer)
 		t = cheer
 		if cheer >= finish: cheer = -1.0
@@ -68,8 +66,8 @@ func pose(dt: float, eye: Vector3, plane: Vector3, rolling: bool) -> void:
 		if rolling and not ask.is_empty() and ask[mini(done,ask.size()-1)] == "roll": t = 3.55
 	pose_actor(t,0)
 	var offset := plane-position
-	face = lerp_angle(face,atan2(offset.x,offset.z),minf(1.0,dt*2.5))
-	visitor.rotation.y = face
+	facing = lerp_angle(facing,atan2(offset.x,offset.z),minf(1.0,dt*2.5))
+	visitor.rotation.y = facing
 	var flat := Vector2(offset.x,offset.z).length()
 	visitor.head.rotation.x -= clampf((offset.y-2.3)/maxf(flat,1.0),-0.5,0.45)
 	if salute_time >= 0.0:
@@ -83,8 +81,10 @@ func pose(dt: float, eye: Vector3, plane: Vector3, rolling: bool) -> void:
 		visitor.elbow.rotation.z = lerpf(visitor.elbow.rotation.z,0.25+0.2*sin(nod*12.0),up)
 		visitor.head.rotation.x -= 0.1*up
 		if nod >= 1.3: nod = -1.0
+	pose_contact(dt)
 
 func calm() -> void:
+	reset_contact()
 	cheer = -1.0
 	salute_time = -1.0
 	nod = -1.0

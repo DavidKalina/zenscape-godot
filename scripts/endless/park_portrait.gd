@@ -7,23 +7,19 @@ const SignalView = preload("res://scripts/endless/spectator_view.gd")
 const Flyby = preload("res://scripts/endless/park_flyby.gd")
 const Person = preload("res://scripts/endless/park_person.gd")
 
-## The hello starts when the plane comes within this, and can again past AGAIN.
-const HELLO := 254.0
-const AGAIN := 340.0
-const HELLO_TIME := 2.9
-## A pass this close, at its nearest, is shown from beside them.
-const PASS := 55.0
+## Stay in view through a turn at the edge of the circle.
+const ENTER := 300.0
+const EXIT := 355.0
+const MIN_PORTRAIT := 2.0
+const APPROACH := 185.0
 
 var view := SignalView.new()
 var flyby := Flyby.new()
-var subject: Person = null
-var _age := 100.0
-var _hello := 100.0
-var _greeted := {}
-var _inbound := false
+var subject: Person
+var _age := 0.0
+var _near := false
 var _was_busy := false
-var _was_cheering := false
-var _last_film: Texture2D = null
+var _portrait_time := 0.0
 
 func _ready() -> void:
 	add_child(flyby)
@@ -38,7 +34,10 @@ func _ready() -> void:
 func clear() -> void:
 	flyby.clear()
 	view.dismiss()
-	_last_film = null
+	subject = null
+	_near = false
+	_was_busy = false
+	_portrait_time = 0.0
 
 func step(dt: float, game: Node3D, people: Array[Person]) -> void:
 	# On the HUD's layer, over the landing card and under the menus.
@@ -53,61 +52,44 @@ func step(dt: float, game: Node3D, people: Array[Person]) -> void:
 	var p: Vector3 = game.plane.position
 	var v: Vector3 = game.plane.velocity
 	var flying: bool = game.hand_landing.flying()
-	# Who it's on: whoever is doing something, else the nearest in reach.
-	var want: Person = null
-	var best := AGAIN
-	for who in people:
-		var d := p.distance_to(who.home)
-		if d > AGAIN: _greeted.erase(who)
-		if who.visible and who.busy() and d < 900.0: d = minf(d,AGAIN)*0.01
-		if d < best:
-			best = d
-			want = who
-	if want != subject and (not view.visible or subject == null):
-		flyby.clear()
-		_last_film = null
-		subject = want
-		flyby.avoid = want.avoid if want != null else Vector3.INF
-		_hello = 100.0
-		_age = 100.0
-		_inbound = false
-		_was_busy = false
-		_was_cheering = false
-	if subject == null: return
+	if subject == null:
+		var best := INF
+		for person in people:
+			var d := p.distance_to(person.home)
+			if person.visible and d < best and ((flying and d <= ENTER) or (person.busy() and d < 900.0)):
+				subject = person
+				best = d
+		if subject == null: return
+		flyby.avoid = subject.avoid
+		_age = 0.0
 	var who := subject
-	var leaving := want != who
 	var offset := p-who.home
 	var distance := offset.length()
-	var inbound := offset.dot(v) < 0.0
+	var nearby := (flying or (_near and v.length()>10.0)) and distance <= (EXIT if _near else ENTER)
+	if nearby and not _near and who.ask.is_empty(): who.wave_back()
+	_near = nearby
 	_age += dt
-	_hello += dt
-	if not leaving and flying and inbound and distance < HELLO and not _greeted.has(who):
-		_greeted[who] = true
-		_hello = 0.0
-		_age = 0.0
-		# Who asks for nothing still says hello.
-		if who.ask.is_empty(): who.wave_back()
-	var cheering := who.cheer >= 0.0
-	var busy := who.busy()
-	if busy and not _was_busy: _age = 0.0
-	if cheering and not _was_cheering:
-		flyby.request(true,who.position)
-	elif _inbound and not inbound and flying and distance < PASS and not cheering and v.length() > 10.0:
-		flyby.request(false,who.position)
-	_inbound = inbound
-	_was_busy = busy
-	_was_cheering = cheering
-	var film: Texture2D = flyby.step(dt,p,v,who.home,game.field.height) if flying else null
-	if not flying: flyby.clear()
-	var live := not leaving and (busy or _hello < HELLO_TIME)
-	var t := who.cheer if cheering else 0.0
-	if film != null and not (flyby.fading and live):
-		_last_film = film
-		view.follow(dt,who.position,who.face,t,not flyby.fading,0.0,true,who.visitor.head,_age,false,film)
-		return
-	# The wide film keeps its shape while it fades out.
-	if view.visible and view.wide and not live and _last_film != null:
-		view.follow(dt,who.position,who.face,t,false,0.0,true,who.visitor.head,_age,false,_last_film)
-		return
-	_last_film = null
-	view.follow(dt,who.position,who.face,t,live,0.0,false,who.visitor.head,_age,false)
+	if who.busy() and not _was_busy: _age = 0.0
+	_was_busy = who.busy()
+	var incoming := flying and _near and offset.dot(v)<0.0 and v.length()>10.0
+	var approach: bool = incoming and (distance<APPROACH or game.plane.rolling)
+	# Skip a token greeting if the view opens already on final approach.
+	if view.visible and not view.wide and _portrait_time < MIN_PORTRAIT:
+		approach = false
+	var film := flyby.step(dt,p,v,who,game.field.height,approach)
+	# If we started close, let the first delayed frame open the window.
+	if film == null and flyby.placed and not view.visible: return
+	if film != null:
+		_portrait_time = 0.0
+	elif not flyby.placed:
+		_portrait_time += dt
+	# Keep a wide exit wide through the fade. Never insert a short
+	# portrait between the end of the take and leaving the area.
+	var active := _near or who.busy() or flyby.placed
+	if film == null and not active and view.wide and view.visible:
+		film = view.circle.texture
+	elif film == null and _portrait_time < MIN_PORTRAIT:
+		active = true
+	var t := maxf(0.0,who.cheer)
+	view.follow(dt,who.position,who.facing,t,active,0.0,film!=null,who.visitor.head,_age,false,film)
+	if not view.visible: clear()

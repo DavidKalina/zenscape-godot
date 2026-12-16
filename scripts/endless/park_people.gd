@@ -221,6 +221,11 @@ func step(dt: float, events: Dictionary) -> void:
 		if d <= POSE_RANGE or who.busy():
 			who.show()
 			who.greeting = flying and d < GREET_RANGE and not who.photo and not who.ask.is_empty() and who.done < who.ask.size()
+			# Never sweep a restart or a warp through someone.
+			if events.has("crash") or who.previous.origin.distance_to(game.plane_figure.global_position) > JUMP:
+				who.reset_contact()
+			if flying or who.spring > 0.0: who.check_contact(dt,game)
+			else: who.fresh = true
 			who.pose(dt,eye,p,bool(plane.rolling))
 			if who.cheer > 4.95 and who.cheer < who.finish and d < 400.0: game.sound.hear_applause()
 		elif who.visible:

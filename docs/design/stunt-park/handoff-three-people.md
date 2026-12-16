@@ -37,3 +37,15 @@ Rendered stills of all three, their window and their photos.
 - Photos of a plane above the person show sky, with little land.
 - The watcher's balloon is a dot at 2 km, near the park's drifting balloons.
 - No known broken tests; the full suite was not run.
+
+## Flyby follow-up
+
+The window opens at 300 m and stays to 355 m. Fly toward a person from
+185 m out to see the approach. The director holds portraits for at least
+2 seconds and flybys for 3.5 seconds. A close crossing slows down and
+settles on the person for the reaction. All three share the bridge's
+hat gust, wing twirl and contact bounce in `spectator_flyby_actor.gd`.
+
+Checked the park and bridge headless. Flew past the camper for a twirl
+and a hat catch, and checked a Z roll and photo. Rendered the camper's
+approach and hat catch. The other two locations still need a visual check.
