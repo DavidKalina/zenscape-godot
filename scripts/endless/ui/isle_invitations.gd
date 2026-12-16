@@ -24,9 +24,10 @@ const ITEMS := [
 		"from":Vector2(3634,4560), "to":Vector2(3634,4150),
 		"ask":"Fly under the pier pennants, then roll."},
 ] + preload("res://scripts/endless/world/stunt_park/island_flights.gd").ITEMS \
-	+ preload("res://scripts/endless/world/stunt_park/channel_flights.gd").ITEMS \
 	+ preload("res://scripts/endless/world/stunt_park/outer_flights.gd").ITEMS \
-	+ preload("res://scripts/endless/world/stunt_park/meadow_flights.gd").ITEMS
+	+ preload("res://scripts/endless/world/stunt_park/channel_flights.gd").ITEMS \
+	+ preload("res://scripts/endless/world/stunt_park/meadow_flights.gd").ITEMS \
+	+ preload("res://scripts/endless/world/stunt_park/gorge_flights.gd").ITEMS
 
 static func total(i: int) -> int:
 	var item: Dictionary = ITEMS[i]
