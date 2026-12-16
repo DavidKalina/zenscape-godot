@@ -74,6 +74,9 @@ func open_menu() -> void:
 	# Ghost lines on (the default; --ghost-lines=0 off): their page, after the map.
 	if host.get("ghost_lines") != null and rows.all(func(r: Dictionary) -> bool: return str(r.id) != "lines"):
 		rows.insert(3,{"id":"lines","label":"Lines"})
+	# The park's people (--park-people): their photos, after the logbook.
+	if "--park-people" in LaunchArgs.user_args() and rows.all(func(r: Dictionary) -> bool: return str(r.id) != "scrapbook"):
+		rows.insert(2,{"id":"scrapbook","label":"Scrapbook"})
 	host.overlay = self
 	host.key_line_under(true)
 	_was_paused = get_tree().paused
@@ -132,6 +135,7 @@ func pick(i: int) -> void:
 			resume()
 			if host.photo != null and host.overlay == null: host.photo.enter()
 		"lines": open_page(LinesPage.new())
+		"scrapbook": open_page((load("res://scripts/endless/ui/scrapbook_page.gd") as GDScript).new())
 		"hangar": open_hangar()
 		"controls": open_page(ControlsPage.new())
 		"settings": open_settings()
