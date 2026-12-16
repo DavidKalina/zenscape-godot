@@ -52,6 +52,7 @@ extends Control
 
 signal closed
 
+const Ink = preload("res://scripts/endless/ui/hangar/workshop_ink.gd")
 const Kit = preload("res://scripts/endless/ui/ui_kit.gd")
 const Pad = preload("res://scripts/pad.gd")
 const StickSteps = preload("res://scripts/endless/ui/stick_steps.gd")
@@ -522,11 +523,10 @@ func _draw() -> void:
 		var row := rows[i]
 		var y := row_top(i)
 		if row.has("head"):
-			Kit.head(self,slip,y,k,str(row.head),HEAD_H,6.0,38.0,a)
-			# The purse, for the parts' prices.
-			var coins := Vector2(slip.end.x-Kit.VALUE_PAD*k-roundf(arrive.x*k),y+(6.0+HEAD_H*0.5)*k)
-			var w := Kit.text(self,Kit.NUM,coins_text(book.money),coins,14.0,k,0.04,Kit.INK,1.0,a)
-			Kit.text(self,Kit.MED,"COINS",coins-Vector2(w+8.0*k,0.0),10.0,k,0.16,Kit.DIM,1.0,a)
+			# End the rule before the purse, even while the slip is moving.
+			var coins := Vector2(slip.end.x-Kit.VALUE_PAD*k,y+(6.0+HEAD_H)*0.5*k)
+			var w := Ink.price(self,coins,coins_text(book.money),16.0,k,Kit.INK,a)
+			Kit.head(self,slip,y,k,str(row.head),HEAD_H,6.0,Kit.VALUE_PAD+14.0+w/k,a)
 		elif row.has("back"):
 			Kit.row(self,slip,y,k,"Back",_sel_t[i],BACK_H,15.0,"B" if Pad.using_pad() else "Esc",42.0,a)
 		else:
@@ -540,13 +540,14 @@ func _draw() -> void:
 					var opt_parts: Array = row.get("parts",[])
 					for j in mini(opt_parts.size(),rects.size()):
 						if str(opt_parts[j]) == "" or ShopStock.has(book,str(opt_parts[j])): continue
-						draw_circle(Vector2(rects[j].end.x+4.0*k,rects[j].get_center().y-7.0*k),2.4*k,Color(Kit.HEAD,a))
+						Ink.FlightHud.draw_coin(self,Vector2(rects[j].end.x+5.0*k,rects[j].get_center().y-5.0*k),9.0*k,a)
 					var dots: Array = row.get("dots",[])
 					for j in mini(dots.size(),rects.size()):
-						# Each option's colour, a bar over its name.
-						var bar := Rect2(rects[j].position.x,rects[j].get_center().y-12.0*k,rects[j].size.x-2.0*k,maxf(roundf(4.0*k),2.0))
-						draw_rect(bar.grow(maxf(roundf(k),1.0)),Color(Kit.INK,0.45*a))
-						draw_rect(bar,Color(dots[j] as Color,a))
+						# A dab of the paint above its name.
+						var mid := rects[j].get_center()-Vector2(0,10.0*k)
+						var half := Vector2(maxf(rects[j].size.x*0.32,3*k),-0.4*k)
+						draw_line(mid-half,mid+half,Color(Kit.INK,0.65*a),5*k,true)
+						draw_line(mid-half,mid+half,Color(dots[j] as Color,a),3.5*k,true)
 				"choice":
 					# One of many: the one chosen between two arrows, and where
 					# it stands among them.
@@ -556,10 +557,12 @@ func _draw() -> void:
 					var cy := y+ROW_H*k*0.5
 					var slid := roundf(arrive.x*k)
 					var mark := Kit.TICK if _sel_t[i] >= 0.0 else Kit.DIM
-					Kit.text(self,Kit.NUM,"<",Vector2(ends[0].position.x-slid,cy),13.5,k,0.0,mark,0.0,a)
-					Kit.text(self,Kit.NUM,">",Vector2(ends[1].end.x-slid,cy),13.5,k,0.0,mark,1.0,a)
-					Kit.text(self,Kit.NUM,str(opts[int(row.on)]).to_upper(),Vector2((ends[0].end.x+ends[1].position.x)*0.5-slid,cy),13.5,k,0.07,Kit.DIM if fitting_row(i) else Kit.INK,0.5,a)
-					Kit.text(self,Kit.MED,"%d/%d" % [int(row.on)+1,opts.size()],Vector2(ends[0].position.x-slid-12.0*k,cy),10.5,k,0.14,Kit.DIM,1.0,a)
+					for j in 2:
+						var c := Vector2((ends[0].position.x+4*k if j == 0 else ends[1].end.x-4*k)-slid,cy)
+						var dx := (-2.5 if j == 0 else 2.5)*k
+						draw_polyline(PackedVector2Array([c+Vector2(-dx,-4*k),c+Vector2(dx,0),c+Vector2(-dx,4*k)]),Color(mark,a),maxf(k*1.8,1.0),true)
+					Kit.text(self,Kit.MED,str(opts[int(row.on)]),Vector2((ends[0].end.x+ends[1].position.x)*0.5-slid,cy),15.0,k,0.01,Kit.DIM if fitting_row(i) else Kit.INK,0.5,a)
+					Kit.text(self,Kit.MED,"%d / %d" % [int(row.on)+1,opts.size()],Vector2(ends[0].position.x-slid-12.0*k,cy),12.0,k,0.02,Kit.DIM,1.0,a)
 				"buy":
 					# A part not had, shown as a fitting: what it costs, and
 					# how far short the purse is.
@@ -572,13 +575,14 @@ func _draw() -> void:
 					Kit.row(self,slip,y,k,str(row.label),_sel_t[i],ROW_H,15.0,"",0.0,a)
 					var chips := swatch_rects(i)
 					for j in chips.size():
-						var c := chips[j]
-						if j == int(row.on): draw_rect(c.grow(3.0*k),Color(Kit.TICK if _sel_t[i] >= 0.0 else Kit.INK,a),false,maxf(roundf(1.5*k),1.0))
-						draw_rect(c.grow(maxf(roundf(k),1.0)),Color(Kit.INK,0.45*a))
-						draw_rect(c,Color((row.colours as Array)[j] as Color,a))
+						var c := chips[j].get_center()-Vector2(roundf(arrive.x*k),0)
+						var r := 6.3*k
+						draw_circle(c,r+0.8*k,Color(Kit.INK,0.5*a),true,-1.0,true)
+						draw_circle(c,r,Color((row.colours as Array)[j] as Color,a),true,-1.0,true)
+						if j == int(row.on):
+							draw_arc(c,r+2.5*k,-1.0,TAU-1.3,28,Color(Kit.TICK if _sel_t[i] >= 0.0 else Kit.INK,a),maxf(1.7*k,1.0),true)
 				"list":
 					var names: Array = row.names
-					var notes: Array = row.get("notes",[])
 					var count := "%d / %d" % [int(row.on)+1,names.size()]
 					# A preset picked that Enter would load: said so.
 					if bool(row.get("load",false)) and i == sel and not book.fitting.is_empty() and not fitting_row(i): count = ("A" if Pad.using_pad() else "Enter")+" loads"
@@ -588,24 +592,40 @@ func _draw() -> void:
 					for line: Array in lines:
 						var at: int = line[0]
 						var r: Rect2 = line[1]
-						var cy := r.get_center().y
-						var on := at == int(row.on)
-						if on:
-							draw_rect(Rect2(r.position.x,r.position.y+1.0*k,r.size.x,r.size.y-2.0*k),Color(Kit.BAND,Kit.BAND.a*a))
-							Kit.slant(self,Rect2(r.position.x+5.0*k,cy-5.5*k,3.0*k,11.0*k),Color(Kit.TICK if _sel_t[i] >= 0.0 else Kit.INK,a))
-						Kit.text(self,Kit.NUM if on else Kit.MED,str(names[at]),Vector2(r.position.x+16.0*k,cy),14.0,k,0.02,Kit.INK if on else Kit.LAND,0.0,a)
-						# A part not had: its price in place of the note.
-						var parts: Array = row.get("parts",[])
-						var note := str(notes[at]).to_upper() if at < notes.size() else ""
-						var locked := at < parts.size() and str(parts[at]) != "" and not ShopStock.has(book,str(parts[at]))
-						if locked: note = coins_text(int(ShopStock.item(str(parts[at])).get("price",0)))
-						if note != "": Kit.text(self,Kit.NUM if locked else Kit.MED,note,Vector2(r.end.x-6.0*k,cy),11.0 if locked else 10.0,k,0.04 if locked else 0.12,Kit.HEAD if locked else Kit.DIM,1.0,a)
+						r.position.x -= roundf(arrive.x*k)
+						_draw_line_item(row,at,r,k,a)
 					# More above or below the window: a mark at its edge.
 					if first > 0: Kit.text(self,Kit.MED,"^",Vector2(slip.position.x+(Kit.LABEL_X-10.0)*k,(lines[0][1] as Rect2).get_center().y),11.0,k,0.0,Kit.DIM,0.5,a)
 					if first+lines.size() < names.size(): Kit.text(self,Kit.MED,"v",Vector2(slip.position.x+(Kit.LABEL_X-10.0)*k,(lines[lines.size()-1][1] as Rect2).get_center().y),11.0,k,0.0,Kit.DIM,0.5,a)
 				_:
 					Kit.row(self,slip,y,k,str(row.label),_sel_t[i],ROW_H,15.0,"",0.0,a)
 	Kit.prompts(self,Kit.pick(FOOT),size-Vector2(28.0,50.0)*k,k,true,false,a)
+
+## The preset list carries its paint samples, including the pilot's own.
+func _draw_line_item(row: Dictionary, at: int, r: Rect2, k: float, a: float) -> void:
+	var cy := r.get_center().y
+	var on := at == int(row.on)
+	if on:
+		Kit.Notes.key(self,r.grow(-k),k,Kit.Notes.TEAL,a*0.14)
+		var c := Vector2(r.position.x+8*k,cy)
+		draw_polyline(PackedVector2Array([c+Vector2(-2,-4)*k,c+Vector2(2,0)*k,c+Vector2(-2,4)*k]),Color(Kit.TEAL,a),maxf(2*k,1.0),true)
+	var x := r.position.x+16*k
+	if row.has("looks"):
+		var sample: Dictionary = row.looks[at]
+		var colours: Array[Color] = []
+		for zone in PlaneLook.ZONES:
+			colours.append(PlaneLook.colour(sample,zone,PlaneLook.own_colour(zone)))
+		Ink.plane(self,Vector2(x+13*k,cy),26*k,colours,a)
+		x += 34*k
+	Kit.text(self,Kit.MED,str(row.names[at]),Vector2(x,cy),14.5,k,0.01,Kit.INK if on else Kit.LAND,0.0,a)
+	var parts: Array = row.get("parts",[])
+	var notes: Array = row.get("notes",[])
+	var right := Vector2(r.end.x-6.0*k,cy)
+	if at < parts.size() and str(parts[at]) != "" and not ShopStock.has(book,str(parts[at])):
+		var price := int(ShopStock.item(str(parts[at])).get("price",0))
+		Ink.price(self,right,coins_text(price),13.0,k,Kit.HEAD,a)
+	elif at < notes.size():
+		Kit.text(self,Kit.MED,str(notes[at]),right,12.0,k,0.02,Kit.DIM,1.0,a)
 
 ## A sum of coins as the slip shows it: 12,500.
 static func coins_text(n: int) -> String:
@@ -619,14 +639,15 @@ static func coins_text(n: int) -> String:
 ## A slider's colours, a strip under its track: `stops` evenly along it.
 func _draw_ramp(track: Rect2, stops: Array, k: float, a: float) -> void:
 	if stops.size() < 2: return
-	var n := 33
-	var w := track.size.x/float(n)
-	var top := track.position.y+15.0*k
-	for i in n:
-		var f := (float(i)+0.5)/float(n)*float(stops.size()-1)
-		var j := mini(int(f),stops.size()-2)
-		var c: Color = (stops[j] as Color).lerp(stops[j+1] as Color,f-float(j))
-		draw_rect(Rect2(track.position.x+w*i,top,ceilf(w),maxf(roundf(4.0*k),2.0)),Color(c,a))
+	var w := track.size.x/float(stops.size()-1)
+	var top := track.position.y+19.5*k
+	var bot := top+maxf(roundf(3.5*k),1.0)
+	for i in stops.size()-1:
+		var x := track.position.x+w*i
+		var left := Color(stops[i] as Color,a)
+		var right := Color(stops[i+1] as Color,a)
+		draw_polygon(PackedVector2Array([Vector2(x,top),Vector2(x+w,top),Vector2(x+w,bot),Vector2(x,bot)]),
+			PackedColorArray([left,right,right,left]))
 
 # --- The eye -----------------------------------------------------------------------------
 
