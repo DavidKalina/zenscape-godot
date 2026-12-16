@@ -110,15 +110,15 @@ func _signals() -> void:
 	# The camper's fire: pale wood smoke.
 	var fire := Vector3(CAMP.x+8.0,0.0,CAMP.y+1.0)
 	fire.y = float(game.field.height(fire.x,fire.z))
-	var smoke := Beacon.smoke(Color(0.96,0.95,0.92),Color(0.58,0.61,0.67),175.0,8.0,drift,sun,0.78)
+	var smoke := Beacon.smoke(Color(0.85,0.84,0.81),Color(0.4,0.42,0.47),200.0,13.0,drift*4.0,sun,0.92,72,Color(0,0,0,0),1.6)
 	smoke.position = fire+Vector3.UP*1.5
 	add_child(smoke)
 	# The onlooker's flare: rust-red signal smoke, thicker and lower.
-	var flare := Beacon.smoke(Color(0.98,0.56,0.33),Color(0.56,0.30,0.27),140.0,7.5,drift*1.3,sun,0.85,30)
+	var flare := Beacon.smoke(Color(0.98,0.56,0.33),Color(0.56,0.30,0.27),300.0,12.0,drift*1.3,sun,0.9,56)
 	flare.position = crowd.home+Vector3(3.0,0.3,-2.0)
 	add_child(flare)
 	# The watcher's mirror, held up toward the south.
-	var glint := Beacon.glint()
+	var glint := Beacon.tethered(game.field,watcher.home,drift)
 	glint.position = watcher.home+Vector3(0.0,2.1,0.0)
 	add_child(glint)
 
