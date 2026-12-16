@@ -361,6 +361,8 @@ struct Planner {
 		const double over = s.height - SEA_Y;
 		last_wild = 0.0;
 		last_base = 0.0;
+		// Match TreePlan's open shingle at the Braids.
+		if (cfg.upland_from_x > 0.0 && std::abs(x-5920.0) < 191.0 && std::abs(z-6630.0+0.68*(x-5900.0)) < 37.0) return 0.0;
 		if (over < BEACH_CLEAR) return 0.0;
 		if (s.river < RIVER_KEEP) return 0.0;
 		if (up < double(STEEP.x)) return 0.0;
@@ -835,7 +837,7 @@ protected:
 	}
 
 public:
-	int64_t version() const { return 2; }
+	int64_t version() const { return 3; }
 
 	int64_t hash_check(int64_t a, int64_t b, int64_t c, int64_t d) const { return int64_t(zstrees::hash4(a, b, c, d)); }
 

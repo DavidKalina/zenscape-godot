@@ -1677,6 +1677,11 @@ private:
 				river_bed = RIVER_BED + 0.8;
 				river_bank = RIVER_BANK;
 				river_gorge = vale_gorge;
+				if (VALE_SHORE > 0.0 && x > 5220.0 && x < 6680.0 && z > 5970.0 && z < 7290.0) {
+					double fans = smoothstep(5220.0,5460.0,x)*(1.0-smoothstep(6430.0,6680.0,x));
+					fans *= smoothstep(5970.0,6210.0,z)*(1.0-smoothstep(7050.0,7290.0,z));
+					river_bank += fans*(7.0+11.0*bank_swing(x,z,vale_r));
+				}
 				// Let the current die away smoothly as a channel opens into a basin.
 				const double speed = vale_widths.empty() ? 2.6 : 2.6 * (1.0 - smoothstep(70.0, 172.0, vale_width));
 				last_river_flow = V2::of(float(vale_dx * speed), float(vale_dz * speed));

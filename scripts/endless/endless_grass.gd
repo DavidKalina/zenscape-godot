@@ -2202,7 +2202,7 @@ static func grow_cell(land_seed: int, key: Vector2i, site_values: Dictionary, ri
 		var c := (j+roundi(fz))*n+i+roundi(fx)
 		# By a river: none on its bank's stones (EndlessPatch.river_bank, as
 		# the ground paints them), a tuft or two leaning out over their edge.
-		if rs[c] < 12.0 and rs[c] < Patch.river_bank(p.x,p.y)*0.85: return NAN
+		if Patch.on_river_bank(p.x,p.y,rs[c]): return NAN
 		var up := 2.0/Vector3(hs[c-1]-hs[c+1],2.0,hs[c-n]-hs[c+n]).length()
 		var high := 1.0
 		if alp.y <= 0.0: high = 1.0-smoothstep(HIGH.x,HIGH.y,over)

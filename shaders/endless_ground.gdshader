@@ -1289,7 +1289,23 @@ void fragment() {
 		narrows_bar = smoothstep(7200.0, 7225.0, p.x) * (1.0 - smoothstep(7435.0, 7460.0, p.x));
 		bank_w = mix(bank_w, 8.0 + 3.0 * bank_noise, narrows_bar);
 	}
+	// The Braids. A belt of pale gravel follows each water margin.
+	// The raised bar between the channels carries the landing strip.
+	// Match EndlessPatch.on_river_bank and grass_cell.h.
+	float shingle_reach = 0.0;
+	float shingle_spine = 0.0;
+	if (upland_from_x > 0.0 && p.x > 5220.0 && p.x < 6680.0 && p.z > 5970.0 && p.z < 7290.0) {
+		shingle_reach = smoothstep(5220.0, 5460.0, p.x) * (1.0 - smoothstep(6430.0, 6680.0, p.x));
+		shingle_reach *= smoothstep(5970.0, 6210.0, p.z) * (1.0 - smoothstep(7050.0, 7290.0, p.z));
+		float fan = ep_noise(vec2(p.x / 163.0, (p.z + 0.44 * p.x) / 78.0));
+		bank_w = mix(bank_w, 18.0 + 48.0 * smoothstep(0.29, 0.73, fan * 0.69 + bank_noise * 0.31) + 16.0 * (bank_noise - 0.5), shingle_reach);
+		float tip = max(abs(p.x - 5920.0) - 130.0, 0.0);
+		float across = abs(p.z - 6630.0 + 0.68 * (p.x - 5900.0)) + 0.68 * tip;
+		float margin = 28.0 + 12.0 * ep_noise(p.xz / vec2(42.0, 31.0));
+		shingle_spine = 1.0 - smoothstep(margin - 7.0, margin + 4.0, across);
+	}
 	float banked = r_here * (1.0 - smoothstep(bank_w * 0.55, bank_w + r_aa, r_out + (zs_noise(p.xz / 6.1 + 3.0) - 0.5) * 2.0 * min(bank_w, 2.5) * (1.0 - smoothstep(1.0, 4.0, fp))));
+	banked = max(banked, shingle_spine);
 
 	// --- The grass carpet ---------------------------------------------------
 	// Patches over every scale: the broad drift (hue) across hundreds of
@@ -1971,6 +1987,25 @@ void fragment() {
 			vec3 shingle = vec3(0.41, 0.34, 0.26) * (1.0 + fine * 0.33 + 0.84 * cobbles - 0.52 * stones);
 			bank_c = mix(bank_c, shingle * (1.0 - 0.56 * damp), narrows_bar * 0.86);
 		}
+		if (shingle_reach > 0.0) {
+			// Old waterlines and overlapping streaks of limestone and slate.
+			float wet_rim = 1.0 - smoothstep(0.15, 3.0 + 4.5 * bank_noise, r_out);
+			float wash = zs_fade(vec2(p.x * 0.25, r_out + mid * 5.0), 5.6, fp);
+			float drift = clamp(0.5 + 0.65 * wide + 0.48 * mid + 0.36 * wash, 0.0, 1.0);
+			vec3 gravel = mix(vec3(0.24, 0.245, 0.26), vec3(0.49, 0.435, 0.365), drift);
+			gravel *= 1.0 + 0.30 * fine + 0.46 * zs_fade(p.zx + 3.7, 1.2, fp);
+			gravel *= 1.0 + 0.81 * stones - 0.58 * cobbles;
+			if (fp < 0.32 && r_out > -1.0) {
+				float detail = 1.0 - smoothstep(0.05, 0.32, fp);
+				float e = max(0.024, fp * 0.7);
+				float relief = zs_bank_clods(p * 0.73);
+				vec2 tilt = vec2(zs_bank_clods((p + vec3(e, 0.0, 0.0)) * 0.73), zs_bank_clods((p + vec3(0.0, 0.0, e)) * 0.73)) - relief;
+				bank_tilt = mix(bank_tilt, tilt * (0.061 / e), detail * shingle_reach);
+				gravel *= 1.0 + (relief - 0.4) * 0.64 * detail;
+			}
+			bank_c = mix(bank_c, gravel * (1.0 - 0.53 * wet_rim), shingle_reach);
+			damp = mix(damp, wet_rim, shingle_reach);
+		}
 	}
 	lit_n = normalize(lit_n + vec3(-bank_tilt.x, 0.0, -bank_tilt.y) * banked + vec3(-sand_tilt.x, 0.0, -sand_tilt.y) * sandy * (1.0 - banked));
 
@@ -2399,6 +2434,29 @@ void fragment() {
 			float fall = pow(max(spd - 0.35, 0.0) / 9.0, 2.0);
 			slope -= dir * fall;
 		}
+		// The Braids. Fine glacial silt travels a little farther upstream
+		// than the gravel. Stay clear of the handover to open sea.
+		float braid_reach = 0.0;
+		float braid_depth = 0.0;
+		float braid_break = 0.0;
+		if (upland_from_x > 0.0 && stream > 0.0) {
+			braid_reach = stream * (1.0 - r_sea) * smoothstep(5220.0, 5510.0, p.x)
+				* (1.0 - smoothstep(6430.0, 6850.0, p.x)) * smoothstep(5920.0, 6190.0, p.z)
+				* (1.0 - smoothstep(7120.0, 7390.0, p.z));
+		}
+		if (braid_reach > 0.0) {
+			// Shallow fans grow on the insides of bends. Let their toes
+			// wander with the bars, so the fast water veers between them.
+			float braid_bar = ZS_EP_T(p.xz / 72.0 + vec2(2.7, 7.3)) + 0.21 * shoal
+				- clamp(river_frame.z * river.x, -0.24, 0.24);
+			float braid_fan = mix(4.0, min(24.0, 0.82 * r_w), smoothstep(0.25, 0.87, braid_bar));
+			braid_depth = max(-r_out, 0.0) / braid_fan;
+			// Only short reaches of the fan's lip break white. Use the
+			// existing advected rush texture for threads within each run.
+			float braid_lip = 1.0 - smoothstep(0.05, 0.42, abs(braid_depth - 0.78));
+			braid_break = braid_reach * braid_lip * smoothstep(0.32, 0.92, rif)
+				* (1.0 - 0.8 * live_eddy);
+		}
 		// The rush (river_rush): how much (by the level's fall, a share on any
 		// running stretch, none on still water, a lake, the mouth or an eddy)
 		// and its streaks. The ripples calm under it: it is matte white water.
@@ -2411,7 +2469,7 @@ void fragment() {
 			// Patches down a reach a little rougher or calmer.
 			rush *= mix(0.75, 1.15, ZS_EP_T(p.xz / 90.0 + 4.7));
 			rush *= (1.0 - step(river_lake_w, r_w)) * (1.0 - r_sea) * (1.0 - live_eddy * 0.8) * river_rush;
-			rush = clamp(rush, 0.0, 1.0);
+			rush = clamp(max(rush, 0.78 * braid_break * river_rush), 0.0, 1.0);
 			if (rush > 0.0) {
 				vec2 vel = (river_live > 0.5 ? live_vel : dir * spd * mix(0.4, 1.0, smoothstep(r_w, r_w * 0.4, r_s)));
 				float vv = length(vel);
@@ -2495,6 +2553,8 @@ void fragment() {
 		float broken = smoothstep(0.025, 0.105, r_grade) * mix(0.23, 1.0, rif);
 		if (stream > 0.0) {
 			depth *= 1.0 - 0.63 * shoal;
+			// Shoals retain more of the bed and run out into a blue pool.
+			depth = mix(depth, min(river_depth.y, 2.8 * braid_depth) * (1.0 - 0.18 * rif), braid_reach);
 			// Break long ribbons into drifting patches. A second, smaller
 			// pattern erodes their edges and fades when seen from altitude.
 			vec2 drift = p.xz - dir * t * 1.35;
@@ -2502,6 +2562,9 @@ void fragment() {
 			float flecks = smoothstep(0.08, 0.35, churn);
 			float aerated = max(broken, live_white * 0.65) * smoothstep(0.2, 1.6, d_in);
 			float contact = smoothstep(0.08, 0.5, r_rise) * (1.0 - smoothstep(0.5, 1.25, r_rise));
+			// Keep the coarser streaks when individual flecks fall below a pixel.
+			aerated = max(aerated, braid_break);
+			flecks = mix(flecks, 0.82, braid_break * smoothstep(0.08, 0.68, r_fp));
 			rush_white *= mix(1.0, 0.08 + 0.82 * flecks, stream);
 			live_foam = max(live_foam, stream * contact * flecks);
 			live_foam *= mix(1.0, aerated * 0.36, stream);
@@ -2551,6 +2614,11 @@ void fragment() {
 			// quickly at a grazing angle, leaving gravel in the shallows.
 			vec3 silt = mix(vec3(0.126, 0.225, 0.19), vec3(0.023, 0.128, 0.123), smoothstep(0.0, 1.45, depth));
 			silt = mix(silt, vec3(0.013, 0.076, 0.088), smoothstep(1.2, 4.5, depth));
+			if (braid_reach > 0.0) {
+				vec3 glacier = mix(vec3(0.112, 0.335, 0.325), vec3(0.036, 0.198, 0.234), smoothstep(0.0, 2.45, depth));
+				glacier = mix(glacier, vec3(0.020, 0.107, 0.166), smoothstep(1.6, 4.7, depth));
+				silt = mix(silt, glacier, braid_reach);
+			}
 			silt *= 1.0 + 0.18 * (rush_fine - 0.5) + 0.14 * rif + 0.29 * zs_fade(p.xz - dir * t, 2.7, r_fp);
 			column = mix(column, silt * zs_palette_water, stream);
 			light = mix(light, (ambient + key * 0.86) * 1.65, stream);

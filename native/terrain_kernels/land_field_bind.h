@@ -125,7 +125,7 @@ public:
 	// 13: coastal watersheds and per-row channel widths.
 	// 14: the Hanging Garden terrace, tarn and outlet.
 	// 15: the Long Narrows point bar and sloped bank.
-	int64_t version() const { return 16; }
+	int64_t version() const { return 17; }
 
 	// The flags LandField parsed (see land_field.gd), then the noises built.
 	void configure(int64_t seed, double floor_half, const Dictionary &knobs) {

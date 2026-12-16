@@ -370,7 +370,7 @@ static func recipe_defaults() -> Dictionary:
 ## 8: fins with a waterfall, knolls in cells, scarps, the rim's relief.
 ## 9: blocks and scars (vale_blocks). 10: gorges (a vale row's wall over 1)
 ## and falls down a line (vale_falls).
-const NATIVE_VERSION := 16
+const NATIVE_VERSION := 17
 const V3_KEYS := ["ridge_crisp","notch","notch_scale","notch_width","terrace","terrace_step","terrace_flat","terrace_scale","terrace_band",
 	"mesa","mesa_tall","mesa_scale","mesa_level","mesa_edge","mesa_steps","mesa_gap","mesa_keep","mesa_mask_scale","mesa_band"]
 ## The recipe's sharp forms (gable crests, notches, terraces, mesas): their
@@ -713,6 +713,7 @@ static func _stock(k: Dictionary) -> bool:
 ## (vale_scarps) and the rim's relief (rim_relief), 9 blocks and scars
 ## (vale_blocks), 10 gorges (a vale row's wall over 1) and falls (vale_falls).
 static func _need(k: Dictionary) -> int:
+	if float(k.get("vale_shore",0.0)) > 0.0: return 17
 	if float(k.get("hidden_lake",0.0)) > 0.0: return 16
 	if float(k.get("long_narrows",0.0)) > 0.0: return 15
 	if float(k.get("hanging_garden",0.0)) > 0.0: return 14
@@ -3395,6 +3396,11 @@ class GDField extends RefCounted:
 				_river_bed = RIVER_BED+0.8
 				_river_bank = RIVER_BANK
 				_river_gorge = _vale_gorge
+				# Long shallow aprons on the inside of the gravel fans.
+				if r_vale_shore > 0.0 and x > 5220.0 and x < 6680.0 and z > 5970.0 and z < 7290.0:
+					var fans := smoothstep(5220.0,5460.0,x)*(1.0-smoothstep(6430.0,6680.0,x))
+					fans *= smoothstep(5970.0,6210.0,z)*(1.0-smoothstep(7050.0,7290.0,z))
+					_river_bank += fans*(7.0+11.0*_bank_swing(x,z,_vale_r))
 				var speed := VALE_RIVER_FLOW
 				if not r_vale_widths.is_empty(): speed *= 1.0-smoothstep(70.0,172.0,_vale_width)
 				last_river_flow = _vale_dir*speed
