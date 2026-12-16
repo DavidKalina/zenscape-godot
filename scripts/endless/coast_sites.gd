@@ -42,6 +42,8 @@ const LIGHT_BOXES := [
 	[-15.0,-3.0,-4.0, -5.0,11.4,7.0],
 ]
 
+const Pier = preload("res://scripts/endless/world/stunt_park/strand_pier.gd")
+var pier: Pier
 var light_at := Vector3.INF
 ## The pirate ships (pirate_ship.gd), and the first of them, the one with the ring,
 ## or null. --one-ship leaves the second out, for the cost pairs.
@@ -91,6 +93,11 @@ func setup(game: Node) -> void:
 	mat.shader = sh
 	if game.world.id == "stunt_park":
 		_strand(game.field,mat)
+		if game.seed == 1 and "--park-people=0" not in LaunchArgs.user_args():
+			pier = Pier.new()
+			add_child(pier)
+			var pier_boxes := pier.build(mat)
+			_add_solid(pier.transform,pier_boxes,pier)
 	if not LayoutOverrides.deleted("coast/lighthouse") and is_finite(isles.world("coast/light",0.0).x):
 		var at: Vector2 = isles.world("coast/light",Isles.LIGHT_AT.x,Isles.LIGHT_AT.y)
 		var coded := Transform3D(Basis(Vector3.UP,float(isles.yaw("coast/light"))),Vector3(at.x,SEA_Y+Isles.LIGHT_TOP,at.y))
@@ -122,6 +129,7 @@ func _sail(game: Node, at: Vector2, label: String, leg: float, turn: float) -> N
 
 ## One turn of the beam, the lamp's flash as it comes round on the eye.
 func step(delta: float, game: Node) -> void:
+	if pier != null: pier.step(game,delta)
 	if _breakers != null:
 		var mouth := _breakers.global_position
 		_breakers.visible = game.camera.global_position.distance_squared_to(mouth) < 1800.0*1800.0

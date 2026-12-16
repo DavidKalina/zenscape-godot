@@ -153,9 +153,10 @@ void vertex() {
 }
 uniform float through = 0.4;
 uniform float form = 0.75;
+instance uniform vec3 sail_dye = vec3(1.0);
 void fragment() {
 	vec4 t = texture(albedo_tex, UV);
-	vec3 base = t.rgb;
+	vec3 base = t.rgb * sail_dye;
 	ALBEDO = base;
 	ALPHA = t.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
