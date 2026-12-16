@@ -1,8 +1,5 @@
-extends "res://scripts/endless/ui/menu_base.gd"
-## The pause menu (docs/design/ui/mock/Main.dc.html, its pause screen): Esc
-## or the pad's Start (`menu`, scripts/pad.gd) in flight opens a slip down
-## the left with Resume, Logbook, Map, Photo mode, Hangar, Controls, Settings, Quit to
-## title and Quit, over the flight held still.
+extends "res://scripts/endless/ui/illustrated_menu.gd"
+## Esc or the pad's Start opens the pause menu over the held flight.
 ##
 ## It is the game's overlay while up, as the logbook is (scripts/endless/
 ## logbook_view.gd): `game.overlay` is this, the tree is paused (this runs
@@ -20,6 +17,7 @@ const LaunchArgs = preload("res://scripts/launch_args.gd")
 const ControlsPage = preload("res://scripts/endless/ui/controls_page.gd")
 const LinesPage = preload("res://scripts/endless/ui/lines_page.gd")
 
+const WINGS := preload("res://assets/ui/pause_wings.svg")
 const WASH_IN := 0.2
 
 ## The tree held before the flight's first tick ends the run in an access
@@ -198,9 +196,10 @@ func _draw() -> void:
 	if page == null or page.get("shows_scene") != true: draw_rect(Rect2(Vector2.ZERO,size),Color(Kit.NIGHT,Kit.WASH_A*_wash))
 	if page == null:
 		var arrival := Kit.slip_in(age)
-		var slip := Rect2(72.0*s-arrival.x*s,238.0*s,228.0*s,(8.0+30.0+rows_height(30.0)+12.0)*s)
-		Kit.slip(self,slip,s,arrival.y,Kit.GRAIN_A,true)
-		Kit.head(self,slip,slip.position.y+8.0*s,s,"Paused",30.0,0.0,34.0,arrival.y)
-		draw_rows(slip,slip.position.y+38.0*s,s,30.0,16.0,36.0,arrival.y)
+		var top := (size.y-(rows_height(44.0)+86.0)*s)*0.5
+		var left := (90.0-arrival.x)*s
+		draw_texture_rect(WINGS,Rect2(Vector2(left,top),Vector2(106,55)*s),false,Color(1,1,1,arrival.y))
+		_paint_label("PAUSED",Vector2(left+114.0*s,top+27.0*s),52.0,s,arrival.y)
+		draw_actions(Vector2(left,top+77.0*s),s,44.0,322.0,26.0,arrival.y)
 		draw_footer([P_SELECT,P_CHOOSE,["Esc","B","resume"]],s)
 	draw_toast(s)
