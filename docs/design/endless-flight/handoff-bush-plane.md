@@ -64,3 +64,21 @@ and dives. Full rotations count toward scoring.
 Headless checks covered the inverted turn, camera movement, powered reversal,
 curved loop and full glide loops from cruise and the ridge. Import and 400
 frames passed. No known broken tests.
+
+## Shock absorbers, dives and loops
+
+The gear soaks up a touch sinking up to 12 m/s into the land and rolls on
+(`ABSORB`, scripts/manual_landing.gd). Harder, it hops once, small, off the
+slope's own rise, so an uphill landing no longer slams again and again.
+A crest launches only under power, after a second on the wheels. Moving the
+stick either way in a hop hands the plane back to the pilot.
+
+Pulling back loops all the way round. Pushing forward stops at the 74 degree
+dive (`PITCH_LIMIT.x`); from upside down it still backs out over the top.
+
+`--touch-log=FILE` writes the wheels' state frame by frame near the ground
+(scripts/endless/touch_log.gd). The frame log rounds height to a metre.
+
+Checked by flying the touchdowns of two logged flights again headless, the
+Grass Bowls launch (now 17 m at 5.8 s), dives and loops, and by hand flights
+on Windows over the Western Isles. The gamepad and full suite are unchecked.
