@@ -1,8 +1,7 @@
 extends RefCounted
 ## The Far Side. Leave the long axis free for the landing run.
 const Bank = preload("res://scripts/endless/world/stunt_park/narrows_bank.gd")
-const Detail = preload("res://scripts/endless/bank_details.gd")
-const CAIRN := Vector2(8563,-305)
+const CAIRN := Vector2(8561.2,-306.5)
 
 static func plant(fields: Array) -> void:
 	# Windrows fold across the lip, with islands of short turf in between.
@@ -28,35 +27,110 @@ static func build(parent: Node3D,field: RefCounted,clouds: Object) -> void:
 	root.name = "FarSide"
 	parent.add_child(root)
 	_cairn(root,field)
+	_alpine(root,field)
 	# Hold a low bank of the same volumetric cloud used by the sky.
 	if clouds != null:
-		clouds.set_collar(Vector2(8550,-820),422.0,163.0,397.0,0.0)
+		clouds.set_collar(Vector2(8550,-945),493.0,141.0,360.0,0.0,1040.0)
+
+# The grass cells paint whole fields. Smaller pockets along the lip
+# need their own stems to stand just above the wind-scoured turf.
+static func _alpine(root: Node3D, field: RefCounted) -> void:
+	const Flower = preload("res://scripts/meadow_flower_mesh.gd")
+	var args := preload("res://scripts/launch_args.gd").user_args()
+	if "--no-grass" in args or "--no-flowers" in args: return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8157
+	for kind: String in ["cosmos","buttercup"]:
+		var poses: Array[Transform3D] = []
+		var colors: Array[Color] = []
+		var gold := kind == "buttercup"
+		for i in 55:
+			var x := rng.randf_range(8545,8573)
+			var z := -308.0 + (i%3)*4.0 + 0.14*(x-8554) + sin(x*0.84)*0.54
+			z += (1.84 if gold else 0.0) + rng.randfn()*0.45
+			for j in rng.randi_range(5,14):
+				var p := Vector2(x+rng.randfn()*0.57,z+rng.randfn()*0.27)
+				var d := p.distance_to(Vector2(8554,-302))
+				if d < 2.75 or p.distance_squared_to(CAIRN) < 0.6: continue
+				var height := rng.randf_range(0.49,0.78)*lerpf(0.39,1.0,smoothstep(2.0,7.5,d))
+				var at := Vector3(p.x,field.height(p.x,p.y)-0.015,p.y)
+				var size := height/float(Flower.SPEC[kind].height)
+				var basis := Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(size*0.84,size,size*0.84))
+				poses.append(Transform3D(basis,at))
+				colors.append(Color.WHITE)
+		var mesh := Flower.build(kind)
+		var mat := Flower.material(kind)
+		mat.set_shader_parameter("flower_end",Vector2(80,0.08))
+		if not gold:
+			mat.set_shader_parameter("flower_variants",PackedVector3Array([
+				Vector3(0.39,0.14,0.87),Vector3(0.72,0.29,0.77),Vector3(0.60,0.26,0.96),Vector3(0.94,0.5,0.71)]))
+		mesh.surface_set_material(0,mat)
+		Bank._batch(root,"Rim"+kind,mesh,poses,colors,90.0)
+
+# Broken slate, flat enough to balance. Keep the cut faces planar and
+# darken the narrow underside where two stones meet.
+static func _slate() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/layered_tree_wood.gdshader")
+	mat.set_shader_parameter("wet_ground",true)
+	mat.set_shader_parameter("detail_fade",Vector2(530,745))
+	st.set_material(mat)
+	var rim := PackedVector2Array([
+		Vector2(0.97,0.14),Vector2(0.69,0.62),Vector2(0.41,0.69),
+		Vector2(-0.14,0.64),Vector2(-0.83,0.48),Vector2(-1.0,0.10),
+		Vector2(-0.88,-0.41),Vector2(-0.41,-0.73),Vector2(0.55,-0.60),Vector2(0.9,-0.33)])
+	var prev := PackedVector3Array()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 371
+	for step: Vector2 in [Vector2(0,-0.5),Vector2(0.74,-0.47),Vector2(1,-0.18),Vector2(0.95,0.2),Vector2(0.69,0.44),Vector2(0,0.5)]:
+		var row := PackedVector3Array()
+		for pt in rim:
+			var r := step.x * rng.randf_range(0.9,1.06)
+			var y := step.y + r*(pt.x*0.09 + rng.randf_range(-0.075,0.075))
+			row.append(Vector3(pt.x*r + 0.18*y,y,pt.y*r))
+		if not prev.is_empty():
+			for j in rim.size():
+				var k := (j+1)%rim.size()
+				if prev[j] != prev[k]: _facet(st,prev[j],prev[k],row[j])
+				if row[j] != row[k]: _facet(st,row[j],prev[k],row[k])
+		prev = row
+	return st.commit()
+
+static func _facet(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
+	var normal := (c-a).cross(b-a).normalized()
+	for v: Vector3 in [a,b,c]:
+		st.set_color(Color.WHITE * lerpf(0.4,1.0,smoothstep(-0.5,0.22,v.y)))
+		st.set_normal(normal)
+		st.add_vertex(v)
 
 static func _cairn(root: Node3D,field: RefCounted) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 78115
-	var mesh: Mesh = Detail.new().meshes[Detail.STONE]
-	mesh.surface_get_material(0).set_shader_parameter("detail_fade",Vector2(530,745))
+	var mesh := _slate()
 	var poses: Array[Transform3D] = []
 	var colors: Array[Color] = []
 	var foot := Vector3(CAIRN.x,field.height(CAIRN.x,CAIRN.y),CAIRN.y)
 	# Centre above the foot, radius, height, yaw and mineral colour.
 	for row in [
-		[0.05,0.16,1.47,0.96,0.33,"777885"],
-		[-0.15,0.85,1.02,0.52,-0.48,"515366"],
-		[0.06,1.34,0.81,0.52,0.16,"9694a0"],
-		[-0.04,1.79,0.53,0.39,-0.22,"55525b"],
-		[0.05,2.16,0.31,0.39,1.2,"b9b9b6"],
+		[0.0,0.10,0.99,0.62,0.33,"858b9a"],
+		[-0.07,0.56,0.49,0.37,-0.48,"636983"],
+		[0.03,0.87,0.62,0.31,0.22,"9a9fb3"],
+		[-0.05,1.14,0.36,0.29,-0.22,"565b77"],
+		[0.02,1.39,0.21,0.25,0.91,"b0aeb4"],
+		[-0.78,0.12,0.32,0.36,-0.37,"61677f"],
+		[0.82,0.08,0.45,0.26,0.11,"646778"],
 	]:
-		var basis := Basis(Vector3.UP,row[4]).scaled_local(Vector3(row[2],row[3],row[2])*0.8)
-		poses.append(Transform3D(basis,foot+Vector3(row[0],row[1],0)*0.8))
+		var basis := Basis(Vector3.UP,row[4]).scaled_local(Vector3(row[2],row[3],row[2]))
+		poses.append(Transform3D(basis,foot+Vector3(row[0],row[1],0)))
 		colors.append(Color(row[5]).srgb_to_linear())
 	for cluster in [Vector2(8581,-299),Vector2(8587,-283),Vector2(8524,-289),Vector2(8510,-225),Vector2(8601,-140),Vector2(8490,-96)]:
 		for j in 21:
 			var p: Vector2 = cluster+Vector2(rng.randfn()*3.0,rng.randfn()*2.3)
 			if absf(p.x-8550)<13 or p.distance_squared_to(CAIRN)<1.4: continue
 			var r := rng.randf_range(0.26,1.22)
-			var basis := Basis(Vector3.UP,rng.randf()*TAU).scaled_local(Vector3(r,r*rng.randf_range(0.5,1.14),r))
+			var basis := Basis(Vector3.UP,rng.randf()*TAU).scaled_local(Vector3(r,r*rng.randf_range(0.68,1.46),r))
 			poses.append(Transform3D(basis,Vector3(p.x,field.height(p.x,p.y),p.y)))
 			colors.append(Color("60585a").lerp(Color("a59176"),rng.randf()).srgb_to_linear())
 	Bank._batch(root,"Cairn",mesh,poses,colors,825)

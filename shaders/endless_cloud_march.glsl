@@ -729,6 +729,12 @@ void recipe_lift(inout Cloud k, ivec2 c, bool big) {
 	vec3 h = hash3(c, salt);
 	vec3 s = hash3(c, salt + 1u);
 	vec2 fl = cloud_floor(k.middle + g_drift, k.r * k.ext, k.low);
+	// A high pass can carry the free cloud layer above the inversion.
+	// Mirror _recipe_lift in endless_clouds.gd.
+	if (P.spare[4].w > 1.0) {
+		float d = length(k.middle + g_drift - P.spare[3].xy);
+		fl.x = max(fl.x,P.spare[4].w*(1.0-sstep(2350.0,3850.0,d)));
+	}
 	// Under weather a grown cloud is lifted less, by its push: lifted whole over
 	// the Peak's towers it lost its height under TOP_MAX (a thin flat sheet,
 	// combed into strands, or none: an open patch in a storm). Unlifted, the

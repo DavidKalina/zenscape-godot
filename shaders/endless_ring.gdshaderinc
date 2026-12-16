@@ -17,7 +17,7 @@ float saddle_growth(vec2 point) {
 	vec2 q = (point - vec2(8550.0,-148.0))/vec2(320.0,395.0);
 	float grass = mix(0.28, 1.0, smoothstep(0.32,1.0,dot(q,q)));
 	// Thin, wind-scoured turf near the exposed end of the landing run.
-	return grass * mix(0.38,1.0,smoothstep(2.0,8.0,distance(point,vec2(8554.0,-300.0))));
+	return grass * mix(0.23,1.0,smoothstep(2.3,7.0,distance(point,vec2(8554.0,-302.0))));
 }
 
 float endless_ring_d(vec3 eye, vec3 p) {

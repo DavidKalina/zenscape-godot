@@ -42,9 +42,9 @@ if /I "%~1"=="falls-low" set "light=--hour=8.88 --sun-bearing=139 --cloud-cover=
 if /I "%~1"=="narrows" set "light=--hour=10.4 --sun-bearing=261 --cloud-cover=0.56 --cloud-clock=49 --key=0.92 --fill=1.07"
 if /I "%~1"=="garden" set "light=--hour=8.15 --sun-bearing=119 --cloud-cover=0.58 --cloud-clock=49 --key=1.19 --fill=0.91"
 if /I "%~1"=="garden-lawn" set "light=--hour=8.15 --sun-bearing=119 --cloud-cover=0.58 --cloud-clock=49 --key=1.19 --fill=0.91"
-if /I "%~1"=="far-side" set "light=--hour=17.36 --sun-bearing=159 --cloud-cover=0.34 --cloud-clock=109 --key=1.24 --fill=1.06"
-if /I "%~1"=="far-side-land" set "light=--hour=17.36 --sun-bearing=159 --cloud-cover=0.34 --cloud-clock=109 --key=1.24 --fill=1.06"
-if /I "%~1"=="far-side-rim" set "light=--hour=17.36 --sun-bearing=159 --cloud-cover=0.34 --cloud-clock=109 --key=1.24 --fill=1.06"
+if /I "%~1"=="far-side" set "light=--hour=17.19 --sun-bearing=186 --cloud-cover=0.4 --cloud-clock=157 --key=1.24 --fill=1.06"
+if /I "%~1"=="far-side-land" set "light=--hour=17.19 --sun-bearing=186 --cloud-cover=0.4 --cloud-clock=157 --key=1.24 --fill=1.06"
+if /I "%~1"=="far-side-rim" set "light=--hour=17.19 --sun-bearing=186 --cloud-cover=0.4 --cloud-clock=157 --key=1.24 --fill=1.06"
 set "park=--no-title --world=stunt_park --seed=1 %light% --day=0 --mood=alpine_morning --weather=off --cloud-lighting --preset=full --haze-end=0.82"
 if defined start (
     call "%~dp0run-endless-flight.cmd" %park% %start% %2 %3 %4 %5 %6 %7 %8 %9

@@ -140,6 +140,7 @@ uniform int grass_skip = 1;
 uniform float paint_follow : hint_range(0.0, 2.0) = 0.5;
 uniform float sea_y = -40.0;
 #include "res://shaders/endless_height_haze.gdshaderinc"
+#include "res://shaders/far_side_air.gdshaderinc"
 // The Peak's tarn: its water, ice and shore (scripts/endless/peak_tarn.gd).
 #include "res://shaders/peak_tarn.gdshaderinc"
 uniform float beach = 2.2;
@@ -2282,13 +2283,19 @@ void fragment() {
 	// shelves and in the lee of the ridges. Leave the grassy saddle clear.
 	float cirque = 0.0;
 	if (upland_from_x > 0.0 && p.z < -255.0) {
-		cirque = smoothstep(255.0,516.0,-p.z) * (1.0-smoothstep(1760.0,2860.0,abs(p.x-8550.0)))
-			* (1.0-smoothstep(5060.0,6110.0,-p.z));
-		float cold = smoothstep(595.0,925.0,over + broad*145.0 + mid*50.0);
-		float lee = n.y + 0.16*n.x + 0.25*mid + 0.19*fine;
-		float drift = smoothstep(0.52,0.73,lee + 0.15*cold);
-		snowy = max(snowy, cirque * cold * drift);
-		albedo *= mix(vec3(1.0),vec3(0.57,0.69,0.87),cirque * rocky);
+		cirque = pass_basin(p.xz);
+		// Lower snowline on the distant divide. On the walls, windblown
+		// snow catches on ledges and in long, sloping gullies.
+		float divide = smoothstep(2250.0,4420.0,-p.z);
+		float shoulder = smoothstep(335.0,555.0,-p.z) * (1.0-smoothstep(715.0,1050.0,-p.z));
+		float cold = smoothstep(560.0,1040.0,over + broad*150.0 + mid*55.0 + 126.0*divide + 179.0*shoulder);
+		float lee = n.y + 0.10*n.x + 0.18*mid + 0.10*fine;
+		float chute = er_vnoise(vec3((abs(p.x-8550.0)-p.y*0.32)/32.0, p.y/145.0, p.z/82.0));
+		float drift = smoothstep(0.59,0.74,lee + 0.14*cold + 0.09*shoulder + 0.51*(chute-0.5));
+		// A steep face sheds its snow even in the coldest pocket.
+		drift *= mix(1.0,smoothstep(0.55,0.76,n.y),shoulder);
+		snowy = max(snowy, cirque * smoothstep(0.25,0.82,cold) * drift);
+		albedo *= mix(vec3(1.0),vec3(0.54,0.68,0.95),cirque * rocky);
 	}
 	albedo = mix(albedo, snow, snowy);
 	if (ps_on > 0.0) lit_n = normalize(mix(lit_n, ps_n, snowy * ps_on));
@@ -2342,6 +2349,11 @@ void fragment() {
 	float hollow = 0.85 + 0.15 * fill_y;
 	// A cloud overhead takes a little of the sky's fill too.
 	EMISSION = albedo * hemi * hollow * horizon.y * (1.0 - 0.2 * shade) + rock_glow * rocky * (1.0 - snowy) * (1.0 - pk.y) * (1.0 - pk_rock * 0.6);
+	// Sky bounce from the inversion below the cliffs.
+	if (cirque > 0.0) {
+		float wall = cirque * (1.0-smoothstep(800.0,1290.0,-p.z)) * rocky;
+		EMISSION += wall * (albedo + vec3(0.035,0.045,0.072)) * hemi * 2.4;
+	}
 	if (film > 0.0) {
 		// Project the reflected view into the same cloud field as the sea.
 		vec3 ray = reflect(normalize(p-CAMERA_POSITION_WORLD), normalize(mix(vec3(0.0,1.0,0.0),lit_n,0.26)));
@@ -2969,9 +2981,11 @@ void fragment() {
 		land_haze.a *= mix(1.0, (1.0 - dark_up * PEAK_BASALT_HAZE.z) / max(1.0 - land_up * haze_height.z, 0.01), pk_dark);
 	}
 	if (cirque > 0.0) {
-		float veil = cirque * smoothstep(250.0,2420.0,length(VERTEX));
-		land_haze.rgb = mix(land_haze.rgb,vec3(0.55,0.79,1.40) * luma(land_haze.rgb), veil);
-		land_haze.a = mix(land_haze.a, 1.0, veil * 0.44);
+		float reach = length(VERTEX);
+		float light = cirque * smoothstep(-0.065,0.11,zs_sun_direction.y) * zs_celestial_clear;
+		vec4 air = pass_air(p,reach);
+		land_haze.rgb = mix(land_haze.rgb,air.rgb,light * smoothstep(0.0,760.0,reach));
+		land_haze.a = mix(land_haze.a,max(land_haze.a,air.a*(1.0-0.33*snowy)),light);
 	}
 	FOG = land_haze;
 	// (Debug: the river's per-vertex inputs in bands; 1 distance, 2 width,

@@ -26,6 +26,8 @@ const AT := 80
 var on := false
 var centre := Vector2.ZERO
 var radius := 0.0
+## Optional minimum base of passing clouds over a high pass, in world metres.
+var lift := 0.0
 var inner := 0.0
 ## World heights.
 var lo := 0.0
@@ -51,10 +53,11 @@ func read_flags() -> void:
 ## A ring at `at` (xz; a Vector3's x and z), outer radius `outer` m, its base
 ## and top `base` and `top` m over the sea (SEA_Y), the hole `hole` m
 ## across the inside (default INNER_SHARE of the radius; 0 a whole disc).
-func set_ring(at: Variant, outer: float, base: float, top: float, hole := -1.0) -> void:
+func set_ring(at: Variant, outer: float, base: float, top: float, hole := -1.0, lift_to := 0.0) -> void:
 	if not allowed or forced: return
 	centre = Vector2(at.x, at.z) if at is Vector3 else Vector2(at)
 	radius = maxf(outer, 10.0)
+	lift = lift_to
 	inner = clampf(radius * INNER_SHARE if hole < 0.0 else hole * 0.5, 0.0, radius - 5.0)
 	lo = Field.SEA_Y + base
 	hi = Field.SEA_Y + maxf(top, base + 10.0)
@@ -76,7 +79,7 @@ func put(p: PackedFloat32Array, time: float) -> void:
 	p[AT + 4] = lo
 	p[AT + 5] = hi
 	p[AT + 6] = fposmod(time * TURN, TAU)
-	p[AT + 7] = 1.0
+	p[AT + 7] = maxf(1.0,lift) # 0 off, 1 ordinary, >1 raised cloud floor
 
 ## How far `p` is into the collar's smooth body (m; negative outside).
 func depth(p: Vector3) -> float:

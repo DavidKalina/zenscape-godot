@@ -4,7 +4,7 @@ set -eu
 cd "${0:A:h}"
 light=(--hour=9.28 --sun-bearing=96 --cloud-cover=0.66 --cloud-clock=49 --key=1.04 --fill=1.04)
 case "${1:-}" in
-    far-side|far-side-land|far-side-rim) light=(--hour=17.36 --sun-bearing=159 --cloud-cover=0.34 --cloud-clock=109 --key=1.24 --fill=1.06) ;;
+    far-side|far-side-land|far-side-rim) light=(--hour=17.19 --sun-bearing=186 --cloud-cover=0.4 --cloud-clock=157 --key=1.24 --fill=1.06) ;;
     braids|braids-land|braids-bar) light=(--hour=8.05 --sun-bearing=155 --cloud-cover=0.48 --cloud-clock=49 --key=1.10 --fill=1.03) ;;
     hidden|hidden-lawn|hidden-land) light=(--hour=8.32 --sun-bearing=246 --cloud-cover=0.43 --cloud-clock=49 --key=1.10 --fill=1.02) ;;
     falls|falls-low) light=(--hour=8.88 --sun-bearing=139 --cloud-cover=0.32 --cloud-clock=255 --key=1.03 --fill=1.10) ;;

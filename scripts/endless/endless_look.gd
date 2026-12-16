@@ -429,6 +429,7 @@ func setup(land_seed: int) -> void:
 		var sky := environment.sky.sky_material as ShaderMaterial
 		sky.set_shader_parameter("ground_horizon",1.0)
 		sky.set_shader_parameter("flight_night",true)
+		sky.set_shader_parameter("far_side_sky",world.id == "stunt_park")
 		sky.set_shader_parameter("sun_radius",lerpf(0.032,0.014,celestial.dawn_clarity))
 		if lighting.sky_objects != null:
 			var stars := lighting.sky_objects.stars.material_override as ShaderMaterial

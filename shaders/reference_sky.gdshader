@@ -108,6 +108,7 @@ render_mode use_half_res_pass;
         // meets sky of its own colour rather than the darker sky under the
         // horizon. The radiance map keeps the dome as it was.
         uniform float ground_horizon = 0.0;
+        uniform bool far_side_sky = false;
         uniform float sun_radius = 0.032;
         // Star colour by temperature, t in 0..1: hot blue-white through white
         // and yellow to orange and a rare ember red. Weighted toward white.
@@ -259,9 +260,20 @@ render_mode use_half_res_pass;
           // The bow is laid on after the horizon hills, so it crosses them.
           vec3 col = zsSkyBase(ground_horizon > 0.0 && !AT_CUBEMAP_PASS && dir.y < 0.0 ? normalize(vec3(dir.x, dir.y * (1.0 - ground_horizon), dir.z)) : dir);
 
+          // Low sun seen from the pass. A belt of warm air below the
+          // cirrus fades away as the eye descends into either valley.
+          if (far_side_sky && !AT_CUBEMAP_PASS) {
+            float pass = 1.0 - smoothstep(550.0,2400.0,length(POSITION.xz - vec2(8550.0,-465.0)));
+            float low = smoothstep(-0.055,0.07,zs_sun_direction.y) * (1.0-smoothstep(0.23,0.46,zs_sun_direction.y));
+            float belt = pass * smoothstep(180.0,650.0,POSITION.y) * low * zs_celestial_clear;
+            vec3 rose = mix(vec3(1.0,0.74,0.69),vec3(0.53,0.55,0.81),smoothstep(0.025,0.245,y));
+            col = mix(col,rose,0.71 * belt * (1.0-smoothstep(0.19,0.59,y)));
+          }
+
           if (high_cirrus && y > 0.035 && zs_daylight > 0.0 && POSITION.y < 3600.0) {
             vec2 at = (POSITION.xz + dir.xz * (3600.0 - POSITION.y) / y - zs_wind_offset * 1.6) / 2600.0;
-            float haze = cirrus(at) * smoothstep(0.05, 0.27, y) * zs_daylight * zs_celestial_clear * (1.0 - smoothstep(2400.0, 3600.0, POSITION.y));
+            float high = far_side_sky ? (1.0-smoothstep(550.0,2400.0,length(POSITION.xz - vec2(8550.0,-465.0)))) * smoothstep(180.0,650.0,POSITION.y) : 0.0;
+            float haze = cirrus(at) * mix(smoothstep(0.05, 0.27, y),2.1*smoothstep(0.04,0.18,y),high) * zs_daylight * zs_celestial_clear * (1.0 - smoothstep(2400.0, 3600.0, POSITION.y));
             vec3 ice = mix(vec3(1.0, 0.74, 0.61), vec3(0.95, 0.97, 1.0), smoothstep(0.05, 0.48, zs_sun_direction.y));
             col = mix(col, ice, 0.33 * haze);
           }

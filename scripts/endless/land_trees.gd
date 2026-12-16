@@ -515,6 +515,7 @@ static func _band(m: Material, band: Vector2, fade: Vector2) -> void:
 func _floor_shader(band: Vector4) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = FLOOR_SHADER
+	m.set_shader_parameter("far_side",world.id == "stunt_park")
 	m.render_priority = FLOOR_PRIORITY
 	m.set_shader_parameter("band",band)
 	# --wood-floor: the floor a little darker and cooler (DistanceRead).
