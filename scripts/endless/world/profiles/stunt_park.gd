@@ -1,5 +1,5 @@
 extends "res://scripts/endless/world/profiles/wilderness.gd"
-## The Western Isles rise from an open seabed.
+## Western Isles, then the Kestrel Range across the eastern sound.
 func _init() -> void:
 	super()
 	id = "stunt_park"
@@ -22,9 +22,6 @@ func _init() -> void:
 	paint.sea["strand_bay"] = Vector3(3840,4270,850)
 	paint.ground["strand_bay"] = paint.sea.strand_bay
 	paint.ground["fort_track"] = Vector2(1650.0,1230.0)
-	paint["alpine_lift"] = 180.0
-	(paint.ground as Dictionary).merge({"alpine_lift":180.0,"turf_high":Vector2(215,245),
-		"alpine_stone":Vector2(240,285),"summit_snow":Vector2(255,290)},true)
 	flora["grass_tall"] = 3.2
 	flora["grass"] = 1.25
 	flora["grass_silver"] = 0.6
@@ -55,10 +52,6 @@ func _init() -> void:
 		{"kind":"lupine","heart":1.08,"feather":5.0,"keep":0.49,"spine":[Vector3(2070,6231,6),Vector3(2094,6216,8)]},
 	])
 	flora["flower_fields"] = flowers
-	# Keep the flight boundary independent of the authored coast.
-	land.merge({"coast_x":2350.0,"coast_z":3850.0,"coast_half":5200.0,
-		"coast_depth":0.0,"continent_lift":-240.0,"continent_swing":0.0,
-		"hill_tall":0.0,"mountains":0.0,"peaks":0.0,"valleys":0.0,
-		"outer_edge":Vector4(2350,3850,5200,1600),"ponds":0.0,"rivers":0.0},true)
+	preload("res://scripts/endless/world/stunt_park/kestrel_range.gd").apply(self)
 	layers.merge({"peak":false,"splits":0.0,"arches":0.0,"tunnels":0.0,"stacks":0.0},true)
 	spawn = {"at":Vector2(1466,4360),"alt":35.0,"heading":0.0}

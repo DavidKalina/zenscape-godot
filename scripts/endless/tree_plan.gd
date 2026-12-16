@@ -424,8 +424,9 @@ func _arches_near(field: RefCounted, x0: float, z0: float, x1: float, z1: float)
 	# The placed sites' clear footprints (placed_list.gd).
 	out.append_array(preload("res://scripts/endless/placed_list.gd").tree_keepouts(field.get("world"),x0-pad,z0-pad,x1+pad,z1+pad,ARCH_CLEAR))
 	var world: RefCounted = field.get("world")
-	if world != null and world.flora.has("meadow_glide"):
-		var line: Array = world.flora.meadow_glide
+	var glides: Array = world.flora.get("meadow_glides",[]) if world != null else []
+	if world != null and world.flora.has("meadow_glide"): glides = [world.flora.meadow_glide]
+	for line: Array in glides:
 		var middle: Vector2 = (line[0]+line[1])*0.5
 		var span: Vector2 = line[1]-line[0]
 		var axis := span.normalized()

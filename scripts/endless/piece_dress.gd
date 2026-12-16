@@ -68,7 +68,7 @@ func setup(game: Node) -> void:
 	var rows: PackedFloat32Array = (field.world.land as Dictionary).get("vale_fins",PackedFloat32Array())
 	for i: int in _fin_falls_of(field): _fin_fall(field,rows,i)
 	var falls: PackedFloat32Array = (field.world.land as Dictionary).get("vale_falls",PackedFloat32Array())
-	if field.world.id == "stunt_park" and field.seed == 1 and not falls.is_empty():
+	if field.world.land.get("long_narrows",0.0) > 0.0 and field.seed == 1 and not falls.is_empty():
 		var grain: Texture2D
 		if game.look != null and game.look.ground != null:
 			grain = game.look.ground.get_shader_parameter("river_live_height")
@@ -168,14 +168,18 @@ func _vale_fall(field: RefCounted, falls: PackedFloat32Array, i: int) -> void:
 	var down: Vector2 = at_dir[1]
 	# The lowest across (the river) at the middle, then along the way down: the steepest step.
 	var across := Vector2(-down.y,down.x)
-	var low := INF
-	var on_line := mid
-	for j in range(-30,31):
-		var p := on_line+across*float(j)
-		var y := float(field.height(p.x,p.y))
-		if y < low:
-			low = y
-			mid = p
+	# The Kestrel's broad lip follows the channel centre. Sampling the
+	# lowest bed on the steep face would move the sheet to one bank.
+	var broad := land.has("vale_widths")
+	if not broad:
+		var low := INF
+		var on_line := mid
+		for j in range(-30,31):
+			var p := on_line+across*float(j)
+			var y := float(field.height(p.x,p.y))
+			if y < low:
+				low = y
+				mid = p
 	var best := 0.0
 	var lip_w := mid
 	var k := -30.0
@@ -204,8 +208,15 @@ func _vale_fall(field: RefCounted, falls: PackedFloat32Array, i: int) -> void:
 	var root := Node3D.new()
 	root.name = "ValeFall%d" % i
 	add_child(root)
+	var half := VALE_FALL_HALF
+	var params := {}
+	if broad:
+		var chute: Dictionary = field.shape(lip.x,lip.z)
+		half = minf(21.0,float(chute.river_w)*1.24)
+		lip.y = float(chute.river_y)+0.4
+		params = {"chute_width":0.88,"thread_gaps":0.12,"spread":4.0,"lip_seed":19.0}
 	Waterfall.dress(root,{"lip": lip, "out": Vector3(down.x,0.0,down.y), "pool": pool,
-		"drop": lip.y-pool.y, "half": VALE_FALL_HALF},{})
+		"drop": lip.y-pool.y, "half": half},{"params":params})
 
 func _pool_water(name: String, at: Vector3, r: float) -> void:
 	var water := MeshInstance3D.new()
