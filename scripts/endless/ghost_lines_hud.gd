@@ -118,38 +118,39 @@ func _draw_tag(k: float, a: float) -> void:
 	var big := str(_tag.big)
 	var scored := _tag.has("parts")
 	var px := 30.0 if scored else 22.0
-	var w := Kit.text_w(Kit.NUM,big,px,k,0.04)/k
+	var w := Kit.text_w(Kit.BRUSH,big,px,k,0.04)/k
 	var small := str(_tag.small)
 	var sw := Kit.text_w(Kit.MED,small,12.0,k,0.06)/k if small != "" else 0.0
-	var plate_w := w+30.0 if scored else maxf(w+30.0,sw+30.0)
+	var plate_w := w+49.0 if scored else maxf(w+49.0,sw+49.0)
 	var plate_h := 40.0 if scored else 32.0
-	# The plate, its right foot cut in.
-	_poly([Vector2(0,0),Vector2(plate_w,0),Vector2(plate_w-Kit.PLATE_CUT,plate_h),Vector2(0,plate_h)],k,Color(Kit.PLATE,Kit.PLATE.a*a))
-	# A spine down its left edge in the word's colour.
-	_poly([Vector2(0,0),Vector2(3,0),Vector2(3,plate_h),Vector2(0,plate_h)],k,Color(_tag.col,a))
-	Kit.text(self,Kit.NUM,big,Vector2(14.0,plate_h*0.5)*k,px,k,0.04,_tag.col,0.0,a)
-	var y := plate_h+4.0
+	Kit.Notes.brush(self,Rect2(Vector2.ZERO,Vector2(plate_w,plate_h)*k),k,Color(Kit.Notes.INK,0.93*a))
+	var pin := Vector2(9.0,plate_h*0.5)*k
+	draw_circle(pin,15*k,Color(Kit.Notes.INK,a),true,-1,true)
+	draw_circle(pin,13*k,Color(Kit.Notes.IVORY,a),true,-1,true)
+	Kit.Notes.icon(self,"Lines",pin,23*k,a)
+	Kit.text(self,Kit.BRUSH,big,Vector2(28.0,plate_h*0.5)*k,px,k,0.04,_tag.col,0.0,a)
+	var y := plate_h-1.0
 	if scored:
 		var word := str(_tag.word)
 		var parts := str(_tag.parts)
-		var ww := Kit.text_w(Kit.MED,word,12.0,k,0.1)/k
+		var ww := Kit.text_w(Kit.BRUSH,word,12.0,k,0.1)/k
 		var pw := Kit.text_w(Kit.MED,parts,11.0,k,0.04)/k
 		var strip_w := 12.0+ww+12.0+pw+16.0
-		_poly([Vector2(0,y),Vector2(strip_w,y),Vector2(strip_w-Kit.PLATE_CUT*0.6,y+20.0),Vector2(0,y+20.0)],k,Color(CLOTH,a))
-		Kit.text(self,Kit.MED,word,Vector2(10.0,y+10.0)*k,12.0,k,0.1,Kit.HEAD if _tag.col == LOST_C else Kit.INK,0.0,a)
+		Kit.Notes.brush(self,Rect2(Vector2(0,y)*k,Vector2(strip_w,20)*k),k,Color(CLOTH,a))
+		Kit.text(self,Kit.BRUSH,word,Vector2(10.0,y+10.0)*k,12.0,k,0.1,Kit.HEAD if _tag.col == LOST_C else Kit.INK,0.0,a)
 		Kit.text(self,Kit.MED,parts,Vector2(10.0+ww+12.0,y+10.0)*k,11.0,k,0.04,Kit.LAND,0.0,a)
 	elif small != "":
 		var cw := sw+20.0
-		_poly([Vector2(0,y),Vector2(cw,y),Vector2(cw-Kit.PLATE_CUT*0.6,y+20.0),Vector2(0,y+20.0)],k,Color(Kit.PLATE,Kit.PLATE.a*a))
+		Kit.Notes.brush(self,Rect2(Vector2(0,y)*k,Vector2(cw,20)*k),k,Color(Kit.Notes.TEAL,a))
 		Kit.text(self,Kit.MED,small,Vector2(10.0,y+10.0)*k,12.0,k,0.06,Kit.TOAST,0.0,a)
 
 ## A line is being taped: a coral dot and its length on a small plate.
 func _draw_taping(k: float) -> void:
 	var text := "%d:%02d" % [int(_taping)/60,int(_taping)%60]
-	var w := Kit.text_w(Kit.NUM,text,15.0,k,0.04)/k+34.0
-	_poly([Vector2(0,0),Vector2(w,0),Vector2(w-Kit.PLATE_CUT*0.6,22.0),Vector2(0,22.0)],k,Kit.PLATE)
+	var w := Kit.text_w(Kit.BRUSH,text,15.0,k,0.04)/k+34.0
+	Kit.Notes.brush(self,Rect2(Vector2.ZERO,Vector2(w,22)*k),k,Color(Kit.Notes.INK,0.93))
 	draw_circle(Vector2(12.0,11.0)*k,4.0*k,Color(LOST_C,0.55+0.45*absf(sin(_taping*3.0))))
-	Kit.text(self,Kit.NUM,text,Vector2(24.0,11.0)*k,15.0,k,0.04,Kit.CREAM,0.0,1.0)
+	Kit.text(self,Kit.BRUSH,text,Vector2(24.0,11.0)*k,15.0,k,0.04,Kit.CREAM,0.0,1.0)
 	# Held: a coral bar fills under it, and at full the line is scrapped.
 	if _scrap > 0.0:
 		_poly([Vector2(0,24.0),Vector2(w*_scrap,24.0),Vector2(w*_scrap,28.0),Vector2(0,28.0)],k,LOST_C)

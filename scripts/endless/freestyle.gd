@@ -227,14 +227,33 @@ func remove(id: String) -> bool:
 
 func _draw() -> void:
 	var k := Kit.scale_of(size)
-	var center := Vector2(size.x*0.5,51.0*k)
-	Kit.plate(self,Rect2(center-Vector2(176,36)*k,Vector2(352,72)*k),k)
+	# Keep the two records together, away from the live trick at the wing.
+	var mid := Vector2(size.x*0.5,46*k)
 	var high := str(best) if best >= 0 else "—"
-	var total := "NEW BEST   %d STUNT POINTS" % points if status == "NEW BEST" else "%s   %d SP   ·   BEST   %s" % [status,points,high]
-	Kit.text(self,Kit.MED,total,center-Vector2(0,19)*k,16.0,k,0.04,Kit.GOLD,0.5)
 	var top := str(best_combo) if best_combo >= 0 else "—"
-	var combo := "NEW BEST COMBO   %d" % peak if _new_combo else "TOP COMBO   %d      ·      BEST   %s" % [peak,top]
-	Kit.text(self,Kit.MED,combo,center,14.0,k,0.04,Kit.GOLD if _new_combo else Kit.CREAM,0.5)
-	var keys := "← retry   ↓ leave" if Pad.using_pad() else "I retry   U leave"
-	var hint := "Stop to bank stunt points   ·   " if running else ""
-	Kit.text(self,Kit.MED,hint+keys,center+Vector2(0,20)*k,12.0,k,0.03,Kit.CREAM,0.5)
+	var total := "%d SP" % points
+	var combo := "Top combo   %d" % peak
+	var pb := "Best   "+high
+	var combo_pb := "New best!" if _new_combo else "Best   "+top
+	var lhs := maxf(Kit.text_w(Kit.BRUSH,total,24,k),Kit.text_w(Kit.NUM,combo,16,k))
+	var rhs := maxf(Kit.text_w(Kit.NUM,pb,16,k),Kit.text_w(Kit.NUM,combo_pb,16,k))
+	var w := maxf(342*k,lhs+rhs+164*k)
+	var tape := Rect2(mid-Vector2(w*0.5,29*k),Vector2(w,58*k))
+	Kit.Notes.brush(self,tape,k,Color(Kit.Notes.INK,0.93))
+	var red := status in ["WRECKED","UNSAVED"]
+	var tab := Rect2(tape.position+Vector2(-7,12)*k,Vector2(102,34)*k)
+	Kit.Notes.brush(self,tab,k,Kit.Notes.RED if red else Kit.Notes.SUN)
+	Kit.text(self,Kit.BRUSH,status,tab.get_center(),17,k,0,Kit.Notes.IVORY if red else Kit.Notes.INK,0.5)
+	Kit.Notes.icon(self,"Records",tab.position+Vector2(11,-5)*k,34*k)
+	var left := tape.position+Vector2(108,16)*k
+	var right := Vector2(tape.end.x-22*k,left.y)
+	Kit.text(self,Kit.BRUSH,total,left,24,k,0,Kit.Notes.SUN)
+	Kit.text(self,Kit.NUM,pb,right,16,k,0,Kit.Notes.IVORY,1.0)
+	Kit.text(self,Kit.NUM,combo,left+Vector2(0,24*k),16,k,0,Kit.Notes.IVORY)
+	Kit.text(self,Kit.NUM,combo_pb,right+Vector2(0,24*k),16,k,0,Kit.Notes.SUN if _new_combo else Kit.Notes.IVORY,1.0)
+	var keys := "← retry   ↓ leave" if Pad.using_pad() else "I  retry    U  leave"
+	var caption := ("Stop to bank stunt points    ·    " if running else "")+keys
+	var width := Kit.text_w(Kit.BRUSH,caption,14,k)+40*k
+	var strip := Rect2(mid+Vector2(-width*0.5,28*k),Vector2(width,24*k))
+	Kit.Notes.brush(self,strip,k,Kit.Notes.IVORY)
+	Kit.text(self,Kit.BRUSH,caption,strip.get_center(),14,k,0,Kit.Notes.INK,0.5)

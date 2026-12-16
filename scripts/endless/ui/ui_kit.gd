@@ -328,7 +328,8 @@ static func keycap(ci: CanvasItem, key: String, at_r: Vector2, k: float, col: Co
 	if look() == ILLUSTRATED:
 		var width := maxf(text_w(BRUSH,key,12,k)+10*k,18*k)
 		var r := Rect2(at_r-Vector2(width,8*k),Vector2(width,16*k))
-		Notes.key(ci,r,k,col,a*0.91)
+		if col.v > 0.7: Notes.key(ci,r.grow(1.5*k),k,Notes.INK,a)
+		Notes.key(ci,r,k,col,a*0.95)
 		text(ci,BRUSH,key,r.get_center(),12,k,0,Notes.INK if col.v > 0.7 else Notes.IVORY,0.5,a)
 		return
 	if _cap == null:

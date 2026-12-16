@@ -16,6 +16,11 @@ extends RefCounted
 ## match (`handle`) and calls `step` instead of `tick` while it is active.
 ## It is `game.overlay` while up. The book counts the photos saved.
 
+const Kit = preload("res://scripts/endless/ui/ui_kit.gd")
+const BINDINGS := [
+	["Mouse","RS","orbit"], ["WASD","LS","fly"], ["Q E","LB RB","height"],
+	["Wheel","D-pad","range"], ["Z X","LT RT","lens"], ["Space","A","save"], ["O","B","leave"],
+]
 const Pad = preload("res://scripts/pad.gd")
 
 const DIR := "user://photos"
@@ -54,8 +59,8 @@ var _hidden_layers: Array[CanvasLayer] = []
 var _was_eye := Transform3D.IDENTITY
 var _was_fov := 70.0
 var _layer: CanvasLayer
-var _hint: Label
-var _flash: Label
+var _hint: Control
+var _notice := ""
 var _flash_t := 0.0
 var _saving := false
 
@@ -130,7 +135,8 @@ func enter() -> void:
 	_build()
 	_layer.visible = true
 	_hint.visible = true
-	_flash.visible = false
+	_flash_t = 0.0
+	_hint.queue_redraw()
 	_place()
 
 func leave() -> void:
@@ -167,11 +173,13 @@ func step(delta: float) -> void:
 	if Input.is_physical_key_pressed(KEY_Z): lens += 1.0
 	if Input.is_physical_key_pressed(KEY_X): lens -= 1.0
 	lens += Pad.trigger(&"zoom_out")-Pad.trigger(&"zoom_in")
+	var was := roundi(fov)
 	fov = clampf(fov+lens*FOV_RATE*delta,FOV_MIN,FOV_MAX)
+	if roundi(fov) != was: _hint.queue_redraw()
 	_place()
 	if _flash_t > 0.0:
 		_flash_t -= delta
-		if _flash_t <= 0.0: _flash.visible = false
+		if _flash_t <= 0.0: _hint.queue_redraw()
 
 func _turn(by: Vector2) -> void:
 	yaw -= by.x
@@ -197,7 +205,6 @@ func shoot() -> void:
 	_saving = true
 	last_error = ""
 	_hint.visible = false
-	_flash.visible = false
 	# Two frames, so the one read was drawn without the words.
 	await game.get_tree().process_frame
 	await game.get_tree().process_frame
@@ -220,9 +227,9 @@ func shoot() -> void:
 	_saving = false
 	if active:
 		_hint.visible = true
-		_flash.text = ("saved  ·  "+last_path.get_file()) if last_error == "" else ("not saved: "+last_error)
-		_flash.visible = true
+		_notice = ("Saved  ·  "+last_path.get_file()) if last_error == "" else ("Could not save  ·  "+last_error)
 		_flash_t = FLASH
+		_hint.queue_redraw()
 
 ## A name by the date and time, with a number when two fall in one second.
 func _path() -> String:
@@ -239,22 +246,30 @@ func _build() -> void:
 	_layer = CanvasLayer.new()
 	_layer.layer = 20
 	game.add_child(_layer)
-	_hint = _label(-34.0,16)
-	_hint.text = "photo  ·  mouse / RS orbit  ·  WASD fly  ·  Q E down up  ·  wheel near far  ·  Z X lens  ·  Space save  ·  O leave"
-	_hint.modulate = Color(1,1,1,0.75)
-	_flash = _label(-62.0,18)
+	_hint = Control.new()
+	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_layer.add_child(_hint)
+	_hint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_hint.draw.connect(_draw_hint)
+	Pad.hub.device_changed.connect(_hint.queue_redraw.unbind(1))
 
-func _label(y: float, size: int) -> Label:
-	var label := Label.new()
-	label.anchor_left = 0.0
-	label.anchor_right = 1.0
-	label.anchor_top = 1.0
-	label.anchor_bottom = 1.0
-	label.offset_top = y
-	label.offset_bottom = y+24.0
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size",size)
-	label.add_theme_color_override("font_outline_color",Color(0,0,0,0.8))
-	label.add_theme_constant_override("outline_size",4)
-	_layer.add_child(label)
-	return label
+# Use a single canvas item so the shutter can hide everything at once.
+func _draw_hint() -> void:
+	var size := _hint.size
+	var k := Kit.scale_of(size)
+	Kit.prompts(_hint,Kit.pick(BINDINGS),size-Vector2(28,48)*k,k)
+	var c := Vector2(47*k,size.y-38*k)
+	Kit.Notes.brush(_hint,Rect2(c-Vector2(14,15)*k,Vector2(84,30)*k),k,Kit.Notes.INK)
+	_hint.draw_circle(c,23*k,Kit.Notes.INK,true,-1,true)
+	_hint.draw_circle(c,20*k,Kit.Notes.IVORY,true,-1,true)
+	Kit.Notes.icon(_hint,"Photo",c,34*k)
+	Kit.text(_hint,Kit.BRUSH,"%d°" % roundi(fov),c+Vector2(42,0)*k,19,k,0,Kit.Notes.SUN,0.5)
+	if _flash_t > 0.0:
+		var mid := Vector2(size.x*0.5,size.y-92*k)
+		var px := minf(16,16*(size.x-80*k)/maxf(1,Kit.text_w(Kit.NUM,_notice,16,k)))
+		var w := Kit.text_w(Kit.NUM,_notice,px,k)+52*k
+		var tone := Kit.Notes.TEAL if last_error.is_empty() else Kit.Notes.RED
+		var banner := Rect2(mid-Vector2(w*0.5,17*k),Vector2(w,34*k))
+		Kit.Notes.brush(_hint,banner.grow(2*k),k,Kit.Notes.INK)
+		Kit.Notes.brush(_hint,banner,k,tone)
+		Kit.text(_hint,Kit.NUM,_notice,mid,px,k,0,Kit.Notes.IVORY,0.5)
