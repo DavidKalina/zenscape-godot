@@ -3,6 +3,8 @@ extends Control
 var fade := 0.0
 var wide := false
 var bearing := 0.0
+var startled := false
+var kick := 0.0
 var lens := Camera3D.new()
 var view := SubViewport.new()
 var circle := TextureRect.new()
@@ -26,12 +28,14 @@ func setup() -> void:
 	mat.shader.code = """
 shader_type canvas_item;
 uniform float breadth;
+uniform float cheer;
 void fragment() {
 	vec2 p = (UV-0.5)*vec2(2.,1.);
 	p.x = max(0.,abs(p.x)-breadth);
 	float r = length(p);
 	vec3 col = mix(texture(TEXTURE,UV).rgb,vec3(1.,0.83,0.46),smoothstep(.466,.475,r));
 	col = mix(col,vec3(.08,.11,.14),smoothstep(.477,.483,r));
+	col += vec3(.60,.39,.07)*cheer*smoothstep(.41,.475,r)*(1.-smoothstep(.468,.486,r));
 	COLOR = vec4(col,COLOR.a*(1.-smoothstep(.49,.5,r)));
 }
 """
@@ -45,10 +49,12 @@ void fragment() {
 
 func dismiss() -> void:
 	fade = 0.0
+	startled = false
+	kick = 0.0
 	hide()
 	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 
-func follow(dt: float, at: Vector3, yaw: float, t: float, active: bool, running: float, group := false) -> void:
+func follow(dt: float, at: Vector3, yaw: float, t: float, active: bool, running: float, group: bool, head: Node3D, age: float, surprise: bool) -> void:
 	fade = move_toward(fade,1.0 if active else 0.0,dt*(4.8 if active else 3.1))
 	if fade <= 0.0:
 		if visible: dismiss()
@@ -59,20 +65,31 @@ func follow(dt: float, at: Vector3, yaw: float, t: float, active: bool, running:
 		if not visible or wide != group: bearing = yaw
 		wide = group
 	show()
+	kick = 0.35 if surprise and not startled else maxf(0.0,kick-dt)
+	startled = surprise
 	modulate.a = smoothstep(0.0,0.82,fade)
 	if not wide:
 		bearing = lerp_angle(bearing,yaw,(1.0-exp(-dt*4.8))*(1.0-running))
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	var pop := 1.0+0.10*sin(fade*PI)-0.22*(1.0-fade)
+	var pop := 0.76+0.24*smoothstep(0.0,1.0,fade)
+	if active: pop += 0.16*sin(fade*PI)*smoothstep(0.0,0.6,fade)
 	var diameter := minf(size.y*0.26,size.x*(0.157 if wide else 0.19))*pop
 	var breadth := 0.37 if wide else 0.0
 	circle.material.set_shader_parameter("breadth",breadth)
+	var glow := smoothstep(4.50,4.87,t)*(1.0-smoothstep(4.93,5.59,t))
+	circle.material.set_shader_parameter("cheer",glow)
 	circle.size = Vector2(2,1)*diameter
-	# Clear the line tally, which sits just left of the aircraft.
-	var center := Vector2(size.x*0.035+diameter*(0.5+breadth),size.y*(0.73 if wide else 0.55))
-	center.y += diameter*0.1*(1.0-fade)
+	# Leave room above the rim for the floating heart and sparks.
+	var center := Vector2(size.x*0.965-diameter*(0.5+breadth),size.y*0.225)
+	center.y += diameter*0.12*(1.0-fade)
+	center += Vector2(sin(kick*54.0),cos(kick*36.0))*diameter*0.04*pow(kick/0.35,2)
 	circle.position = center-circle.size*0.5
 	lens.fov = 22.0 if wide else 40.0
 	lens.position = at+(Vector3(-1.85,2.65,12.05) if wide else Vector3(0,2.0,6.15).rotated(Vector3.UP,bearing+0.22))
 	lens.look_at(at+Vector3.UP*1.56)
-	joy.update_view(center-Vector2(0,diameter*0.27),"roll",t,false,true)
+	joy.update_view(center-Vector2(0,diameter*0.20),"roll",t,false,true)
+	var call := t-4.93 if t>0 else age-0.36
+	if surprise: call = 0.35-kick
+	if active and (not surprise or kick>0.0) and not lens.is_position_behind(head.global_position):
+		var point := circle.position+lens.unproject_position(head.global_position)*(diameter/view.size.y)
+		joy.shout(point,diameter*0.085,call)
