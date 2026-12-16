@@ -8,7 +8,7 @@ extends Control
 ## On it: the built places by name (PLACES, read off their own scripts), the
 ## Peak, the finds already found as small marks, the start, and the plane with
 ## its heading, pinned to the frame's edge and pointing the way when it is
-## outside the view.
+## outside the view. On the Western Isles, F or RB cycles spectator requests.
 ##
 ## An overlay, as the logbook (logbook_book.gd): open, it is `game.overlay`
 ## (the main scene's keys go quiet) and the tree is held; this runs through
@@ -83,6 +83,12 @@ const GLYPH_IN := 0.8
 const RIM := 1.5
 const MARK_RIM := Color("efe8d4")
 const FOOT := [["Arrows","LS","pan"],["Q E","LT RT","zoom"],["C","Y","plane"],["M","B","close"]]
+
+const Invitations = preload("res://scripts/endless/ui/isle_invitations.gd")
+const PARK_FOOT := [["F","RB","next request"]] + FOOT
+var _guide := false
+var _request := -1
+var _prints := {}
 
 var game: Node
 ## The view: its centre (world x, z) and px a metre (screen px).
@@ -196,6 +202,9 @@ func _build() -> void:
 	var world: RefCounted = game.get("world")
 	var world_id := str(world.at(Land.START.x,Land.START.y).id) if world != null else ""
 	_park = land_seed == 1 and world_id == "stunt_park"
+	_guide = _park and game.get("park_people") != null
+	_request = -1
+	if _guide: _prints = Invitations.collected()
 	_land = _park or (land_seed == Land.SEED and world_id == Land.WORLD)
 	if _land:
 		var picture := PARK_PICTURE if _park else Land.PICTURE
@@ -375,6 +384,7 @@ func _frame() -> Rect2:
 	var k := Kit.scale_of(size)
 	var s := Rect2(((size-SHEET.size*k)*0.5).round(),SHEET.size*k)
 	s.position.y = roundf(SHEET.position.y*k)
+	if _guide: s.size.x -= Invitations.WIDTH*k
 	return Rect2(s.position+FRAME_IN.position*k,s.size-(FRAME_IN.position+FRAME_IN.size)*k)
 
 func _sheet() -> Rect2:
@@ -487,6 +497,12 @@ func _input(event: InputEvent) -> void:
 	var joy := event as InputEventJoypadButton
 	var pad := joy.button_index if joy != null and joy.pressed else JOY_BUTTON_INVALID
 	if (code in [KEY_M,KEY_ESCAPE] and fresh) or event.is_action_pressed(&"ui_cancel") or pad == JOY_BUTTON_BACK: close_map()
+	elif _guide and ((code == KEY_F and fresh) or pad == JOY_BUTTON_RIGHT_SHOULDER):
+		_request = (_request+1)%Invitations.ITEMS.size()
+		zoom = _fit()*3.0
+		_zoom_to = zoom
+		look_at(Invitations.ITEMS[_request].at)
+		queue_redraw()
 	elif code in [KEY_E,KEY_EQUAL,KEY_PLUS,KEY_KP_ADD]: zoom_by(ZOOM_STEP)
 	elif code in [KEY_Q,KEY_MINUS,KEY_KP_SUBTRACT]: zoom_by(1.0/ZOOM_STEP)
 	elif (code == KEY_C and fresh) or pad == JOY_BUTTON_Y: look_at(plane_at())
@@ -516,7 +532,8 @@ func _draw() -> void:
 	draw_rect(f.grow(4.0*k),Color(Kit.INK,0.55*a),false,maxf(roundf(1.0*k),1.0))
 	draw_rect(f.grow(1.0*k),Color(Kit.INK,0.25*a),false,1.0)
 	_view.modulate.a = a
-	Kit.prompts(self,Kit.pick(SURVEY_FOOT if survey else FOOT),size-Vector2(28.0,50.0)*k,k,true,false,a)
+	if _guide: Invitations.guide(self,Vector2(f.end.x+24*k,f.position.y),plane_at(),k,a,_request,_prints)
+	Kit.prompts(self,Kit.pick(SURVEY_FOOT if survey else (PARK_FOOT if _guide else FOOT)),size-Vector2(28.0,50.0)*k,k,true,false,a)
 
 func _draw_sheet() -> void:
 	var v := _view
@@ -534,6 +551,15 @@ func _draw_sheet() -> void:
 	if _land:
 		for p: Dictionary in _places:
 			if p.has("line"): _draw_line(v,p.line,k)
+	if _guide:
+		for invite: Dictionary in Invitations.ITEMS:
+			if not invite.has("from"): continue
+			var start := to_screen(invite.from)
+			var end := to_screen(invite.to)
+			var d := start.direction_to(end)
+			v.draw_line(start,end,Kit.INK,4*k,true)
+			v.draw_line(start,end,Kit.GOLD,2*k,true)
+			v.draw_colored_polygon(PackedVector2Array([end+d*5*k,end+(-d+d.orthogonal())*5*k,end+(-d-d.orthogonal())*5*k]),Kit.GOLD)
 	# The finds found, then the start, then the places' marks and names, then
 	# the plane over all.
 	for f: Dictionary in _finds:
@@ -675,6 +701,26 @@ func _draw_places(v: Control, k: float) -> void:
 		# The plane, drawn over all, keeps the names off it too.
 		if not pinned(): taken.append(_mark_rect(to_screen(plane_at()),PLANE_D*0.8,k))
 		order.push_front({"name":"Start","kind":"start","at":_start()})
+	if _guide:
+		# Offset the numbered pins where the Crown and Meadow already
+		# have landmark discs. Keep their leader attached at every zoom.
+		var bounds := Rect2(Vector2.ZERO,v.size)
+		for invite: Dictionary in Invitations.ITEMS:
+			if invite.has("from"):
+				taken.append(Rect2(to_screen(invite.from),Vector2.ZERO).expand(to_screen(invite.to)).grow(5*k))
+		for i in Invitations.ITEMS.size():
+			var pin := to_screen(Invitations.ITEMS[i].at)
+			if not bounds.has_point(pin): continue
+			var head := pin
+			for offset in [Vector2(28,-22),Vector2(-28,22),Vector2(28,22),Vector2(-28,-22),Vector2(40,0),Vector2(-40,0)]:
+				var box := _mark_rect(pin+offset*k,24,k)
+				if not bounds.encloses(box) or taken.any(func(t: Rect2): return t.intersects(box)): continue
+				head = box.get_center()
+				taken.append(box)
+				break
+			v.draw_line(pin,head,Kit.INK,2*k,true)
+			v.draw_circle(pin,3*k,Kit.GOLD,true,-1,true)
+			Invitations.number(v,head,i,k,i == _request)
 	for p: Dictionary in order:
 		var at := _place_mark(p,k)
 		var kind := str(p.kind)
