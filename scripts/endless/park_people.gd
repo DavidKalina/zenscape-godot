@@ -75,6 +75,9 @@ const REACH := 90.0
 const STOPPED := 1.2
 ## The chain clears when the plane is this far from the gates' middle for LEAVE s.
 const FOLD_AREA := 700.0
+## A step longer than this (m) in one frame is a jump (a launch, the
+## respawn after a crash), not flight: no gate is crossed on it.
+const JUMP := 30.0
 const LEAVE := 2.5
 
 var game: Node3D
@@ -253,7 +256,7 @@ func _chain(dt: float, p: Vector3, flying: bool, m: Dictionary) -> void:
 		if _away > LEAVE: watcher.done = 0
 		return
 	_away = 0.0
-	if was != Vector3.INF and watcher.done < 3:
+	if was != Vector3.INF and was.distance_to(p) < JUMP and watcher.done < 3:
 		var i := watcher.done
 		var xf := _gates[i]
 		var a := xf.affine_inverse()*was
@@ -286,7 +289,7 @@ func _crowd_pass(p: Vector3, m: Dictionary) -> Dictionary:
 		_crowd_gate.origin.y = float(game.field.height(_crowd_gate.origin.x,_crowd_gate.origin.z))
 	var flat := Vector2(p.x-crowd.home.x,p.z-crowd.home.z).length()
 	if flat > CROWD_AWAY: _crowd_passed = false
-	if was != Vector3.INF and was.distance_to(_crowd_gate.origin) < 60.0:
+	if was != Vector3.INF and was.distance_to(p) < JUMP and was.distance_to(_crowd_gate.origin) < 60.0:
 		var a := _crowd_gate.affine_inverse()*was
 		var b := _crowd_gate.affine_inverse()*p
 		if (a.z < 0.0) != (b.z < 0.0) and not is_equal_approx(a.z,b.z):
