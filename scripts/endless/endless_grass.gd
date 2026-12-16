@@ -435,6 +435,11 @@ var lead_now := Vector2.ZERO
 var rise := 0.0
 var _lead_planned := Vector2.ZERO
 var _ring_mats := {}
+# One extra ground-level view. Keep the same tiles when the plane flies
+# through them, so the two views share the plants and their motion.
+const PREVIEW_RADIUS := 56.0
+var _preview := Vector2.INF
+var _preview_view := Vector4.ZERO
 var share := 1.0
 var lod := LOD
 ## The wildflowers in the near carpet (--no-flowers leaves them out).
@@ -479,6 +484,7 @@ class Layer extends RefCounted:
 	var cells := {}       # Vector2i -> Node3D
 	var pending := {}     # Vector2i -> task id
 	var wanted := {}
+	var pinned := {}
 	var queue: Array = []
 	## The cells grown and waiting to stand (Vector2i -> true): not asked for
 	## again meanwhile.
@@ -507,6 +513,7 @@ var _eye := Vector3.ZERO
 var _planned_at := Vector3.INF
 var _calmed := {}
 var _fars := {}
+const PLAN_INTERVAL := 30
 var _since_plan := 0
 
 ## The kilometre grass areas (EndlessPatch.area), before any worker reads
@@ -1260,6 +1267,39 @@ func set_enabled(on: bool) -> void:
 		_forget_done()
 	_planned_at = Vector3.INF
 
+func pin_preview(at: Vector2) -> void:
+	if at == _preview: return
+	_preview = at
+	for layer: Layer in [near_layer,far_layer]:
+		for key: Vector2i in layer.pinned:
+			if layer.cells.has(key): _pin_tiles(layer.cells[key],PackedFloat32Array())
+		layer.pinned.clear()
+		if at == Vector2.INF: continue
+		var radius := PREVIEW_RADIUS if layer.far else lod.y
+		var disc := PackedFloat32Array([at.x,at.y,radius*radius])
+		for z in range(floori((at.y-radius)/CELL),floori((at.y+radius)/CELL)+1):
+			for x in range(floori((at.x-radius)/CELL),floori((at.x+radius)/CELL)+1):
+				var key := Vector2i(x,z)
+				if _square_d(key,at) > radius: continue
+				layer.pinned[key] = disc
+				if layer.cells.has(key): _pin_tiles(layer.cells[key],disc)
+	_since_plan = PLAN_INTERVAL
+
+# Keep the flight camera's cull state current while a preview overrides
+# the displayed tiles. Restore that state when the camera moves on.
+func _pin_tiles(node: Node3D, disc: PackedFloat32Array) -> void:
+	if not node.has_meta("cull"): return
+	var cc: CullCell = node.get_meta("cull")
+	for i in cc.state.size():
+		var pin := not disc.is_empty() and _tile_meets(cc.boxes,i*4,disc,0)
+		if pin == cc.pinned.has(i): continue
+		if pin: cc.pinned[i] = true
+		else: cc.pinned.erase(i)
+		cc.holders[i].visible = pin or (cc.state[i]&1) != 0
+		if cc.state[i]>>1 != 0:
+			for b: Node in cc.holders[i].get_children():
+				_swap_mesh(b as MultiMeshInstance3D,_tier_mesh(str(b.get_meta("part","")),0 if pin else cc.state[i]>>1))
+
 ## The prefetch from the flight's velocity (m/s): PREFETCH s of its level
 ## part, at most PREFETCH_MOST m. Before `step`.
 func lead_with(velocity: Vector3) -> void:
@@ -1283,7 +1323,7 @@ func step(eye: Vector3, forward := Vector3.ZERO) -> void:
 	# Replanned as the eye moves, and now and then anyway, so a cell that
 	# finished while it wasn't wanted is asked for again once it is.
 	_since_plan += 1
-	if _planned_at == Vector3.INF or eye.distance_to(_planned_at) > 4.0 or _since_plan > 30 or lead_now.distance_to(_lead_planned) > 0.06: _plan()
+	if _planned_at == Vector3.INF or eye.distance_to(_planned_at) > 4.0 or _since_plan > PLAN_INTERVAL or lead_now.distance_to(_lead_planned) > 0.06: _plan()
 	FrameLog.mark(&"g_plan")
 	_ask()
 	FrameLog.mark(&"g_ask")
@@ -1304,7 +1344,12 @@ func _lead_step(forward: Vector3) -> void:
 		lead_now = lead_now.lerp(want,1.0-exp(-LEAD_RATE*maxf(dt,1.0/240.0)))
 	rise = _rise_of(_over(_eye))
 	var v := Vector4(lead_now.x,lead_now.y,rise,0.0 if rings_3d else 1.0)
-	for id: int in _ring_mats: (_ring_mats[id] as ShaderMaterial).set_shader_parameter("ring_lead",v)
+	var update_preview := _preview != Vector2.INF or _preview_view != Vector4.ZERO
+	_preview_view = Vector4(_preview.x,_preview.y,_eye.x,_eye.z) if _preview != Vector2.INF else Vector4.ZERO
+	for id: int in _ring_mats:
+		var material: ShaderMaterial = _ring_mats[id]
+		material.set_shader_parameter("ring_lead",v)
+		if update_preview: material.set_shader_parameter("ring_preview",_preview_view)
 
 ## The rings' rise (`ring_lead`'s z) with the eye `over` m over the ground.
 func _rise_of(over: float) -> float:
@@ -1353,9 +1398,9 @@ func prime(at: Vector3, forward := Vector3.ZERO) -> void:
 	while Time.get_ticks_msec()-began < PRIME_WAIT*1000.0:
 		var left := false
 		for key: Vector2i in near_layer.wanted:
-			if not near_layer.cells.has(key) and _cell_d(key) < lod.y: left = true
+			if not near_layer.cells.has(key) and (near_layer.pinned.has(key) or _cell_d(key) < lod.y): left = true
 		for key: Vector2i in far_layer.wanted:
-			if not far_layer.cells.has(key) and _cell_d(key) < PRIME_FAR: left = true
+			if not far_layer.cells.has(key) and (far_layer.pinned.has(key) or _cell_d(key) < PRIME_FAR): left = true
 		if bloom_on:
 			for key: Vector2i in bloom_layer.wanted:
 				if not bloom_layer.cells.has(key) and _cell_d(key) < flower_fade.x: left = true
@@ -1403,6 +1448,7 @@ func _plan() -> void:
 				for dx in range(-r,r+1):
 					var key := Vector2i(cx+dx,cz+dz)
 					if _square_d(key,at) <= reach: layer.wanted[key] = true
+		for key: Vector2i in layer.pinned: layer.wanted[key] = true
 		var keep := _disc(layer.reach+KEEP)
 		for key: Vector2i in layer.cells.keys():
 			if not layer.wanted.has(key) and _square_d(key,Vector2(keep.x,keep.y)) > keep.z: _free(layer,key)
@@ -1414,8 +1460,13 @@ func _plan() -> void:
 			var log_as := _log_as(layer)
 			for key: Vector2i in layer.queue: StreamLog.want(log_as,key,_cell_d(key))
 			StreamLog.keep(log_as,layer.wanted,layer.pending)
-		# Nearest by the ring distance first: ahead before behind.
-		layer.queue.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return _cell_d(a) < _cell_d(b))
+		# Treat the patch as a second eye so it can't sit behind the
+		# whole far ring while the aircraft keeps moving.
+		layer.queue.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return _priority_d(layer,a) < _priority_d(layer,b))
+
+func _priority_d(layer: Layer, key: Vector2i) -> float:
+	var d := _cell_d(key)
+	return minf(d,_square_d(key,_preview)) if layer.pinned.has(key) else d
 
 ## The layer's name in the stream log.
 static func _log_as(layer: Layer) -> StringName:
@@ -1501,7 +1552,7 @@ func _next_ready() -> Dictionary:
 			_ready.remove_at(i)
 			if best > i: best -= 1
 		else:
-			var d := _cell_d(r.key)
+			var d := _priority_d(layer,r.key)
 			if d < best_d:
 				best_d = d
 				best = i
@@ -1601,6 +1652,7 @@ func _stand_some(all: bool, began: int) -> void:
 	var grown_clocks: PackedFloat32Array = r.get("clocks",PackedFloat32Array())
 	if not grown_clocks.is_empty(): node.set_meta("clocks",grown_clocks)
 	layer.cells[r.key] = node
+	if layer.pinned.has(r.key): _pin_tiles(node,layer.pinned[r.key])
 	if StreamLog.on: StreamLog.show(_log_as(layer),r.key,1 if layer.far else 0,_cell_d(r.key))
 	_standing = []
 
@@ -1657,6 +1709,7 @@ func _cull() -> void:
 				var now := changed[j+1]
 				var was := cc.state[i]
 				cc.state[i] = now
+				if cc.pinned.has(i): continue
 				var holder: Node3D = cc.holders[i]
 				if (now&1) != (was&1): holder.visible = (now&1) == 1
 				if (now>>1) != (was>>1):
@@ -1673,6 +1726,7 @@ class CullCell extends RefCounted:
 	var reach_of := PackedByteArray()
 	var reaches: Array[float] = []
 	var state := PackedByteArray()
+	var pinned := {}
 	var holders: Array[Node3D] = []
 	var box := Rect2()
 	var whole := -1
@@ -1892,6 +1946,7 @@ func _calm(batch: MultiMeshInstance3D, bloom := false) -> void:
 	_calmed[m.get_instance_id()] = true
 	m.set_shader_parameter("far_side_turf",Patch.upland_from_x > 0.0)
 	_ring_mats[m.get_instance_id()] = m
+	m.set_shader_parameter("ring_preview",_preview_view)
 	m.set_shader_parameter("ring_lead",Vector4(lead_now.x,lead_now.y,rise,0.0 if rings_3d else 1.0))
 	m.set_shader_parameter("cloud_sun_shade",CLOUD_SUN)
 	if str(batch.get_meta("part","")).begins_with("grass"):
@@ -2003,6 +2058,7 @@ func _far(key: String, ring: Dictionary) -> Material:
 	for k: Array in Patch.KINDS: washes.append(k[2])
 	washes.resize(8)
 	m.set_shader_parameter("wash_colours",washes)
+	m.set_shader_parameter("ring_preview",_preview_view)
 	m.set_shader_parameter("ring_lead",Vector4(lead_now.x,lead_now.y,rise,0.0 if rings_3d else 1.0))
 	m.set_shader_parameter("root_colour",FAR_ROOT)
 	m.set_shader_parameter("tip_colour",FAR_TIP)

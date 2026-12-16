@@ -1126,6 +1126,7 @@ func _ready() -> void:
 		add_child(spindrift)
 		spindrift.setup(self,peak,Callable(field,"height"),towers,seed,Field.SEA_Y)
 	if boot != null: await boot.step("the meadow")
+	if park_people != null: park_people.prepare_grass()
 	if grass != null and grass.enabled: grass.prime(camera.global_position,-camera.global_basis.z)
 	if boot != null: boot.finish()
 	walk_ready = true

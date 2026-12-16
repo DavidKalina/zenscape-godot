@@ -179,6 +179,20 @@ func _notification(what: int) -> void:
 		cue.show_marks([])
 		window.clear()
 
+# Warm the patch before the window opens, and retain it through the
+# delayed reaction even if the plane has flown on.
+func prepare_grass() -> void:
+	if game.grass == null: return
+	var who := window.subject
+	if who == null:
+		var best := POSE_RANGE
+		for person in people:
+			var d := person.home.distance_to(game.plane.position)
+			if d < best:
+				best = d
+				who = person
+	game.grass.pin_preview(Vector2(who.home.x,who.home.z) if who != null else Vector2.INF)
+
 func step(dt: float, events: Dictionary) -> void:
 	var plane = game.plane
 	var p: Vector3 = plane.position
@@ -238,6 +252,7 @@ func step(dt: float, events: Dictionary) -> void:
 	cue.show_marks(marks)
 	_watch(nearest if nearest_d < WATCH_RANGE else null)
 	window.step(dt,game,people)
+	prepare_grass()
 
 ## The roll button's roll, finished, counts as a barrel roll for the people
 ## even when the flight's own (line_moves `_barrel`) didn't score it: that

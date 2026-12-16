@@ -49,3 +49,12 @@ hat gust, wing twirl and contact bounce in `spectator_flyby_actor.gd`.
 Checked the park and bridge headless. Flew past the camper for a twirl
 and a hat catch, and checked a Z roll and photo. Rendered the camper's
 approach and hat catch. The other two locations still need a visual check.
+
+## Preview grass
+
+The nearest spectator within 700 m gets a shared patch of grass before the
+preview opens. The preview keeps that patch through the delayed shot and
+uses its own grass fade. The grass system releases the patch on departure.
+Checked the camper portrait near and far, all three sets of tiles in the
+flight loop and the park smoke check. Jumping directly between sites can
+still take a few seconds to grow a new patch.
