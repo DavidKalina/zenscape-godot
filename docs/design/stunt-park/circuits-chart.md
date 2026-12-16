@@ -6,4 +6,4 @@ M closes the map and remembers the selected request in this flight. Reopen for t
 
 The park survey spans X −1800 to 18000 and Z −1500 to 9300, with bare rock on its peaks. A very early open can show plain paper until the first live survey arrives. Add named landmarks at their final coordinates in `PARK_PLACES`. Request steps are in flight order with world X,Y,Z positions, and `from` and `to` in world X,Z. Keep requests to two short lines.
 
-Headless import, 400-frame smoke, six real entries and a 25-entry scratch fixture, guide, opt-out and standalone Nahanni checked. Reviewed the index at 1440×900 and 960×540. The eastern terrain and actual new route positions need a combined capture after merge. No known broken tests. No full suite, Windows or physical controller check.
+Headless import, 400-frame smoke, six real entries and a 25-entry scratch fixture, guide, opt-out and standalone Nahanni checked. Reviewed the index at 1440×900 and 960×540. The combined chart passed at both sizes with all 26 courses. Hook Lake and South Fork prints reloaded on the same pilot. No known broken tests. No full suite, Windows or physical controller check.
