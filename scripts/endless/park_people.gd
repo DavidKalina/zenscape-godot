@@ -51,6 +51,21 @@ const GREET_RANGE := 600.0
 const ASK_RANGE := 600.0
 ## The crowd reacts to moves within this of them.
 const REACT_RANGE := 280.0
+## The Broken Crown (placed.gd) and its gate (hill_fort.gd: GATE_X, the
+## opening's half width to the uprights and the hole's radius, SPRING).
+const CROWN := Vector2(1650.0,1230.0)
+const CROWN_GATE_X := -96.0
+const CROWN_HOLE := Vector2(12.0,13.95)
+const CROWN_SPRING := 10.0
+## A plain pass within this (flat m) of the onlooker and under CROWD_LOW m
+## over them gets one arm up; again only after leaving past CROWD_AWAY.
+const CROWD_PASS := 110.0
+const CROWD_LOW := 60.0
+const CROWD_AWAY := 300.0
+## How often sight is checked, and how long a sighting lasts (s): as long
+## as the photo looks back (stunt_photo.gd WINDOW).
+const SIGHT_RATE := 10.0
+const SIGHT_WINDOW := 3.0
 ## The photographer watches within this: past ASK_RANGE, so any stunt that is
 ## answered was also seen.
 const WATCH_RANGE := 640.0
@@ -86,6 +101,16 @@ var _take_for: Person = null
 var _crowd_grade := -1
 var _was_rolling := false
 var _roll_scored := false
+## Per person: the clock when the plane was last in their sight.
+var _seen_at := {}
+var _sight_clock := 0.0
+var _sight_next := 0.0
+## The last move heard (for checks).
+var last_move := {}
+var _crowd_gate := Transform3D()
+var _crowd_last := Vector3.INF
+## A plain pass already answered on this visit (re-armed past CROWD_AWAY).
+var _crowd_passed := false
 
 func setup(host: Node3D) -> void:
 	game = host
@@ -158,10 +183,13 @@ func step(dt: float, events: Dictionary) -> void:
 			if who.cheer < 0.0 and not who.photo: who.done = 0
 	var m: Dictionary = events.get("near",{})
 	m = _roll_flown(plane,p,flying,m)
+	if not m.is_empty(): last_move = m
+	_sight(dt,p)
 	_chain(dt,p,flying,m)
+	if flying: m = _crowd_pass(p,m)
 	if not m.is_empty() and flying:
 		var of := str(m.get("of",""))
-		if of == "barrel roll" and camper.done == 0 and not camper.photo and p.distance_to(camper.home) < ASK_RANGE:
+		if of == "barrel roll" and camper.done == 0 and not camper.photo and p.distance_to(camper.home) < ASK_RANGE and _saw(camper):
 			_answered(camper,"barrel roll",p)
 		_react(m,p)
 	if _take_in >= 0.0:
@@ -237,13 +265,69 @@ func _chain(dt: float, p: Vector3, flying: bool, m: Dictionary) -> void:
 				watcher.done += 1
 				watcher.raise_arm()
 	if not m.is_empty() and str(m.get("of","")) == "barrel roll":
-		if watcher.done == 3 and p.distance_to(watcher.home) > ASK_RANGE:
-			pass # Too far for them to see: the row waits for another.
+		if watcher.done == 3 and (p.distance_to(watcher.home) > ASK_RANGE or not _saw(watcher)):
+			pass # Too far for them to see, or out of sight: the row waits for another.
 		elif watcher.done == 3:
 			watcher.done = 4
 			_answered(watcher,"three gates and a roll",p)
 		elif watcher.done > 0:
 			watcher.done = 0
+
+## What the flight doesn't score but the onlooker sees: the plane through
+## the Broken Crown's gate by them (a big one, as an arch pass), and a plain
+## pass low over their lawn (a small one, once per visit).
+func _crowd_pass(p: Vector3, m: Dictionary) -> Dictionary:
+	var was := _crowd_last
+	_crowd_last = p
+	if _crowd_gate == Transform3D():
+		var at := Vector3(CROWN.x,0.0,CROWN.y)
+		var fort := LayoutOverrides.xform("park/broken_crown",Transform3D(Basis.IDENTITY,at))
+		_crowd_gate = fort*Transform3D(Basis(Vector3.UP,PI*0.5),Vector3(CROWN_GATE_X,0,0))
+		_crowd_gate.origin.y = float(game.field.height(_crowd_gate.origin.x,_crowd_gate.origin.z))
+	var flat := Vector2(p.x-crowd.home.x,p.z-crowd.home.z).length()
+	if flat > CROWD_AWAY: _crowd_passed = false
+	if was != Vector3.INF and was.distance_to(_crowd_gate.origin) < 60.0:
+		var a := _crowd_gate.affine_inverse()*was
+		var b := _crowd_gate.affine_inverse()*p
+		if (a.z < 0.0) != (b.z < 0.0) and not is_equal_approx(a.z,b.z):
+			var q := a.lerp(b,a.z/(a.z-b.z))
+			var hole := CROWN_HOLE.y*CROWN_HOLE.y-q.x*q.x
+			if absf(q.x) < CROWN_HOLE.x and q.y > -6.0 and hole > 0.0 and q.y < CROWN_SPRING+sqrt(hole):
+				_crowd_passed = true
+				if m.is_empty() or _grade(m) < 2:
+					return {"kind":"thread","of":"through the gate","band":"near","at":p,"under":true}
+	if m.is_empty() and not _crowd_passed and flat < CROWD_PASS and p.y-crowd.home.y < CROWD_LOW:
+		_crowd_passed = true
+		return {"kind":"pass","of":"","band":"near","at":p,"under":false}
+	if not m.is_empty() and m.get("at",p).distance_to(crowd.home) < REACT_RANGE: _crowd_passed = true
+	return m
+
+## Who can see the plane, checked SIGHT_RATE times a second for anyone
+## within ASK_RANGE: the same test the photo makes (the land sampled along
+## the line, then a ray for rock and ruins). A request is answered only if
+## the plane was in sight in the last SIGHT_WINDOW s, so a stunt flown
+## behind their hill isn't cheered and then taken back for want of a photo.
+func _sight(dt: float, p: Vector3) -> void:
+	_sight_clock += dt
+	if _sight_clock < _sight_next: return
+	_sight_next = _sight_clock+1.0/SIGHT_RATE
+	for who in people:
+		var eye := who.home+Vector3.UP*1.65
+		if eye.distance_to(p) > ASK_RANGE: continue
+		if _clear(eye,p): _seen_at[who.label] = _sight_clock
+
+func _saw(who: Person) -> bool:
+	return _sight_clock-float(_seen_at.get(who.label,-INF)) <= SIGHT_WINDOW
+
+func _clear(eye: Vector3, p: Vector3) -> bool:
+	for i in range(1,9):
+		var q := eye.lerp(p,float(i)/9.0)
+		if float(game.field.height(q.x,q.z)) > q.y+0.4: return false
+	var world := get_world_3d()
+	if world == null: return true
+	var dir := (p-eye).normalized()
+	var ray := PhysicsRayQueryParameters3D.create(eye+dir,p-dir*6.0)
+	return world.direct_space_state.intersect_ray(ray).is_empty()
 
 # The onlooker answers any move flown near, bigger for a better one.
 func _react(m: Dictionary, p: Vector3) -> void:
