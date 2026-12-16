@@ -1065,7 +1065,7 @@ func _ready() -> void:
 			elk.queue_free()
 			elk = null
 	# Fixed art-study positions keep their isolated encounter.
-	if world.id in ["wilderness","three_regions"] and not (_has_arg("--elk=") or _has_arg("--ducks=") or _has_arg("--no-wildlife")):
+	if world.id in ["wilderness","three_regions","stunt_park"] and not (_has_arg("--elk=") or _has_arg("--ducks=") or _has_arg("--no-wildlife")):
 		wildlife = preload("res://scripts/endless/wilderness_wildlife.gd").new()
 		wildlife.name = "Wildlife"
 		add_child(wildlife)

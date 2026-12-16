@@ -125,7 +125,10 @@ public:
 	// 13: coastal watersheds and per-row channel widths.
 	// 14: the Hanging Garden terrace, tarn and outlet.
 	// 15: the Long Narrows point bar and sloped bank.
-	int64_t version() const { return 15; }
+	// 16: Hidden Lake. 17: Braids. 18: Far Side shelf and inlet.
+	// 19: extended Far Side inlet and layered ridges.
+	// 20: Far Side ribs and inclined benches.
+	int64_t version() const { return 20; }
 
 	// The flags LandField parsed (see land_field.gd), then the noises built.
 	void configure(int64_t seed, double floor_half, const Dictionary &knobs) {
@@ -213,6 +216,8 @@ public:
 		ZS_RECIPE("vale_warp", VALE_WARP);
 		ZS_RECIPE("vale_river", VALE_RIVER);
 		ZS_RECIPE("vale_shore", VALE_SHORE);
+		ZS_RECIPE("far_side", FAR_SIDE);
+		ZS_RECIPE("hidden_lake", HIDDEN);
 		ZS_RECIPE("hanging_garden", GARDEN);
 		ZS_RECIPE("long_narrows", NARROWS);
 		ZS_RECIPE("vale_wall", VALE_WALL);

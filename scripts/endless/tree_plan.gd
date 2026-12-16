@@ -46,8 +46,9 @@ const CELL := 128.0
 const SLOT := 6.0
 ## The far plan (`far_cell`): its cell, its lattice's slot, and the share of
 ## the near trees it keeps (each grown FAR_GROW wide and tall to cover).
-const FAR_CELL := 1024.0
 const FAR_SLOT := 24.0
+# Tile whole slots. A fractional row leaves gaps in the distant canopy.
+const FAR_CELL := 42.0 * FAR_SLOT
 ## Toy widths (WorldScale.opening): the least gap between two crowns in the
 ## dense woods (where their radius is SPACE_AT of their widest), and a
 ## lane's width.
@@ -275,6 +276,8 @@ func suits(field: RefCounted, x: float, z: float, s: Dictionary, up: float) -> f
 	var over := float(s.height)-Field.SEA_Y
 	last_wild = 0.0
 	last_base = 0.0
+	# Open shingle between the Braids. Reserve the full roll and runout.
+	if upland_from_x > 0.0 and absf(x-5920.0) < 191.0 and absf(z-6630.0+0.68*(x-5900.0)) < 37.0: return 0.0
 	if over < BEACH_CLEAR: return 0.0
 	if float(s.river) < RIVER_KEEP: return 0.0
 	if up < STEEP.x: return 0.0

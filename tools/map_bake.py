@@ -170,7 +170,7 @@ def main():
     ap.add_argument("--from-json", default="", help="a site_dump JSON already made (its box is used)")
     args = ap.parse_args()
     if not args.box:
-        args.box = "-1800,-100,11800,7900" if args.park else BOX
+        args.box = "-1800,-1900,11800,7900" if args.park else BOX
     if args.from_json:
         jpath = args.from_json
     else:
@@ -185,7 +185,7 @@ def main():
     img = bake(data, args.px).quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG)
     if args.park:
         path = os.path.join(os.path.dirname(OUT), "land_stunt_park.png")
-        if data["box"] != [-1800, -100, 11800, 7900] or data["seed"] != 1:
+        if data["box"] != [-1800, -1900, 11800, 7900] or data["seed"] != 1:
             sys.exit("Stunt Park requires its seed 1 chart bounds")
         img.save(path, optimize=True)
         print("map_bake:", path, img.size)

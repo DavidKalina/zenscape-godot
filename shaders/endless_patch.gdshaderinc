@@ -160,17 +160,17 @@ void ep_drift_layer(vec2 q, float cell, float chance, vec2 rad, int salt, inout 
 // none). Drifts (DRIFT m cells) and small patches (PATCH m), their edges
 // ragged by a warp.
 #ifdef EP_FLOWER_FIELDS
-// The placed flower fields (endless_patch.gd `_field`, set by endless_grass.gd
-// `_field_uniforms`): each piece a tapered band round a span of its spine,
-// its ends (x, z, x, z), their half-widths, feather and heart's weight, its
-// kind; the box (x0, z0, x1, z1) round them all.
+// Table layout in EndlessGrass._field_uniforms. Each tile header stores
+// the first record and count for this warped world point.
 uniform int flower_field_count = 0;
 uniform vec4 flower_field_box = vec4(0.0);
-uniform vec4 flower_field_seg[24];
-uniform vec4 flower_field_arg[24];
-uniform float flower_field_kind[24];
-// How strongly each piece's kind paints the ground (1 as set; endless_grass.gd).
-uniform float flower_field_paint[24];
+uniform vec4 flower_grid = vec4(0.0);
+uniform sampler2D flower_table : filter_nearest, repeat_disable;
+
+vec4 ep_flower_row(int i) {
+	int width = textureSize(flower_table,0).x;
+	return texelFetch(flower_table,ivec2(i%width,i/width),0);
+}
 #endif
 
 // ep_bloom, and `field` the strongest placed field's weight there (x, 0 none)
@@ -190,9 +190,12 @@ vec2 ep_bloom_field(vec2 p, float amount, vec2 off, out vec2 field) {
 	vec2 w = q - off;
 	if (flower_field_count > 0 && w.x > flower_field_box.x && w.y > flower_field_box.y && w.x < flower_field_box.z && w.y < flower_field_box.w) {
 		float thin = mix(0.7, 1.0, clump);
-		for (int s = 0; s < flower_field_count; s++) {
-			vec4 seg = flower_field_seg[s];
-			vec4 arg = flower_field_arg[s];
+		ivec2 tile = ivec2(floor(w*flower_grid.z)-flower_grid.xy);
+		ivec2 span = ivec2(ep_flower_row(tile.y*int(flower_grid.w)+tile.x).xy);
+		for (int s = 0; s < span.y; s++) {
+			int base = span.x + 3*s;
+			vec4 seg = ep_flower_row(base);
+			vec4 arg = ep_flower_row(base+1);
 			vec2 a = seg.xy;
 			vec2 ab = seg.zw - a;
 			if (any(greaterThan(abs(w - a), abs(ab) + vec2(max(arg.x, arg.y))))) continue;
@@ -202,8 +205,9 @@ vec2 ep_bloom_field(vec2 p, float amount, vec2 off, out vec2 field) {
 			float f = 1.0 - smoothstep(r - arg.z, r, d);
 			if (f <= 0.0) continue;
 			float fw = arg.w * f * mix(1.0, 0.65, smoothstep(0.0, r, d)) * thin;
-			if (fw > field.x) field = vec2(fw, flower_field_paint[s]);
-			if (fw > best.x) best = vec2(fw, flower_field_kind[s]);
+			vec2 style = ep_flower_row(base+2).xy;
+			if (fw > field.x) field = vec2(fw,style.y);
+			if (fw > best.x) best = vec2(fw,style.x);
 		}
 	}
 #endif

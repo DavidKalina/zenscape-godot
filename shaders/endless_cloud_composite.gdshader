@@ -19,6 +19,7 @@ render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabl
 
 uniform bool cloud_study = false;
 uniform bool cloud_lighting = false;
+uniform vec3 pass_cloud = vec3(0.0);
 uniform sampler2D cloud_light : filter_nearest, repeat_disable;
 uniform sampler2D cloud_shape : filter_nearest, repeat_disable;
 // The land's haze (scripts/endless/endless_look.gd FOG_*): begin, end (m),
@@ -158,6 +159,17 @@ void fragment() {
 	// At a low sun the scatter grows as the land's does (endless_look.gd
 	// SUN_SCATTER_SUN over SUN_SCATTER, with zs_haze_sun).
 	sky += c_sun * pow(toward_sun, 6.0) * sun_scatter * mix(1.0, 0.45 / 0.18, zs_haze_sun) * mix(1.4, 0.7, high) * zs_celestial_clear;
+	// At sunset the pass opens onto blue air. Cool the shaded side of
+	// the inversion, keeping direct light on the tips and the whiteout.
+	if (pass_cloud.z > 1.0) {
+		float zone = 1.0 - smoothstep(1800.0,3950.0,distance(eye.xz+rd.xz*met,pass_cloud.xy));
+		float low = smoothstep(-0.055,0.07,sun.y) * (1.0-smoothstep(0.23,0.46,sun.y));
+		float tint = zone * low * zs_celestial_clear * (1.0-fog_share) * smoothstep(40.0,420.0,met);
+		float bank = 1.0-smoothstep(490.0,700.0,y1);
+		float exposed = smoothstep(0.07,0.95 + 0.73 * bank,terms.y);
+		vec3 ice = scene_linear_for_display(mix(vec3(0.57,0.59,0.82),vec3(0.99,0.84,0.82),exposed));
+		col = mix(col,ice,(0.55 + 0.09 * bank)*tint);
+	}
 	col = mix(col, sky, fog);
 	col += flash * (1.0 - 0.7 * fog);
 	// The rainbow stands in the rain in front of far cloud (weather_bow).

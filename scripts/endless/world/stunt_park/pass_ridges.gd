@@ -4,12 +4,12 @@ extends RefCounted
 const Nahanni = preload("res://scripts/endless/world/profiles/nahanni.gd")
 
 const FINS := [
-	# Outside the broad bend, a high wall over a lower shelf. Its north
-	# end breaks before the turn into the Narrows.
-	{"at":Vector2(8520,5880),"heading":14,"length":1490,"width":350,"top":85,
-		"tall":191,"bend":-48,"face":-1,"notch_at":-0.35,"notch_half":37,"notch_floor":0.45},
-	{"at":Vector2(8300,6200),"heading":49,"length":630,"width":155,"top":54,
-		"tall":69,"bend":19,"face":-1},
+	# The high west face retreats from the river above a sloping bench.
+	# Both taper out toward the broad gravel bend at the foot of the wall.
+	{"at":Vector2(8290,5740),"heading":352,"length":1230,"width":238,"top":85,
+		"tall":275,"bend":29,"face":-1,"notch_at":0.37,"notch_half":45,"notch_floor":0.56},
+	{"at":Vector2(8188,5700),"heading":349,"length":1000,"width":128,"top":61,
+		"tall":67,"bend":14,"face":-1},
 
 	# Offset spurs atop opposite walls of the Long Narrows. The notch
 	# feeds a higher crossing from the sound, west of the river.
@@ -68,7 +68,7 @@ const FINS := [
 # The heading points uphill. Gather the slope into ledges below the
 # crests, set back from both the channels and the elevated lake floors.
 const SCARPS := [
-	{"at":Vector2(8360,5790),"heading":99,"half":314,"tall":70,"front":163,"back":390},
+	{"at":Vector2(8270,5980),"heading":62,"half":402,"tall":69,"front":134,"back":410},
 	{"at":Vector2(7014,4330),"heading":318,"half":242,"tall":83,"front":128,"back":344},
 	{"at":Vector2(8080,4646),"heading":151,"half":229,"tall":62,"front":123,"back":293},
 	{"at":Vector2(10000,3890),"heading":348,"half":253,"tall":49,"front":115,"back":321},
