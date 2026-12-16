@@ -377,8 +377,6 @@ const FIELD_KINDS := {"buttercup":0,"daisy":1,"poppy":2,"lupine":3,"pink":4,"mag
 ## Floats a field piece: a, b (x, z of its spine's two ends), their half-widths,
 ## the feather (m), the heart's weight, the kind (KINDS' index).
 const FIELD_ROW := 9
-## The most pieces (the shader's arrays).
-const FIELD_MOST := 32
 ## A field's weight at its edge's inner side, as a share of its heart's.
 const FIELD_EDGE := 0.65
 ## How much the drifts' clumps thin a field (their share where thinnest).
@@ -418,15 +416,59 @@ static func field_values(list: Array, key: String, fallback: float, over := fals
 
 ## Sets the fields (`field_rows`' pieces; empty: none) and their box.
 static func set_fields(rows: PackedFloat32Array) -> void:
-	if rows.size() > FIELD_MOST*FIELD_ROW:
-		push_warning("Flower placement uses %d spans. Only the first %d will grow." % [rows.size()/FIELD_ROW,FIELD_MOST])
-	fields = rows.slice(0,mini(rows.size(),FIELD_MOST*FIELD_ROW))
+	fields = rows
 	var box := Vector4(INF,INF,-INF,-INF)
 	for s in range(0,fields.size(),FIELD_ROW):
 		var reach := maxf(fields[s+4],fields[s+5])
 		box = Vector4(minf(box.x,minf(fields[s],fields[s+2])-reach),minf(box.y,minf(fields[s+1],fields[s+3])-reach),
 			maxf(box.z,maxf(fields[s],fields[s+2])+reach),maxf(box.w,maxf(fields[s+1],fields[s+3])+reach))
 	field_box = box if not fields.is_empty() else Vector4.ZERO
+
+	_build_field_grid()
+
+## The point queried by all three samplers has already been warped. A span
+## only needs to cover its tapered envelope, including both boundary tiles.
+## Grid = first tile X/Z, inverse tile width and column count. Each list
+## addresses the original rows so ties, keep and paint stay in author order.
+static var field_grid := Vector4.ZERO
+static var field_starts := PackedInt32Array()
+static var field_ids := PackedInt32Array()
+
+static func _build_field_grid() -> void:
+	field_starts = PackedInt32Array()
+	field_ids = PackedInt32Array()
+	field_grid = Vector4.ZERO
+	if fields.is_empty(): return
+	var inv := 1.0/128.0
+	var low := Vector2(field_box.x,field_box.y)
+	var high := Vector2(field_box.z,field_box.w)
+	# Bound the empty grid for very widely separated regions. Powers of
+	# two also keep the tile boundaries exact in the ground shader.
+	while maxf(high.x-low.x,high.y-low.y)*inv > 255.0:
+		inv *= 0.5
+	var first := Vector2i((low*inv).floor())
+	var size := Vector2i((high*inv).floor())-first+Vector2i.ONE
+	field_grid = Vector4(first.x,first.y,inv,size.x)
+	var bins: Array[PackedInt32Array] = []
+	bins.resize(size.x*size.y)
+	for s in range(0,fields.size(),FIELD_ROW):
+		var a := Vector2(fields[s],fields[s+1])
+		var b := Vector2(fields[s+2],fields[s+3])
+		var reach := Vector2.ONE*maxf(fields[s+4],fields[s+5])
+		var start := Vector2i(((a.min(b)-reach)*inv).floor())-first
+		var end := Vector2i(((a.max(b)+reach)*inv).floor())-first
+		for z in range(start.y,end.y+1):
+			for x in range(start.x,end.x+1):
+				bins[z*size.x+x].append(s/FIELD_ROW)
+	for bin: PackedInt32Array in bins:
+		field_starts.append(field_ids.size())
+		field_ids.append_array(bin)
+	field_starts.append(field_ids.size())
+
+static func field_tile(p: Vector2) -> int:
+	var x := floori(p.x*field_grid.z)-int(field_grid.x)
+	var z := floori(p.y*field_grid.z)-int(field_grid.y)
+	return z*int(field_grid.w)+x
 
 ## The fields over `best` at the warped point p (q less the offset): each
 ## piece a tapered band round its span, full inside its half-width less the
@@ -435,8 +477,10 @@ static func set_fields(rows: PackedFloat32Array) -> void:
 ## drifts and the pieces kept.
 static func _field(p: Vector2, clump: float, best: Vector2) -> Vector2:
 	if p.x < field_box.x or p.y < field_box.y or p.x > field_box.z or p.y > field_box.w: return best
+	var tile := field_tile(p)
 	var thin := lerpf(FIELD_CLUMP,1.0,clump)
-	for s in range(0,fields.size(),FIELD_ROW):
+	for j in range(field_starts[tile],field_starts[tile+1]):
+		var s := field_ids[j]*FIELD_ROW
 		var a := Vector2(fields[s],fields[s+1])
 		var ab := Vector2(fields[s+2],fields[s+3])-a
 		var t := clampf((p-a).dot(ab)/maxf(ab.dot(ab),1e-6),0.0,1.0)

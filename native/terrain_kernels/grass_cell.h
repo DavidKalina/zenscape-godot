@@ -410,7 +410,7 @@ struct Patch {
 	void set_fields(const PackedFloat32Array &rows) {
 		fields.clear();
 		const int64_t n = (rows.size() / FIELD_ROW) * FIELD_ROW;
-		for (int64_t i = 0; i < n && i < 32 * FIELD_ROW; ++i) fields.push_back(rows[i]);
+		for (int64_t i = 0; i < n; ++i) fields.push_back(rows[i]);
 		double bx0 = INFINITY, bz0 = INFINITY, bx1 = -INFINITY, bz1 = -INFINITY;
 		for (size_t s = 0; s < fields.size(); s += FIELD_ROW) {
 			const double reach = std::max(double(fields[s + 4]), double(fields[s + 5]));
@@ -424,10 +424,64 @@ struct Patch {
 	// The most of a flower try kept at the warped point p: each piece's keep
 	// (field_keeps) as far as p lies in it, the least of them; 1 outside.
 	std::vector<float> field_keeps;
+	// The same immutable tile lists as EndlessPatch and the ground. Store
+	// original span numbers so packing and equal-weight ties stay in order.
+	Vector4 field_grid;
+	std::vector<std::vector<size_t>> field_tiles;
+	void set_tiles(const Dictionary &d) {
+		field_tiles.clear();
+		field_grid = Vector4();
+		if (fields.empty()) return;
+		const Vector4 grid = d.get("bloom_grid", Vector4());
+		const PackedInt32Array starts = d.get("bloom_starts", PackedInt32Array());
+		const PackedInt32Array ids = d.get("bloom_ids", PackedInt32Array());
+		const size_t n = fields.size() / FIELD_ROW;
+		// A standalone caller can still supply the original rows alone.
+		if (grid.z <= 0 || grid.w < 1 || starts.size() < 2) {
+			field_tiles.resize(1);
+			for (size_t k = 0; k < n; ++k) field_tiles[0].push_back(k);
+			return;
+		}
+		field_grid = grid;
+		field_tiles.resize(size_t(starts.size() - 1));
+		for (int64_t i = 0; i + 1 < starts.size(); ++i) {
+			const int end = starts[i + 1];
+			if (starts[i] < 0 || end > ids.size()) continue;
+			for (int j = starts[i]; j < end; ++j) {
+				if (size_t(ids[j]) < n) field_tiles[size_t(i)].push_back(size_t(ids[j]));
+			}
+		}
+	}
+	const std::vector<size_t> &tile_at(const Vector2 &p) const {
+		const int x = int(std::floor(p.x * field_grid.z) - field_grid.x);
+		const int z = int(std::floor(p.y * field_grid.z) - field_grid.y);
+		const size_t slot = size_t(z) * size_t(field_grid.w) + size_t(x);
+		static const std::vector<size_t> empty;
+		return slot < field_tiles.size() ? field_tiles[slot] : empty;
+	}
+	// A padded 64 m grow cell can cross multiple tiles, even when wholly
+	// outside the flower beds. Do not build its keep grid in the gaps.
+	bool touches_fields(double x, double z) const {
+		if (field_keeps.empty() || fields.empty()) return false;
+		const double pad = 40.0; // Includes bloom's 15 m warp and the tint grid.
+		if (x+64.0 < field_box.x-pad || x > field_box.z+pad ||
+				z+64.0 < field_box.y-pad || z > field_box.w+pad) return false;
+		if (field_grid.z <= 0) return true;
+		const int w = int(field_grid.w), h = int(field_tiles.size()) / w;
+		const int x0 = std::max(0, int(std::floor((x-pad)*field_grid.z)-field_grid.x));
+		const int z0 = std::max(0, int(std::floor((z-pad)*field_grid.z)-field_grid.y));
+		const int x1 = std::min(w-1, int(std::floor((x+64.0+pad)*field_grid.z)-field_grid.x));
+		const int z1 = std::min(h-1, int(std::floor((z+64.0+pad)*field_grid.z)-field_grid.y));
+		for (int j = z0; j <= z1; ++j)
+			for (int i = x0; i <= x1; ++i)
+				if (!field_tiles[size_t(j*w+i)].empty()) return true;
+		return false;
+	}
 	double field_cap(const Vector2 &p) const {
 		if (fields.empty() || p.x < field_box.x || p.y < field_box.y || p.x > field_box.z || p.y > field_box.w) return 1.0;
 		double cap = 1.0;
-		for (size_t s = 0, k = 0; s < fields.size(); s += FIELD_ROW, ++k) {
+		for (const size_t k : tile_at(p)) {
+			const size_t s = k * FIELD_ROW;
 			const Vector2 a(fields[s], fields[s + 1]);
 			const Vector2 ab = Vector2(fields[s + 2], fields[s + 3]) - a;
 			const double t = clampf(double((p - a).dot(ab)) / std::max(double(ab.dot(ab)), 1e-6), 0.0, 1.0);
@@ -442,7 +496,8 @@ struct Patch {
 	Vector2 field(const Vector2 &p, double clump, Vector2 best) const {
 		if (p.x < field_box.x || p.y < field_box.y || p.x > field_box.z || p.y > field_box.w) return best;
 		const double thin = lerpf(FIELD_CLUMP, 1.0, clump);
-		for (size_t s = 0; s < fields.size(); s += FIELD_ROW) {
+		for (const size_t k : tile_at(p)) {
+			const size_t s = k * FIELD_ROW;
 			const Vector2 a(fields[s], fields[s + 1]);
 			const Vector2 ab = Vector2(fields[s + 2], fields[s + 3]) - a;
 			const double t = clampf(double((p - a).dot(ab)) / std::max(double(ab.dot(ab)), 1e-6), 0.0, 1.0);
@@ -1130,8 +1185,8 @@ public:
 	// drifts' flowers grown apart from the rest). 7: the placed flower fields
 	// (config `bloom_fields`, `bloom_field_keep`), bloom_check. 8: dandelions
 	// (config `weed_amount`, `weed_share`, `weed_clock_share`, `weed_dandelion`,
-	// `weed_clock`, a kind's `lift`), weed_check.
-	int64_t version() const { return 8; }
+	// `weed_clock`, a kind's `lift`), weed_check. 9: indexed flower spans.
+	int64_t version() const { return 9; }
 
 	// The configured Patch `bloom` at a world point (endless_patch.gd `bloom`).
 	Vector2 bloom_check(double x, double z) const { return cfg.patch.bloom(x, z); }
@@ -1225,6 +1280,7 @@ public:
 		cfg.patch.region_amount = num(d, "region_amount", 1.0);
 		cfg.patch.bloom_amount = num(d, "bloom_amount", 1.0);
 		cfg.patch.set_fields(d.get("bloom_fields", PackedFloat32Array()));
+		cfg.patch.set_tiles(d);
 		{
 			const PackedFloat32Array fk = d.get("bloom_field_keep", PackedFloat32Array());
 			cfg.patch.field_keeps.clear();
@@ -1395,9 +1451,7 @@ public:
 			cell.blooms.resize(size_t(tg * tg));
 			for (int tj = 0; tj < tg; ++tj)
 				for (int ti = 0; ti < tg; ++ti) cell.blooms[size_t(tj * tg + ti)] = cfg.patch.bloom(x0 + ti * cfg.tint_step, z0 + tj * cfg.tint_step);
-			const Vector4 &fb = cfg.patch.field_box;
-			const double pad = 40.0; // (bloom's warp reaches 15 m)
-			if (!cfg.patch.field_keeps.empty() && !cfg.patch.fields.empty() && x0 + 64.0 > fb.x - pad && x0 < fb.z + pad && z0 + 64.0 > fb.y - pad && z0 < fb.w + pad) {
+			if (cfg.patch.touches_fields(x0,z0)) {
 				cell.fshare.resize(size_t(tg * tg));
 				for (int tj = 0; tj < tg; ++tj)
 					for (int ti = 0; ti < tg; ++ti) cell.fshare[size_t(tj * tg + ti)] = float(cfg.patch.field_cap(cfg.patch.warped_at(x0 + ti * cfg.tint_step, z0 + tj * cfg.tint_step)));

@@ -49,7 +49,7 @@ func _init() -> void:
 		"meadow_wash":Vector4(1940,6290,1.0/940.0,1.0/910.0),
 	}
 	var flowers: Array = flora.get("flower_fields",[])
-	# Sixteen spans in the Isles, seven at the Garden one by the Falls and eight at Hidden Lake.
+	# Authored drifts share the same spatial index across the two regions.
 	flowers.append_array([
 		# Strand. A pink seam in the lee of the dunes, white near the sand.
 		{"kind":"pink","heart":1.12,"feather":7.0,"keep":0.54,"spine":[Vector3(3372,4343,10),Vector3(3418,4292,8)]},

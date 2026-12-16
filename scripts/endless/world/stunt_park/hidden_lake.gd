@@ -13,6 +13,23 @@ static func plant(fields: Array) -> void:
 		fields.append({"kind":q[0],"heart":1.3,"feather":5.0,"keep":0.81,"paint":1.8,
 			"spine":[Vector3(q[1],q[2],q[5]),Vector3(q[3],q[4],q[5]*0.48)]})
 
+	# Broken drifts along the lakeside shoulder, leaving the middle of
+	# the landing meadow open. Widths taper into the surrounding grass.
+	fields.append_array([
+		{"kind":"lupine","heart":1.31,"feather":5.0,"keep":0.63,"paint":1.5,
+			"spine":[Vector3(9822,4744,3),Vector3(9875,4764,10),Vector3(9921,4768,5),Vector3(9965,4782,9),Vector3(10008,4777,4)]},
+		{"kind":"buttercup","heart":1.34,"feather":5.0,"keep":0.67,"paint":1.4,
+			"spine":[Vector3(9870,4740,3),Vector3(9914,4754,9),Vector3(9940,4752,6),Vector3(9985,4769,3)]},
+		{"kind":"daisy","heart":1.22,"feather":3.5,"keep":0.54,"paint":1.1,
+			"spine":[Vector3(9913,4776,3),Vector3(9944,4784,6),Vector3(9967,4788,2)]},
+		{"kind":"pink","heart":1.20,"feather":4.5,"keep":0.55,"paint":1.18,
+			"spine":[Vector3(9942,4731,2),Vector3(9976,4748,6),Vector3(10025,4756,3)]},
+		{"kind":"buttercup","heart":1.23,"feather":5.0,"keep":0.61,"paint":1.3,
+			"spine":[Vector3(9991,4784,3),Vector3(10035,4775,9),Vector3(10074,4744,4)]},
+		{"kind":"daisy","heart":1.15,"feather":4.0,"keep":0.49,"paint":1.1,
+			"spine":[Vector3(9822,4816,2),Vector3(9867,4825,6),Vector3(9938,4809,3)]},
+	])
+
 static func dress(parent: Node3D,field: RefCounted) -> void:
 	var sky: GDScript = load("res://scripts/sky_islets.gd")
 	var parts: Array = sky.call("_tree_parts",0)
