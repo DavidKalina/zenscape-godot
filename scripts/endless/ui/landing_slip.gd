@@ -16,6 +16,7 @@ extends Control
 
 const Kit = preload("res://scripts/endless/ui/ui_kit.gd")
 const Book = preload("res://scripts/endless/ui/book_kit.gd")
+const FlightHud = preload("res://scripts/endless/ui/flight_hud.gd")
 const Pad = preload("res://scripts/pad.gd")
 const Tallies = preload("res://scripts/endless/pilot_tallies.gd")
 const PLACE_LINES := "res://scripts/endless/place_lines.gd"
@@ -60,6 +61,7 @@ var _parts: Array = []
 var _counted := 0.0
 
 func _init(host: Node = null) -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	game = host
 	name = "LandingSlip"
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -120,8 +122,14 @@ static func card(book: PilotBook, finds: Variant = null) -> Dictionary:
 	if f.has("place"): out.place = str(load(PLACE_LINES).place_name(str(f.place)))
 	var line: Dictionary = f.get("best_line",{})
 	if not line.is_empty():
+		var ids: Array = line.get("glyphs",[])
+		if Book.illustrated():
+			ids = ids.duplicate()
+			var moves: Array = line.get("moves",[])
+			for i in mini(moves.size(),ids.size()):
+				ids[i] = Book.Ink.move_id(str(moves[i]),str(ids[i]))
 		out.best = {"name":str(line.get("name","")),"points":Tallies.big(float(line.get("points",0.0))),
-			"mult":"x%.1f" % float(line.get("mult",1.0)),"glyphs":line.get("glyphs",[])}
+			"mult":"x%.1f" % float(line.get("mult",1.0)),"glyphs":ids}
 	for row: Array in ROWS:
 		var v := float(ft.get(row[0],0.0))
 		if v > 0.0: out.tallies.append([row[1],Tallies.say(row[0],v).trim_suffix(" blades")])
@@ -238,9 +246,7 @@ func _part(p: Dictionary, r: Rect2, y: float, k: float, a: float) -> void:
 			var done := _counted >= float(earned)-0.5
 			var kick := 1.0-smoothstep(0.0,0.3,_t-COUNT_AT-COUNT_FOR) if earned > 0 and done else 0.0
 			var coin := Vector2(left+12.0*k,cy+1.0*k)
-			draw_circle(coin+Vector2(0.0,1.5*k),10.5*k,Color(Kit.NIGHT,0.3*a),true,-1.0,true)
-			Book.glyph(self,"coin","icon",coin,26.0*k*(1.0+0.12*kick),Color(1,1,1,a))
-			if kick > 0.003: Book.glyph(self,"coin","lit",coin,26.0*k*(1.0+0.12*kick),Color(1,1,1,a*kick))
+			FlightHud.draw_coin(self,coin,26*k,a,kick)
 			Kit.text(self,Kit.NUM,"+"+_group(roundi(_counted)),Vector2(left+31.0*k,cy+1.0*k),36.0,k,0.0,Kit.INK if earned > 0 else Kit.DIM,0.0,a)
 			Kit.text(self,Kit.MED,"EARNED",Vector2(right,cy+9.0*k),10.5,k,0.2,Kit.DIM,1.0,a)
 		"cells":
@@ -271,6 +277,11 @@ func _part(p: Dictionary, r: Rect2, y: float, k: float, a: float) -> void:
 				if cell.is_empty(): continue
 				var cx := left+half*i
 				var cr := cx+half-(12.0*k if i == 0 else 0.0)
+				if Book.illustrated():
+					var key := "grass_m" if cell[0] == "grass" else str(cell[0])
+					var mark := Book.stat_glyph(key)
+					if Book.Ink.mark(self,mark,Vector2(cx+9*k,cy),19*k,Color(1,1,1,a)):
+						cx += 22*k
 				var vw := Kit.text(self,Kit.NUM,str(cell[1]),Vector2(cr,cy),14.0,k,0.0,Kit.INK,1.0,a)
 				_fit(str(cell[0]).to_upper(),Vector2(cx,cy),11.0,k,0.12,Kit.LAND,cr-vw-8.0*k-cx,a)
 		"row":

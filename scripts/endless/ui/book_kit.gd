@@ -14,6 +14,7 @@ extends RefCounted
 
 const Kit = preload("res://scripts/endless/ui/ui_kit.gd")
 const Glyphs = preload("res://scripts/endless/near_glyphs.gd")
+const Ink = preload("res://scripts/endless/ui/flight_ink.gd")
 const ART = preload("res://assets/ui/journal.svg")
 # Source rectangles in journal.svg's viewBox.
 const ROSE := Rect2(0,0,128,128)
@@ -82,9 +83,13 @@ static func stat_glyph(key: String) -> String:
 
 # --- Drawing -----------------------------------------------------------------------------
 
+static func illustrated() -> bool:
+	return Kit.look() == Kit.ILLUSTRATED and Glyphs.mode() == "tint"
+
 ## A glyph `d` screen px across its 24-unit box, centred on `c`. False if
 ## the set has none by that id.
 static func glyph(ci: CanvasItem, id: String, variant: String, c: Vector2, d: float, mod := Color.WHITE) -> bool:
+	if variant == "icon" and illustrated() and Ink.mark(ci,id,c,d,mod): return true
 	var tex := Glyphs.texture(id,variant,maxf(roundf(d),6.0))
 	if tex == null: return false
 	if mod.a <= 0.003: return true
@@ -148,7 +153,17 @@ static func _stamp(ci: CanvasItem, r: Rect2, k: float, id: String, found: bool, 
 	var rad := d*0.49
 	if lift > 0.003:
 		ci.draw_circle(c,rad+2.4*k,Color(Kit.TICK,lift*a),false,maxf(1.8*k,1.0),true)
-	if found:
+	# Give ink drawings a paper backing. Hidden finds still use only the
+	# silhouette of their kind, and alternate icon sets keep their dark disc.
+	if found and illustrated() and _has_drawing(id):
+		ci.draw_circle(c,rad,Color(Kit.Notes.IVORY,a),true,-1,true)
+		ci.draw_circle(c,rad,Color(Kit.Notes.TEAL,0.55*a),false,maxf(k,1.0),true)
+		if id in ISLES and id != "arch": sketch(ci,ISLES[id],c,d*0.83,a)
+		elif id == "plane": sketch(ci,PLANE,c,d*0.84,a)
+		elif id == "line" or id == "race": Kit.Notes.icon(ci,"Lines",c,d*0.78,a)
+		elif id == "landing": Kit.Notes.icon(ci,"Landed",c,d*0.83,a)
+		else: Ink.mark(ci,"star" if id == "event" else id,c,d*0.84,Color(1,1,1,a))
+	elif found:
 		ci.draw_circle(c+Vector2(0,1.8)*k,rad,Color(Kit.NIGHT,0.25*a),true,-1,true)
 		ci.draw_circle(c,rad,Color("273b44",a),true,-1,true)
 		ci.draw_circle(c,rad-2*k,Color(Kit.GOLD,0.48*a),false,maxf(k,1.0),true)
@@ -161,6 +176,9 @@ static func _stamp(ci: CanvasItem, r: Rect2, k: float, id: String, found: bool, 
 		var dot := c+Vector2(0.36,-0.36)*d
 		ci.draw_circle(dot,4.1*k,Color(Kit.PAPER,a),true,-1,true)
 		ci.draw_circle(dot,3.0*k,Color(Kit.TICK,a),true,-1,true)
+
+static func _has_drawing(id: String) -> bool:
+	return Ink.has_mark(id) or id in ISLES or id in ["plane","line","race","landing","event"]
 
 static func sketch(ci: CanvasItem, source: Rect2, at: Vector2, width: float, a := 1.0) -> void:
 	var dims := source.size*width/source.size.x

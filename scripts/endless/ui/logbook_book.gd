@@ -79,6 +79,7 @@ var _stick := StickSteps.new()
 var _pilot := {}
 
 func _init(host: Node = null) -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	game = host
 	name = "Logbook"
 	set_anchors_preset(Control.PRESET_FULL_RECT)

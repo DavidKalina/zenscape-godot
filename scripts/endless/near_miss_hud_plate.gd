@@ -334,11 +334,8 @@ func _land_step(mult: float) -> void:
 ## The shared score tags a barrel roll by the surface under it and shares
 ## two icons between moves. Draw those moves here without altering the log.
 static func _moment_icon(m: Dictionary) -> String:
-	if Glyphs.mode() == "tint":
-		match str(m.kind):
-			"barrel roll": return "roll"
-			"loop", "immelmann": return str(m.kind)
-	return Glyphs.for_moment(m)
+	var id := Glyphs.for_moment(m)
+	return Ink.move_id(str(m.kind),id) if Glyphs.mode() == "tint" else id
 
 ## The line's runs as the trail and the pennant read them.
 func _read_runs(runs: Array[Dictionary]) -> void:

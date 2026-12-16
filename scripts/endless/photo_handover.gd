@@ -6,6 +6,7 @@ extends Control
 ## replaces it.
 
 const Kit = preload("res://scripts/endless/ui/ui_kit.gd")
+const Workshop = preload("res://scripts/endless/ui/hangar/workshop_ink.gd")
 const Art = preload("res://scripts/endless/ui/book_kit.gd")
 
 signal finished
@@ -74,7 +75,7 @@ func _draw() -> void:
 	leave = leave*leave
 	var a := minf(clampf(_t/(IN*0.6),0.0,1.0),1.0-leave)
 	# Leave the HUD's top lines and the live streak below the print clear.
-	# Fit the image, tilted corners, shadow and optional paint strip together.
+	# Fit the image, tilted corners, shadow and optional paint note together.
 	var ratio := float(_tex.get_height())/float(_tex.get_width())
 	var extra := 0.0 if _skin.is_empty() else REWARD
 	var trim := (BORDER+CAPTION+extra)*s
@@ -98,13 +99,12 @@ func _draw() -> void:
 	var y := photo.end.y+CAPTION*0.46*s
 	_caption(_who,_stunt,photo.position.x,photo.end.x,y,s,a,Kit.INK,Kit.DIM)
 	if not _skin.is_empty():
-		var band := Rect2(photo.position.x,photo.end.y+CAPTION*s,pw,(REWARD-BORDER)*s)
-		draw_rect(band,Color("273b44",a))
-		var x := band.position.x+5*s
-		for part in ["body","trim","dark"]:
-			draw_rect(Rect2(x,band.position.y+5*s,5*s,13*s),Color(_skin.livery[part],a))
-			x += 5*s
-		_caption("%s unlocked" % _skin.name,"Hangar / Preset",x+5*s,band.end.x-5*s,band.get_center().y,s,a,Kit.GOLD,Kit.CREAM)
+		# Show the earned livery as a little sketch in the print margin.
+		var paint: Dictionary = _skin.livery
+		var colours := [paint.body,paint.trim,paint.get("wing",paint.body),paint.dark]
+		var note_y := photo.end.y+(CAPTION+(REWARD-BORDER)*0.5)*s
+		Workshop.plane(self,Vector2(photo.position.x+17*s,note_y),32*s,colours,a)
+		_caption("%s unlocked" % _skin.name,"Hangar · Preset",photo.position.x+38*s,photo.end.x,note_y,s,a,Kit.Notes.TEAL,Kit.DIM)
 	draw_set_transform(Vector2.ZERO,0.0,Vector2.ONE)
 
 func _caption(left: String, right: String, x: float, end: float, y: float, k: float, a: float, ink: Color, dim: Color) -> void:
