@@ -1,16 +1,14 @@
 extends Node3D
-## Three people in the Stunt Park, behind --park-people
-## (docs/design/stunt-park/spec-three-people.md). Each has a far signal, a
-## request (or none), a cheer, and a photo to hand over once the plane has
-## landed and stopped beside them. Moves come from the flight's
-## events["near"]; the Fold's gates are read here from the plane's path.
-##
+## Western Isles photographers. Three wait for a landing, three send their
+## photos in flight. All share the same rolling lens and portrait window.
 ## Hooks for the photo lane, both optional:
 ## - `photographer` (stunt_photo.gd): watch(eye) while the plane is near a
 ##   person who could earn a photo, unwatch() when it leaves, snap(at) the
 ##   moment a stunt lands, take() a second later (kept per person).
 ## - `on_handover` (and the `handed` signal): (who, stunt) at the hand-over;
 ##   `image_of(who)` is the photo taken for it, or null.
+const Runs = preload("res://scripts/endless/isle_runs.gd")
+const Card = preload("res://scripts/endless/ui/isle_request_card.gd")
 const Person = preload("res://scripts/endless/park_person.gd")
 const Beacon = preload("res://scripts/endless/park_signal.gd")
 const Camp = preload("res://scripts/endless/lake_camp.gd")
@@ -86,6 +84,10 @@ var camper: Person
 var watcher: Person
 var crowd: Person
 var people: Array[Person] = []
+var photographers: Array[Person] = []
+var air := Runs.new()
+var card := Card.new()
+var _take_route := -1
 var camp := Camp.new()
 var cue := Cue.new()
 var window := preload("res://scripts/endless/park_portrait.gd").new()
@@ -138,6 +140,15 @@ func setup(host: Node3D) -> void:
 	_signals()
 	add_child(cue)
 	add_child(window)
+	photographers.assign([crowd,watcher,camper])
+	if game.sky_line != null:
+		photographers.append(game.sky_line.rider)
+		photographers.append(game.sky_line.spotter)
+	photographers.append(game.isle_bridges.spans.split.keeper)
+	if game.pause_menu != null:
+		game.pause_menu.get_parent().add_child(card)
+	else:
+		add_child(card)
 	var lens := StuntPhoto.new()
 	lens.setup(host)
 	add_child(lens)
@@ -179,13 +190,15 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_PAUSED and is_node_ready():
 		cue.show_marks([])
 		window.clear()
+		card.hide()
 
 # Warm the patch before the window opens, and retain it through the
 # delayed reaction even if the plane has flown on.
 func prepare_grass() -> void:
 	if game.grass == null: return
 	var who := window.subject
-	if who == null:
+	if who not in people:
+		who = null
 		var best := POSE_RANGE
 		for person in people:
 			var d := person.home.distance_to(game.plane.position)
@@ -194,15 +207,32 @@ func prepare_grass() -> void:
 				who = person
 	game.grass.pin_preview(Vector2(who.home.x,who.home.z) if who != null else Vector2.INF)
 
+# A new plane or a warp invalidates an approach, a roll under way and
+# the lens history. Keep a finished print waiting on the ground.
+func reset_flight() -> void:
+	air.reset()
+	_last = Vector3.INF
+	_crowd_last = Vector3.INF
+	_was_rolling = false
+	_roll_scored = false
+	_seen_at.clear()
+	if not watcher.photo: watcher.done = 0
+	if _take_route >= 0:
+		_take_for = null
+		_take_in = -1.0
+	_watch(null)
+	window.clear()
+
 func step(dt: float, events: Dictionary) -> void:
 	var plane = game.plane
 	var p: Vector3 = plane.position
 	var flying: bool = game.hand_landing.flying()
 	camp.step(p,game.look.celestial.daylight if game.look != null else 1.0,dt)
-	if events.has("crash"):
-		watcher.done = 0
-		for who in people:
-			if who.cheer < 0.0 and not who.photo: who.done = 0
+	if events.has("crash") or (_last != Vector3.INF and _last.distance_to(p) > JUMP):
+		reset_flight()
+	var route := air.step(dt,game,_last,events)
+	if route >= 0:
+		_snap(Runs.actor(game,route),p,route)
 	var m: Dictionary = events.get("near",{})
 	m = _roll_flown(plane,p,flying,m)
 	if not m.is_empty(): last_move = m
@@ -217,12 +247,19 @@ func step(dt: float, events: Dictionary) -> void:
 	if _take_in >= 0.0:
 		_take_in -= dt
 		if _take_in < 0.0 and photographer != null and _take_for != null:
-			_keep(_take_for,photographer.call("take"))
+			var image: Image = photographer.call("take")
+			if _take_route == -1:
+				_keep(_take_for,image)
+			elif give_photo(Runs.label(_take_route),Runs.CAPTIONS[_take_route],image):
+				air.report(_take_route,"Photo saved to your Scrapbook.",3.0,true)
+			elif DisplayServer.get_name() != "headless":
+				air.report(_take_route,"No clear shot. Try another pass.")
+			_take_for = null
 	var eye: Vector3 = game.camera.global_position
 	var nearest: Person = null
 	var nearest_d := INF
 	var marks: Array[Dictionary] = []
-	var menu: bool = game.get("overlay") != null or game.get("stage") != null
+	var menu: bool = game.get("overlay") != null or game.get("stage") != null or game.binoculars_active()
 	for who in people:
 		var d := p.distance_to(who.home)
 		if d < nearest_d:
@@ -251,8 +288,13 @@ func step(dt: float, events: Dictionary) -> void:
 				and Vector2(p.x-who.home.x,p.z-who.home.z).length() < REACH and who.cheer < 0.0:
 			_hand_over(who)
 	cue.show_marks(marks)
-	_watch(nearest if nearest_d < WATCH_RANGE else null)
-	window.step(dt,game,people)
+	if air.route >= 0 and (air.route != Runs.BALLOON or air.done == 2):
+		_watch(Runs.actor(game,air.route),air.eye(game))
+	else:
+		_watch(nearest if nearest_d < WATCH_RANGE else null)
+	if _print != null: _print.visible = not menu and _print.showing()
+	card.step(dt,self,menu)
+	window.step(dt,game,photographers)
 	prepare_grass()
 
 ## The roll button's roll, finished, counts as a barrel roll for the people
@@ -401,11 +443,12 @@ func _answered(who: Person, stunt: String, p: Vector3) -> void:
 	who.stunt = stunt
 	_snap(who,p)
 
-func _snap(who: Person, p: Vector3) -> void:
+func _snap(who: Person, p: Vector3, route := -1) -> void:
 	if photographer == null: return
 	photographer.call("snap",p)
-	_take_in = 1.0
+	_take_in = 1.0 if route < 0 else 0.4
 	_take_for = who
+	_take_route = route
 
 # The photo came out, or it didn't (the plane was behind a hill all along):
 # then they keep an earlier one if they have it, else they ask again.
@@ -420,12 +463,12 @@ func _keep(who: Person, image: Image) -> void:
 		who.done = 3 if who == watcher else 0
 		if who == crowd: _crowd_grade = -1
 
-func _watch(who: Person) -> void:
+func _watch(who: Person, eye := Vector3.INF) -> void:
 	if who == _watched: return
 	_watched = who
 	if photographer == null: return
 	if who == null: photographer.call("unwatch")
-	else: photographer.call("watch",who.home+Vector3.UP*1.65)
+	else: photographer.call("watch",who.home+Vector3.UP*1.65 if eye == Vector3.INF else eye)
 
 func _hand_over(who: Person) -> void:
 	who.photo = false

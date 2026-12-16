@@ -309,7 +309,7 @@ var bush_plane := true
 var _stunt_crossing := false
 var crossing: Node3D
 var isle_bridges: Node3D
-## --park-people: the Stunt Park's three people (scripts/endless/park_people.gd).
+## Western Isles photographers and their invitations. --park-people=0 opts out.
 var park_people: Node3D
 var sky_line: Node3D
 var _start_parked := false
@@ -1022,13 +1022,12 @@ func _ready() -> void:
 		crossing = preload("res://scripts/endless/stunt_crossing.gd").new()
 		add_child(crossing)
 		crossing.setup(self)
-	if world.id == "stunt_park" and seed == 1 and field.isles() != null:
+	var spectators := "--park-people=0" not in preload("res://scripts/launch_args.gd").user_args()
+	if world.id == "stunt_park" and seed == 1 and field.isles() != null and spectators:
 		isle_bridges = preload("res://scripts/endless/isle_bridges.gd").new()
 		add_child(isle_bridges)
 		isle_bridges.setup(self)
-	# Three people in the Stunt Park (scripts/endless/park_people.gd).
-	if world.id == "stunt_park" and "--park-people" in preload("res://scripts/launch_args.gd").user_args():
-		if balloons != null and seed == 1 and field.isles() != null:
+		if balloons != null:
 			sky_line = preload("res://scripts/endless/sky_line.gd").new()
 			add_child(sky_line)
 			sky_line.setup(self)
@@ -1046,6 +1045,7 @@ func _ready() -> void:
 	coast.name = "Coast"
 	add_child(coast)
 	coast.setup(self)
+	if park_people != null and coast.pier != null: park_people.photographers.append(coast.pier.keeper)
 	# The world's greybox pieces' dressing and its fins' waterfalls
 	# (scripts/endless/piece_dress.gd).
 	const PieceDress = preload("res://scripts/endless/piece_dress.gd")
@@ -1405,6 +1405,7 @@ func _build_ui() -> void:
 func _launch(at: Vector3, heading: float, parked := false) -> void:
 	_binoculars.close(camera,plane_figure)
 	if crossing != null: crossing.reset()
+	if park_people != null: park_people.reset_flight()
 	plane = SkyPlane.new()
 	plane.use_flight_speed()
 	plane.use_pace(FlightPace.speed(pace))
