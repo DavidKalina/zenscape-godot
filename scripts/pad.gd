@@ -118,8 +118,8 @@ const ACTIONS := {
 	"fly_camera":[["button",JOY_BUTTON_RIGHT_STICK]],
 	# In endless flight, held on a bracketed traffic plane: challenge it to
 	# a race; pressed in the race, call it off (scripts/endless/rival_race.gd).
-	# R3 is free there (fly_camera's first-person view is the isles').
-	"fly_challenge":[["key",KEY_TAB],["button",JOY_BUTTON_RIGHT_STICK]],
+	"fly_challenge":[["key",KEY_TAB]],
+	"fly_binoculars":[["button",JOY_BUTTON_RIGHT_STICK]],
 	# In flight, pressed: open the cargo bag and let its load fall (the
 	# home isle's drop pass, scripts/home/drop_pass.gd).
 	"fly_drop":[["key",KEY_E],["button",JOY_BUTTON_B]],
