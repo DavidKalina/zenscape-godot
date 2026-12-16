@@ -211,19 +211,28 @@ func _show(dt: float) -> void:
 		portrait.dismiss()
 		return
 	var lead := people[0]
-	var top := lead.visitor.head.to_global(Vector3(0,39,0))
-	cue.visible = ask and lead.flinch<=0.0 and lead.state==Camper.State.WATCH and not game.camera.is_position_behind(top)
-	if cue.visible:
-		cue.update_view(game.camera.unproject_position(top)+Vector2.DOWN*cue.size.y*0.033,"roll",minf(age,2.0),false,true)
+	var zoom: bool = game.has_method("binoculars_active") and game.binoculars_active()
+	var asking := ask and lead.flinch<=0.0 and lead.state==Camper.State.WATCH
+	var caller := lead
+	if zoom:
+		for camper in people:
+			var wave = camper.get("salute_time")
+			if wave != null and wave>=0.0:
+				caller = camper
+				break
+	cue.signal_world(game.camera,caller,"roll" if asking else "",age,true,zoom)
 	var who := people[focus]
 	var hit := who.reacting()
 	var cheering := _celebrating()
 	if cheering: game.sound.hear_applause()
+	if zoom:
+		portrait.dismiss()
+		return
 	var solo := hit or who.flinch>0.0 or who.state==Camper.State.SCAMPER
 	var group := not solo and (cheering or (ask and age<1.7))
 	var t := 4.46+lead.age if lead.state==Camper.State.CHEER else 0.0
 	var subject := lead if group else who
-	portrait.follow(dt,subject.position,subject.facing,t,solo or group,subject.moving,group)
+	portrait.follow(dt,subject.position,subject.facing,t,solo or group,subject.moving,group,subject.visitor.head,age,solo)
 	if hit:
 		# Keep the camera on the water side as they go over the lip.
 		var out := who.position-who.home

@@ -146,15 +146,15 @@ func _evade(dt: float, p: Vector3, velocity: Vector3) -> void:
 
 func _show_reaction(t: float, distance: float, dt: float) -> void:
 	var camera: Camera3D = game.camera
-	var top := visitor.head.to_global(Vector3(0,39,0))
-	var hud: bool = game.overlay == null and game.stage == null
-	cue.visible = hud and not answered and not camera.is_position_behind(top) and distance < 266.0
-	if cue.visible:
-		var point := camera.unproject_position(top)+Vector2.DOWN*cue.size.y*0.033
-		cue.update_view(point,wanted,minf(age,2.0),false,distance>65.0)
-	var reacting := (age < 1.95 or running>0.0 or dodging or (answered and celebration<finish))
-	if not hud:
+	if game.overlay != null or game.stage != null:
+		cue.hide()
 		portrait.dismiss()
-	else:
-		portrait.follow(dt,position,facing,t if answered else 0.0,reacting,running)
-		if answered and celebration>4.95 and celebration<finish: game.sound.hear_applause()
+		return
+	var zoom: bool = game.has_method("binoculars_active") and game.binoculars_active()
+	cue.signal_world(camera,self,wanted if not answered and distance<266.0 else "",age,distance>65.0,zoom)
+	if answered and celebration>4.95 and celebration<finish: game.sound.hear_applause()
+	if zoom or wanted.is_empty():
+		portrait.dismiss()
+		return
+	var reacting := (age < 1.95 or running>0.0 or dodging or (answered and celebration<finish))
+	portrait.follow(dt,position,facing,t if answered else 0.0,reacting,running,false,visitor.head,age,dodging)
