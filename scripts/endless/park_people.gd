@@ -15,6 +15,9 @@ const Person = preload("res://scripts/endless/park_person.gd")
 const Beacon = preload("res://scripts/endless/park_signal.gd")
 const Camp = preload("res://scripts/endless/lake_camp.gd")
 const Cue = preload("res://scripts/endless/park_people_cue.gd")
+const StuntPhoto = preload("res://scripts/endless/stunt_photo.gd")
+const Handover = preload("res://scripts/endless/photo_handover.gd")
+const Album = preload("res://scripts/endless/scrapbook.gd")
 const LayoutOverrides = preload("res://scripts/layout_overrides.gd")
 
 signal handed(who: String, stunt: String)
@@ -48,8 +51,9 @@ const GREET_RANGE := 600.0
 const ASK_RANGE := 600.0
 ## The crowd reacts to moves within this of them.
 const REACT_RANGE := 280.0
-## The photographer watches within this.
-const WATCH_RANGE := 340.0
+## The photographer watches within this: past ASK_RANGE, so any stunt that is
+## answered was also seen.
+const WATCH_RANGE := 640.0
 ## Landed and stopped within this (flat m) of a person, the photo is handed over.
 const REACH := 90.0
 ## Under this speed (m/s) on the ground counts as stopped.
@@ -74,7 +78,9 @@ var _fold_middle := Vector3.ZERO
 var _last := Vector3.INF
 var _away := 0.0
 var _watched: Person = null
+## Per person: {image, stunt}.
 var _images := {}
+var _print: Control
 var _take_in := -1.0
 var _take_for: Person = null
 var _crowd_grade := -1
@@ -100,6 +106,10 @@ func setup(host: Node3D) -> void:
 		_fold_middle += xf.origin/GATES.size()
 	_signals()
 	add_child(cue)
+	var lens := StuntPhoto.new()
+	lens.setup(host)
+	add_child(lens)
+	photographer = lens
 
 func _person(who: String, at: Vector2, wants: Array[String]) -> Person:
 	var p := Person.new()
@@ -114,24 +124,24 @@ func _signals() -> void:
 	if game.look != null and game.look.sun != null: sun = game.look.sun.global_transform.basis.z
 	var wind: Vector2 = game.look.wind_direction if game.look != null else Vector2.RIGHT
 	var drift := wind.normalized()*0.32
-	# The camper's fire: pale wood smoke.
+	# The camper's fire: grey wood smoke.
 	var fire := Vector3(CAMP.x+8.0,0.0,CAMP.y+1.0)
 	fire.y = float(game.field.height(fire.x,fire.z))
 	var smoke := Beacon.smoke(Color(0.85,0.84,0.81),Color(0.4,0.42,0.47),200.0,13.0,drift*4.0,sun,0.92,72,Color(0,0,0,0),1.6)
 	smoke.position = fire+Vector3.UP*1.5
 	add_child(smoke)
-	# The onlooker's flare: rust-red signal smoke, thicker and lower.
+	# The onlooker's flare: a tall column of rust-red smoke.
 	var flare := Beacon.smoke(Color(0.98,0.56,0.33),Color(0.56,0.30,0.27),300.0,12.0,drift*1.3,sun,0.9,56)
 	flare.position = crowd.home+Vector3(3.0,0.3,-2.0)
 	add_child(flare)
-	# The watcher's mirror, held up toward the south.
+	# The watcher's balloon on its rope, and the mirror in their hand.
 	var glint := Beacon.tethered(game.field,watcher.home,drift)
 	glint.position = watcher.home+Vector3(0.0,2.1,0.0)
 	add_child(glint)
 
 ## The photo taken for `who`'s stunt, or null.
 func image_of(who: String) -> Image:
-	return _images.get(who,null)
+	return _images[who].image if _images.has(who) else null
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PAUSED and is_node_ready():
@@ -157,7 +167,7 @@ func step(dt: float, events: Dictionary) -> void:
 	if _take_in >= 0.0:
 		_take_in -= dt
 		if _take_in < 0.0 and photographer != null and _take_for != null:
-			_images[_take_for.label] = photographer.call("take")
+			_keep(_take_for,photographer.call("take"))
 	var eye: Vector3 = game.camera.global_position
 	var nearest: Person = null
 	var nearest_d := INF
@@ -227,7 +237,9 @@ func _chain(dt: float, p: Vector3, flying: bool, m: Dictionary) -> void:
 				watcher.done += 1
 				watcher.raise_arm()
 	if not m.is_empty() and str(m.get("of","")) == "barrel roll":
-		if watcher.done == 3:
+		if watcher.done == 3 and p.distance_to(watcher.home) > ASK_RANGE:
+			pass # Too far for them to see: the row waits for another.
+		elif watcher.done == 3:
 			watcher.done = 4
 			_answered(watcher,"three gates and a roll",p)
 		elif watcher.done > 0:
@@ -282,6 +294,19 @@ func _snap(who: Person, p: Vector3) -> void:
 	_take_in = 1.0
 	_take_for = who
 
+# The photo came out, or it didn't (the plane was behind a hill all along):
+# then they keep an earlier one if they have it, else they ask again.
+func _keep(who: Person, image: Image) -> void:
+	if image != null and not image.is_empty():
+		_images[who.label] = {"image":image,"stunt":who.stunt}
+	elif _images.has(who.label):
+		who.stunt = _images[who.label].stunt
+	elif DisplayServer.get_name() != "headless":
+		who.photo = false
+		# One more roll is enough for the watcher, not the whole row.
+		who.done = 3 if who == watcher else 0
+		if who == crowd: _crowd_grade = -1
+
 func _watch(who: Person) -> void:
 	if who == _watched: return
 	_watched = who
@@ -294,6 +319,14 @@ func _hand_over(who: Person) -> void:
 	who.done = 0
 	who.wave_back()
 	if who == crowd: _crowd_grade = -1
+	var image := image_of(who.label)
+	_images.erase(who.label)
+	if image != null:
+		Album.open().add(image,who.label.capitalize(),who.stunt.capitalize())
+		if _print == null and game.pause_menu != null:
+			_print = Handover.new()
+			game.pause_menu.get_parent().add_child(_print)
+		if _print != null: _print.show_photo(image,who.label.capitalize(),who.stunt.capitalize())
 	handed.emit(who.label,who.stunt)
 	if on_handover.is_valid(): on_handover.call(who.label,who.stunt)
 
