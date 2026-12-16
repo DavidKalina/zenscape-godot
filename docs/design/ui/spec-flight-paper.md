@@ -18,6 +18,10 @@ Keep the original menu positions, scale, hierarchy and gentle typography. Restor
 
 Use the existing assets/ui/park_glyphs.svg as the visual reference for the drawings. Warm ivory #fff3d5, deep ink #202936, vermilion #e65332, honey #ffb435 and sea teal #226573. Small motifs with expressive contours, gentle colours and readable lettering. Design the shapes, spacing, motion and focus states for the live game at multiple sizes. Keep the scene and flight path visible. No stock UI icons, fake content, new progression or changes to flight mechanics.
 
+## Landing and print follow-up
+
+Keep the approved menus and paper. Match the landing coin, grass and other illustrated marks to the flight glyphs. Remove the dark blue band beneath the print. Keep the unlocked paint and its location readable on the paper. Check the live photo, the saved print and the landing summary together.
+
 ## Trunk
 
 After merging and reviewing the lanes, fly and polish the integrated game. Look for interactions between shared controls and bespoke pages, crowded or clipped layouts, missing artwork and broken navigation. Verify title to takeoff, pause, submenus and cold boot. End with a local main build and short handoff.
