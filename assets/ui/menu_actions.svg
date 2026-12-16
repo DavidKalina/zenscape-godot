@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="2496" height="192" viewBox="0 0 832 64">
-  <!-- One frame per action, in the order of ICONS in illustrated_menu.gd.
+  <!-- One frame per action, in the order of ROW_ICONS in field_notes.gd.
        Inset each inside its 64-unit cell so mipmaps stay clear of neighbouring drawings. -->
   <defs>
   <g id="icons" fill="none" stroke-linejoin="round" stroke-linecap="round">

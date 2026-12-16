@@ -87,7 +87,7 @@ static func key(ci: CanvasItem, r: Rect2, k: float, color: Color, a: float) -> v
 	var br := r.end
 	var tr := Vector2(br.x,tl.y)
 	var bl := Vector2(tl.x,br.y)
-	var corner := minf(6.0*k,r.size.x*0.32)
+	var corner := minf(6.0*k,minf(r.size.x,r.size.y)*0.42)
 	var pts := PackedVector2Array([tl+Vector2(corner,0),tr-Vector2(corner,k)])
 	_curve(pts,tr+Vector2(0,-k),tr+Vector2(0,corner))
 	pts.append(br-Vector2(0,corner))

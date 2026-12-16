@@ -126,5 +126,5 @@ func _draw() -> void:
 		if i >= _rects.size(): break
 		var r := _rects[i]
 		var armed := str(_lines[i].id) == _armed
-		Kit.text(self,Kit.MED,"press again to delete" if armed else str(_notes[i]),Vector2(slip.end.x-24.0*s,r.get_center().y),12.0,s,0.06,Kit.CREAM if i == sel else Kit.LAND,1.0,a*0.85)
+		Kit.text(self,Kit.MED,"press again to delete" if armed else str(_notes[i]),Vector2(slip.end.x-24.0*s,r.get_center().y),12.0,s,0.06,Kit.CREAM if i == sel and Kit.look() in [1,2] else Kit.LAND,1.0,a*0.85)
 	draw_footer([P_SELECT,["Enter","A","fly"],["Del","X","delete"],P_BACK],s)

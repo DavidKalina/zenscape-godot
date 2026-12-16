@@ -350,11 +350,11 @@ static func _slip_cut(r: Rect2, k: float) -> PackedVector2Array:
 	return PackedVector2Array([Vector2(r.position.x+c,r.position.y),Vector2(r.end.x+3.0*k,r.position.y),
 		Vector2(r.end.x-SLIP_CUT*k,r.end.y+4.0*k),Vector2(r.position.x,r.end.y),Vector2(r.position.x,r.position.y+c)])
 
-static func _slip_game(ci: CanvasItem, r: Rect2, k: float, a: float, _menu: bool) -> void:
+static func _slip_game(ci: CanvasItem, r: Rect2, k: float, a: float, menu: bool) -> void:
 	if look() == ILLUSTRATED:
 		var page := Notes.sheet(ci,r,k,a)
 		_mottle_over(ci,page,r,a)
-		if _menu: Notes.tape(ci,Vector2(r.get_center().x,r.position.y-2*k),k,a)
+		if menu: Notes.tape(ci,Vector2(r.get_center().x,r.position.y-2*k),k,a)
 		return
 	var base := _slip_cut(r,k)
 	var pts := rough(base,k,0.9,15.0,roundi(r.size.x)*31+roundi(r.size.y))

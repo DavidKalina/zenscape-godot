@@ -1,7 +1,7 @@
 extends "res://scripts/endless/near_miss_hud_handoff.gd"
 ## A stunt marked in the margin of the flight. Each pass kicks the score
 ## and stamps its picture inside the bank timer. The caption gives way to
-## the run so far. Banked runs land on a small ribbon, followed by the
+## the run so far. Banked runs land on a small paper slip, followed by the
 ## coins. Keep the payout and its anchor in sync with ui/coin_flight.gd.
 ## Positions in Kit's 1280 x 800 frame, turned around the stamp's centre.
 
@@ -16,7 +16,7 @@ signal banked(money: int, points: int)
 ## The block's top left off the plane on screen (M), its tilt and the point it
 ## turns about (the disc's middle).
 const BLOCK_AT := Vector2(-284.0,-106.0)
-const ANGLE_P := -0.10472
+const ANGLE_P := -0.045
 const PIVOT := Vector2(20.0,15.0)
 ## A step: how long it shows, when it starts flying and when it lands (s).
 const STEP_SHOWS := 0.7
@@ -507,7 +507,7 @@ func _compose_bank() -> void:
 	var c := clampf(b/dur,0.0,1.0)
 	_v_tot = "+"+_grouped(lerpf(float(_bank.raw),float(_bank.points),1.0-pow(1.0-c,3.0)))
 	_v_tot_col = Color("ffcf55")
-	_v_tot_grow = 1.0+0.22*(1.0-smoothstep(0.0,0.12,b))
+	_v_tot_grow = 1.0+0.09*(1.0-smoothstep(0.0,0.18,b))
 	# The multiplier folds in.
 	_set_mult(float(_bank.mult),_mult_heat(float(_bank.mult)))
 	_v_mul_a = 1.0-smoothstep(0.12,0.4,b)
@@ -628,23 +628,23 @@ func _glyph(id: String, c: Vector2, px: float, grow := 1.0, mod := Color.WHITE, 
 func _circle(c: Vector2, r: float, col: Color) -> void:
 	if col.a > 0.003 and r > 0.2: _block.draw_circle(c,r,col,true,-1.0,true)
 
-## A hand-lettered score with a short stroke under the multiplier. Keep the
+## An upright score with a short stroke under the multiplier. Keep the
 ## right edge short of the flight path, even on a seven-figure bank.
 func _paint_plate() -> void:
 	var k := _k1
 	var x := 53.0
 	var bank := not _bank.is_empty()
 	if _v_lost:
-		x += Ink.caption(_block,"LINE LOST",_p(x,14.0),14.0,k,Color("ff9c7f"))/k+9.0
+		x += Ink.caption(_block,"Line lost",_p(x,14.0),14.0,k,Color("ff9c7f"))/k+9.0
 	var h := (30.0 if bank else 26.0)*_v_tot_grow
 	var room := (208.0 if bank and _v_mul_a < 0.01 else 187.0)-x
-	h *= minf(1.0,room/maxf(Ink.width(_v_tot,h),1.0))
+	h *= minf(1.0,room/maxf(Ink.width(_v_tot,h*k)/k,1.0))
 	var age := float(_bank.age) if bank else _jolt
 	Ink.number(_block,_v_tot,_p(x,13.0+_v_tot_dy),h*k,_v_tot_col,age)
-	x += Ink.width(_v_tot,h)
+	x += Ink.width(_v_tot,h*k)/k
 	if _v_mul != "" and _v_mul_a > 0.01:
 		var size_px := _v_mul_px*_v_mul_grow
-		var width := Ink.width(_v_mul,size_px)
+		var width := Ink.width(_v_mul,size_px*k)/k
 		# The bank scoops the multiplier into the total.
 		x += 10.0 if not bank else lerpf(-width*0.65,10.0,_v_mul_a)
 		Ink.number(_block,_v_mul,_p(x,12.5),size_px*k,Color(_v_mul_col,_v_mul_a),_mult_kick)
@@ -660,7 +660,7 @@ func _paint_plate() -> void:
 		# The best stamp sits just above the score.
 		var y := -13.0-4.0*_v_best
 		Ink.mark(_block,"crown",_p(64.0,y),21.0*k,Color(1,1,1,_v_best))
-		Ink.caption(_block,"FLIGHT BEST",_p(78.0,y),14.0,k,Color(GLINT,_v_best))
+		Ink.caption(_block,"Flight best",_p(78.0,y),14.0,k,Color(GLINT,_v_best))
 	if not _step.is_empty() and not bank and not _v_lost:
 		var t := float(_step.age)
 		var big := bool(_step.big)
@@ -682,9 +682,9 @@ func _paint_strip() -> void:
 	var x := 49.0
 	var ra := _v_rep*_v_strip
 	if ra > 0.01 and _v_name != "":
-		var parts := [Kit.part(_v_name,Kit.NUM,14.0,0.045,_v_name_col)]
-		if _v_dist != "": parts.append(Kit.part(_v_dist,Kit.NUM,14.0,0.01,_v_dist_col,8.0))
-		if _v_tag != "": parts.append(Kit.part(_v_tag,Kit.NUM,13.0,0.04,_v_tag_col,9.0))
+		var parts := [Kit.part(_v_name.capitalize(),Kit.MED,14.0,0.015,_v_name_col)]
+		if _v_dist != "": parts.append(Kit.part(_v_dist,Kit.MED,14.0,0.01,_v_dist_col,8.0))
+		if _v_tag != "": parts.append(Kit.part(_v_tag,Kit.MED,13.0,0.04,_v_tag_col,9.0))
 		var w := Kit.run_w(parts,_k1)/_k1
 		var scale := minf(1.0,202.0/maxf(w,1.0))
 		Kit.chip(_block,parts,_p(x-11.0,mid-11.0*scale),_k1*scale,22.0,11.0,15.0,false,ra)
@@ -757,7 +757,7 @@ func _paint_disc() -> void:
 	if bank: _burst(float(_bank.age),true)
 	elif not _v_lost and not _pass.is_empty(): _burst(float(_pass.age),bool(_pass.fl))
 
-## The pennant under the plate: cream cloth unrolling to the right, the line's
+## The note below the score reveals the line's
 ## runs stamped as seals, then the money and the closest pass.
 func _paint_pennant() -> void:
 	var k := _k1
@@ -786,25 +786,12 @@ func _paint_pennant() -> void:
 	var h := 5.0+name_h+22.0+3.0+20.0+6.0
 	var open := minf(w,smoothstep(0.45,0.75,b)*340.0)
 	if open < 6.0: return
-	# A brushy swallowtail, with its vermilion hem. It billows a little at
-	# the loose end. The coin stays fixed at the hoist for the flight path.
-	var billow := 2.8*sin(b*5.0)
-	var notch := minf(13.0,open*0.25)
-	var body := open-notch
-	var cloth := PackedVector2Array([
-		_p(ox,oy-2.0),_p(ox+open*0.34,oy+1),_p(ox+open*0.76,oy-1.0),
-		_p(ox+open,oy+billow),_p(ox+body,oy+h*0.48+billow),
-		_p(ox+open,oy+h+billow),_p(ox+open*0.73,oy+h-1.0),
-		_p(ox+open*0.25,oy+h+1.5),_p(ox-2.0,oy+h),_p(ox+1.5,oy+h*0.54)])
-	var drop := PackedVector2Array()
-	for point: Vector2 in cloth: drop.append(point+Vector2(0.0,3.0*k))
-	_fill(drop,Color(INK,0.65))
-	_fill(cloth,CLOTH)
-	cloth.append(cloth[0])
-	_block.draw_polyline(cloth,INK,2.0*k,true)
-	if body > 12.0:
-		_fill(PackedVector2Array([_p(ox+4.0,oy-0.5),_p(ox+9.0,oy),_p(ox+7.0,oy+h),_p(ox+2.5,oy+h)]),Ink.RED)
-		_block.draw_line(_p(ox+10.5,oy),_p(ox+9.0,oy+h),Ink.RED,k,true)
+	# Keep the payout anchored to the same spot while the paper opens.
+	var note := Rect2(_p(ox,oy),Vector2(open,h)*k)
+	Kit.Notes.brush(_block,Rect2(note.position+Vector2(0,2*k),note.size),k,Color(INK,0.44))
+	Kit.Notes.brush(_block,note,k,CLOTH)
+	if open > 12.0:
+		_block.draw_line(_p(ox+7,oy+4),_p(ox+7,oy+h-4),Color(Kit.Notes.RED,0.6),k,true)
 	var y := oy+5.0
 	# The line's name, if it earned one.
 	if named != "":
@@ -817,7 +804,7 @@ func _paint_pennant() -> void:
 		var st := b-0.62-0.08*i
 		var bw := widths[i]
 		var a := smoothstep(0.0,0.1,st)
-		if a > 0.01 and x+bw-ox <= body+2.0:
+		if a > 0.01 and x+bw-ox <= open-4.0:
 			var fl := bool(bead.fl)
 			_block.draw_set_transform(_p(x+bw*0.5,y+11.0),0.0,Vector2.ONE*(1.0+0.35*(1.0-a)))
 			var sc := Vector2((9.0-bw*0.5)*k,0.0)

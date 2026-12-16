@@ -437,7 +437,7 @@ func _finds() -> Vector2i:
 func _finds_w(k: float) -> float:
 	var f := _finds()
 	if f.y <= 0: return 0.0
-	return (39.0+Ink.width(str(f.x),17.0)+Ink.width("/"+str(f.y),12.0))*k
+	return 39.0*k+Ink.width(str(f.x),17.0*k)+Ink.width("/"+str(f.y),12.0*k)
 
 func _money_x(k: float) -> float:
 	var fw := _finds_w(k)
@@ -493,7 +493,7 @@ func _draw_money(k: float, top_a: float) -> void:
 	if plus_a > 0.003:
 		var plus := "+"+group(_plus)
 		Ink.number(self,plus,at,13.0*k,Color(Ink.PAPER,a*plus_a),_plus_age)
-		at.x += (Ink.width(plus,13.0)+10.0)*k*plus_a
+		at.x += (Ink.width(plus,13.0*k)+10.0*k)*plus_a
 	if opt("earned") == "on":
 		var book: Object = game.get("book")
 		var flight: Dictionary = book.get("flight")
