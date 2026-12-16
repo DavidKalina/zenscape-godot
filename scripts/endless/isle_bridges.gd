@@ -109,7 +109,7 @@ func step(game: Node3D, dt: float) -> void:
 		if not keeper.fresh and keeper.previous.origin.distance_to(p)>40.0: keeper.reset_contact()
 		keeper.check_contact(dt,game)
 		keeper.pose(dt,game.camera.global_position,p,game.plane.rolling)
-		for runner: Visitor in span.friends: runner.watch(p,dt)
+		for runner: Visitor in span.friends: runner.watch(p,dt,keeper.excitement)
 
 func _hang(game: Node3D,id: String,span: Dictionary) -> void:
 	var origin: Vector3 = span.center

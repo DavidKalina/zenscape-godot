@@ -13,6 +13,7 @@ const PICKUP: Array[String] = ["land","camera"]
 var view := SignalView.new()
 var flyby := Flyby.new()
 var cue := Cue.new()
+var hearts := preload("res://scripts/endless/park_hearts.gd").new()
 var subject: Person
 var _visited := {}
 var _age := 0.0
@@ -25,6 +26,7 @@ func _ready() -> void:
 	add_child(view)
 	view.setup()
 	view.add_child(cue)
+	view.add_child(hearts)
 	view.lens.far = 900.0
 	view.eye_height = 2.75
 	view.lens.near = 3.6
@@ -32,6 +34,8 @@ func _ready() -> void:
 func clear() -> void:
 	flyby.clear()
 	view.dismiss()
+	hearts.step(0.0,view.circle,0)
+	if subject != null: subject.audible = false
 	cue.hide()
 	subject = null
 
@@ -48,23 +52,28 @@ func _meet(game: Node3D, people: Array[Person], p: Vector3) -> void:
 			_visited.erase(who)
 			continue
 		if not who.visible or d > best: continue
-		# A cheer can bring the face back after the first glimpse. A
-		# looping wave or a turn right on the boundary cannot.
-		if _visited.has(who) and (_visited[who] or who.cheer < 0.0): continue
+		# Reopen only for a stronger reaction or an actual completion.
+		# Keep the request to a single showing per approach.
+		if _visited.has(who) and (4 if who.cheer >= 0.0 else who.excitement) <= _visited[who]: continue
 		if not flying and not who.photo: continue
-		if not who.photo and who.cheer < 0.0:
+		if not who.photo and who.cheer < 0.0 and who.excitement == 0:
 			if who.ask.is_empty() or who.done > 0: continue
 		if not _in_sight(game,who.home+Vector3.UP*1.65,p): continue
 		best = d
 		subject = who
 	if subject == null: return
-	_visited[subject] = false
+	var again := _visited.has(subject)
+	_visited[subject] = 0
+	subject.audible = true
 	flyby.avoid = subject.avoid
 	_age = 0.0
 	_hold = Cue.DURATION+0.24
 	_reacting = false
 	_pickup = subject.photo and subject.cheer < 0.0
-	cue.speak(PICKUP if _pickup else subject.ask)
+	var words: Array[String] = []
+	if _pickup: words = PICKUP
+	elif not again: words = subject.ask
+	cue.speak(words)
 
 # A nearby person behind an island is still hidden. Check the terrain on
 # entry only, leaving the photographer's own stricter sight test intact.
@@ -94,8 +103,12 @@ func step(dt: float, game: Node3D, people: Array[Person]) -> void:
 		clear()
 		return
 	_age += dt
+	if who.excitement > _visited[who]:
+		_visited[who] = who.excitement
+		_hold = maxf(_hold,_age+2.1)
+	if who.ovation > 5.4: game.sound.hear_applause()
 	if who.cheer >= 0.0 and not _reacting:
-		_visited[who] = true
+		_visited[who] = 4
 		_reacting = true
 		_hold = _age+2.45
 		flyby.clear()
@@ -110,7 +123,7 @@ func step(dt: float, game: Node3D, people: Array[Person]) -> void:
 		cue.hide()
 		_hold = minf(_hold,_age+0.55)
 	var film: Texture2D
-	if not _reacting and not _pickup:
+	if not _reacting and not _pickup and who.ovation < 0.0:
 		var v: Vector3 = game.plane.velocity
 		var approach := _age >= Cue.DURATION and _age < _hold and distance < 70.0 and offset.dot(v) < 0.0
 		if approach and not flyby.placed: _hold = _age+1.85
@@ -120,6 +133,7 @@ func step(dt: float, game: Node3D, people: Array[Person]) -> void:
 	if not view.visible:
 		clear()
 		return
+	hearts.step(dt,view.circle,0 if _pickup or film != null else who.excitement)
 	var speaking := who.photo if _pickup else not _reacting
 	if speaking and Hud.hints_on():
 		cue.step(dt,view.circle)
