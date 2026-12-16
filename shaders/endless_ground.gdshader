@@ -954,6 +954,48 @@ float zs_fade(vec2 p, float scale, float fp) {
 	return (zs_tnoise(p / scale) - 0.5) * keep;
 }
 
+// Two channels share a surface at the end of a gravel bar. The mesh
+// stores only the stronger current, so mark the mixing reach by its head
+// and tail. Let it widen downstream, then dissolve back into the pool.
+float zs_braid_join(vec2 p, vec2 head, vec2 tail) {
+	vec2 run = tail - head;
+	float u = dot(p - head, run) / dot(run, run);
+	vec2 offset = p - head - run * clamp(u, 0.0, 1.0);
+	float width = mix(8.0, 23.0, smoothstep(0.0, 0.85, u));
+	return (1.0 - smoothstep(0.0, width*width, dot(offset,offset)))
+		* (1.0 - smoothstep(0.48, 1.0, u));
+}
+
+// Follow the local tangent in overlapping patches, keeping the centre
+// of rotation close as the current turns. Long folds of silt carry finer
+// ribbons at a slightly different speed. Both move along the channel.
+vec2 zs_braid_drift(vec2 p, vec2 dir, float time, float fp) {
+	vec2 g = p / 22.0;
+	vec2 f = smoothstep(vec2(0.0), vec2(1.0), fract(g));
+	vec2 side = vec2(-dir.y,dir.x);
+	vec2 drift = vec2(0.0);
+	float ww = 0.0;
+	float fine = 1.0 - smoothstep(0.22, 0.98, fp);
+	for (int k = 0; k < 4; k++) {
+		vec2 o = vec2(float(k & 1), float(k >> 1));
+		vec2 cell = floor(g) + o;
+		vec2 w = mix(1.0 - f, f, o);
+		float weight = w.x * w.y;
+		vec2 d = p - cell * 22.0;
+		vec2 uv = vec2(dot(d,dir), dot(d,side));
+		vec2 shift = cell * vec2(19.7,27.3);
+		// Small transverse deflections stop threads drawing parallel rails.
+		vec2 crossflow = mat2(vec2(0.8,0.6), vec2(-0.6,0.8)) * (uv - vec2(time*2.47,0.0));
+		uv.y += 2.4 * zs_fade(crossflow + shift, 4.3, fp)
+			+ 0.86 * zs_fade(crossflow - shift, 1.32, fp);
+		float fold = zs_tnoise(shift + (uv - vec2(2.65*time,0.0)) / vec2(15.5,2.35)) - 0.5;
+		float thread = zs_tnoise(shift.yx + (uv - vec2(3.14*time,0.0)) / vec2(4.8,0.56)) - 0.5;
+		drift += weight * vec2(fold, thread * fine);
+		ww += weight * weight;
+	}
+	return drift * inversesqrt(ww);
+}
+
 // zs_fade's grain from gradient noise (quintic, a hash free of sin's
 // precision on big coordinates): no flat spot at the lattice's points, so no
 // cells show; scaled to about zs_fade's spread.
@@ -2454,23 +2496,55 @@ void fragment() {
 		float braid_reach = 0.0;
 		float braid_depth = 0.0;
 		float braid_break = 0.0;
+		float braid_foam = 0.0;
+		vec2 braid_drift = vec2(0.0);
 		if (upland_from_x > 0.0 && stream > 0.0) {
 			braid_reach = stream * (1.0 - r_sea) * smoothstep(5220.0, 5510.0, p.x)
 				* (1.0 - smoothstep(6430.0, 6850.0, p.x)) * smoothstep(5920.0, 6190.0, p.z)
 				* (1.0 - smoothstep(7120.0, 7390.0, p.z));
 		}
 		if (braid_reach > 0.0) {
-			// Shallow fans grow on the insides of bends. Let their toes
-			// wander with the bars, so the fast water veers between them.
-			float braid_bar = ZS_EP_T(p.xz / 72.0 + vec2(2.7, 7.3)) + 0.21 * shoal
-				- clamp(river_frame.z * river.x, -0.24, 0.24);
-			float braid_fan = mix(4.0, min(24.0, 0.82 * r_w), smoothstep(0.25, 0.87, braid_bar));
-			braid_depth = max(-r_out, 0.0) / braid_fan;
-			// Only short reaches of the fan's lip break white. Use the
-			// existing advected rush texture for threads within each run.
-			float braid_lip = 1.0 - smoothstep(0.05, 0.42, abs(braid_depth - 0.78));
-			braid_break = braid_reach * braid_lip * smoothstep(0.32, 0.92, rif)
-				* (1.0 - 0.8 * live_eddy);
+			// Follow the displaced gravel tails in pass_river.gd. These are
+			// world positions after the river warp, not spline controls.
+			vec2 q = p.xz + vec2(zs_fade(p.xz, 14.0, r_fp),zs_fade(p.zx, 10.0, r_fp))*7.0;
+			float join = zs_braid_join(q, vec2(6312,6370), vec2(6215,6410));
+			join = max(join, zs_braid_join(q, vec2(6150,6391), vec2(6010,6425)));
+			join = max(join, zs_braid_join(q, vec2(5942,6694), vec2(5880,6740)));
+			join = max(join, zs_braid_join(q, vec2(5910,6840), vec2(5838,6905)));
+			join = max(join, zs_braid_join(q, vec2(5710,6855), vec2(5622,6908)));
+			join = max(join, zs_braid_join(q, vec2(5612,6775), vec2(5502,6830)));
+			join = max(join, zs_braid_join(q, vec2(5495,6810), vec2(5420,6870)));
+			join = max(join, zs_braid_join(q, vec2(5385,6640), vec2(5340,6720)));
+			// At a junction the winning channel can change within a single
+			// triangle. Use bank distance for the shoal, independent of the
+			// competing channel's signed bend and width.
+			float fan = 5.0 + 16.0 * smoothstep(0.24, 0.88, ZS_EP_T(p.xz / 72.0 + vec2(2.7,7.3)) + 0.19 * shoal);
+			braid_depth = max(-r_out, 0.0) / fan;
+			float lip = 1.0 - smoothstep(0.07, 0.55, abs(braid_depth - 0.84));
+			float run = smoothstep(0.12, 0.89, rif + 0.26 * zs_fade(p.xz, 15.0, r_fp));
+			float wet_run = braid_reach * smoothstep(0.4, 4.2, -r_out);
+			braid_break = wet_run * max(lip * run, join);
+			braid_drift = zs_braid_drift(p.xz, dir, t, r_fp);
+			float energy = wet_run * max(0.43 * run, max(lip * run, join));
+			float kr = 1.0 - smoothstep(0.16, 0.94, r_fp);
+			float crest = 0.5;
+			if (energy > 0.01 && kr > 0.0 && river_live > 0.5) {
+				vec2 ripple = zs_live_riffle(p.xz, dir, 2.25, dpx, dpy, t, crest);
+				slope += ripple * energy * kr * 0.50;
+			}
+			// Fine spray breaks up the sheets near the pilot. Broader folds
+			// carry their brightness after the bubbles are subpixel.
+			vec2 sweep = p.xz + vec2(1.98,-1.45) * t;
+			vec2 spray = mat2(vec2(0.6,0.8),vec2(-0.8,0.6)) * sweep;
+			float curl = zs_fade(sweep, 0.64, r_fp) + 0.84 * zs_fade(spray, 0.23, r_fp);
+			float far_run = smoothstep(0.06,0.66,r_fp);
+			float lace = braid_drift.x + 0.81 * braid_drift.y + 0.72 * curl;
+			float froth = smoothstep(0.30 - far_run*0.19, 0.64 - far_run*0.30, lace);
+			float caps = smoothstep(0.68,0.90,crest + 0.30*curl + braid_drift.y*0.18) * kr;
+			// Break up the thin tops across the current. Retain broad folds
+			// between them instead of a grid of crossing white lines.
+			caps *= smoothstep(-0.24, 0.16, braid_drift.x - 0.4 * curl);
+			braid_foam = max(energy * froth, braid_break * caps) * (0.86 + 0.16 * curl);
 		}
 		// The rush (river_rush): how much (by the level's fall, a share on any
 		// running stretch, none on still water, a lake, the mouth or an eddy)
@@ -2584,12 +2658,9 @@ void fragment() {
 			live_foam = max(live_foam, stream * contact * flecks);
 			live_foam *= mix(1.0, aerated * 0.36, stream);
 			rush_white *= mix(1.0, aerated, stream);
-			// A broken trace of white over the gravel lip, still visible on approach.
-			if (braid_break > 0.0) {
-				float threads = zs_fade(drift, 5.6, r_fp) + 0.63 * churn;
-				rush_white = max(rush_white, braid_break * smoothstep(0.045, 0.29, threads) * 0.76);
-			}
 			rush *= mix(1.0, aerated, stream);
+			rush_white = max(rush_white, braid_foam);
+			rush = max(rush, braid_foam);
 			tb *= mix(1.0, aerated, stream);
 		}
 		float low = river_low_sun.x > 0.0 ? 1.0 - smoothstep(river_low_sun.y, river_low_sun.z, zs_key_direction.y) : 0.0;
@@ -2637,9 +2708,11 @@ void fragment() {
 			if (braid_reach > 0.0) {
 				vec3 glacier = mix(vec3(0.108, 0.397, 0.397), vec3(0.036, 0.241, 0.294), smoothstep(0.0, 2.45, depth));
 				glacier = mix(glacier, vec3(0.020, 0.107, 0.166), smoothstep(1.6, 4.7, depth));
+				glacier *= 1.0 + 0.64 * braid_drift.x + 0.27 * braid_drift.y;
+				glacier += vec3(0.035,0.112,0.115) * braid_break;
 				silt = mix(silt, glacier, braid_reach);
 			}
-			silt *= 1.0 + 0.18 * (rush_fine - 0.5) + 0.14 * rif + 0.29 * zs_fade(p.xz - dir * t, 2.7, r_fp);
+			silt *= 1.0 + 0.18 * (rush_fine - 0.5) + 0.14 * rif + 0.29 * (1.0 - braid_reach) * zs_fade(p.xz - dir * t, 2.7, r_fp);
 			column = mix(column, silt * zs_palette_water, stream);
 			light = mix(light, (ambient + key * 0.86) * 1.65, stream);
 			seen *= exp(-stream * (1.35 * through + 0.64 * depth));
