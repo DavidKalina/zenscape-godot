@@ -370,7 +370,7 @@ static func recipe_defaults() -> Dictionary:
 ## 8: fins with a waterfall, knolls in cells, scarps, the rim's relief.
 ## 9: blocks and scars (vale_blocks). 10: gorges (a vale row's wall over 1)
 ## and falls down a line (vale_falls).
-const NATIVE_VERSION := 19
+const NATIVE_VERSION := 20
 const V3_KEYS := ["ridge_crisp","notch","notch_scale","notch_width","terrace","terrace_step","terrace_flat","terrace_scale","terrace_band",
 	"mesa","mesa_tall","mesa_scale","mesa_level","mesa_edge","mesa_steps","mesa_gap","mesa_keep","mesa_mask_scale","mesa_band"]
 ## The recipe's sharp forms (gable crests, notches, terraces, mesas): their
@@ -713,7 +713,7 @@ static func _stock(k: Dictionary) -> bool:
 ## (vale_scarps) and the rim's relief (rim_relief), 9 blocks and scars
 ## (vale_blocks), 10 gorges (a vale row's wall over 1) and falls (vale_falls).
 static func _need(k: Dictionary) -> int:
-	if float(k.get("far_side",0.0)) > 0.0: return 19
+	if float(k.get("far_side",0.0)) > 0.0: return 20
 	if float(k.get("vale_shore",0.0)) > 0.0: return 17
 	if float(k.get("hidden_lake",0.0)) > 0.0: return 16
 	if float(k.get("long_narrows",0.0)) > 0.0: return 15
@@ -2267,14 +2267,47 @@ class GDField extends RefCounted:
 		var peaks := maxf(maxf(range_west,range_east),maxf(crown,horn))+stone*1.07
 		h += smoothstep(0.0,665.0,bank)*maxf(0.0,peaks-h)
 
-		# Broken shoulders descend from the rock on both sides of the
-		# saddle. Their toes reach in toward the lower valley.
+		# Retain the old foot of each shoulder and the shoreline below it.
 		var wall := side+cut*39.0+grain*17.0
 		var left := 908.0-1.31*absf(wall-294.0)-0.87*absf(v-661.0)
 		var right := 863.0-1.27*absf(wall-325.0)-0.89*absf(v-725.0)
 		var rock := (left if u < 0.0 else right)+stone*0.85
 		var gap := smoothstep(91.0,287.0,wall-0.16*maxf(v-625.0,0.0))
-		h = maxf(h,lerpf(-100.0,rock,gap))
+		var foot := lerpf(-100.0,rock,gap)
+		var relief := smoothstep(365.0,512.0,v)*(1.0-smoothstep(930.0,1160.0,v))*(1.0-smoothstep(348.0,475.0,side))*smoothstep(28.0,166.0,foot)
+		if relief > 0.0:
+			# Ribs lean into the opening. Warp the bedding along strike
+			# and across it, then cut each tooth at a different angle.
+			var q := side-200.0+17.0*cut+8.0*grain
+			var p := v+0.56*q+14.0*cut+9.0*grain
+			var across := q+5.8*sin(p*0.149+q*0.053)+1.2*cos(v*0.31-q*0.12)
+			var along := p+8.2*sin(q*0.105+p*0.033)+1.9*cos(q*0.265-p*0.104)
+			var teeth: float
+			if u < 0.0:
+				teeth = 921.0-2.6*absf(across-91.0)-1.94*absf(along-704.0)
+				teeth = maxf(teeth,843.0-3.1*absf(across-68.0+0.37*(p-746.0))-2.15*absf(along-746.0))
+				teeth = maxf(teeth,765.0-4.5*absf(across-42.0-0.31*(p-782.0))-2.75*absf(along-782.0))
+				teeth = maxf(teeth,701.0-3.2*absf(across-24.0)-2.46*absf(along-810.0))
+				teeth = maxf(teeth,638.0-3.6*absf(across-9.0+0.32*(p-859.0))-2.13*absf(along-859.0))
+				teeth = maxf(teeth,721.0-4.6*absf(across-34.0)-2.90*absf(along-619.0))
+			else:
+				teeth = 906.0-4.9*absf(across-145.0)-2.32*absf(along-810.0)
+				teeth = maxf(teeth,840.0-2.9*absf(across-123.0-0.27*(p-865.0))-1.79*absf(along-865.0))
+				teeth = maxf(teeth,803.0-3.9*absf(across-87.0+0.18*(p-852.0))-2.9*absf(along-852.0))
+				teeth = maxf(teeth,733.0-4.2*absf(across-56.0-0.48*(p-790.0))-2.7*absf(along-790.0))
+				teeth = maxf(teeth,698.0-3.6*absf(across-43.0)-2.4*absf(along-878.0))
+				teeth = maxf(teeth,599.0-4.0*absf(across-13.0)-2.0*absf(along-908.0))
+				teeth = maxf(teeth,693.0-5.2*absf(across-35.0+0.26*(p-629.0))-2.4*absf(along-629.0))
+			# Two inclined benches on the faces. Taper the shelves into
+			# the valley and leave some of the ribs standing proud.
+			var bed := along+13.0*cut+8.0*grain+(28.0 if u < 0.0 else -27.0)
+			var tilt := 0.85*(side-200.0)+8.0*cut+4.0*grain+4.3*sin(u*0.12+v*0.068)+1.9*cos(u*0.14-v*0.12)
+			var upper := 659.0+tilt+0.29*(v-650.0)+(7.0 if u < 0.0 else -18.0)-2.7*maxf(0.0,absf(bed-655.0-0.4*q)-21.0)
+			var lower := 630.0+tilt+0.14*(v-556.0)-2.4*maxf(0.0,absf(bed-565.0-0.29*q)-19.0)
+			var benches := maxf(minf(upper,642.0+3.7*(q+36.0)),minf(lower,594.0+3.4*(q+50.0)))-2.0*maxf(0.0,q-99.0)
+			var face := maxf(teeth+0.75*stone,benches)
+			foot = lerpf(foot,maxf(face,foot-154.0),relief)
+		h = maxf(h,foot)
 
 		# Grade only the landing centre. Wind scours the lip unevenly and
 		# leaves a little roll on each side of the wheel line.

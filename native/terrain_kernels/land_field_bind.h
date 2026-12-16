@@ -127,7 +127,8 @@ public:
 	// 15: the Long Narrows point bar and sloped bank.
 	// 16: Hidden Lake. 17: Braids. 18: Far Side shelf and inlet.
 	// 19: extended Far Side inlet and layered ridges.
-	int64_t version() const { return 19; }
+	// 20: Far Side ribs and inclined benches.
+	int64_t version() const { return 20; }
 
 	// The flags LandField parsed (see land_field.gd), then the noises built.
 	void configure(int64_t seed, double floor_half, const Dictionary &knobs) {
