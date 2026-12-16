@@ -11,3 +11,9 @@ Headless import, 400-frame park smoke and three input flights passed, including 
 The normal launch opens the Western Isles. Stunt Park now has open water east of the islands. Its chart covers x = -1600 to 6400 and z = -100 to 7900. Rebake with `python3 tools/map_bake.py --park --step 8 --px 2040` and import headlessly. The dedicated `--world=nahanni` and `--world=doors` remain selectable.
 
 The title meadow and terrain samples passed, including the former mainland. Both the default flight and the dedicated Nahanni ridge launch passed 400-frame smoke checks. The map overlay and the view east through the arch were inspected in game.
+
+## Smaller Western Isles
+
+The default park now breaks the ridge into smaller islands and cuts two channels across the Strand. The 8 m chart samples show about 5.08 km² of land, down from 8.80 km². Grass distances are unchanged.
+
+Fly east through the new pass with `./run-stunt-park.command --at=1686,1890 --alt=19 --heading=90`. Five more spans sit by the Crown, Fold, Split, weave and elbow. The headless import, 400-frame smoke, 19 dry gate anchors and eight boosted flights through the arches passed. Local captures and driver are in `scratch/west-chain`. No known test breakage. Windows and the full suite were not run.

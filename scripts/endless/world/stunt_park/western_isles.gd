@@ -22,6 +22,49 @@ const PROFILES := [
 	Vector4(6150,1970,2270,42), Vector4(6230,2160,2010,17)
 ]
 
+# Surviving heads of the ridge, as centre X/Z and half-width/length.
+# Overlap lobes at the Crown and Fold to keep their approaches intact.
+const HEADS := [
+	Vector4(2070,700,310,172), Vector4(2490,810,105,100),
+	Vector4(1640,1310,365,323), Vector4(1900,1250,185,130),
+	Vector4(1960,1650,180,180), Vector4(2600,1220,343,177),
+	Vector4(2860,1680,267,151), Vector4(3230,1870,100,117),
+	Vector4(1600,2200,235,238), Vector4(1830,2350,143,161),
+	Vector4(2310,2150,177,237), Vector4(2500,2520,181,330),
+	Vector4(2540,2730,128,123),
+	Vector4(2860,2170,171,207), Vector4(3190,2760,245,111),
+	Vector4(1540,2870,214,220), Vector4(2010,2810,135,183),
+	Vector4(1800,3250,165,96), Vector4(2260,2900,121,132),
+	Vector4(3060,3370,153,126), Vector4(2020,3480,285,190),
+	Vector4(2570,3580,173,212), Vector4(1750,4040,232,281),
+	Vector4(2370,4160,219,208), Vector4(2730,4090,88,95),
+	Vector4(1810,4800,233,285), Vector4(2410,4690,165,152),
+	Vector4(3150,4900,169,164), Vector4(2530,5240,308,197),
+	Vector4(1870,5320,282,120), Vector4(2110,6070,355,224)
+]
+
+# Index by latitude once so a grass sample only visits nearby heads.
+static var _bands := _head_bands()
+
+static func _head_bands() -> Array:
+	var bands := []
+	for i in 64:
+		var band: Array[Vector4] = []
+		for head: Vector4 in HEADS:
+			if absf(head.y-(i*100+50)) < head.w+200.0:
+				band.append(head)
+		bands.append(band)
+	return bands
+
+static func _chain(x: float,z: float,broad: float,fold: float,fine: float) -> float:
+	var shore := -120.0
+	for head: Vector4 in _bands[int(z*0.01)]:
+		var v := z-head.y
+		var u := x-head.x+0.32*v+48.0*broad
+		var r := Vector2(u/head.z,v/head.w).length()
+		shore = maxf(shore,(1.0-r)*minf(head.z,head.w))
+	return shore+26.0*broad+23.0*fold+5.0*fine
+
 # Shared immutable samples at four-metre intervals let chunks, grass and
 # flight resolve the same edge without searching the sections per vertex.
 static var _shore := _sections()
@@ -115,6 +158,7 @@ func _spine(x: float,z: float,west: float,east: float,raw: float,altitude: float
 			var cap := clampf(islet*0.046,0,1)
 			return Vector2((24.0+0.18*islet+6.0*broad+1.1*fine)*cap*smoothstep(0.0,18.0,-d),0.9*cap)
 		d = maxf(d,minf(0.0,islet))
+	d = minf(d,_chain(x,z,broad,fold,fine))
 	var hollow := 0.0
 	if z > 2650.0 and z < 3650.0 and x > 2050.0:
 		# A brackish basin in the saddle immediately north of the Strand.

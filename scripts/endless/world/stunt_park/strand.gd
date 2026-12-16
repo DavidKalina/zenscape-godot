@@ -38,7 +38,11 @@ func surface(x: float, z: float) -> Vector2:
 	var edge := 918.0-Vector2(x-3270.0,s*0.97).length()
 	edge += broad*85.0+fold*18.0+rough*5.0
 	var west := (x-2990.0)*1.8+broad*52.0+fold*18.0
-	var d := minf(bay,minf(edge,west))
+	# Leave the sand strip and crofts together, with detached headlands
+	# beyond both ends of the beach.
+	var bend := clampf((3500.0-x)/500.0,0.0,1.0)
+	var channel := absf(absf(s+82.0*bend)-481.0+167.0*bend*bend+53.0*broad+15.0*fold)-77.0
+	var d := minf(channel,minf(bay,minf(edge,west)))
 	# Low machair on the sheltered side, rising to broken bluffs on the
 	# exposed coast. The west shoulder overlaps the neighbouring ridge.
 	var bluff := smoothstep(382.0,612.0,absf(s)+broad*36.0)

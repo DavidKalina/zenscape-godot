@@ -8,14 +8,18 @@ static func build(site: Dictionary) -> Node3D:
 	var ravine: bool = site.skin == "ravine"
 	var rock := Rock.new()
 	rock.rng.seed = 8362 if ravine else 4921
-	_span(rock,ravine)
+	var width := 1.44 if site.skin == "wide" else 1.0
+	var height := 1.55 if site.skin == "tall" else 1.0
+	if width > 1.0 or height > 1.0:
+		rock.rng.seed = int(site.x)*31+int(site.z)
+	_span(rock,ravine,width,height)
 	# The high western shoulder trails off in steps. The east foot is
 	# undercut on both sides, leaving a single narrow pier.
-	_stack(rock,Vector2(-49,0),23,65,8)
-	_stack(rock,Vector2(-69,-5),16,24,5)
-	_stack(rock,Vector2(44,1),16,44,-4)
-	_stack(rock,Vector2(55,10),11,15,-2)
-	if not ravine:
+	_stack(rock,Vector2(-49*width,0),23,65*height,8)
+	_stack(rock,Vector2(-69*width,-5),16,24*height,5)
+	_stack(rock,Vector2(44*width,1),16,44*height,-4)
+	_stack(rock,Vector2(55*width,10),11,15*height,-2)
+	if site.skin == "":
 		_stack(rock,Vector2(154,-52),31,29,-12)
 		_stack(rock,Vector2(-208,82),23,14,7)
 	return rock.finish_rock(site)
@@ -28,7 +32,7 @@ static func _stack(rock: Rock, at: Vector2, radius: float, height: float, tilt: 
 		var lean := Vector2(tilt*h/height,0)-p*0.19
 		rock._column(at+p,-10,h,radius*rock.rng.randf_range(0.26,0.44),lean)
 
-static func _span(rock: Rock, ravine: bool) -> void:
+static func _span(rock: Rock, ravine: bool, width: float, height: float) -> void:
 	const ROW := 7
 	var base := PackedVector3Array()
 	var top := PackedVector3Array()
@@ -44,8 +48,8 @@ static func _span(rock: Rock, ravine: bool) -> void:
 			var z := spine+t*half_depth
 			var floor_y := maxf(-14,rise+3*t*t+rock.rng.randf_range(-1.4,1.4))
 			var cap := ridge-4.0*t*t+rock.rng.randf_range(-0.7,0.7)
-			base.append(Vector3(x,floor_y,z))
-			top.append(Vector3(x,cap,z))
+			base.append(Vector3(x*width,floor_y*height,z))
+			top.append(Vector3(x*width,cap*height,z))
 			rock.roots.append(top[-1])
 			if i==0 or j==0: continue
 			var a := i*ROW+j-ROW-1
