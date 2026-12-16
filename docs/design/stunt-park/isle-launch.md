@@ -1,6 +1,6 @@
 # Western Isles quick starts
 
-Open `run-endless-flight.command` on Mac or `run-endless-flight.cmd` on Windows. In flight, press **M** for the six requests and **F** to cycle through them.
+Open `run-endless-flight.command` on Mac or `run-endless-flight.cmd` on Windows. Fly close to spectators to see their request beside the camera. The normal map shows landmarks. For the old numbered route guide during development, add `--park-guide` and use **M** then **F**.
 
 For the balloon approach, open `run-park-people.command` or `run-park-people.cmd`. Hold **Space** over the checked balloon and through the koi, then ease down under the arch. For another start, run `./run-stunt-park.command bridge` or `.\run-stunt-park.cmd bridge`. The six choices are `camper`, `gates`, `crown`, `balloon`, `bridge` and `pier`.
 

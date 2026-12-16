@@ -2,7 +2,7 @@
 
 Open `run-park-people.command` on Mac or `run-park-people.cmd` on Windows for the balloon approach. Hold **Space**, skim the checked balloon's crown, keep straight through the red koi, then ease down toward the arch. If you miss, circle east of the balloon and approach west again.
 
-The [normal Western Isles start](isle-launch.md) has all six requests on seed 1. Open **M**, use **F** to visit each numbered pin and **C** to return to your plane. Follow the arrows and the next move shown in flight. Press **Z** to roll. For a quick approach, run `./run-stunt-park.command bridge` or substitute any start below. Windows uses `run-stunt-park.cmd`.
+The [normal Western Isles start](isle-launch.md) has all six requests on seed 1. Fly close to see the [illustrated requests](handoff-isle-near.md). The pin numbers below refer to the optional `--park-guide` chart. Press **Z** to roll. For a quick approach, run `./run-stunt-park.command bridge` or substitute any start below. Windows uses `run-stunt-park.cmd`.
 
 | Pin | Start | Flight | Paint |
 | --- | --- | --- | --- |
