@@ -1,27 +1,38 @@
 extends "res://scripts/endless/flyby_camera.gd"
-## The wide shot looks back through the arch. The deck shot cuts between the lips.
+## Arch threads and low passes share a single delayed view.
 const BRIDGE := preload("res://scripts/endless/needle.gd").BRIDGE
 const HALF_DECK := 7.5
 const END := 1.32 # Back to the hiker just as the claps start.
 const WIDE_DELAY := 0.59
-var wide := true
+enum Angle { CLOSE, WIDE, DECK, CROWD }
+const LABELS := ["Close","Wide","Deck","Crowd"]
+const PASS_DELAY := 0.68
+var angle := Angle.CLOSE
+var fading := false
 var center := Vector3.ZERO
 var exit_side := 0.0
 var cut := 0.0
 var skip := 0.0
 var placed := false
 
+func cycle() -> String:
+	angle = ((angle+1)%LABELS.size()) as Angle
+	enabled = angle!=Angle.CROWD
+	clear()
+	return LABELS[angle]
+
 func clear() -> void:
 	super.clear()
 	placed = false
+	fading = false
+	skip = 0.0
+	cut = 0.0
 
 func request(speed_z: float) -> void:
 	# A late toggle or binocular release can leave too little footage.
-	if not enabled or delayed(WIDE_DELAY if wide else DELAY)==null: return
+	if not enabled or delayed(DELAY if angle==Angle.DECK else WIDE_DELAY)==null: return
 	event = clock
-	if wide:
-		skip = 0.0
-		return
+	if angle!=Angle.DECK: return
 	# The arch scores at the midpoint. Skip the time hidden by the deck.
 	var speed := maxf(absf(speed_z),1.0)
 	cut = DELAY-minf(0.25,(HALF_DECK-2.0)/speed)
@@ -31,7 +42,7 @@ func step(dt: float, p: Vector3, velocity: Vector3, decks: Array[AABB], floor_at
 	if not enabled: return null
 	clock += dt
 	var elapsed := clock-event
-	var delay := WIDE_DELAY if wide else DELAY
+	var delay := DELAY if angle==Angle.DECK else WIDE_DELAY
 	var z := p.z-BRIDGE.z
 	var inbound := z*velocity.z<0.0 and absf(z)<absf(velocity.z)*1.3
 	if elapsed>END and not inbound:
@@ -40,20 +51,25 @@ func step(dt: float, p: Vector3, velocity: Vector3, decks: Array[AABB], floor_at
 	if clock>=next and (inbound or elapsed<=END-delay+skip+1.0/RATE):
 		if not placed:
 			var x := p.x-velocity.x*z/velocity.z
-			if wide: _wide(x,signf(velocity.z),floor_at)
+			if angle!=Angle.DECK: _wide(x,signf(velocity.z),floor_at)
 			else: _place(x,decks)
 			placed = true
-		if wide: _frame_wide(p,z)
+		if angle==Angle.CLOSE: _track(p,4.6)
+		elif angle==Angle.WIDE: _frame_wide(p,z)
 		else: _frame(p,z)
 		record()
 	if elapsed>END: return null
-	return delayed(delay if wide or elapsed<cut else delay-skip)
+	return delayed(delay if elapsed<cut else delay-skip)
 
 func _wide(crossing_x: float, direction: float, floor_at: Callable) -> void:
 	var bay := floorf((crossing_x-BRIDGE.x)/48.0)
 	center = BRIDGE+Vector3((bay+0.5)*48.0,-40.0,0)
 	exit_side = direction
 	var eye := center+Vector3(9.0,-16.0,direction*29.0)
+	if angle==Angle.CLOSE:
+		eye.x = crossing_x+12.0
+		eye.z = BRIDGE.z+direction*23.0
+		eye.y = center.y-10.0
 	eye.y = maxf(eye.y,float(floor_at.call(eye.x,eye.z))+4.0)
 	camera.global_position = eye
 
@@ -84,3 +100,44 @@ func _frame(p: Vector3, z: float) -> void:
 	var distance := camera.global_position.distance_to(target)
 	camera.look_at(target,Vector3.UP)
 	camera.fov = clampf(rad_to_deg(2.0*atan(5.4/maxf(distance,0.1))),1.0,73.0)
+
+# Keep the wings readable at either end of the pan. The actual aircraft
+# crosses the frame at the deck and remains the subject after a bounce.
+func _track(p: Vector3, height: float) -> void:
+	var to_plane := p-camera.global_position
+	if to_plane.length_squared()<0.01: return
+	camera.look_at(p,Vector3.BACK if absf(to_plane.normalized().y)>0.995 else Vector3.UP)
+	camera.fov = clampf(rad_to_deg(2.0*atan(height*0.5/to_plane.length())),1.0,85.0)
+
+func pass_by(dt: float, p: Vector3, v: Vector3, home: Vector3, hit: bool) -> Texture2D:
+	if not enabled: return null
+	clock += dt
+	var offset := p-(home+Vector3.UP*2.0)
+	var inbound := offset.dot(v)<0.0
+	var near := offset.length_squared()<18.0*18.0
+	if placed and (hit or (near and not inbound)) and clock-event>2.0 and delayed(PASS_DELAY)!=null:
+		event = clock
+	var elapsed := clock-event
+	var approach := inbound and offset.length_squared()<75.0*75.0 and v.length_squared()>100.0
+	if elapsed>END+0.34 and not approach:
+		if placed: clear()
+		return null
+	if clock>=next and (approach or elapsed<=END+0.34-PASS_DELAY+1.0/RATE):
+		if not placed:
+			var way := Vector3(v.x,0,v.z).normalized()
+			if way.is_zero_approx(): way = Vector3.FORWARD
+			var across := Vector3(way.z,0,-way.x)
+			var eye := across*14.0+way*4.0+Vector3.UP*3.3
+			if angle==Angle.WIDE: eye = across*19.0+way*12.0+Vector3.UP*7.0
+			if angle==Angle.DECK: eye = -across*10.0-way*0.7+Vector3.UP*3.6
+			camera.global_position = home+eye
+			placed = true
+		if angle==Angle.WIDE:
+			var blend := 1.0-smoothstep(4.0,22.0,offset.length())
+			_track(p.lerp(home+Vector3.UP*1.5,0.42*blend),8.5)
+		else:
+			_track(p,4.0 if angle==Angle.CLOSE else 5.5)
+		record()
+	if elapsed>END+0.34: return null
+	fading = elapsed>END
+	return delayed(PASS_DELAY)

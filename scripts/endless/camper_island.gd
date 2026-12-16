@@ -3,8 +3,7 @@ extends Node3D
 const Lake = preload("res://scripts/endless/world/wilderness/hidden_lake.gd")
 const Camper = preload("res://scripts/endless/island_camper.gd")
 const SPOTS := [Vector2(0,9),Vector2(5,4),Vector2(-5,-4)]
-enum Contact { MISS, BODY, WING }
-const PROBES := [Vector3(0,0,-0.55),Vector3(0,0,0.3),Vector3(0.2,-0.41,-0.28),Vector3(-0.2,-0.41,-0.28)]
+const Contact = preload("res://scripts/endless/spectator_contact.gd")
 var game
 var center: Vector2
 var people: Array[Camper] = []
@@ -32,7 +31,7 @@ func setup(host: Node3D) -> void:
 		whoosh.stream = preload("res://assets/audio/foley/pass-whoosh-2.wav")
 		whoosh.bus = Camper.FlightSound.SFX
 		add_child(whoosh)
-	var pop := _boing()
+	var pop := Contact.boing()
 	for i in SPOTS.size():
 		var who := Camper.new()
 		add_child(who)
@@ -139,10 +138,10 @@ func step(dt: float, events: Dictionary) -> void:
 	var fast: bool = game.hand_landing.flying() and velocity.length_squared()>=16.0*16.0
 	for who in people:
 		who.show()
-		var contact := Contact.MISS
+		var contact := Contact.Hit.MISS
 		if not who.reacting() and velocity.length_squared()>2.25:
-			contact = _touch(who.position,now)
-		if contact != Contact.MISS:
+			contact = Contact.touch(who.position,previous,now)
+		if contact != Contact.Hit.MISS:
 			_impact(who,contact,velocity,now)
 		elif fast and who.flinch<=0.0 and (who.watching() or who.state==Camper.State.SCAMPER):
 			_pass_by(who,now.origin,velocity)
@@ -179,9 +178,9 @@ func _pass_by(who: Camper, end: Vector3, velocity: Vector3) -> void:
 
 # Keep taxiing on the ground. In flight the nose or gear catches a spring,
 # while an outer wing brushes the camper in the direction of the pass.
-func _impact(who: Camper, contact: Contact, velocity: Vector3, now: Transform3D) -> void:
+func _impact(who: Camper, contact: Contact.Hit, velocity: Vector3, now: Transform3D) -> void:
 	if game.hand_landing.flying(): flyby.request(false,who.position)
-	var wing := contact == Contact.WING
+	var wing := contact == Contact.Hit.WING
 	var side := 1.0 if (who.position-now.origin).dot(now.basis.x)>0.0 else -1.0
 	var speed := velocity.length()
 	if wing and speed>1.16*game.plane.cruise():
@@ -189,31 +188,7 @@ func _impact(who: Camper, contact: Contact, velocity: Vector3, now: Transform3D)
 	else:
 		who.bonk(wing,side)
 	focus = who.number
-	var strength := clampf(speed/36.0,0.24,1.1)
-	if game.hand_landing.flying():
-		var lift := (3.5 if wing else 19.0)*strength
-		var yaw := -side*(0.014 if wing else 0.031)*strength
-		game.plane.knock(0.99 if wing else 0.96,Vector3.UP*lift,yaw)
-	var kick := strength*(0.42 if wing else 1.0)
-	game.feel_hit(0.016*kick,3.5*kick)
-	game.rumble.knock(Vector3(0.40*kick,0.58*kick,0.14))
-
-# Sweep the spinner, wheels and both wings between actual figure poses, so
-# a fast pass counts even when neither frame ends inside the camper.
-func _touch(feet: Vector3, now: Transform3D) -> Contact:
-	if feet.distance_squared_to(now.origin)>pow(8.0+previous.origin.distance_to(now.origin),2): return Contact.MISS
-	for probe in PROBES:
-		if _swept(feet,probe,now): return Contact.BODY
-	for y in [-0.1,0.31]:
-		for i in range(-4,5):
-			if _swept(feet,Vector3(0.175*i,y,0),now):
-				return Contact.BODY if absi(i)<=1 else Contact.WING
-	return Contact.MISS
-
-func _swept(feet: Vector3, probe: Vector3, now: Transform3D) -> bool:
-	var pair := Geometry3D.get_closest_points_between_segments(previous*probe,now*probe,
-			feet+Vector3.UP*0.32,feet+Vector3.UP*2.23)
-	return pair[0].distance_squared_to(pair[1])<0.42*0.42
+	Contact.bounce(game,speed,wing,side)
 
 func _celebrating() -> bool:
 	for camper in people:
@@ -264,19 +239,3 @@ func _show(dt: float) -> void:
 			var angle := lerp_angle(portrait.bearing+0.22,atan2(out.x,out.z)+0.78,blend)
 			portrait.lens.position = target+Vector3(0,0.7+blend*2.1,6.15).rotated(Vector3.UP,angle)
 			portrait.lens.look_at(target)
-
-# A short pitched spring with a soft attack, shared between all three campers.
-func _boing() -> AudioStreamWAV:
-	var clip := AudioStreamWAV.new()
-	clip.format = AudioStreamWAV.FORMAT_16_BITS
-	clip.mix_rate = 22050
-	var data := PackedByteArray()
-	data.resize(22050)
-	var phase := 0.0
-	for i in 11025:
-		var t := float(i)/22050.0
-		phase += TAU*(245+200*exp(-t*11)*cos(39*t)+t*280)/22050.0
-		var envelope := smoothstep(0.0,0.009,t)*exp(-t*9.5)*(1.0-smoothstep(0.39,0.5,t))
-		data.encode_s16(i*2,roundi(18000*envelope*(sin(phase)+0.18*sin(phase*2))))
-	clip.data = data
-	return clip

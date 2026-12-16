@@ -215,3 +215,20 @@ func _clap_arm(arm: Node3D, elbow: Node3D, wrist: Node3D, side: float, weight: f
 	arm.quaternion = arm.quaternion.slerp(upper,weight)
 	elbow.quaternion = elbow.quaternion.slerp(upper.inverse()*lower,weight)
 	wrist.quaternion = wrist.quaternion.slerp(lower.inverse()*palm,weight)
+
+func spring_pose(age: float, wing: bool, spin: float, facing: float, model_scale: float) -> void:
+	var arms := 1.0-smoothstep(0.53,0.97,age)
+	var hop := sin(PI*clampf((age-0.16)/0.42,0.0,1.0))
+	var squash := 0.67*smoothstep(0.0,0.055,age)*(1.0-smoothstep(0.115,0.23,age))
+	squash += -0.22*_pulse(age,0.24,0.12)+0.18*_pulse(age,0.60,0.10)-0.06*_pulse(age,0.74,0.10)
+	if wing: squash *= 0.26
+	pose_actor(0,0)
+	visitor.scale = Vector3(1+0.6*squash,1-squash,1+0.6*squash)*model_scale
+	visitor.position.y = hop*(0.18 if wing else 0.57)
+	visitor.rotation.y = facing
+	if wing:
+		visitor.rotation.y += spin*TAU*2.0*(1.0-pow(1.0-minf(age/0.83,1.0),2))
+		visitor.torso.rotation.z += spin*0.24*arms
+	visitor.shoulder.rotation.z += (1.40 if wing else 2.26)*arms
+	visitor.free_arm.rotation.z -= (1.40 if wing else 2.26)*arms
+	visitor.head.rotation.z += sin(age*22.0)*0.36*arms

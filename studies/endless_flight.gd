@@ -2311,8 +2311,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
 				if crossing != null and crossing.island != null:
 					crossing.island.restart(event.keycode-KEY_1)
-				elif crossing != null and crossing.spectator != null and event.keycode <= KEY_3:
-					crossing.spectator.restart(event.keycode-KEY_1)
+				elif crossing != null and crossing.spectator != null and event.keycode != KEY_4:
+					crossing.spectator.restart(3 if event.keycode==KEY_5 else event.keycode-KEY_1)
 			KEY_F: _land_key()
 			KEY_F1: _hud.visible = not _hud.visible
 			KEY_F2: _next_scale()
