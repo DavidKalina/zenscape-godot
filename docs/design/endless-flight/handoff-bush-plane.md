@@ -43,3 +43,12 @@ switch directions, then release brake and
 center steering with throttle held. A sustained slide gives up to 4 m/s on
 exit. Pull back to lift. The body and gear spring around the driven path.
 The camera follows the underlying plane. Tall grass can hide the wheels.
+
+## Glide loops
+
+About a second after the Grass Bowls launch, release throttle and hold S or
+full stick back until level. Lower-speed loops turn tighter. Entry needs
+18 m/s at the pitch limit and ceiling room. Dive first if slow.
+Headless input runs completed a full loop off the ridge and from cruise,
+both still gliding on the original heading. Import and 400-frame smoke passed.
+No known broken tests.

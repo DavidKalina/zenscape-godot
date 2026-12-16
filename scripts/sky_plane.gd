@@ -259,6 +259,11 @@ const IMMEL_TIME := 0.7
 var _immel_t := 0.0
 var _immel_dir := 1.0
 const LOOP_GATE := 0.8
+## Unpowered loops use airspeed, independent of the engine's boost preset.
+## Allow a pull from a wheel jump with enough speed left to clear the top.
+const GLIDE_LOOP_GATE := 18.0
+const GLIDE_LOOP_STALL := SLOW+1.0
+var _glide_loop := false
 const LOOP_STEER := 0.6
 const LOOP_LET_GO := 0.3
 ## Let go past the vertical, it pulls itself through at this share of the
@@ -664,17 +669,20 @@ func step(delta: float, input: Dictionary, ground: Callable, air := Callable()) 
 		nose_top = minf(nose_top,_thin_nose)
 	else: _thin_nose = PITCH_LIMIT.y
 	# Held back at the top fast enough, with the whole limit to fly in: over.
-	if loops_on and loop_mode == LOOP_NONE and steer > LOOP_STEER and pitch >= nose_top-0.02 \
-			and nose_top >= PITCH_LIMIT.y-0.01 and speed >= LOOP_GATE*boost_speed() \
+	var glide := bool(input.get("glide",false))
+	var entry_speed := GLIDE_LOOP_GATE if glide else LOOP_GATE*boost_speed()
+	if (loops_on or glide) and loop_mode == LOOP_NONE and steer > LOOP_STEER and pitch >= nose_top-0.02 \
+			and nose_top >= PITCH_LIMIT.y-0.01 and speed >= entry_speed \
 			and not approach and deep <= 0.0 and position.y+LOOP_ROOM*speed <= minf(ceiling_y,tops):
 		loop_mode = LOOP_OVER
 		loop_heading = heading
 		loop_entry_speed = speed
+		# Restarting the engine mid-loop must not raise the stall speed.
+		_glide_loop = glide
 	if loop_mode == LOOP_NONE: pitch = clampf(pitch,PITCH_LIMIT.x,nose_top)
 	_loop_pitch = pitch
 	# Speed: the engine pulls it to the throttle's speed; the climb and the
 	# dive swing it either side.
-	var glide := bool(input.get("glide",false))
 	var jump_speed := speed
 	var target := cruise()+boost*(boost_speed()-cruise())-brake*(cruise()-brake_speed())
 	if power < 1.0: target = lerpf(CRUISE_SPEED*DEAD_GLIDE*speed_scale,target,power)
@@ -898,7 +906,7 @@ func _loop_step(delta: float, steer: float) -> void:
 			loop_mode = LOOP_NONE
 			immelmanns_flown += 1
 		return
-	var stalled := speed < LOOP_STALL*boost_speed()
+	var stalled := speed < (GLIDE_LOOP_STALL if _glide_loop else LOOP_STALL*boost_speed())
 	if loop_mode == LOOP_FALL:
 		pitch -= LOOP_FALL_RATE*delta
 		if pitch <= LOOP_FALL_TO or (not stalled and pitch <= PITCH_LIMIT.y): _end_loop()
@@ -907,6 +915,10 @@ func _loop_step(delta: float, steer: float) -> void:
 		loop_mode = LOOP_FALL
 		return
 	var rate := maxf(_pitch_rate,0.3)
+	# Tighten a slow gliding loop so the stick stays effective as
+	# the wings unload over the top. Keep fast loops broad.
+	if _glide_loop:
+		rate *= 1.0+0.4*(1.0-smoothstep(18.0,32.0,loop_entry_speed))
 	if steer <= LOOP_LET_GO:
 		if pitch < PI*0.5:
 			loop_mode = LOOP_FALL
