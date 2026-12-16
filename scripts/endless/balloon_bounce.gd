@@ -78,6 +78,22 @@ static func push_off(plane: RefCounted, t: Dictionary, ground: Callable) -> Dict
 	_fly_along(plane,out,bump)
 	return {"into":-into,"before":before,"after":float(plane.speed),"out":out,"push":push,"clear":clear}
 
+## The floating course's spring crown. Keep the incoming bearing so a
+## glancing touch still sends the pilot on towards the windsock. The deeper
+## the hit, the stronger the upward kick needed to ride over the shoulder.
+static func spring_up(plane: RefCounted, t: Dictionary) -> Dictionary:
+	var path: Vector3 = plane.path_now()
+	var n: Vector3 = t.normal
+	var into := -path.dot(n)
+	if into < 0.02: return {}
+	var before := float(plane.speed)
+	var out := Vector3(path.x,0,path.z).normalized()
+	out = (out+Vector3.UP*maxf(9.0/maxf(before,25.0),path.y)).normalized()
+	plane.speed = maxf(SkySide.SLOW,before*(1.0-0.14*into))
+	var kick := 14.0+22.0*(1.0-n.y)
+	_fly_along(plane,out,Vector3.UP*kick)
+	return {"into":into,"before":before,"after":float(plane.speed),"out":out}
+
 ## The push's way off a cloth whose normal is `n`: under the balloon, turned
 ## sideways.
 static func push_way(plane: RefCounted, n: Vector3) -> Vector3:

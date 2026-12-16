@@ -32,6 +32,10 @@ static func _stack(rock: Rock, at: Vector2, radius: float, height: float, tilt: 
 		var lean := Vector2(tilt*h/height,0)-p*0.19
 		rock._column(at+p,-10,h,radius*rock.rng.randf_range(0.26,0.44),lean)
 
+# Mid-section of the vault in metres above the sea, before rock noise.
+static func soffit(x: float) -> float:
+	return 42.0-0.12*x-0.015*x*x-0.000017*pow(x,4)
+
 static func _span(rock: Rock, ravine: bool, width: float, height: float) -> void:
 	const ROW := 7
 	var base := PackedVector3Array()
@@ -40,7 +44,7 @@ static func _span(rock: Rock, ravine: bool, width: float, height: float) -> void
 		var x := (i-20)*2.5
 		var spine := sin(0.075*x)*3.6
 		var half_depth := 10.0+absf(x)*0.11+rock.rng.randf_range(-1.4,1.4)
-		var rise := 42.0-0.12*x-0.015*x*x-0.000017*pow(x,4)
+		var rise := soffit(x)
 		var ridge := 56.0-0.245*x+3.0*sin(x*0.15)
 		if ravine: ridge += 12.0*smoothstep(0,38,-x)
 		for j in ROW:

@@ -627,6 +627,49 @@ func _ranges(b: Balloon) -> void:
 	b.far.visibility_range_begin = end
 	b.far.visibility_range_begin_margin = NEAR_MARGIN
 
+## A fixed festival balloon uses the same rig and spring as the drifting
+## fleet, but is kept out of the pool so a sighting can never move it.
+func anchored(at: Vector3, size: float, cloth: int, pattern: int) -> Balloon:
+	var b := Balloon.new()
+	b.root = balloons[0].root.duplicate()
+	add_child(b.root)
+	b.envelope = b.root.get_node("Envelope")
+	b.gondola = b.root.get_node("Gondola")
+	b.flame = b.gondola.get_node("Flame")
+	b.far = b.root.get_node("Far")
+	b.roar = b.root.get_child(balloons[0].roar.get_index())
+	b.at = at
+	b.scale = size
+	b.k = size/SIZE
+	for g: GeometryInstance3D in [b.envelope,b.far]:
+		for i in 3:
+			g.set_instance_shader_parameter([&"tone_a",&"tone_b",&"tone_c"][i],FESTIVAL[cloth][i])
+		g.set_instance_shader_parameter(&"pattern",float(pattern))
+		g.set_instance_shader_parameter(&"wear",0.24)
+	b.root.position = at
+	b.root.scale = Vector3.ONE*size
+	b.root.show()
+	b.burn_in = 1.0+cloth
+	_ranges(b)
+	return b
+
+## Returns true just on the strike, including when the pilot brushes an
+## ordinary side of the envelope. A crown strike on the run springs upward.
+func step_anchored(b: Balloon, game: Node, dt: float, crown: bool) -> bool:
+	var to: Vector3 = game.plane.position-b.at
+	var d := to.length()
+	var before := bounces
+	if d < 80.0:
+		if b.armed: _bounce(b,game,game.plane,crown)
+		if before != bounces: b.armed = false
+		_wash(b,dt,game,game.plane,to,d)
+	else: b.armed = true
+	if not b.still: _swing(b,dt)
+	if d < 800.0:
+		_burner(b,dt,d*d)
+		_glow(b,dt)
+	return before != bounces
+
 ## A bench (scratch drivers): `n` of the pool fanned out ahead of `eye` along
 ## `ahead`, 90 to 90+`span` m off, mixed heights, all live.
 func bench(game: Node, eye: Vector3, ahead: Vector3, n: int, span := 1210.0) -> void:
@@ -1382,12 +1425,16 @@ func _wash(b: Balloon, delta: float, game: Node, plane: RefCounted, to: Vector3,
 ## The plane touching `b`'s envelope bounces off it (balloon_bounce.gd), never
 ## left inside; the balloon dents there, jolts away from it, rocks and swings,
 ## and an odd one lets its find out. A touch scores no graze.
-func _bounce(b: Balloon, game: Node, plane: RefCounted) -> void:
+func _bounce(b: Balloon, game: Node, plane: RefCounted, crown := false) -> void:
 	if not bool(game.hand_landing.flying()): return
 	var t := BalloonBounce.touch(b.at+b.jolt,b.scale,R,LOW_BALL,plane.position)
 	if t.is_empty(): return
 	b.through = true
-	var res := BalloonBounce.push_off(plane,t,func(q: Vector3) -> float: return _solid_under(game,q))
+	var res: Dictionary
+	if crown and t.normal.y > 0.2:
+		res = BalloonBounce.spring_up(plane,t)
+	else:
+		res = BalloonBounce.push_off(plane,t,func(q: Vector3) -> float: return _solid_under(game,q))
 	if res.is_empty(): return
 	bounces += 1
 	var n: Vector3 = t.normal
