@@ -128,4 +128,4 @@ func step(game: Node,dt: float) -> void:
 	if keeper.visible or keeper.busy():
 		keeper.greeting = game.hand_landing.flying() and keeper.home.distance_to(p) < Person.GREET_RANGE
 		keeper.pose(dt,game.camera.global_position,p,game.plane.rolling)
-	for v in _guests: v.watch(p-AT,dt)
+	for v in _guests: v.watch(p-AT,dt,keeper.excitement)

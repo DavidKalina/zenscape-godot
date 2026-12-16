@@ -5,7 +5,7 @@ extends Control
 ##
 ## The map shows named places, the Peak, the start and the plane's heading.
 ## When the plane is outside the view, an arrow on the frame points to it.
-## With --park-guide, F or RB cycles spectator requests.
+## In the Western Isles, F or RB cycles spectator flags. Tab or X shows landmarks.
 ##
 ## An overlay, as the logbook (logbook_book.gd): open, it is `game.overlay`
 ## (the main scene's keys go quiet) and the tree is held; this runs through
@@ -84,8 +84,14 @@ const MARK_RIM := Color("efe8d4")
 const FOOT := [["Arrows","LS","pan"],["Q E","LT RT","zoom"],["C","Y","plane"],["M","B","close"]]
 
 const Invitations = preload("res://scripts/endless/ui/isle_invitations.gd")
-const PARK_FOOT := [["F","RB","next request"]] + FOOT
-var _guide := false
+const REQUEST_FOOT := [["F","RB","requests"]] + FOOT
+const GUIDE_FOOT := [["R F","LB RB","flags"],["N","A","nearest open"],["Tab","X","hide flags"]] + FOOT
+var _can_guide := false
+var _guide := true
+var _in_order := false
+var _hover := -1
+var _press_at := Vector2.INF
+var _mouse_before := Input.MOUSE_MODE_VISIBLE
 var _request := -1
 var _prints := {}
 
@@ -136,6 +142,7 @@ func _init(host: Node = null) -> void:
 	game = host
 	name = "MapPage"
 	old_marks = "--map-marks=old" in LaunchArgs.user_args()
+	_in_order = "--park-guide" in LaunchArgs.user_args()
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -177,6 +184,11 @@ func open_map() -> void:
 	centre = _clamp(plane_at())
 	_age = 0.0
 	_drag = false
+	_hover = -1
+	_press_at = Vector2.INF
+	if _can_guide:
+		_mouse_before = Input.mouse_mode
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	visible = true
 	set_process(true)
 	set_process_input(true)
@@ -188,6 +200,7 @@ func open_map() -> void:
 func close_map() -> void:
 	if not is_open(): return
 	game.overlay = null
+	if _can_guide: Input.mouse_mode = _mouse_before
 	visible = false
 	set_process(false)
 	set_process_input(false)
@@ -236,8 +249,8 @@ func _field_box() -> Rect2:
 
 func _build() -> void:
 	_chart()
-	_guide = _park and game.get("park_people") != null and "--park-guide" in LaunchArgs.user_args()
-	_request = -1
+	_can_guide = _park and game.get("park_people") != null
+	_guide = _can_guide and _guide
 	if _guide: _prints = Invitations.collected()
 	# Old engravings cover an early open during the first survey pass.
 	# Nahanni's fine river and wood detail stays available at full zoom.
@@ -395,7 +408,6 @@ func _frame() -> Rect2:
 	var k := Kit.scale_of(size)
 	var s := Rect2(((size-SHEET.size*k)*0.5).round(),SHEET.size*k)
 	s.position.y = roundf(SHEET.position.y*k)
-	if _guide: s.size.x -= Invitations.WIDTH*k
 	return Rect2(s.position+FRAME_IN.position*k,s.size-(FRAME_IN.position+FRAME_IN.size)*k)
 
 func _sheet() -> Rect2:
@@ -406,14 +418,23 @@ func _sheet() -> Rect2:
 
 func _layout() -> void:
 	var f := _frame()
+	# The island chart fits by height. Preserve the same patch of sea
+	# when the player resizes the map while reading a letter.
+	var ratio := f.size.y / maxf(_view.size.y,1.0)
 	_view.position = f.position
 	_view.size = f.size
+	if is_open() and _can_guide and ratio > 0:
+		zoom *= ratio
+		_zoom_to *= ratio
+		centre = _clamp(centre)
+		_hover = -1
 	queue_redraw()
 	_view.queue_redraw()
 
-## The zoom at which the whole box fits the frame's height.
+## Fit the whole chart.
 func _fit() -> float:
-	return maxf(_frame().size.y,1.0)/box().size.y
+	var scale_by := _frame().size.maxf(1.0)/box().size
+	return minf(scale_by.x,scale_by.y)
 
 ## The part of the view the plane's marker stays inside (the view's px).
 func _inner() -> Rect2:
@@ -447,6 +468,7 @@ func look_at(p: Vector2) -> void:
 func zoom_by(by: float, about := Vector2.INF) -> void:
 	var fit := _fit()
 	var most := fit*ZOOM_MOST
+	if _isles: most = Kit.scale_of(size)*0.40
 	# The survey's closest: a picture's pixel SURVEY_TEXEL_PX screen px across.
 	if survey: most = maxf(most,SURVEY_TEXEL_PX*(float(_tex.get_width()) if _tex != null else SURVEY_PX)/Survey.BOX.size.x)
 	var to := clampf(_zoom_to*by,fit*ZOOM_LEAST,most)
@@ -468,7 +490,10 @@ func _process(delta: float) -> void:
 		centre = _clamp(centre+pan*PAN*delta*_view.size.y/zoom)
 		moved = true
 	var z := Input.get_action_strength(&"zoom_in")-Input.get_action_strength(&"zoom_out")
-	if absf(z) > 0.05: zoom_by(pow(2.0,z*ZOOM_RATE*delta))
+	if absf(z) > 0.05:
+		if _guide and _request >= 0 and z > 0 and is_equal_approx(_zoom_to,_fit()):
+			_select_request(_request,true)
+		else: zoom_by(pow(2.0,z*ZOOM_RATE*delta))
 	if absf(zoom-_zoom_to) > _zoom_to*0.001:
 		zoom = lerpf(zoom,_zoom_to,1.0-exp(-delta*14.0))
 		centre = _clamp(centre)
@@ -477,24 +502,78 @@ func _process(delta: float) -> void:
 		zoom = _zoom_to
 		centre = _clamp(centre)
 		moved = true
+	if moved: _hover = -1
 	if moved or _age < 0.4: _view.queue_redraw()
 	if _age < 0.4: queue_redraw()
+
+## Keep the whole chain in sight while choosing. When already zoomed,
+## follow each new flight and fit its approach and exit in the same view.
+func _browse(step: int) -> void:
+	if not _guide:
+		_guide = true
+		_prints = Invitations.collected()
+		step = 0
+	if _request < 0 and step > 0 and not _in_order: step = 0
+	if step == 0: _select_request(Invitations.nearest(plane_at(),_prints))
+	else:
+		var current := 0 if _request < 0 and step < 0 else _request
+		_select_request(posmod(current+step,Invitations.ITEMS.size()))
+
+func _select_request(i: int, inspect := false) -> void:
+	_request = i
+	_hover = -1
+	if inspect or _zoom_to > _fit()*1.01:
+		var bounds := Rect2(Invitations.ITEMS[i].at,Vector2.ZERO)
+		for p: Vector2 in Invitations.course(i): bounds = bounds.expand(p)
+		var scale_by := _view.size/(bounds.size+Vector2.ONE*700)
+		var desired := Kit.scale_of(size)*0.28 if inspect else _zoom_to
+		zoom = maxf(_fit(),minf(desired,minf(scale_by.x,scale_by.y)))
+		_zoom_to = zoom
+		look_at(bounds.get_center())
+	_view.queue_redraw()
+	queue_redraw()
+
+func _flag_at(at: Vector2) -> int:
+	if not _guide or not Rect2(Vector2.ZERO,_view.size).has_point(at): return -1
+	var k := Kit.scale_of(size)
+	var flags := _flag_layout(k)
+	for i: int in flags:
+		if flags[i].has_point(at): return i
+	return -1
 
 func _input(event: InputEvent) -> void:
 	if not is_open(): return
 	var view := get_viewport()
 	if event is InputEventMouseMotion:
+		var motion := event as InputEventMouseMotion
+		var at := motion.position-_view.global_position
 		if _drag and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
-			centre = _clamp(centre-(event as InputEventMouseMotion).relative/zoom)
-			_view.queue_redraw()
+			if at.distance_to(_press_at) > 5*Kit.scale_of(size): _press_at = Vector2.INF
+			if not _press_at.is_finite():
+				centre = _clamp(centre-motion.relative/zoom)
+				_view.queue_redraw()
+		elif _guide:
+			var hit := _flag_at(at)
+			if hit != _hover:
+				_hover = hit
+				_view.queue_redraw()
 		view.set_input_as_handled()
 		return
 	if event is InputEventMouseButton:
 		var b := event as InputEventMouseButton
 		var at := b.position-_view.global_position
-		if b.button_index == MOUSE_BUTTON_LEFT: _drag = b.pressed
-		elif b.pressed and b.button_index == MOUSE_BUTTON_WHEEL_UP: zoom_by(ZOOM_STEP,at)
-		elif b.pressed and b.button_index == MOUSE_BUTTON_WHEEL_DOWN: zoom_by(1.0/ZOOM_STEP,at)
+		if b.button_index == MOUSE_BUTTON_LEFT:
+			if b.pressed:
+				_press_at = at
+				_hover = -1
+			elif _guide and _drag and at.distance_to(_press_at) <= 5*Kit.scale_of(size):
+				var hit := _flag_at(at)
+				if hit >= 0: _select_request(hit,hit == _request)
+				elif Rect2(Vector2.ZERO,_view.size).has_point(at): _request = -1
+			_drag = b.pressed
+		elif b.pressed and b.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+			zoom_by(ZOOM_STEP if b.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0/ZOOM_STEP,at)
+			_hover = -1
 		_view.queue_redraw()
 		view.set_input_as_handled()
 		return
@@ -509,13 +588,22 @@ func _input(event: InputEvent) -> void:
 	var joy := event as InputEventJoypadButton
 	var pad := joy.button_index if joy != null and joy.pressed else JOY_BUTTON_INVALID
 	if (code in [KEY_M,KEY_ESCAPE] and fresh) or event.is_action_pressed(&"ui_cancel") or pad == JOY_BUTTON_BACK: close_map()
-	elif _guide and ((code == KEY_F and fresh) or pad == JOY_BUTTON_RIGHT_SHOULDER):
-		_request = (_request+1)%Invitations.ITEMS.size()
-		zoom = _fit()*3.0
+	elif _can_guide and ((code == KEY_F and fresh) or pad == JOY_BUTTON_RIGHT_SHOULDER):
+		_browse(1)
+	elif _guide and ((code == KEY_R and fresh) or pad == JOY_BUTTON_LEFT_SHOULDER):
+		_browse(-1)
+	elif _guide and ((code == KEY_N and fresh) or pad == JOY_BUTTON_A):
+		_browse(0)
+	elif _guide and ((code == KEY_TAB and fresh) or pad == JOY_BUTTON_X):
+		_guide = false
+		_request = -1
+		_layout()
+		zoom = _fit()
 		_zoom_to = zoom
-		look_at(Invitations.ITEMS[_request].at)
-		queue_redraw()
-	elif code in [KEY_E,KEY_EQUAL,KEY_PLUS,KEY_KP_ADD]: zoom_by(ZOOM_STEP)
+		look_at(plane_at())
+	elif code in [KEY_E,KEY_EQUAL,KEY_PLUS,KEY_KP_ADD]:
+		if _guide and _request >= 0 and is_equal_approx(_zoom_to,_fit()): _select_request(_request,true)
+		else: zoom_by(ZOOM_STEP)
 	elif code in [KEY_Q,KEY_MINUS,KEY_KP_SUBTRACT]: zoom_by(1.0/ZOOM_STEP)
 	elif (code == KEY_C and fresh) or pad == JOY_BUTTON_Y: look_at(plane_at())
 	# The survey's cursor: a pin at it, the nearest pin away, the open ground.
@@ -536,19 +624,22 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO,size),Color(Kit.NIGHT,WASH_A*clampf(_age/WASH_T,0.0,1.0)))
 	var r := _sheet()
 	Kit.slip(self,r,k,a)
-	Kit.head(self,r,r.position.y+8.0*k,k,"Map",30.0,0.0,Kit.VALUE_PAD+150.0,a)
+	Kit.head(self,r,r.position.y+8.0*k,k,"Spectator mail" if _guide else "Map",30.0,0.0,Kit.VALUE_PAD+(310.0 if _guide else 150.0),a)
+	if _guide:
+		Kit.Notes.icon(self,"Photo",Vector2(r.end.x-319*k,r.position.y+22*k),29*k,a)
+		Kit.text(self,Kit.NUM,"%d / %d photos" % [_prints.size(),Invitations.ITEMS.size()],Vector2(r.end.x-296*k,r.position.y+23*k),15,k,0,Kit.TEAL,0,a)
 	Kit.text(self,Kit.MED,_title.to_upper(),Vector2(r.end.x-Kit.VALUE_PAD*k-10.0*k,r.position.y+23.0*k),10.5,k,0.2,Kit.DIM,1.0,a)
 	# The frame: a fine double rule round the map, as a printed sheet's.
 	var f := _frame()
 	draw_rect(f.grow(4.0*k),Color(Kit.INK,0.55*a),false,maxf(roundf(1.0*k),1.0))
 	draw_rect(f.grow(1.0*k),Color(Kit.INK,0.25*a),false,1.0)
 	if Kit.look() == Kit.ILLUSTRATED:
-		Book.tape(self,Vector2(f.position.x+125*k,r.position.y),k*0.85,-0.12,a)
-		if not _guide:
-			Book.tape(self,Vector2(f.end.x-146*k,r.end.y+k),k*0.9,-0.08,a)
+		Book.tape(self,Vector2(f.position.x+(212 if _guide else 125)*k,r.position.y),k*0.85,-0.12,a)
+		Book.tape(self,Vector2(f.end.x-146*k,r.end.y+k),k*0.9,-0.08,a)
 	_view.modulate.a = a
-	if _guide: Invitations.guide(self,Vector2(f.end.x+24*k,f.position.y),plane_at(),k,a,_request,_prints)
-	Kit.prompts(self,Kit.pick(SURVEY_FOOT if survey else (PARK_FOOT if _guide else FOOT)),size-Vector2(28.0,50.0)*k,k,true,false,a)
+	var keys := SURVEY_FOOT if survey else FOOT
+	if _can_guide: keys = GUIDE_FOOT if _guide else REQUEST_FOOT
+	Kit.prompts(self,Kit.pick(keys),size-Vector2(28.0,50.0)*k,k,true,false,a)
 
 func _draw_sheet() -> void:
 	var v := _view
@@ -556,23 +647,17 @@ func _draw_sheet() -> void:
 	var b := box()
 	var tl := to_screen(b.position)
 	var br := to_screen(b.end)
-	_wash.paint(v,Rect2(tl,br-tl),b.size.x,_sample.image,_sample.texture,_tex,survey,k)
+	_wash.paint(v,Rect2(tl,br-tl),b.size.x,_sample.image,_sample.texture,_tex,survey,k,_isles)
 	if survey and show_open and _open_tex != null: v.draw_texture_rect(_open_tex,Rect2(tl,br-tl),false)
 	_draw_grid(v,k)
 	if _land:
 		for p: Dictionary in _places:
 			if p.has("line"): _draw_line(v,p.line,k)
 	if _guide:
-		for invite: Dictionary in Invitations.ITEMS:
-			if not invite.has("from"): continue
-			var start := to_screen(invite.from)
-			var end := to_screen(invite.to)
-			var d := start.direction_to(end)
-			v.draw_line(start,end,Kit.INK,4*k,true)
-			v.draw_line(start,end,Kit.GOLD,2*k,true)
-			v.draw_colored_polygon(PackedVector2Array([end+d*5*k,end+(-d+d.orthogonal())*5*k,end+(-d-d.orthogonal())*5*k]),Kit.GOLD)
-	_draw_start(v,to_screen(_start()),k)
-	_draw_places(v,k)
+		_draw_requests(v,k)
+	else:
+		_draw_start(v,to_screen(_start()),k)
+		_draw_places(v,k)
 	if survey: _draw_pins(v,k)
 	_draw_furniture(v,k)
 	_draw_plane(v,k)
@@ -672,6 +757,113 @@ func _place_mark(p: Dictionary,k: float) -> Vector2:
 		if offset.length()<gap: return other+offset.normalized()*gap
 	return at
 
+## Lay out the flags in view pixels, independent of selection. The same
+## rectangles drive hit testing, so a flag stays put when its note opens.
+func _flag_layout(k: float) -> Dictionary[int, Rect2]:
+	var flags: Dictionary[int, Rect2] = {}
+	var bounds := Rect2(Vector2.ZERO,_view.size)
+	var taken: Array[Rect2] = [_mark_rect(to_screen(plane_at()),PLANE_D,k),
+		Rect2(_view.size.x-76*k,0,76*k,86*k)]
+	# Reserve both ends of every flight before planting the first pole.
+	# Otherwise the Lamplighter's flag can swallow the Fishmonger's arrow.
+	for item: Dictionary in Invitations.ITEMS:
+		taken.append(_mark_rect(to_screen(item.at),11,k))
+		if item.has("to"):
+			taken.append(_mark_rect(to_screen(item.to),18,k))
+			taken.append(_mark_rect(to_screen(item.from),10,k))
+	for i in Invitations.ITEMS.size():
+		var pin := to_screen(Invitations.ITEMS[i].at)
+		if not bounds.has_point(pin): continue
+		var side := -1.0 if pin.x < _view.size.x*0.5 else 1.0
+		var best := INF
+		for offset: Vector2 in [Vector2(32,-30),Vector2(-32,-30),Vector2(44,-10),Vector2(-44,-10),
+				Vector2(36,23),Vector2(-36,23),Vector2(58,-30),Vector2(-58,-30),
+				Vector2(35,-50),Vector2(-35,-50),Vector2(34,46),Vector2(-34,46)]:
+			var head := pin+Vector2(offset.x*side,offset.y)*k
+			var cell := Rect2(head-Vector2(25,17)*k,Vector2(50,34)*k)
+			if not bounds.encloses(cell): continue
+			var overlap := 0.0
+			for t in taken: overlap += cell.intersection(t).get_area()
+			if overlap < best:
+				flags[i] = cell
+				best = overlap
+			if best == 0: break
+		if flags.has(i): taken.append(flags[i])
+	return flags
+
+## Place mail over the water to either side. Avoid hiding a flag, the flight,
+## the compass or the pilot even when the paper has been zoomed and dragged.
+func _letter_rect(flags: Dictionary[int, Rect2], path: PackedVector2Array, k: float) -> Rect2:
+	var flag := flags[_request].get_center()
+	var dims := Invitations.NOTE*k
+	var best := INF
+	var choice := Rect2()
+	var far := _view.size.x-dims.x-38*k
+	var left := 38*k
+	var sides := [left,far] if flag.x < _view.size.x*0.5 else [far,left]
+	var avoid: Array[Rect2] = [_mark_rect(to_screen(plane_at()),PLANE_D,k)]
+	for p in path: avoid.append(_mark_rect(p,28,k))
+	for x: float in sides:
+		for row in 7:
+			var y := lerpf(94*k,_view.size.y-dims.y-61*k,row/6.0)
+			var rect := Rect2(Vector2(x,y),dims)
+			var edge := rect.grow(14*k)
+			var cost := flag.distance_to(rect.get_center())/k
+			if rect.has_point(flag): cost += 10000
+			for other: Rect2 in flags.values():
+				if other.intersects(edge): cost += 2000
+			for t in avoid:
+				if t.intersects(edge): cost += 10000
+			if cost < best:
+				best = cost
+				choice = rect
+	return choice
+
+func _draw_requests(v: Control, k: float) -> void:
+	var flags := _flag_layout(k)
+	var path := PackedVector2Array()
+	var letter := Rect2()
+	if _request >= 0:
+		path = Invitations.course(_request)
+		for j in path.size(): path[j] = to_screen(path[j])
+		if flags.has(_request):
+			letter = _letter_rect(flags,path,k)
+			var head := flags[_request].get_center()
+			var side := signf(head.x-letter.get_center().x)
+			var edge := letter.get_center()+Vector2(letter.size.x*0.5*side,0)
+			Invitations.thread(v,edge,head-Vector2(20*side,0)*k,k)
+		_draw_course(v,path,k)
+	for i: int in flags:
+		var pin := to_screen(Invitations.ITEMS[i].at)
+		Invitations.pennant(v,pin,flags[i].get_center(),i,k,i == _request,i == _hover,_prints.has(i))
+	if letter.has_area(): Invitations.note(v,letter,plane_at(),k,_request,_prints.has(_request))
+
+func _draw_course(v: Control, path: PackedVector2Array, k: float) -> void:
+	var start := path[0]
+	var ink := Invitations.VERMILION
+	var hot := to_screen(Invitations.ITEMS[_request].at)
+	var loop := PackedVector2Array()
+	for j in 39:
+		var t := j*0.18+0.4
+		loop.append(hot+Vector2(cos(t)*18,sin(t)*13).rotated(-0.37)*(0.93+j*0.005)*k)
+	v.draw_polyline(loop,Invitations.STOCK,4.5*k,true)
+	v.draw_polyline(loop,ink,2.3*k,true)
+	if path.size() < 2: return
+	var end := path[-1]
+	var d := path[-2].direction_to(end)
+	var arrow := PackedVector2Array([end+(-d*8+d.orthogonal()*6)*k,end+d*4*k,end+(-d*8-d.orthogonal()*6)*k])
+	for outline in [true,false]:
+		var color := Invitations.STOCK if outline else ink
+		var width := (6 if outline else 3)*k
+		v.draw_polyline(path,color,width,true)
+		v.draw_polyline(arrow,color,width,true)
+		v.draw_circle(start,6*k if outline else 4*k,color,true,-1,true)
+	v.draw_circle(start,2.4*k,Invitations.STOCK,true,-1,true)
+	for j in range(1,path.size()-1):
+		if path[j].distance_to(hot) < 7*k or path[j].distance_to(end) < 14*k: continue
+		v.draw_circle(path[j],4.1*k,ink,true,-1,true)
+		v.draw_circle(path[j],2*k,Invitations.STOCK,true,-1,true)
+
 func _draw_places(v: Control, k: float) -> void:
 	var taken: Array[Rect2] = []
 	if not old_marks:
@@ -706,26 +898,6 @@ func _draw_places(v: Control, k: float) -> void:
 		# The plane, drawn over all, keeps the names off it too.
 		if not pinned(): taken.append(_mark_rect(to_screen(plane_at()),PLANE_D*0.8,k))
 		order.push_front({"name":"Start","kind":"start","at":_start()})
-	if _guide:
-		# Offset the numbered pins where the Crown and Meadow already
-		# have landmark discs. Keep their leader attached at every zoom.
-		var bounds := Rect2(Vector2.ZERO,v.size)
-		for invite: Dictionary in Invitations.ITEMS:
-			if invite.has("from"):
-				taken.append(Rect2(to_screen(invite.from),Vector2.ZERO).expand(to_screen(invite.to)).grow(5*k))
-		for i in Invitations.ITEMS.size():
-			var pin := to_screen(Invitations.ITEMS[i].at)
-			if not bounds.has_point(pin): continue
-			var head := pin
-			for offset in [Vector2(28,-22),Vector2(-28,22),Vector2(28,22),Vector2(-28,-22),Vector2(40,0),Vector2(-40,0)]:
-				var box := _mark_rect(pin+offset*k,24,k)
-				if not bounds.encloses(box) or taken.any(func(t: Rect2): return t.intersects(box)): continue
-				head = box.get_center()
-				taken.append(box)
-				break
-			v.draw_line(pin,head,Kit.INK,2*k,true)
-			v.draw_circle(pin,3*k,Kit.GOLD,true,-1,true)
-			Invitations.number(v,head,i,k,i == _request)
 	for p: Dictionary in order:
 		var at := _place_mark(p,k)
 		var kind := str(p.kind)
@@ -759,6 +931,7 @@ func _draw_places(v: Control, k: float) -> void:
 		elif kind == "peak": tries = [Vector2(-w*0.5,gap-1.0*k),Vector2(-w*0.5,-gap-h),Vector2(gap,-h*0.5)]
 		for o: Vector2 in tries:
 			var cell := Rect2(at+o,Vector2(w,h))
+			if _isles and not Rect2(Vector2.ZERO,v.size).grow(-3*k).encloses(cell): continue
 			var clear := true
 			for t: Rect2 in taken:
 				if t.intersects(cell): clear = false

@@ -1,5 +1,5 @@
 extends Node3D
-## Western Isles photographers. Three wait for a landing, three send their
+## Western Isles photographers. Three wait for a landing. The others send
 ## photos in flight. All share the same rolling lens and portrait window.
 ## Hooks for the photo lane, both optional:
 ## - `photographer` (stunt_photo.gd): watch(eye) while the plane is near a
@@ -82,8 +82,14 @@ var crowd: Person
 var people: Array[Person] = []
 var photographers: Array[Person] = []
 var air := Runs.new()
+var audience := preload("res://scripts/endless/park_audience.gd").new()
+var crews := preload("res://scripts/endless/isle_crews.gd").new()
+const Progress = preload("res://scripts/endless/ui/isle_progress.gd")
+var progress: Progress
 var card: Card
 var _take_route := -1
+var _tail_exit := -1
+var _tail_time := 0.0
 var camp := Camp.new()
 var window := preload("res://scripts/endless/park_portrait.gd").new()
 var photographer: Object = null
@@ -142,11 +148,22 @@ func setup(host: Node3D) -> void:
 		photographers.append(game.sky_line.rider)
 		photographers.append(game.sky_line.spotter)
 	photographers.append(game.isle_bridges.spans.split.keeper)
+	add_child(crews)
+	crews.setup(self,Runs.Chart.ITEMS)
+	# Friends without a request can join in, too.
+	for span: Dictionary in game.isle_bridges.spans.values():
+		if span.keeper not in photographers: photographers.append(span.keeper)
+	if game.sky_line != null:
+		for rider in game.sky_line.get_children():
+			if rider is Person and rider not in photographers: photographers.append(rider)
 	# Keep the numbered route guide available for authoring flights.
 	if "--park-guide" in preload("res://scripts/launch_args.gd").user_args():
 		card = Card.new()
 		var layer: Node = game.pause_menu.get_parent() if game.pause_menu != null else self
 		layer.add_child(card)
+	elif game.pause_menu != null:
+		progress = Progress.new()
+		game.pause_menu.get_parent().add_child(progress)
 	var lens := StuntPhoto.new()
 	lens.setup(host)
 	add_child(lens)
@@ -185,6 +202,7 @@ func image_of(who: String) -> Image:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PAUSED and is_node_ready():
 		window.clear()
+		if progress != null: progress.hide()
 		if card != null: card.hide()
 
 # Warm the patch before the window opens, and retain it through the
@@ -206,6 +224,7 @@ func prepare_grass() -> void:
 # the lens history. Keep a finished print waiting on the ground.
 func reset_flight() -> void:
 	air.reset()
+	_tail_exit = -1
 	_last = Vector3.INF
 	_crowd_last = Vector3.INF
 	_was_rolling = false
@@ -217,17 +236,35 @@ func reset_flight() -> void:
 		_take_in = -1.0
 	_watch(null)
 	window.reset_flight()
+	audience.reset(photographers)
 
 func step(dt: float, events: Dictionary) -> void:
 	var plane = game.plane
 	var p: Vector3 = plane.position
 	var flying: bool = game.hand_landing.flying()
-	camp.step(p,game.look.celestial.daylight if game.look != null else 1.0,dt)
+	var daylight: float = game.look.celestial.daylight if game.look != null else 1.0
+	camp.step(p,daylight,dt)
+	for site in crews.camps: site.step(p,daylight,dt)
 	if events.has("crash") or (_last != Vector3.INF and _last.distance_to(p) > JUMP):
 		reset_flight()
 	var route := air.step(dt,game,_last,events)
 	if route >= 0:
-		_snap(Runs.actor(game,route),p,route)
+		var item: Dictionary = Runs.Chart.ITEMS[route]
+		if item.has("moves") and item.moves[-1].kind == "koi":
+			# The last ribbons trail 47 m behind the scoring plane. Start
+			# a fresh roll of film once the pilot flies out of the fabric.
+			_tail_exit = route
+			_tail_time = 0.0
+			_watch(null)
+		else:
+			_snap(Runs.actor(game,route),p,route)
+	if _tail_exit >= 0:
+		_tail_time += dt
+		var last: Dictionary = Runs.Chart.ITEMS[_tail_exit].moves[-1]
+		var f := Vector3.FORWARD.rotated(Vector3.UP,-deg_to_rad(last.way))
+		if (p-last.at).dot(f) > Runs.Fish.LENGTH+62 or _tail_time > 2.8:
+			_snap(Runs.actor(game,_tail_exit),p,_tail_exit)
+			_tail_exit = -1
 	var m: Dictionary = events.get("near",{})
 	m = _roll_flown(plane,p,flying,m)
 	if not m.is_empty(): last_move = m
@@ -239,13 +276,17 @@ func step(dt: float, events: Dictionary) -> void:
 		if of == "barrel roll" and camper.done == 0 and not camper.photo and p.distance_to(camper.home) < ASK_RANGE and _saw(camper):
 			_answered(camper,"barrel roll",p)
 		_react(m,p)
+	if not flying or events.has("lost") or events.has("crash"):
+		if audience.excitement > 0.0: audience.reset(photographers)
+	else:
+		audience.step(dt,plane,m,photographers)
 	if _take_in >= 0.0:
 		_take_in -= dt
 		if _take_in < 0.0 and photographer != null and _take_for != null:
 			var image: Image = photographer.call("take")
 			if _take_route == -1:
 				_keep(_take_for,image)
-			elif give_photo(Runs.label(_take_route),Runs.CAPTIONS[_take_route],image):
+			elif give_photo(Runs.label(_take_route),Runs.caption(_take_route),image):
 				air.report(_take_route,"Photo saved to your Scrapbook.",3.0,true)
 			elif DisplayServer.get_name() != "headless":
 				air.report(_take_route,"No clear shot. Try another pass.")
@@ -256,7 +297,7 @@ func step(dt: float, events: Dictionary) -> void:
 	var menu: bool = game.get("overlay") != null or game.get("stage") != null or game.binoculars_active()
 	for who in people:
 		var d := p.distance_to(who.home)
-		if who != gate_spotter and d < nearest_d:
+		if (who == camper or who == watcher or who == crowd) and d < nearest_d:
 			nearest_d = d
 			nearest = who
 		if d <= POSE_RANGE or who.busy():
@@ -275,12 +316,15 @@ func step(dt: float, events: Dictionary) -> void:
 		if who.photo and not flying and game.hand_landing.on_ground() and float(plane.speed) < STOPPED \
 				and Vector2(p.x-who.home.x,p.z-who.home.z).length() < REACH and who.cheer < 0.0:
 			_hand_over(who)
-	if air.route >= 0 and (air.route != Runs.BALLOON or air.done == 2):
+	if _tail_exit >= 0:
+		_watch(Runs.actor(game,_tail_exit))
+	elif air.route >= 0 and (air.route != Runs.BALLOON or air.done == 2):
 		_watch(Runs.actor(game,air.route),air.eye(game))
 	else:
 		_watch(nearest if nearest_d < WATCH_RANGE else null)
 	if _print != null: _print.visible = not menu and _print.showing()
 	if card != null: card.step(dt,self,menu)
+	elif progress != null: progress.step(dt,air,menu)
 	window.step(dt,game,photographers)
 	prepare_grass()
 
@@ -369,8 +413,7 @@ func _sight(dt: float, p: Vector3) -> void:
 	_sight_clock += dt
 	if _sight_clock < _sight_next: return
 	_sight_next = _sight_clock+1.0/SIGHT_RATE
-	for who in people:
-		if who == gate_spotter: continue
+	for who: Person in [camper,watcher,crowd]:
 		var eye := who.home+Vector3.UP*1.65
 		if eye.distance_to(p) > ASK_RANGE: continue
 		if _clear(eye,p): _seen_at[who.label] = _sight_clock
@@ -399,7 +442,7 @@ func _react(m: Dictionary, p: Vector3) -> void:
 	if grade == 1:
 		crowd.wave_back()
 	else:
-		crowd.celebrate(true)
+		if crowd.cheer < 0.0: crowd.celebrate(not crowd.photo or grade > _crowd_grade)
 	if not crowd.photo or grade >= _crowd_grade:
 		_crowd_grade = grade
 		crowd.photo = true

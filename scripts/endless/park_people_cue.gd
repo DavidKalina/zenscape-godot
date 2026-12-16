@@ -2,7 +2,7 @@ extends Control
 ## A wordless aside attached to the live portrait. The symbols arrive in
 ## reading order, then leave together. No world-space or screen-edge pins.
 const STRIP = preload("res://assets/ui/park_glyphs.svg")
-const GLYPHS := ["bounce","koi","arch","bridge","pier","roll","fort","land","camera"]
+const GLYPHS := ["bounce","koi","arch","bridge","pier","roll","fort","land","camera","under","over","posts"]
 const INK := Color("202936")
 const PAPER := Color("fff3d5")
 const DURATION := 2.8

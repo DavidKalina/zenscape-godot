@@ -24,7 +24,7 @@ func _init() -> void:
 	paint.ground["fort_track"] = Vector2(1650.0,1230.0)
 	paint["alpine_lift"] = 180.0
 	(paint.ground as Dictionary).merge({"alpine_lift":180.0,"turf_high":Vector2(215,245),
-		"alpine_stone":Vector2(240,285),"summit_snow":Vector2(255,290)},true)
+		"alpine_stone":Vector2(240,285),"summit_amount":0.0},true)
 	flora["grass_tall"] = 3.2
 	flora["grass"] = 1.25
 	flora["grass_silver"] = 0.6
@@ -59,6 +59,6 @@ func _init() -> void:
 	land.merge({"coast_x":2350.0,"coast_z":3850.0,"coast_half":5200.0,
 		"coast_depth":0.0,"continent_lift":-240.0,"continent_swing":0.0,
 		"hill_tall":0.0,"mountains":0.0,"peaks":0.0,"valleys":0.0,
-		"outer_edge":Vector4(2350,3850,5200,1600),"ponds":0.0,"rivers":0.0},true)
+		"outer_edge":Vector4(2350,3850,5200,1600),"ponds":0.0,"rivers":0.0,"snow":10000.0},true)
 	layers.merge({"peak":false,"splits":0.0,"arches":0.0,"tunnels":0.0,"stacks":0.0},true)
 	spawn = {"at":Vector2(1466,4360),"alt":35.0,"heading":0.0}

@@ -7,6 +7,7 @@ uniform sampler2D height_water_forest : repeat_disable, filter_linear_mipmap;
 uniform sampler2D detail : repeat_disable, filter_linear;
 uniform bool engraved;
 uniform bool ocean;
+uniform bool bare_peaks;
 uniform vec2 origin;
 uniform vec2 span;
 uniform float metres;
@@ -45,7 +46,7 @@ vec3 hills(float h, vec2 slope, float wood, float stain, float pigment) {
 	vec3 land = mix(vec3(0.84,0.79,0.45),vec3(0.54,0.677,0.39),smoothstep(-0.24,0.24,stain));
 	land = mix(land,vec3(0.80,0.612,0.35),smoothstep(74.0,320.0,tint));
 	land = mix(land,vec3(0.627,0.505,0.427),smoothstep(300.0,660.0,tint));
-	land = mix(land,PAPER,smoothstep(700.0,1100.0,tint));
+	if (!bare_peaks) land = mix(land,PAPER,smoothstep(700.0,1100.0,tint));
 	land = mix(land,vec3(0.115,0.375,0.31),0.86*smoothstep(0.01,0.91,wood));
 	land = mix(land,vec3(0.957,0.815,0.524),1.0-smoothstep(4.,16.,h+pigment*4.));
 	land = mix(land,vec3(0.14,0.237,0.24),clamp(-light,0.0,0.65));
@@ -59,8 +60,10 @@ void fragment() {
 	vec2 uv = origin+UV*span;
 	float pixel = dFdx(uv.x);
 	// Work in the sheet's coordinates, including the water past the
-	// printed square. All four sizes of wash travel with the drawing.
-	vec2 p = uv*720.;
+	// printed area. All four sizes of wash travel with the drawing.
+	vec2 dims = vec2(textureSize(height_water_forest,0));
+	vec2 aspect = dims/dims.y;
+	vec2 p = uv*aspect*720.;
 	vec2 drift = vec2(pool(p*0.009),pool(p*0.011+18.));
 	vec2 grain = vec2(pool(p*0.38),pool(p*0.46+17.));
 	vec2 daub = p+drift*52.+grain*2.2;
@@ -73,23 +76,24 @@ void fragment() {
 	float bloom = smoothstep(0.06,0.09,stain)-0.64*smoothstep(0.09,0.15,stain);
 	float tooth = fleck(floor(p*7.0))-0.5;
 
-	float res = float(textureSize(height_water_forest,0).x);
-	vec2 here = uv+(grain*0.85+salt*0.28)/1700.;
+	float res = dims.y;
+	vec2 here = uv+(grain*0.85+salt*0.28)/(1700.*aspect);
 	vec4 map = textureLod(height_water_forest,here,0.0);
 	vec4 near = textureLod(height_water_forest,here,max(0.,log2(res/305.)));
 	float bay = textureLod(height_water_forest,here,max(0.,log2(res/132.))).g;
-	vec2 tide_uv = here+(drift*0.003+pigment*0.004);
+	vec2 tide_uv = here+(drift*0.003+pigment*0.004)/aspect;
 	float shelf = textureLod(height_water_forest,tide_uv,max(0.,log2(res/36.))).g;
 	float offshore = textureLod(height_water_forest,tide_uv,max(0.,log2(res/12.))).g;
 
 	// Central differences in ground metres. Screen derivatives of a
 	// bilinear height map leave a grid of flat facets at flight scale.
-	vec2 d = vec2(1.0/res,0.0);
-	float west = textureLod(height_water_forest,here-d,0.).r;
-	float east = textureLod(height_water_forest,here+d,0.).r;
-	float north = textureLod(height_water_forest,here-d.yx,0.).r;
-	float south = textureLod(height_water_forest,here+d.yx,0.).r;
-	vec2 slope = vec2(east-west,south-north)*res/(2.0*metres);
+	vec2 dx = vec2(1.0/dims.x,0.0);
+	vec2 dy = vec2(0.0,1.0/dims.y);
+	float west = textureLod(height_water_forest,here-dx,0.).r;
+	float east = textureLod(height_water_forest,here+dx,0.).r;
+	float north = textureLod(height_water_forest,here-dy,0.).r;
+	float south = textureLod(height_water_forest,here+dy,0.).r;
+	vec2 slope = vec2(east-west,south-north)*dims.x/(2.0*metres);
 	float h = mix(map.r,0.25*(west+east+north+south),0.34);
 	vec3 land = hills(h,slope,mix(map.b,near.b,0.65),stain,pigment);
 
@@ -105,6 +109,7 @@ void fragment() {
 	// One consistent continuation across both margins. Fade all
 	// clamped samples to deep water before they can streak sideways.
 	float side = abs(uv.x-0.5)-0.5;
+	if (aspect.x > 1.0) side = max(side,abs(uv.y-0.5)-0.5);
 	float margin = smoothstep(0.,0.017,side);
 	float depth = smoothstep(0.,180.,-map.r);
 	float shallow = clamp((1.-bay)*1.55+(1.-shelf)*1.02+(1.-offshore)*0.62+(1.-depth)*0.22,0.,1.);
