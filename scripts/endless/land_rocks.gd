@@ -259,6 +259,9 @@ func _build_cell(key: Vector2i, field: RefCounted) -> Dictionary:
 	const Narrows = preload("res://scripts/endless/world/stunt_park/narrows.gd")
 	if field.world.id == "stunt_park" and Plan.cell_of(Narrows.CENTRE.x,Narrows.CENTRE.y) == key:
 		specs.append_array(Narrows.banks(field))
+	const Valley = preload("res://scripts/endless/world/stunt_park/valley_wall.gd")
+	if field.world.id == "stunt_park" and field.seed == 1 and Plan.cell_of(Valley.CENTRE.x,Valley.CENTRE.y) == key:
+		specs.append_array(Valley.banks(field))
 	const Spire = preload("res://scripts/endless/world/stunt_park/falls_spire.gd")
 	if field.world.id == "stunt_park" and field.seed == 1 and Plan.cell_of(Spire.CENTRE.x,Spire.CENTRE.y) == key:
 		specs.append_array(Spire.banks(field))

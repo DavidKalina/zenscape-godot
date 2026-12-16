@@ -1924,8 +1924,12 @@ void fragment() {
 				}
 			}
 			float limestone = 0.0;
-			if (upland_from_x > 0.0 && !drums_bake && abs(p.x - 7360.0) < 760.0) {
-				limestone = narrows_limestone_area(p.xz);
+			if (upland_from_x > 0.0 && !drums_bake && abs(p.x - 7680.0) < 1080.0) {
+				// Pick up the same bedding where the valley wall turns north.
+				vec2 wall = p.xz - vec2(8290.0, 5740.0);
+				float valley = (1.0 - smoothstep(165.0, 350.0, abs(wall.x - 0.25 * wall.y)))
+					* (1.0 - smoothstep(425.0, 615.0, abs(wall.y)));
+				limestone = max(valley, narrows_limestone_area(p.xz));
 				if (limestone > 0.0) {
 					// Bring back some of the bed faces lost to smooth vertex normals.
 					vec3 plane = face_cross * inversesqrt(max(dot(face_cross, face_cross), 1e-14));
