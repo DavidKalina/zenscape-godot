@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="1200" viewBox="0 0 80 400">
+  <!-- Pen drawings for open water, woods and high ground. 80 x 50 per impression. -->
+  <g stroke-linejoin="round" stroke-linecap="round" fill="none">
+    <g stroke-width="3">
+      <path d="M7 27Q19 29 30 25T50 24L72 24M26 34L45 33" stroke="#396f72"/>
+      <path d="M4 24Q19 26 29 22T50 21L67 21M18 31L42 30M44 13L53 13" stroke="#fff7da" stroke-width="4"/>
+    </g>
+    <g transform="translate(0 50)" stroke-width="2">
+      <path d="M4 26Q10 29 17 23Q22 17 27 22Q38 30 46 22Q54 13 60 20Q64 25 73 25M38 32Q43 33 49 29M14 31L21 30" stroke="#26606b"/>
+      <path d="M4 24Q9 27 16 21Q22 15 27 20Q37 28 45 20Q53 11 59 18Q63 23 73 23M18 29L27 28M38 30Q43 31 48 27M33 16L39 15" stroke="#fff7da" stroke-width="2.7"/>
+    </g>
+    <g transform="translate(0 100)">
+      <path d="M6 20Q16 19 20 27Q24 19 34 18Q24 22 21 30Q15 22 6 20M45 11Q52 10 56 16Q60 10 69 10Q61 13 56 19Q52 13 45 11M51 34Q58 32 61 37Q65 31 72 31Q64 35 61 40Q59 35 51 34" fill="#365256" stroke="#365256" stroke-width="1.6"/>
+    </g>
+    <!-- Pine, fir, brush. -->
+    <g transform="translate(0 150)" stroke="#274b40" stroke-width="3">
+      <path d="M11 41Q40 31 72 38Q60 46 16 44" fill="#425c44" stroke="none" opacity=".32"/>
+      <path d="M12 36L20 21L18 22L24 12L31 21L29 23L34 33L28 35L28 39H24L23 36Z" fill="#5e8851"/>
+      <path d="M48 36L55 24L52 26L60 14L65 23L63 22L71 35L62 36L63 41L59 40L58 36Z" fill="#34705b"/>
+      <path d="M42 5L34 18L37 17L30 28L34 27L25 39L43 36L55 37L48 24L52 26L46 14L48 16Z" fill="#3d6950"/>
+      <path d="M43 23L44 43M30 41L38 40M64 43L72 42"/>
+      <path d="M42 7L34 20L40 17L31 31L39 27L30 36L41 32L43 11M22 18L16 33L23 28M59 19L55 30L59 28" stroke="none" fill="#e9d477"/>
+    </g>
+    <g transform="translate(0 200)" stroke="#274b40" stroke-width="3">
+      <path d="M10 40Q28 35 69 39L59 44L24 43" fill="#425c44" stroke="none" opacity=".32"/>
+      <path d="M14 34L20 27L18 27L26 10L31 21L29 21L37 34L25 32L17 36Z" fill="#588755"/>
+      <path d="M33 32C26 18 38 5 42 11Q50 5 53 15C60 15 61 36 48 33L41 37Z" fill="#86a049"/>
+      <path d="M50 36Q49 27 57 28Q62 17 67 25Q73 26 71 34L59 38Z" fill="#4f7d51"/>
+      <path d="M25 26L25 40M44 23L46 42M46 32L51 28M19 42L31 41M50 42L62 41"/>
+      <path d="M35 29Q30 15 43 13L46 13L40 18L40 21L36 20ZM55 33L60 26L64 25L60 33M24 17L19 31L24 26" stroke="none" fill="#f3d77e"/>
+    </g>
+    <!-- Outcrops and folded faces, lit from upper left. -->
+    <g transform="translate(0 250)" stroke="#604831" stroke-width="2.8">
+      <path d="M8 35L21 23L29 15L36 19L48 7L57 21L61 22L72 36L56 38L35 34L21 37Z" stroke="none" fill="#eed19a"/>
+      <path d="M29 16L24 30L40 27M49 9L44 19L47 18L40 32L68 34L57 22" stroke="none" fill="#8b734d"/>
+      <path d="M5 36L20 23L29 15L36 21L48 7L57 21L61 22L74 36M36 21L27 31M34 33L39 26M17 32L22 27M43 36L49 25M49 37L54 28M56 37L59 31M13 39L26 37"/>
+      <path d="M14 31L26 17L22 26M33 27L47 11L42 20L41 19" fill="#fff2ce" stroke="none"/>
+    </g>
+    <g transform="translate(0 300)" stroke="#554437" stroke-width="2.6">
+      <path d="M5 37L18 22L24 15L33 21L42 4L48 10L55 22L61 17L74 37L48 39L32 36L26 39Z" fill="#efd4a9" stroke="none"/>
+      <path d="M24 15L18 30L31 24M42 6L39 21L43 17L34 32L41 30L38 36L61 34M61 19L58 28L70 34" fill="#84756a" stroke="none"/>
+      <path d="M21 28L24 17L31 22L25 21M29 27L42 4L54 25L45 19L40 24L37 21L33 26" fill="#fff7e5" stroke="none"/>
+      <path d="M5 36L17 23L24 15L33 21L42 4L47 9L55 23L61 17L74 37M34 19L23 34M28 37L37 26M35 36L44 23M42 37L49 26M49 36L54 30M61 35L64 29M13 39L21 38M50 41L67 39"/>
+    </g>
+    <g transform="translate(0 350)" stroke="#554437" stroke-width="2.7">
+      <path d="M7 35L26 10L31 16L36 18L41 27L51 15L65 30L74 36L53 40L31 36Z" fill="#ecc893" stroke="none"/>
+      <path d="M27 10L24 19L27 23L19 33L45 37L35 19M51 16L49 25L46 34L68 36" fill="#8c7461" stroke="none"/>
+      <path d="M16 24L26 9L38 23L32 19L28 22L24 19L22 23L21 20M43 27L51 15L61 27L52 22L50 25L48 23" fill="#fff7e5" stroke="none"/>
+      <path d="M7 35L16 24L26 10L31 16L36 18L41 27L51 15L65 30L74 36M41 27L36 35M17 34L21 28M23 35L29 26M29 36L34 29M42 37L48 29M49 37L55 28M56 37L60 32M27 40L36 40M64 40L72 39"/>
+    </g>
+  </g>
+</svg>
