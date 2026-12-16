@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1620" height="900" viewBox="0 0 540 300">
+  <defs>
+    <g id="stunt">
+      <path d="M114 72Q101 62 87 62C74 62 74 69 88 73L103 78C139 89 126 136 84 138Q51 140 32 121L49 99Q64 111 83 111C94 111 94 104 85 101L66 95C25 83 35 37 84 34Q111 33 130 48Z"/>
+      <path d="M129 37Q166 37 211 33L210 66L186 65L188 133L151 136L154 66L128 69Z"/>
+      <path d="M218 35L254 33L253 95C253 109 270 108 271 94L270 36L304 34L304 97Q304 137 263 137C235 137 217 125 217 98Z"/>
+      <path d="M311 39L341 34L373 81L370 34L403 33L403 132L371 136L342 92L345 135L311 134Z"/>
+      <path d="M409 35L503 31L497 66L470 64L473 136L434 133L437 65L408 68Z"/>
+    </g>
+    <g id="park" fill-rule="evenodd">
+      <path d="M116 149Q140 146 163 148C214 149 212 222 154 218L154 241L117 244ZM153 176L153 193C173 195 176 173 153 176Z"/>
+      <path d="M179 240L213 149L251 147L276 243L241 244L239 231L215 231L211 245ZM222 208L235 208L230 180Z"/>
+      <path d="M279 149Q302 146 326 148C366 152 367 196 343 208L366 240L325 245L312 216L313 244L279 242ZM312 174L312 192C332 193 333 171 312 174Z"/>
+      <path d="M365 147L398 149L396 183L417 148L456 146L421 189L455 242L413 245L396 209L398 243L365 242Z"/>
+    </g>
+    <g id="wing">
+      <path d="M114 166L29 152L40 176L54 179L64 198L74 199L83 218L113 221Z"/>
+      <path fill="none" d="M51 177L112 184M71 198L112 201"/>
+    </g>
+    <g id="wings">
+      <use xlink:href="#wing"/>
+      <use xlink:href="#wing" transform="translate(563 0) scale(-1 1)"/>
+    </g>
+    <path id="spark" d="M0-19Q2-4 13-2Q3 1 0 17Q-2 3-13 1Q-4-2 0-19Z"/>
+  </defs>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <g transform="matrix(1 -.09 -.14 1 10 33)">
+      <!-- Pale cut edge behind the wings and painted type. -->
+      <g fill="#fff3d5" stroke="#fff3d5">
+        <path d="M310 131L370 128L360 165L305 160Z"/>
+        <use xlink:href="#stunt" stroke-width="21"/>
+        <use xlink:href="#stunt" stroke-width="21" y="10" x="-3"/>
+        <use xlink:href="#park" stroke-width="18"/>
+        <use xlink:href="#park" stroke-width="18" y="10" x="-3"/>
+        <use xlink:href="#wings" stroke-width="18"/>
+      </g>
+      <use xlink:href="#wings" stroke="#202936" stroke-width="8" fill="#ffb435" y="4"/>
+      <use xlink:href="#wings" stroke="#202936" stroke-width="6" fill="#ffb435"/>
+      <path fill="#ffe698" d="M37 159L102 169L41 165ZM60 182L102 188L64 187ZM525 159L463 169L521 165ZM502 182L463 188L498 187Z"/>
+      <!-- Sea green extrusion and dark keyline. -->
+      <g stroke="#202936">
+        <g fill="#267481" stroke-width="7">
+          <use xlink:href="#stunt" x="-3" y="12"/>
+          <use xlink:href="#park" x="-3" y="12"/>
+        </g>
+        <use xlink:href="#stunt" fill="#fff3d5" stroke-width="7"/>
+        <use xlink:href="#park" fill="#e65332" stroke-width="7"/>
+      </g>
+      <!-- Amber reflected light. -->
+      <g fill="#ffbd4e">
+        <path d="M46 65C50 78 57 82 85 90Q106 97 93 111C113 94 97 85 75 80Q58 78 46 65ZM39 121L44 114C62 130 100 131 119 104C117 131 74 149 39 121Z"/>
+        <path d="M134 55L206 53L206 62L182 61L184 130L155 132L155 121L176 120L176 58L134 64Z"/>
+        <path d="M223 99Q233 130 269 122Q293 118 295 82L300 58L300 99Q299 132 263 133Q226 134 223 99ZM275 92L276 59L282 57L281 83Q280 90 275 92Z"/>
+        <path d="M315 124L334 123L331 73L338 79L341 131L315 130ZM344 73L374 120L393 118L393 60L399 51L399 128L373 132Z"/>
+        <path d="M413 55L493 50L492 61L466 60L469 132L438 129L438 119L461 120L458 57L412 63Z"/>
+      </g>
+      <g fill="none" stroke="#fff" stroke-width="4">
+        <path d="M52 60Q60 43 87 44M97 45L103 47M139 46L180 44M227 48L227 78M280 45L280 72M321 61L321 48L336 46M381 44L389 44M420 44L470 42"/>
+      </g>
+      <!-- Sunlit top facets and narrow pin lights. -->
+      <g fill="#ff8432">
+        <path d="M121 153Q171 145 184 159Q194 167 194 180L174 183Q173 169 148 171L148 187L121 188Z"/>
+        <path d="M216 153L248 151L257 185L236 186L230 163L221 186L204 187Z"/>
+        <path d="M283 153Q328 147 340 157Q349 162 350 178L333 182Q329 166 307 170L306 186L283 188Z"/>
+        <path d="M369 152L393 153L392 185L369 189ZM420 152L447 150L421 182L402 185Z"/>
+      </g>
+      <g fill="#ad352c">
+        <path d="M121 231L143 229L144 207Q170 212 189 201Q179 217 150 214L150 237L121 240Z"/>
+        <path d="M188 231L206 231L211 220L245 219L247 231L268 228L271 239L244 240L242 227L212 227L208 241L184 237Z"/>
+        <path d="M283 230L303 230L303 205L309 208L309 240L283 238ZM316 205L331 233L353 230L359 237L328 241Z"/>
+        <path d="M369 230L388 229L387 203L392 207L394 239L369 238ZM399 202L418 232L440 227L448 239L416 241Z"/>
+      </g>
+      <g stroke="#ffdc94" stroke-width="3.5" fill="none">
+        <path d="M127 178L127 160Q142 157 154 158M164 159L168 160M214 178L221 160L232 159M290 173L290 159L316 158M378 161L378 175M418 168L425 158L433 158"/>
+      </g>
+    </g>
+    <g stroke="#202936" stroke-width="4">
+      <use xlink:href="#spark" x="30" y="61" fill="#ffb435"/>
+      <use xlink:href="#spark" x="490" y="97" fill="#fff3d5"/>
+      <use xlink:href="#spark" transform="translate(513 76) scale(.65)" fill="#ffb435"/>
+    </g>
+  </g>
+</svg>

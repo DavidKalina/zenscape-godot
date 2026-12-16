@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="2496" height="192" viewBox="0 0 832 64">
+  <!-- One frame per action, in the order of ICONS in illustrated_menu.gd.
+       Inset each inside its 64-unit cell so mipmaps stay clear of neighbouring drawings. -->
+  <defs>
+  <g id="icons" fill="none" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Start. The checks follow the billow of the cloth. -->
+    <g transform="translate(0) translate(3 3) scale(.90625) rotate(9 32 32)">
+      <path d="M17 11L16 59" stroke-width="5"/>
+      <circle cx="17" cy="9" r="4" fill="#ffb435"/>
+      <path d="M18 13C35 2 43 18 59 8L58 40C40 49 35 31 18 44Z" fill="#fff3d5"/>
+      <path d="M19 14Q24 11 28 11L28 20L38 22L38 12L48 13L48 23L57 20L57 30L48 33L48 41L38 40L38 31L28 30L28 39L19 41L19 32L28 30L28 20L19 23ZM38 22L48 23L48 33L38 31Z" fill="#202936" stroke="none" fill-rule="evenodd"/>
+      <path d="M17 11L10 26L17 24Z" fill="#e65332" stroke-width="2.6"/>
+    </g>
+    <!-- Hangar. Open doors and pennant. -->
+    <g transform="translate(64) translate(3 3) scale(.90625)">
+      <path d="M32 22V4L49 9L32 14" fill="#e65332"/>
+      <path d="M8 55L8 30L33 17L56 31L56 55Z" fill="#ffbd48"/>
+      <path d="M15 56L15 34L48 34L48 56Z" fill="#226573"/>
+      <path d="M4 28L33 13L61 28L57 34L33 22L7 34Z" fill="#e65332"/>
+      <path d="M18 44L28 43Q32 35 36 43L45 44V47L37 47L36 53H28L27 47L18 47Z" stroke-width="2" fill="#fff3d5"/>
+      <path d="M4 56H60"/>
+    </g>
+    <!-- Settings. Enamel gear. -->
+    <g transform="translate(128) translate(3 3) scale(.90625) rotate(10 32 32)">
+      <path d="M26 12L27 5H38L39 13L44 15L51 10L58 19L52 25L54 30L61 32L59 43L51 42L47 47L49 55L39 60L35 53H29L24 60L15 55L17 47L13 43L5 44L3 33L11 30L12 24L7 19L14 10L20 15Z" fill="#ffb435"/>
+      <path d="M15 33A17 17 0 0 1 45 22" stroke="#fff3d5"/>
+      <path d="M48 33Q43 52 24 47" stroke="#e65332"/>
+      <circle cx="32" cy="33" r="10.5" fill="#226573"/>
+      <path d="M24 36Q31 30 40 36" stroke="#202936" stroke-width="4"/>
+    </g>
+    <!-- Credits. Flight medal. -->
+    <g transform="translate(192) translate(3 3) scale(.90625) rotate(-9 32 32)">
+      <path d="M17 31L9 60L22 53L29 61L34 34M33 35L40 61L47 52L58 55L46 27" fill="#e65332"/>
+      <path d="M18 48L22 34M47 44L42 33" stroke="#fff3d5" stroke-width="3"/>
+      <path d="M12 21Q13 5 32 4C58 2 64 41 33 45C21 46 10 37 12 21Z" fill="#ffb435"/>
+      <path d="M31 11L36 20L46 21L39 28L41 38L32 33L23 38L25 28L18 21L28 20Z" fill="#fff3d5" stroke-width="2.7"/>
+    </g>
+    <!-- Quit. The airfield gate. -->
+    <g transform="translate(256) translate(3 3) scale(.90625)">
+      <path d="M19 52V10H51L52 52ZM12 53H58" fill="#226573"/>
+      <path d="M29 17L51 8V51L30 60Z" fill="#ed5c34"/>
+      <path d="M35 21L46 16" stroke="#ffb435"/>
+      <circle cx="36" cy="37" r="2.7" fill="#202936" stroke="none"/>
+      <path d="M28 28L16 28L16 20L3 32L16 44L16 36H28Z" fill="#ffb435" stroke-width="3.2"/>
+    </g>
+    <!-- Resume. Spinning wood prop. -->
+    <g transform="translate(320) translate(3 3) scale(.90625) rotate(26 32 32)">
+      <path d="M17 14Q-2 34 20 52M49 16Q64 36 44 52" stroke="#226573" stroke-width="5"/>
+      <path d="M32 32C13 3 33 -2 38 6Q43 12 32 32C51 61 31 66 26 58Q21 52 32 32Z" fill="#ffb435"/>
+      <path d="M28 10L37 11M27 53L36 54" stroke="#e65332" stroke-width="4"/>
+      <circle cx="32" cy="32" r="9" fill="#e65332"/>
+      <circle cx="30" cy="30" r="3" stroke="none" fill="#fff3d5"/>
+    </g>
+    <!-- Logbook. Pilot wings on a cloth binding. -->
+    <g transform="translate(384) translate(3 3) scale(.90625) rotate(-8 32 32)">
+      <path d="M11 13Q11 7 18 7H51L51 55L16 57Q9 55 10 49Z" fill="#226573"/>
+      <path d="M52 47H18C10 47 10 56 17 56H55L52 52Z" fill="#fff3d5"/>
+      <path d="M18 10L18 45M24 31L45 31M27 35H42" stroke-width="2.6"/>
+      <path d="M23 23L45 23M27 28H42" stroke="#ffb435"/>
+      <circle cx="34" cy="25" r="5.6" fill="#ffb435" stroke-width="2.5"/>
+      <path d="M38 49V60L43 57L48 60V49" fill="#e65332" stroke-width="2.6"/>
+    </g>
+    <!-- Scrapbook. Two holiday snapshots. -->
+    <g transform="translate(448) translate(3 3) scale(.90625)">
+      <path d="M4 18L37 4L55 41L21 56Z" fill="#e65332"/>
+      <path d="M19 9L59 16L52 60L12 53Z" fill="#fff3d5"/>
+      <path d="M24 16L53 21L49 45L19 40Z" fill="#79c9c4" stroke-width="2.7"/>
+      <circle cx="43" cy="27" r="5" stroke="none" fill="#ffb435"/>
+      <path d="M20 38L31 27L39 37L45 34L49 42L49 45L19 40Z" stroke-width="2.4" fill="#226573"/>
+    </g>
+    <!-- Map. A folded chart with one pin. -->
+    <g transform="translate(512) translate(3 3) scale(.90625)">
+      <path d="M8 20L23 13L40 20L56 14L60 49L43 57L23 51L4 57Z" fill="#ffcf78"/>
+      <path d="M22 17L23 49L42 55L39 21Z" fill="#fff3d5" stroke-width="2.4"/>
+      <path d="M10 43Q15 35 22 42T39 42" stroke="#226573" stroke-dasharray="3 6" stroke-width="4"/>
+      <path d="M38 39Q22 23 27 12Q31 2 43 5C55 8 54 21 38 39Z" fill="#ed5c34"/>
+      <circle cx="39" cy="16" r="4.6" fill="#fff3d5" stroke-width="2.6"/>
+    </g>
+    <!-- Lines. A turn around two pylons. -->
+    <g transform="translate(576) translate(3 3) scale(.90625)">
+      <path d="M21 43C-15 17 39 7 32 29C24 64 63 53 56 25" stroke="#226573" stroke-width="5" stroke-dasharray="4 7"/>
+      <path d="M12 57L18 29L25 29L32 57ZM38 35L42 7H49L56 35Z" fill="#e65332"/>
+      <path d="M18 44H26M43 22H51" stroke="#fff3d5" stroke-width="6" stroke-linecap="butt"/>
+      <path d="M7 57H35M34 35H59"/>
+    </g>
+    <!-- Photo. Two-tone rangefinder. -->
+    <g transform="translate(640) translate(3 3) scale(.90625) rotate(7 32 32)">
+      <path d="M7 18L22 18L26 11L41 10L45 18L58 18L59 52L6 53Z" fill="#226573"/>
+      <path d="M7 19H22L26 11L41 10L45 18L58 18V30H7Z" fill="#ffb435"/>
+      <path d="M11 14H16" stroke-width="6"/>
+      <circle cx="33" cy="35" r="15" fill="#fff3d5"/>
+      <circle cx="33" cy="35" r="9" fill="#226573"/>
+      <path d="M30 32L34 31" stroke="#fff3d5"/>
+      <circle cx="51" cy="24" r="2.6" fill="#e65332" stroke="none"/>
+    </g>
+    <!-- Controls. Gamepad. -->
+    <g transform="translate(704) translate(3 3) scale(.90625) rotate(-9 32 32)">
+      <path d="M6 33Q10 9 25 15L39 15Q53 10 58 32C66 61 51 60 40 42H23C12 61 0 57 6 33Z" fill="#ffb435"/>
+      <path d="M22 37H42Q51 52 57 45" stroke="#e65332" stroke-width="4"/>
+      <path d="M14 28H27M20 22V34" stroke-width="5.5"/>
+      <circle cx="42" cy="31" r="4.2" fill="#226573" stroke-width="2.6"/>
+      <circle cx="49" cy="24" r="4.2" fill="#e65332" stroke-width="2.6"/>
+    </g>
+    <!-- Back to title. Turn home to the tower. -->
+    <g transform="translate(768) translate(3 3) scale(.90625)">
+      <path d="M32 10L31 4M18 29L12 12L52 12L46 29Z" fill="#78c4bd"/>
+      <path d="M25 13L27 27M39 13L37 27" stroke-width="2.6"/>
+      <path d="M21 30L18 56H47L43 30Z" fill="#fff3d5"/>
+      <path d="M16 30H49M13 56H52" stroke-width="5"/>
+      <path d="M55 51Q55 38 41 38H24L24 30L6 42L24 55V47H41Q53 46 55 51Z" fill="#e65332"/>
+    </g>
+  </g>
+  </defs>
+  <use xlink:href="#icons" stroke="#fff3d5" stroke-width="9"/>
+  <use xlink:href="#icons" stroke="#202936" stroke-width="3.4"/>
+</svg>

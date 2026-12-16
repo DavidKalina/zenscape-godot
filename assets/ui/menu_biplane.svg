@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="256" viewBox="-3 -2 102 68">
+  <!-- Starboard side. The spinning prop is drawn at (82,32). -->
+  <g stroke="#202936" stroke-linejoin="round" stroke-linecap="round" stroke-width="3.4" fill="#e65332">
+    <path d="M4 19Q12 13 25 30L33 27L38 18L43 14L25 13Q21 8 31 6Q55 3 68 7Q74 9 66 14L66 18L75 19Q84 30 76 43L66 44L62 50C70 65 44 65 51 50L48 44L24 39L4 38Z" fill="#fff3d5" stroke="#fff3d5" stroke-width="9"/>
+    <path d="M49 39L57 54L68 38" fill="none"/>
+    <circle cx="57" cy="54" r="6.3" fill="#202936"/>
+    <circle cx="57" cy="54" r="2.6" fill="#ffb435" stroke="none"/>
+    <path d="M25 30Q50 21 62 19L73 20Q80 32 73 43Q60 50 24 39L9 37L4 18Q15 13 25 30Z"/>
+    <path d="M10 25L19 26L23 30L11 30M18 34L62 30L68 39L57 37Z" fill="#fff3d5" stroke="none"/>
+    <path d="M69 19L75 19Q81 30 76 43L68 44Q72 33 69 19Z" fill="#ffb435"/>
+    <path d="M3 36L21 34L26 37L9 40Z" fill="#ffb435" stroke-width="2.5"/>
+    <path d="M35 26Q34 16 45 16Q51 17 51 22Z" fill="#226573" stroke-width="3"/>
+    <path d="M42 12L52 36L61 13M50 11L60 21M64 13L65 18" fill="none"/>
+    <path d="M25 13Q21 9 30 6Q49 4 68 7Q74 9 68 13Z" fill="#ffb435"/>
+    <path d="M31 38Q35 33 61 34Q69 34 69 41Q51 44 32 42Z" fill="#ffb435"/>
+    <path d="M35 9L45 9M39 38L48 38" stroke="#fff3d5" stroke-width="2.4"/>
+    <path d="M79 30H85" stroke-width="6"/>
+  </g>
+</svg>
