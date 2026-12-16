@@ -26,12 +26,12 @@ beside them, an arm up at each gate, the cheer and the goodbye.
 
 Smoke with and without the flag, and the bridge study. Driven through real
 input: the camper and watcher start to finish with a landing and hand-over, the
-onlooker's three reactions, rolls out of turn, leaving, a missed gate retried.
+onlooker's three reactions (landing there flown by hand), rolls out of turn, leaving, a missed gate retried.
 Rendered stills of all three, their window and their photos.
 
 ## Open
 
-- Landing by the onlooker is unflown. A controller and the Mac are untried.
+- A controller and the Mac are untried.
 - Frame time with the window and the larger photos is unmeasured. The photo view
   alone cost 0.3 to 0.4 ms before its size went from 576 to 768 wide.
 - Photos of a plane above the person show sky, with little land.
