@@ -29,14 +29,15 @@ const WATCHER := Vector2(2514,2342)
 ## Inside the Broken Crown's ring, on its level lawn.
 const CROWD := Vector2(1672,1246)
 ## The Fold's gates (placed.gd), in the order flown: northbound. Each is a
-## handle, x, z, heading and its opening across in the gate's own x.
+## handle, x, z, heading, its opening across in the gate's own x, and how
+## high over its foot a pass still counts as through (under its stone, not
+## over it: the hairpin's two arches stand ~30 m, the piers ~23 m, the exit
+## posts' cross-piece starts at ~15 m; measured from their meshes).
 const GATES := [
-	["park/fold_span",2510.0,2630.0,12.0,Vector2(-14,38)],
-	["park/fold_piers",2485.0,2515.0,12.0,Vector2(-14,14)],
-	["park/fold_exit",2465.0,2420.0,12.0,Vector2(-14,14)],
+	["park/fold_span",2510.0,2630.0,12.0,Vector2(-14,38),28.0],
+	["park/fold_piers",2485.0,2515.0,12.0,Vector2(-14,14),23.0],
+	["park/fold_exit",2465.0,2420.0,12.0,Vector2(-14,14),15.0],
 ]
-## Through a gate counts up to this high over its foot (m).
-const GATE_TOP := 42.0
 ## Posed (and drawn) within this; past it a person costs a distance check.
 const POSE_RANGE := 700.0
 ## The request's glyphs show within this.
@@ -68,6 +69,7 @@ var photographer: Object = null
 var on_handover: Callable
 var _gates: Array[Transform3D] = []
 var _gate_span: Array[Vector2] = []
+var _gate_top: Array[float] = []
 var _fold_middle := Vector3.ZERO
 var _last := Vector3.INF
 var _away := 0.0
@@ -76,6 +78,8 @@ var _images := {}
 var _take_in := -1.0
 var _take_for: Person = null
 var _crowd_grade := -1
+var _was_rolling := false
+var _roll_scored := false
 
 func setup(host: Node3D) -> void:
 	game = host
@@ -92,6 +96,7 @@ func setup(host: Node3D) -> void:
 		xf.origin.y = float(field.height(xf.origin.x,xf.origin.z))
 		_gates.append(xf)
 		_gate_span.append(g[4])
+		_gate_top.append(float(g[5]))
 		_fold_middle += xf.origin/GATES.size()
 	_signals()
 	add_child(cue)
@@ -142,6 +147,7 @@ func step(dt: float, events: Dictionary) -> void:
 		for who in people:
 			if who.cheer < 0.0 and not who.photo: who.done = 0
 	var m: Dictionary = events.get("near",{})
+	m = _roll_flown(plane,p,flying,m)
 	_chain(dt,p,flying,m)
 	if not m.is_empty() and flying:
 		var of := str(m.get("of",""))
@@ -182,6 +188,21 @@ func step(dt: float, events: Dictionary) -> void:
 	cue.show_marks(marks)
 	_watch(nearest if nearest_d < WATCH_RANGE else null)
 
+## The roll button's roll, finished, counts as a barrel roll for the people
+## even when the flight's own (line_moves `_barrel`) didn't score it: that
+## one wants FAST_FROM of cruise, and a low run through the Fold without
+## Boost comes out under it. Once per roll: not again if it was scored.
+func _roll_flown(plane, p: Vector3, flying: bool, m: Dictionary) -> Dictionary:
+	var rolling := bool(plane.rolling)
+	if str(m.get("of","")) == "barrel roll": _roll_scored = true
+	var done := _was_rolling and not rolling
+	_was_rolling = rolling
+	if not done: return m
+	var scored := _roll_scored
+	_roll_scored = false
+	if scored or not flying or not m.is_empty(): return m
+	return {"kind":"barrel roll","of":"barrel roll","band":"near","at":p,"under":false}
+
 # The Fold's row: arch, arch, arch, roll. Each gate counts once and in turn;
 # a gate out of turn or any other move doesn't break it. A roll before its
 # turn, or leaving the Fold, quietly clears it.
@@ -202,7 +223,7 @@ func _chain(dt: float, p: Vector3, flying: bool, m: Dictionary) -> void:
 		if (a.z < 0.0) != (b.z < 0.0) and not is_equal_approx(a.z,b.z):
 			var q := a.lerp(b,a.z/(a.z-b.z))
 			var span := _gate_span[i]
-			if q.x > span.x and q.x < span.y and q.y > -6.0 and q.y < GATE_TOP:
+			if q.x > span.x and q.x < span.y and q.y > -6.0 and q.y < _gate_top[i]:
 				watcher.done += 1
 				watcher.raise_arm()
 	if not m.is_empty() and str(m.get("of","")) == "barrel roll":
