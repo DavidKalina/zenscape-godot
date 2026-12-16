@@ -55,7 +55,7 @@ func dismiss() -> void:
 	hide()
 	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 
-func follow(dt: float, at: Vector3, yaw: float, t: float, active: bool, running: float, group: bool, head: Node3D, age: float, surprise: bool) -> void:
+func follow(dt: float, at: Vector3, yaw: float, t: float, active: bool, running: float, group: bool, head: Node3D, age: float, surprise: bool, film: Texture2D = null) -> void:
 	fade = move_toward(fade,1.0 if active else 0.0,dt*(4.8 if active else 3.1))
 	if fade <= 0.0:
 		if visible: dismiss()
@@ -71,7 +71,8 @@ func follow(dt: float, at: Vector3, yaw: float, t: float, active: bool, running:
 	modulate.a = smoothstep(0.0,0.82,fade)
 	if not wide:
 		bearing = lerp_angle(bearing,yaw,(1.0-exp(-dt*4.8))*(1.0-running))
-	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	view.render_target_update_mode = SubViewport.UPDATE_DISABLED if film else SubViewport.UPDATE_ALWAYS
+	circle.texture = film if film else view.get_texture()
 	var pop := 0.76+0.24*smoothstep(0.0,1.0,fade)
 	if active: pop += 0.16*sin(fade*PI)*smoothstep(0.0,0.6,fade)
 	var diameter := minf(size.y*0.26,size.x*(0.157 if wide else 0.19))*pop
@@ -81,16 +82,17 @@ func follow(dt: float, at: Vector3, yaw: float, t: float, active: bool, running:
 	circle.material.set_shader_parameter("cheer",glow)
 	circle.size = Vector2(2,1)*diameter
 	# Leave room above the rim for the floating heart and sparks.
-	var center := Vector2(size.x*0.965-diameter*(0.5+breadth),size.y*0.225)
+	var margin := minf(size.x*0.035,size.y*0.056)
+	var center := Vector2(size.x-margin-diameter*(0.5+breadth),margin+diameter*0.5)
 	center.y += diameter*0.12*(1.0-fade)
 	center += Vector2(sin(kick*54.0),cos(kick*36.0))*diameter*0.04*pow(kick/0.35,2)
 	circle.position = center-circle.size*0.5
 	lens.fov = 22.0 if wide else 40.0
 	lens.position = at+(Vector3(-1.85,2.65,12.05) if wide else Vector3(0,eye_height,6.15).rotated(Vector3.UP,bearing+0.22))
 	lens.look_at(at+Vector3.UP*1.56)
-	joy.update_view(center-Vector2(0,diameter*0.20),"roll",t,false,true)
+	joy.update_view(center-Vector2(0,diameter*0.125),"roll",t,false,true)
 	var call := t-4.93 if t>0 else age-0.36
 	if surprise: call = 0.35-kick
-	if active and (not surprise or kick>0.0) and not lens.is_position_behind(head.global_position):
+	if not film and active and (not surprise or kick>0.0) and not lens.is_position_behind(head.global_position):
 		var point := circle.position+lens.unproject_position(head.global_position)*(diameter/view.size.y)
 		joy.shout(point,diameter*0.085,call)

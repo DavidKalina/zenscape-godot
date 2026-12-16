@@ -11,6 +11,7 @@ var people: Array[Camper] = []
 var camp := preload("res://scripts/endless/lake_camp.gd").new()
 var cue := preload("res://studies/spectator_overlay.gd").new()
 var portrait := preload("res://scripts/endless/spectator_view.gd").new()
+var flyby := preload("res://scripts/endless/island_flyby.gd").new()
 var ask := false
 var answered := false
 var age := 0.0
@@ -42,11 +43,20 @@ func setup(host: Node3D) -> void:
 	cue.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(cue)
 	cue.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(flyby)
 	add_child(portrait)
 	portrait.setup()
 	reset()
 
+func toggle_camera() -> void:
+	flyby.enabled = not flyby.enabled
+	flyby.clear()
+	portrait.dismiss()
+	if game.flight_hud:
+		game.flight_hud.say("Island camera   ·   " + ("Flyby" if flyby.enabled else "Crowd"))
+
 func reset() -> void:
+	flyby.clear()
 	for who in people: who.reset()
 	ask = false
 	answered = false
@@ -59,6 +69,8 @@ func reset() -> void:
 	portrait.dismiss()
 
 func relaunch() -> void:
+	flyby.clear()
+	portrait.dismiss()
 	# A crash replaces the plane, but the people still finish their landing.
 	ask = false
 	answered = false
@@ -121,6 +133,7 @@ func step(dt: float, events: Dictionary) -> void:
 		ask = false
 		for who in people: who.cheer()
 		people[0].play_flourish()
+		flyby.request(true,people[0].position)
 		focus = 0
 	hush = maxf(0.0,hush-dt)
 	var fast: bool = game.hand_landing.flying() and velocity.length_squared()>=16.0*16.0
@@ -156,6 +169,7 @@ func _pass_by(who: Camper, end: Vector3, velocity: Vector3) -> void:
 	who.startle(away.normalized()*strength)
 	if hush>0.0: return
 	hush = 0.65
+	flyby.request(false,who.position)
 	if not people[focus].reacting():
 		focus = who.number
 	if whoosh:
@@ -166,6 +180,7 @@ func _pass_by(who: Camper, end: Vector3, velocity: Vector3) -> void:
 # Keep taxiing on the ground. In flight the nose or gear catches a spring,
 # while an outer wing brushes the camper in the direction of the pass.
 func _impact(who: Camper, contact: Contact, velocity: Vector3, now: Transform3D) -> void:
+	if game.hand_landing.flying(): flyby.request(false,who.position)
 	var wing := contact == Contact.WING
 	var side := 1.0 if (who.position-now.origin).dot(now.basis.x)>0.0 else -1.0
 	var speed := velocity.length()
@@ -207,6 +222,7 @@ func _celebrating() -> bool:
 
 func _show(dt: float) -> void:
 	if game.overlay != null or game.stage != null:
+		flyby.clear()
 		cue.hide()
 		portrait.dismiss()
 		return
@@ -225,12 +241,17 @@ func _show(dt: float) -> void:
 	var cheering := _celebrating()
 	if cheering: game.sound.hear_applause()
 	if zoom:
+		flyby.clear()
 		portrait.dismiss()
 		return
+	var film := flyby.step(dt,previous.origin,game.plane.velocity,lead.home,game.field.height)
 	var solo := hit or who.flinch>0.0 or who.state==Camper.State.SCAMPER
 	var group := not solo and (cheering or (ask and age<1.7))
 	var t := 4.46+lead.age if lead.state==Camper.State.CHEER else 0.0
 	var subject := lead if group else who
+	if film and not (flyby.fading and (solo or group)):
+		portrait.follow(dt,subject.position,subject.facing,t,not flyby.fading,0.0,true,subject.visitor.head,age,false,film)
+		return
 	portrait.follow(dt,subject.position,subject.facing,t,solo or group,subject.moving,group,subject.visitor.head,age,solo)
 	if hit:
 		# Keep the camera on the water side as they go over the lip.

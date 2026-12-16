@@ -527,7 +527,7 @@ func _draw_hint(k: float) -> void:
 		if game.get("crossing") != null:
 			cues = HINTS.slice(0,5)+[["Z","A","roll"],["U","↓","mark line"],["I","←","retry"]]
 			if game.crossing.get("island") != null:
-				cues = [["1","","wave"],["2","","buzz"],["3","","wing"],["4","","park"],["5","","bounce"],["Z","A","roll"],["Space","RT","boost"],["","R3","binoculars"]]
+				cues = [["1","","wave"],["2","","buzz"],["3","","wing"],["4","","park"],["5","","bounce"],["6","B","camera"],["Z","A","roll"],["Space","RT","boost"],["","R3","binoculars"]]
 			elif game.crossing.get("spectator") != null:
 				cues = [["1","","roll start"],["2","","arch start"],["3","","low pass"],["Z","A","roll"],["W S","L stick","pitch"],["","R3","binoculars"]]
 		Kit.prompts(self,Kit.pick(cues),at,k,false,true,_hint_a*m)
