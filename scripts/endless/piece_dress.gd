@@ -45,6 +45,10 @@ func setup(game: Node) -> void:
 		preload("res://scripts/endless/world/stunt_park/narrows_light.gd").build(self,field)
 		if game.look != null and game.look.ground != null:
 			preload("res://scripts/endless/world/stunt_park/narrows_rapid.gd").build(self,field,game.look.ground.get_shader_parameter("river_live_height"))
+	if field.world.land.get("hidden_lake",0.0) > 0.0:
+		preload("res://scripts/endless/world/stunt_park/hidden_isle.gd").build(self,field,game.look.ground if game.look != null else null)
+		preload("res://scripts/endless/world/stunt_park/hidden_lake.gd").dress(self,field)
+		preload("res://scripts/endless/world/stunt_park/hidden_spill.gd").build(self,field)
 	if field.world.land.get("hanging_garden",0.0) > 0.0:
 		preload("res://scripts/endless/world/stunt_park/garden_fall.gd").build(self,field)
 	if field.has_method("pieces"):

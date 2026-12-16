@@ -4,6 +4,7 @@ set -eu
 cd "${0:A:h}"
 light=(--hour=9.28 --sun-bearing=96 --cloud-cover=0.66 --cloud-clock=49 --key=1.04 --fill=1.04)
 case "${1:-}" in
+    hidden|hidden-lawn|hidden-land) light=(--hour=8.32 --sun-bearing=246 --cloud-cover=0.43 --cloud-clock=49 --key=1.10 --fill=1.02) ;;
     falls|falls-low) light=(--hour=8.88 --sun-bearing=139 --cloud-cover=0.32 --cloud-clock=255 --key=1.03 --fill=1.10) ;;
     narrows) light=(--hour=10.4 --sun-bearing=261 --cloud-cover=0.56 --cloud-clock=49 --key=0.92 --fill=1.07) ;;
     garden|garden-lawn) light=(--hour=8.15 --sun-bearing=119 --cloud-cover=0.58 --cloud-clock=49 --key=1.19 --fill=0.91) ;;
@@ -14,7 +15,9 @@ case "${1:-}" in
     narrows) shift; set -- --at=7220,4723 --alt=15 --heading=75 "$@" ;;
     falls-low) shift; set -- --at=8459.914,3466.129 --alt=16 --heading=342.21 "$@" ;;
     falls) shift; set -- --at=8620,3540 --alt=115 --heading=328 "$@" ;;
-    hidden) shift; set -- --at=9390,4310 --alt=118 --heading=99 "$@" ;;
+    hidden) shift; set -- --at=9665,4840 --alt=17 --heading=17 "$@" ;;
+    hidden-lawn) shift; set -- --start-parked --at=10008,4800 --heading=270 "$@" ;;
+    hidden-land) shift; set -- --at=10048,4800 --alt=7 --heading=270 "$@" ;;
     garden) shift; set -- --at=9755,2389 --alt=60 --heading=254 "$@" ;;
     garden-lawn) shift; set -- --start-parked --at=9770,2530 --heading=253.74 "$@" ;;
     saddle) shift; set -- --at=9050,1210 --alt=190 --heading=340 "$@" ;;

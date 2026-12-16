@@ -410,7 +410,7 @@ struct Patch {
 	void set_fields(const PackedFloat32Array &rows) {
 		fields.clear();
 		const int64_t n = (rows.size() / FIELD_ROW) * FIELD_ROW;
-		for (int64_t i = 0; i < n && i < 24 * FIELD_ROW; ++i) fields.push_back(rows[i]);
+		for (int64_t i = 0; i < n && i < 32 * FIELD_ROW; ++i) fields.push_back(rows[i]);
 		double bx0 = INFINITY, bz0 = INFINITY, bx1 = -INFINITY, bz1 = -INFINITY;
 		for (size_t s = 0; s < fields.size(); s += FIELD_ROW) {
 			const double reach = std::max(double(fields[s + 4]), double(fields[s + 5]));

@@ -378,7 +378,7 @@ const FIELD_KINDS := {"buttercup":0,"daisy":1,"poppy":2,"lupine":3,"pink":4,"mag
 ## the feather (m), the heart's weight, the kind (KINDS' index).
 const FIELD_ROW := 9
 ## The most pieces (the shader's arrays).
-const FIELD_MOST := 24
+const FIELD_MOST := 32
 ## A field's weight at its edge's inner side, as a share of its heart's.
 const FIELD_EDGE := 0.65
 ## How much the drifts' clumps thin a field (their share where thinnest).
@@ -418,6 +418,8 @@ static func field_values(list: Array, key: String, fallback: float, over := fals
 
 ## Sets the fields (`field_rows`' pieces; empty: none) and their box.
 static func set_fields(rows: PackedFloat32Array) -> void:
+	if rows.size() > FIELD_MOST*FIELD_ROW:
+		push_warning("Flower placement uses %d spans. Only the first %d will grow." % [rows.size()/FIELD_ROW,FIELD_MOST])
 	fields = rows.slice(0,mini(rows.size(),FIELD_MOST*FIELD_ROW))
 	var box := Vector4(INF,INF,-INF,-INF)
 	for s in range(0,fields.size(),FIELD_ROW):

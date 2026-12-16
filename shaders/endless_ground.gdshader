@@ -1100,6 +1100,38 @@ float peak_fade(vec2 p, float scale, float fp) {
 	return (peak_noise(p / scale) - 0.5) * keep;
 }
 
+// Reflected silhouette of the islet. Each entry is a measured root,
+// height above the lake and tree height. No second scene render.
+uniform vec4 hidden_spruce[26];
+uniform int hidden_count = 0;
+float hidden_mirror(vec3 ray, vec2 at) {
+	vec2 offset = vec2(9930.0,4350.0) - at;
+	vec2 dir = ray.xz / max(0.001,length(ray.xz));
+	vec2 side = vec2(-dir.y,dir.x);
+	float travel = dot(offset,dir);
+	float across = dot(offset,side);
+	float gradient = ray.y / max(0.001,length(ray.xz));
+	if (travel < 0.0 || abs(across) > 75.0 || (travel-74.0)*gradient > 56.0) return 0.0;
+	// Project the low grass dome and test crowns only inside the island's angle.
+	vec2 axes = vec2(72.0,53.0);
+	vec2 path = dir/axes;
+	float foot = clamp(dot(offset/axes,path)/dot(path,path),0.0,travel+22.0);
+	float dist = length((offset-foot*dir)/axes);
+	float mound = (1.0-smoothstep(0.02,1.0,dist))*13.0;
+	float cover = (1.0-smoothstep(mound-1.5,mound+1.5,foot*gradient))*(1.0-smoothstep(0.94,1.02,dist));
+	for (int i=0; i<hidden_count; i++) {
+		vec4 tree = hidden_spruce[i];
+		vec2 d = tree.xy-at;
+		float h = (dot(d,dir)*gradient-tree.z)/tree.w;
+		float width = tree.w*0.166*(1.0-smoothstep(0.17,1.03,h))*(0.90+0.10*cos(44.0*h));
+		float feather = 0.24 + 0.003*travel;
+		float needle = abs(dot(d,side));
+		float crown = 1.0-smoothstep(width-feather,width+feather,needle);
+		cover = max(cover,crown*smoothstep(-0.08,0.20,h)*(1.0-smoothstep(0.96,1.02,h)));
+	}
+	return cover;
+}
+
 void fragment() {
 	vec3 p = world_position;
 	// The paint's tones: this spot's regions' in a world of regions, else the material's.
@@ -2440,6 +2472,8 @@ void fragment() {
 		slope += zs_rain_pocks(p.xz, rain_on, r_fp, t);
 		vec2 cap = zs_capillary(river_detail_b, p.xz, vec2(0.105,-0.061), t, dpx, dpy);
 		slope += water_shimmer * cap * (0.54 + 0.46 * running) * (1.0 - smoothstep(0.016,0.09,r_fp));
+		float hidden = hidden_count > 0 && abs(p.y - 460.0) < 2.0 && distance(p.xz,vec2(9918.0,4352.0))<340.0 ? basin : 0.0;
+		slope *= 1.0-0.52*hidden*(1.0-rain_on);
 		vec3 wn = normalize(vec3(-slope.x, 1.0, -slope.y));
 		// Ease the broad distortion while keeping the short ripples in the mirror.
 		vec2 mirrored_slope = mix(slope, slope * 0.74 + cap * 0.26 * (1.0 - smoothstep(0.016,0.09,r_fp)), water_shimmer);
@@ -2690,7 +2724,7 @@ void fragment() {
 				float far_c = 1.0 - smoothstep(600.0, 2200.0, length(c.xz - p.xz));
 				float cloud = smoothstep(0.0, 1.0, thick) * 0.8 * smoothstep(0.0, 0.08, min(rim.x, rim.y)) * far_c;
 				vec3 lit_cloud = zs_scene_to_display((ambient * 1.6 + key * 0.9) * vec3(1.0, 0.99, 0.97));
-				sky = mix(sky, lit_cloud, cloud * river_cloud_mirror);
+				sky = mix(sky, lit_cloud, cloud * river_cloud_mirror * (1.0 - 0.72 * hidden));
 			}
 		}
 		sky *= zs_wx_mirror(); // weather lane rain
@@ -2699,6 +2733,25 @@ void fragment() {
 		fres *= 1.0 - river_paws.z * paw;
 		fres *= 1.0 - stream * (0.55 + 0.21 * broken);
 		vec3 disp = mix(zs_scene_to_display(water), sky, fres * (1.0 - skin) * (1.0 - pad));
+		if (hidden > 0.0) {
+			vec2 local = p.xz-vec2(9918.0,4352.0);
+			float rim = max(0.0, dot(normalize(refl.xz+vec2(0.0001)),vec2(0.58,-0.82)));
+			float ridge = 0.036 + rim*0.12 + 0.022*sin(refl.x*18.0+local.x*0.014);
+			float sunlit = smoothstep(-0.15,0.38,zs_sun_direction.y);
+			vec3 blue = vec3(0.24,0.46,0.72)*sunlit;
+			sky = mix(sky,blue,0.43*sunlit);
+			float haze = 1.0-smoothstep(ridge-0.06,ridge+0.06,refl.y);
+			vec3 rock = zs_scene_to_display((ambient+key*0.36)*vec3(0.20,0.21,0.22));
+			sky = mix(sky,rock,0.38*haze);
+			vec2 wave = vec2(sin(p.x*0.32+p.z*1.3+t),cos(p.x*0.73-p.z*2.9+t*1.1));
+			float grove = hidden_mirror(normalize(refl+vec3(wave.x,wave.y,wave.x)*0.0035),p.xz);
+			float body = smoothstep(0.0,11.0,d_in);
+			vec3 ink = mix(zs_scene_to_display(water),zs_scene_to_display((ambient+0.20*key)*vec3(0.028,0.102,0.195)),body*0.85);
+			vec3 lake = mix(ink,sky,clamp(0.20+0.45*fres,0.0,0.85));
+			lake += vec3(0.0,0.029,0.062)*sunlit;
+			lake = mix(lake,shore_tone*vec3(0.50,0.79,0.85)+vec3(0.016,0.045,0.07)*sunlit,grove*0.77);
+			disp = mix(disp,lake,hidden*smoothstep(0.0,3.0,d_in)*(1.0-0.7*skin));
+		}
 		// (The water look: the path off the calmer normal, broken into the
 		// facets of the full one that catch the sun, not soft white blobs.)
 		vec3 path_n = normalize(mix(vec3(0.0, 1.0, 0.0), calm, 1.0 - river_path_break * 0.7));

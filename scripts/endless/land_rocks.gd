@@ -274,6 +274,9 @@ func _build_cell(key: Vector2i, field: RefCounted) -> Dictionary:
 		if field.world.id == "stunt_park" and Plan.cell_of(2600.0,6960.0) == key:
 			specs.append_array(preload("res://scripts/endless/rocks/keep_rocks.gd").banks())
 		if field.world.id == "stunt_park":
+			const Spill = preload("res://scripts/endless/world/stunt_park/hidden_spill.gd")
+			if Plan.cell_of(Spill.LIP.x,Spill.LIP.y) == key:
+				specs.append_array(Spill.banks(field))
 			const Garden = preload("res://scripts/endless/world/stunt_park/hanging_garden.gd")
 			if Plan.cell_of(Garden.LIP.x,Garden.LIP.y) == key:
 				specs.append_array(Garden.banks(field))

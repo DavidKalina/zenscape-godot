@@ -370,7 +370,7 @@ static func recipe_defaults() -> Dictionary:
 ## 8: fins with a waterfall, knolls in cells, scarps, the rim's relief.
 ## 9: blocks and scars (vale_blocks). 10: gorges (a vale row's wall over 1)
 ## and falls down a line (vale_falls).
-const NATIVE_VERSION := 15
+const NATIVE_VERSION := 16
 const V3_KEYS := ["ridge_crisp","notch","notch_scale","notch_width","terrace","terrace_step","terrace_flat","terrace_scale","terrace_band",
 	"mesa","mesa_tall","mesa_scale","mesa_level","mesa_edge","mesa_steps","mesa_gap","mesa_keep","mesa_mask_scale","mesa_band"]
 ## The recipe's sharp forms (gable crests, notches, terraces, mesas): their
@@ -713,6 +713,7 @@ static func _stock(k: Dictionary) -> bool:
 ## (vale_scarps) and the rim's relief (rim_relief), 9 blocks and scars
 ## (vale_blocks), 10 gorges (a vale row's wall over 1) and falls (vale_falls).
 static func _need(k: Dictionary) -> int:
+	if float(k.get("hidden_lake",0.0)) > 0.0: return 16
 	if float(k.get("long_narrows",0.0)) > 0.0: return 15
 	if float(k.get("hanging_garden",0.0)) > 0.0: return 14
 	# The shore mask protects islands from the off-valley uplift. A kernel
@@ -1672,6 +1673,7 @@ class GDField extends RefCounted:
 	var r_vale_shore := 0.0
 	var r_narrows := false
 	var r_garden := false
+	var r_hidden := false
 	const VALE_RIVER_DROP := 2.4
 	const VALE_RIVER_FLOW := 2.6
 	## Set by `_vale`: the point's signed distance (m) from the nearest line and
@@ -2067,6 +2069,7 @@ class GDField extends RefCounted:
 		r_vale = k.get("vale",PackedFloat32Array())
 		r_vale_shore = float(k.get("vale_shore",0.0))
 		r_narrows = float(k.get("long_narrows",0.0)) > 0.0
+		r_hidden = float(k.get("hidden_lake",0.0)) > 0.0
 		r_garden = float(k.get("hanging_garden",0.0)) > 0.0
 		r_vale_widths = k.get("vale_widths",PackedFloat32Array())
 		if r_vale_widths.size()*VALE_ROW != r_vale.size(): r_vale_widths = PackedFloat32Array()
@@ -2204,7 +2207,81 @@ class GDField extends RefCounted:
 		if terrace > 0.0 and last_river > 4.0 and last_river < 70.0:
 			var rise := 10.0+1.8*sin(x*0.095)+1.1*sin(x*0.17+z*0.18)
 			s.x += terrace*rise*smoothstep(4.0,37.0,last_river)*(1.0-smoothstep(38.0,70.0,last_river))
+		if r_hidden and absf(x-10025.0) < 750.0 and absf(z-4370.0) < 743.0: return _hidden_lake(x,z,s)
 		if r_garden and absf(x-9620.0) < 500.0 and absf(z-2410.0) < 550.0: return _garden(x,z,s)
+		return s
+
+	## Hidden Lake. Heights above sea, distances from the western spillway.
+	## Match hidden_lake() in land_field.h, including the dry vertical face.
+	func _hidden_lake(x: float, z: float, s: Vector2) -> Vector2:
+		var u := x-9610.0
+		var v := z-4370.0
+		var blend := smoothstep(-330.0,-105.0,u)*(1.0-smoothstep(872.0,1160.0,u))*(1.0-smoothstep(478.0,743.0,absf(v)))
+		if blend <= 0.0: return s
+		# A tongue of turf wraps back toward the pilot beyond the near cliff.
+		var pos := clampf(v,-208.0,210.0)
+		var edge := smoothstep(11.0,45.0,absf(pos))*(0.41*pos+0.00145*pos*pos+5.0*sin(0.073*pos)+2.0*sin(0.19*pos))-282.0*smoothstep(210.0,423.0,v)+155.0*smoothstep(204.0,430.0,-v)
+		var face := edge-u
+		var drop := smoothstep(0.0,16.0+165.0*smoothstep(174.0,348.0,absf(v)),face)
+		# Keep the shoreline inset from the escarpment except at the notch.
+		var a := u-308.0-0.12*v
+		var b := (v+18.0)*1.13
+		var radius := sqrt(a*a+b*b)
+		var bay := 9.0*sin(v*0.043)+7.8*cos(u*0.038)+4.5*sin((u+v)*0.077)+1.5*cos(v*0.19)
+		var lake := maxf(radius-270.0+bay,face+19.5+4.5*sin(0.08*v))
+		var neck := smoothstep(0.0,80.0,u)
+		var stream := absf(v+neck*9.0)-(7.8+neck*(19.0+2.0*sin(u*0.13)))+maxf(0.0,u-90.0)
+		var basin := smoothstep(-9.0,9.0,stream-lake)
+		var margin := lerpf(stream,lake,basin)-4.5*basin*(1.0-basin)
+		var ix := u-320.0
+		var iz := (v+20.0)*1.36
+		var isle := 72.0-sqrt(ix*ix+iz*iz)+2.4*sin(u*0.19)+1.8*cos(v*0.22+u*0.07)
+		var bank := maxf(margin,isle)
+		var width := lerpf(7.8+19.0*neck,264.0,basin)
+		# Grass runs down the shoulder to a short stony foreshore.
+		var roll := 4.6*sin(u*0.034+v*0.014)+2.4*cos(v*0.076-u*0.018)+1.1*sin(v*0.107+u*0.076)
+		var lawn := smoothstep(178.0,419.0,v)
+		var rise := maxf(0.0,bank)*0.075+6.0+roll*0.78
+		var shoulder := 592.0+0.145*(u-115.0)+0.23*(v-438.0)+roll*0.74
+		var turf := lerpf(500.0+rise,shoulder,lawn)
+		var strip := (1.0-smoothstep(168.0,254.0,absf(u-320.0)))*(1.0-smoothstep(24.0,79.0,absf(v-430.0)))
+		var ramp := lerpf(turf,601.15+0.016*(u-305.0),strip)
+		# Broad rounded granite shoulders frame the north and east shore.
+		var rim := maxf(smoothstep(84.0,290.0,-v),smoothstep(408.0,598.0,u)*(1.0-smoothstep(94.0,308.0,v)))
+		var domes := (58.0+23.0*sin(0.021*u+0.006*v)+13.0*cos(0.021*v-0.013*u)+5.5*sin(0.062*u-0.015*v))*smoothstep(75.0,440.0,u)
+		var spur := smoothstep(0.0,95.0,margin)*rim*(domes+0.035*margin)
+		var top := 500.0+smoothstep(0.0,4.5,bank)*0.85+smoothstep(0.0,42.0,bank)*(ramp-500.0)+spur
+		var mound := 500.0+0.95*smoothstep(0.0,3.2,isle)+smoothstep(0.0,65.0,isle)*(12.0+0.33*roll)
+		var upper := lerpf(top,mound,smoothstep(-33.0,-12.0,isle))-1.85*smoothstep(0.0,5.0,-bank)
+		# A short pool connects to the old river branch. Leave its grade intact downstream.
+		var pool := sqrt((u+31.0)*(u+31.0)+v*v)-24.0
+		var run := absf(v-0.15*minf(0.0,u+31.0))+maxf(0.0,u+42.0)-16.0
+		var shore := minf(pool,run)
+		var weight := (1.0-smoothstep(62.0,142.0,absf(v)))*smoothstep(-174.0,-74.0,u)
+		var lower := 325.0+3.4*smoothstep(-6.0,6.0,shore)+0.26*maxf(0.0,shore)
+		var amount := blend*lerpf(1.0,weight,drop)
+		if amount <= 0.0: return s
+		var height_here := lerpf(upper,lower,drop)
+		s.x = lerpf(s.x,height_here-40.0,amount)
+		var stone := maxf(drop,rim*smoothstep(12.0,98.0,margin)*smoothstep(20.0,220.0,u))
+		s.y = lerpf(s.y,0.98-0.79*stone,amount)
+		if amount > 0.5:
+			if drop < 0.01:
+				last_river_w = width
+				last_river_r = maxf(0.0,bank+width)
+				last_river_y = 460.0
+				last_river_flow = Vector2(-3.2*(1.0-basin),0.0)
+			elif drop > 0.985:
+				last_river_w = 24.0
+				last_river_r = maxf(0.0,shore+24.0)
+				last_river_y = 287.0
+				last_river_flow = Vector2(-2.0,-0.3)
+			else:
+				last_river_r = 40.0
+				last_river_w = 0.0
+				last_river_y = height_here-40.0
+				last_river_flow = Vector2.ZERO
+			last_river = last_river_r-last_river_w
 		return s
 
 	## Hanging Garden shelf. Keep the native sampler in land_field.h in sync.

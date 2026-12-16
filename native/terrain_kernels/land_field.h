@@ -135,7 +135,7 @@ public:
 	double RIM_TALL = 0.0, RIM_RAMP = 1.0;
 	// land_field.gd `r_vale`: rows of 9 floats (x, z, floor, half-width, new line, wall left, wall right, way along, spurs).
 	std::vector<float> vale, vale_widths;
-	double NARROWS = 0.0, GARDEN = 0.0, VALE_SHORE = 0.0, vale_width = 0.0;
+	double HIDDEN = 0.0, NARROWS = 0.0, GARDEN = 0.0, VALE_SHORE = 0.0, vale_width = 0.0;
 	double VALE_SLOPE = 0.3, VALE_EASE = 400.0, VALE_KEEP = 0.12, VALE_WARP = 0.0, VALE_RIVER = 0.0;
 	// Set by vale_at: the signed distance from the nearest line, its way down.
 	double vale_r = INF, vale_dx = 0.0, vale_dz = 0.0, vale_rock = 0.0, vale_wedge = 0.0, vale_busy = 0.0;
@@ -372,7 +372,84 @@ public:
 			const double rise = 10.0+1.8*std::sin(x*0.095)+1.1*std::sin(x*0.17+z*0.18);
 			s.x += float(terrace*rise*smoothstep(4.0,37.0,last_river)*(1.0-smoothstep(38.0,70.0,last_river)));
 		}
+		if (HIDDEN > 0.0 && std::abs(x-10025.0) < 750.0 && std::abs(z-4370.0) < 743.0) return hidden_lake(x,z,s);
 		if (GARDEN > 0.0 && std::abs(x-9620.0) < 500.0 && std::abs(z-2410.0) < 550.0) return garden(x,z,s);
+		return s;
+	}
+
+	// Hidden Lake. Heights above sea, distances from the western spillway.
+	// Match _hidden_lake() in land_field.gd, including the dry vertical face.
+	V2 hidden_lake(double x, double z, V2 s) {
+		const double u = x-9610.0;
+		const double v = z-4370.0;
+		const double blend = smoothstep(-330.0,-105.0,u)*(1.0-smoothstep(872.0,1160.0,u))*(1.0-smoothstep(478.0,743.0,std::abs(v)));
+		if (blend <= 0.0) return s;
+		// A tongue of turf wraps back toward the pilot beyond the near cliff.
+		const double pos = clampf(v,-208.0,210.0);
+		const double edge = smoothstep(11.0,45.0,std::abs(pos))*(0.41*pos+0.00145*pos*pos+5.0*std::sin(0.073*pos)+2.0*std::sin(0.19*pos))-282.0*smoothstep(210.0,423.0,v)+155.0*smoothstep(204.0,430.0,-v);
+		const double face = edge-u;
+		const double drop = smoothstep(0.0,16.0+165.0*smoothstep(174.0,348.0,std::abs(v)),face);
+		// Keep the shoreline inset from the escarpment except at the notch.
+		const double a = u-308.0-0.12*v;
+		const double b = (v+18.0)*1.13;
+		const double radius = std::sqrt(a*a+b*b);
+		const double bay = 9.0*std::sin(v*0.043)+7.8*std::cos(u*0.038)+4.5*std::sin((u+v)*0.077)+1.5*std::cos(v*0.19);
+		const double lake = maxf(radius-270.0+bay,face+19.5+4.5*std::sin(0.08*v));
+		const double neck = smoothstep(0.0,80.0,u);
+		const double stream = std::abs(v+neck*9.0)-(7.8+neck*(19.0+2.0*std::sin(u*0.13)))+maxf(0.0,u-90.0);
+		const double basin = smoothstep(-9.0,9.0,stream-lake);
+		const double margin = lerpf(stream,lake,basin)-4.5*basin*(1.0-basin);
+		const double ix = u-320.0;
+		const double iz = (v+20.0)*1.36;
+		const double isle = 72.0-std::sqrt(ix*ix+iz*iz)+2.4*std::sin(u*0.19)+1.8*std::cos(v*0.22+u*0.07);
+		const double bank = maxf(margin,isle);
+		const double width = lerpf(7.8+19.0*neck,264.0,basin);
+		// Grass runs down the shoulder to a short stony foreshore.
+		const double roll = 4.6*std::sin(u*0.034+v*0.014)+2.4*std::cos(v*0.076-u*0.018)+1.1*std::sin(v*0.107+u*0.076);
+		const double lawn = smoothstep(178.0,419.0,v);
+		const double rise = maxf(0.0,bank)*0.075+6.0+roll*0.78;
+		const double shoulder = 592.0+0.145*(u-115.0)+0.23*(v-438.0)+roll*0.74;
+		const double turf = lerpf(500.0+rise,shoulder,lawn);
+		const double strip = (1.0-smoothstep(168.0,254.0,std::abs(u-320.0)))*(1.0-smoothstep(24.0,79.0,std::abs(v-430.0)));
+		const double ramp = lerpf(turf,601.15+0.016*(u-305.0),strip);
+		// Broad rounded granite shoulders frame the north and east shore.
+		const double rim = maxf(smoothstep(84.0,290.0,-v),smoothstep(408.0,598.0,u)*(1.0-smoothstep(94.0,308.0,v)));
+		const double domes = (58.0+23.0*std::sin(0.021*u+0.006*v)+13.0*std::cos(0.021*v-0.013*u)+5.5*std::sin(0.062*u-0.015*v))*smoothstep(75.0,440.0,u);
+		const double spur = smoothstep(0.0,95.0,margin)*rim*(domes+0.035*margin);
+		const double top = 500.0+smoothstep(0.0,4.5,bank)*0.85+smoothstep(0.0,42.0,bank)*(ramp-500.0)+spur;
+		const double mound = 500.0+0.95*smoothstep(0.0,3.2,isle)+smoothstep(0.0,65.0,isle)*(12.0+0.33*roll);
+		const double upper = lerpf(top,mound,smoothstep(-33.0,-12.0,isle))-1.85*smoothstep(0.0,5.0,-bank);
+		// A short pool connects to the old river branch. Leave its grade intact downstream.
+		const double pool = std::sqrt((u+31.0)*(u+31.0)+v*v)-24.0;
+		const double run = std::abs(v-0.15*minf(0.0,u+31.0))+maxf(0.0,u+42.0)-16.0;
+		const double shore = minf(pool,run);
+		const double weight = (1.0-smoothstep(62.0,142.0,std::abs(v)))*smoothstep(-174.0,-74.0,u);
+		const double lower = 325.0+3.4*smoothstep(-6.0,6.0,shore)+0.26*maxf(0.0,shore);
+		const double amount = blend*lerpf(1.0,weight,drop);
+		if (amount <= 0.0) return s;
+		const double height_here = lerpf(upper,lower,drop);
+		s.x = lerpf(s.x,height_here-40.0,amount);
+		const double stone = maxf(drop,rim*smoothstep(12.0,98.0,margin)*smoothstep(20.0,220.0,u));
+		s.y = lerpf(s.y,0.98-0.79*stone,amount);
+		if (amount > 0.5) {
+			if (drop < 0.01) {
+				last_river_w = width;
+				last_river_r = maxf(0.0,bank+width);
+				last_river_y = 460.0;
+				last_river_flow = V2::of(-3.2*(1.0-basin),0.0);
+			} else if (drop > 0.985) {
+				last_river_w = 24.0;
+				last_river_r = maxf(0.0,shore+24.0);
+				last_river_y = 287.0;
+				last_river_flow = V2::of(-2.0,-0.3);
+			} else {
+				last_river_r = 40.0;
+				last_river_w = 0.0;
+				last_river_y = height_here-40.0;
+				last_river_flow = V2();
+			}
+			last_river = last_river_r-last_river_w;
+		}
 		return s;
 	}
 

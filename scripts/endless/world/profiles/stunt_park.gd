@@ -42,13 +42,14 @@ func _init() -> void:
 	# at every grass distance, fading out before the eastern mainland.
 	flora["turf_washes"] = {
 		"isles_green":"--no-isles-green" not in LaunchArgs.user_args(),
+		"lake_wash":Vector4(9780,4780,1.0/475.0,1.0/302.0),
 		"garden_wash":Vector4(9620,2480,1.0/490.0,1.0/380.0),
 		"dune_wash":Vector4(3570,4260,1.0/650.0,1.0/1110.0),
 		"glen_wash":Vector4(2410,2230,1.0/1240.0,1.0/1130.0),
 		"meadow_wash":Vector4(1940,6290,1.0/940.0,1.0/910.0),
 	}
 	var flowers: Array = flora.get("flower_fields",[])
-	# Sixteen spans in the Isles, seven at the Garden and one by the Falls.
+	# Sixteen spans in the Isles, seven at the Garden one by the Falls and eight at Hidden Lake.
 	flowers.append_array([
 		# Strand. A pink seam in the lee of the dunes, white near the sand.
 		{"kind":"pink","heart":1.12,"feather":7.0,"keep":0.54,"spine":[Vector3(3372,4343,10),Vector3(3418,4292,8)]},
@@ -66,13 +67,14 @@ func _init() -> void:
 	preload("res://scripts/endless/world/stunt_park/hanging_garden.gd").plant(flowers)
 	# The Great Falls. Follow the low bank below the rapids.
 	flowers.append({"kind":"lupine","heart":1.20,"feather":4.0,"keep":0.62,"spine":[Vector3(8374,3345,5),Vector3(8402,3403,6)]})
+	preload("res://scripts/endless/world/stunt_park/hidden_lake.gd").plant(flowers)
 	flora["flower_fields"] = flowers
 	land.merge({"coast_x":9620.0,"coast_z":4050.0,"coast_half":5500.0,
 		"coast_corner":1100.0,"coast_ramp":1100.0,"coast_depth":630.0,
 		"coast_wobble":345.0,"continent_lift":65.0,"continent_swing":45.0,
 		"range_width":0.54,"range_band":Vector2(-0.68,-0.16),"peak_tall":Vector2(220,460),
 		"ridge_crisp":0.36,"hill_tall":24.0,"snow":800.0,"outer_edge":Vector4(6200,4150,8100,2000),
-		"ponds":0.0,"rivers":1.0,"vale_shore":MAINLAND,"hanging_garden":1.0,"long_narrows":1.0},true)
+		"ponds":0.0,"rivers":1.0,"vale_shore":MAINLAND,"hanging_garden":1.0,"long_narrows":1.0,"hidden_lake":1.0},true)
 	preload("res://scripts/endless/world/stunt_park/pass_river.gd").apply(land)
 	preload("res://scripts/endless/world/stunt_park/pass_ridges.gd").apply(land)
 	layers.merge({"peak":false,"splits":0.0,"arches":0.0,"tunnels":0.0,"stacks":0.0},true)
