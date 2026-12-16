@@ -15,6 +15,7 @@ var answered := false
 var dodging := false
 var stride := 0.0
 var running := 0.0
+var dash_time := 0.0
 var facing := 0.0
 var escape_x := 0.0
 var main_arch := false
@@ -31,6 +32,8 @@ func setup(host: Node3D) -> void:
 	reset()
 
 func reset() -> void:
+	reset_attention()
+	dash_time = 0.0
 	position = HOME
 	facing = 0.0
 	wanted = ""
@@ -76,7 +79,14 @@ func step(dt: float, events: Dictionary) -> void:
 	show()
 	if wanted.is_empty() and distance < 254.0 and offset.dot(plane.velocity) < 0.0:
 		wanted = "arch" if offset.y < -10.0 else "roll"
-	if wanted.is_empty(): return
+	if wanted.is_empty():
+		var waved := salute_time >= 0.0
+		notice_pilot(dt,game,true)
+		if waved or salute_time >= 0.0:
+			pose_actor(0.0,0)
+			salute(game.camera.global_position)
+			_show_reaction(0.0,distance,dt)
+		return
 	age += dt
 	var scored: Dictionary = events.get("near",{})
 	var roll: bool = scored.get("of","") == "barrel roll"
@@ -101,6 +111,9 @@ func step(dt: float, events: Dictionary) -> void:
 	pose_actor(t,0,running,stride)
 	visitor.rotation.y = facing
 	visitor.head.rotation.x -= clampf((p.y-position.y-2.3)/maxf(distance,1.0),-0.5,0.45)*(1.0-running)
+	if dodging: scatter_pose(dash_time-0.10,0.90,stride)
+	notice_pilot(dt,game,not answered and not dodging and running==0.0)
+	salute(game.camera.global_position)
 	_show_reaction(t,distance,dt)
 
 func _evade(dt: float, p: Vector3, velocity: Vector3) -> void:
@@ -111,11 +124,18 @@ func _evade(dt: float, p: Vector3, velocity: Vector3) -> void:
 	var threat := absf(miss.y-1.3)<4.8 and absf(miss.z)<5.0 and absf(miss.x)<7.0
 	if threat and not dodging:
 		dodging = true
+		dash_time = 0.0
 		escape_x = HOME.x+(-9.0 if miss.x>0 else 9.0)
 	if dodging and not threat and p.distance_to(position)>25.0:
 		dodging = false
 	var dest := escape_x if dodging else HOME.x
-	var x := move_toward(position.x,dest,(9.0 if dodging else 3.8)*dt)
+	# Spend the first tenth of the original second coiling, then spring
+	# across in the remaining nine tenths. Integrate partial frames too.
+	var distance := 3.8*dt
+	if dodging:
+		dash_time += dt
+		distance = 10.0*clampf(dash_time-0.10,0.0,dt)
+	var x := move_toward(position.x,dest,distance)
 	var travel := x-position.x
 	var moving := absf(travel)>0.0001
 	var aim := signf(travel)*PI*0.5 if moving else atan2(p.x-position.x,p.z-position.z)
