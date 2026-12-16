@@ -308,6 +308,8 @@ var touch_log: RefCounted
 var bush_plane := true
 var _stunt_crossing := false
 var crossing: Node3D
+## --park-people: the Stunt Park's three people (scripts/endless/park_people.gd).
+var park_people: Node3D
 var _start_parked := false
 ## Lift (scripts/endless/air_lift.gd): rising air along the paths places
 ## add to it, still air elsewhere; `air` is the plane's air callable.
@@ -1018,6 +1020,11 @@ func _ready() -> void:
 		crossing = preload("res://scripts/endless/stunt_crossing.gd").new()
 		add_child(crossing)
 		crossing.setup(self)
+	# Three people in the Stunt Park (scripts/endless/park_people.gd).
+	if world.id == "stunt_park" and "--park-people" in preload("res://scripts/launch_args.gd").user_args():
+		park_people = preload("res://scripts/endless/park_people.gd").new()
+		add_child(park_people)
+		park_people.setup(self)
 	if spots.is_empty(): _launch(Vector3(_start.x,_start_height(),_start.y),_heading,park_here)
 	else: _park_for_menu(spots)
 	if race != null and RivalRace.near_start_wanted(): race.place_near_start(self)
@@ -1756,6 +1763,7 @@ func tick(delta: float) -> void:
 		crossing.spectator.step(delta,events)
 	if crossing != null and crossing.island != null and replay == null:
 		crossing.island.step(delta,events)
+	if park_people != null and replay == null: park_people.step(delta,events)
 	if replay != null: replay.frame(delta,self)
 	_bury(camera.global_position)
 	FrameLog.mark(&"camera")

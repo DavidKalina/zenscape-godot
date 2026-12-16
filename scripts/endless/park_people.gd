@@ -1,0 +1,304 @@
+extends Node3D
+## Three people in the Stunt Park, behind --park-people
+## (docs/design/stunt-park/spec-three-people.md). Each has a far signal, a
+## request (or none), a cheer, and a photo to hand over once the plane has
+## landed and stopped beside them. Moves come from the flight's
+## events["near"]; the Fold's gates are read here from the plane's path.
+##
+## Hooks for the photo lane, both optional:
+## - `photographer` (stunt_photo.gd): watch(eye) while the plane is near a
+##   person who could earn a photo, unwatch() when it leaves, snap(at) the
+##   moment a stunt lands, take() a second later (kept per person).
+## - `on_handover` (and the `handed` signal): (who, stunt) at the hand-over;
+##   `image_of(who)` is the photo taken for it, or null.
+const Person = preload("res://scripts/endless/park_person.gd")
+const Beacon = preload("res://scripts/endless/park_signal.gd")
+const Camp = preload("res://scripts/endless/lake_camp.gd")
+const Cue = preload("res://scripts/endless/park_people_cue.gd")
+const LayoutOverrides = preload("res://scripts/layout_overrides.gd")
+
+signal handed(who: String, stunt: String)
+
+## The camp's middle on the meadow lawn; the camper stands by its fire.
+const CAMP := Vector2(2072,6256)
+## North of the Fold's exit gate, looking back down the three gates, beside
+## the flat valley floor the plane lands on heading north.
+const WATCHER := Vector2(2514,2342)
+## Inside the Broken Crown's ring, on its level lawn.
+const CROWD := Vector2(1672,1246)
+## The Fold's gates (placed.gd), in the order flown: northbound. Each is a
+## handle, x, z, heading and its opening across in the gate's own x.
+const GATES := [
+	["park/fold_span",2510.0,2630.0,12.0,Vector2(-14,38)],
+	["park/fold_piers",2485.0,2515.0,12.0,Vector2(-14,14)],
+	["park/fold_exit",2465.0,2420.0,12.0,Vector2(-14,14)],
+]
+## Through a gate counts up to this high over its foot (m).
+const GATE_TOP := 42.0
+## Posed (and drawn) within this; past it a person costs a distance check.
+const POSE_RANGE := 700.0
+## The request's glyphs show within this.
+const SHOW_RANGE := 950.0
+## Waving at a plane coming in from here.
+const GREET_RANGE := 600.0
+## A request is answered by a move within this of the person.
+const ASK_RANGE := 600.0
+## The crowd reacts to moves within this of them.
+const REACT_RANGE := 280.0
+## The photographer watches within this.
+const WATCH_RANGE := 340.0
+## Landed and stopped within this (flat m) of a person, the photo is handed over.
+const REACH := 90.0
+## Under this speed (m/s) on the ground counts as stopped.
+const STOPPED := 1.2
+## The chain clears when the plane is this far from the gates' middle for LEAVE s.
+const FOLD_AREA := 700.0
+const LEAVE := 2.5
+
+var game: Node3D
+var camper: Person
+var watcher: Person
+var crowd: Person
+var people: Array[Person] = []
+var camp := Camp.new()
+var cue := Cue.new()
+var photographer: Object = null
+var on_handover: Callable
+var _gates: Array[Transform3D] = []
+var _gate_span: Array[Vector2] = []
+var _fold_middle := Vector3.ZERO
+var _last := Vector3.INF
+var _away := 0.0
+var _watched: Person = null
+var _images := {}
+var _take_in := -1.0
+var _take_for: Person = null
+var _crowd_grade := -1
+
+func setup(host: Node3D) -> void:
+	game = host
+	var field = game.field
+	add_child(camp)
+	camp.setup_island(field,CAMP)
+	camper = _person("the camper",CAMP+Vector2(4,7),["roll"])
+	watcher = _person("the watcher",WATCHER,["arch","arch","arch","roll"])
+	crowd = _person("the onlooker",CROWD,[])
+	for g: Array in GATES:
+		var at := Vector3(float(g[1]),0.0,float(g[2]))
+		at.y = float(field.height(at.x,at.z))
+		var xf := LayoutOverrides.xform(str(g[0]),Transform3D(Basis(Vector3.UP,deg_to_rad(float(g[3]))),at))
+		xf.origin.y = float(field.height(xf.origin.x,xf.origin.z))
+		_gates.append(xf)
+		_gate_span.append(g[4])
+		_fold_middle += xf.origin/GATES.size()
+	_signals()
+	add_child(cue)
+
+func _person(who: String, at: Vector2, wants: Array[String]) -> Person:
+	var p := Person.new()
+	add_child(p)
+	p.setup_person(who,Vector3(at.x,float(game.field.height(at.x,at.y)),at.y),wants)
+	p.hide()
+	people.append(p)
+	return p
+
+func _signals() -> void:
+	var sun := Vector3(0.6,0.5,-0.2)
+	if game.look != null and game.look.sun != null: sun = game.look.sun.global_transform.basis.z
+	var wind: Vector2 = game.look.wind_direction if game.look != null else Vector2.RIGHT
+	var drift := wind.normalized()*0.32
+	# The camper's fire: pale wood smoke.
+	var fire := Vector3(CAMP.x+8.0,0.0,CAMP.y+1.0)
+	fire.y = float(game.field.height(fire.x,fire.z))
+	var smoke := Beacon.smoke(Color(0.96,0.95,0.92),Color(0.58,0.61,0.67),175.0,8.0,drift,sun,0.78)
+	smoke.position = fire+Vector3.UP*1.5
+	add_child(smoke)
+	# The onlooker's flare: rust-red signal smoke, thicker and lower.
+	var flare := Beacon.smoke(Color(0.98,0.56,0.33),Color(0.56,0.30,0.27),140.0,7.5,drift*1.3,sun,0.85,30)
+	flare.position = crowd.home+Vector3(3.0,0.3,-2.0)
+	add_child(flare)
+	# The watcher's mirror, held up toward the south.
+	var glint := Beacon.glint()
+	glint.position = watcher.home+Vector3(0.0,2.1,0.0)
+	add_child(glint)
+
+## The photo taken for `who`'s stunt, or null.
+func image_of(who: String) -> Image:
+	return _images.get(who,null)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED and is_node_ready():
+		cue.show_marks([])
+
+func step(dt: float, events: Dictionary) -> void:
+	var plane = game.plane
+	var p: Vector3 = plane.position
+	var flying: bool = game.hand_landing.flying()
+	camp.step(p,game.look.celestial.daylight if game.look != null else 1.0,dt)
+	if events.has("crash"):
+		watcher.done = 0
+		for who in people:
+			if who.cheer < 0.0 and not who.photo: who.done = 0
+	var m: Dictionary = events.get("near",{})
+	_chain(dt,p,flying,m)
+	if not m.is_empty() and flying:
+		var of := str(m.get("of",""))
+		if of == "barrel roll" and camper.done == 0 and not camper.photo and p.distance_to(camper.home) < ASK_RANGE:
+			_answered(camper,"barrel roll",p)
+		_react(m,p)
+	if _take_in >= 0.0:
+		_take_in -= dt
+		if _take_in < 0.0 and photographer != null and _take_for != null:
+			_images[_take_for.label] = photographer.call("take")
+	var eye: Vector3 = game.camera.global_position
+	var nearest: Person = null
+	var nearest_d := INF
+	var marks: Array[Dictionary] = []
+	var menu: bool = game.get("overlay") != null or game.get("stage") != null
+	for who in people:
+		var d := p.distance_to(who.home)
+		if d < nearest_d:
+			nearest_d = d
+			nearest = who
+		if d > SHOW_RANGE and not (who == watcher and watcher.done > 0):
+			if who.visible:
+				who.calm()
+				who.hide()
+			continue
+		if d <= POSE_RANGE or who.busy():
+			who.show()
+			who.greeting = flying and d < GREET_RANGE and not who.photo and not who.ask.is_empty() and who.done < who.ask.size()
+			who.pose(dt,eye,p,bool(plane.rolling))
+			if who.cheer > 4.95 and who.cheer < who.finish and d < 400.0: game.sound.hear_applause()
+		elif who.visible:
+			who.calm()
+			who.hide()
+		if not menu: _mark(who,d,marks)
+		if who.photo and not flying and game.hand_landing.on_ground() and float(plane.speed) < STOPPED \
+				and Vector2(p.x-who.home.x,p.z-who.home.z).length() < REACH and who.cheer < 0.0:
+			_hand_over(who)
+	cue.show_marks(marks)
+	_watch(nearest if nearest_d < WATCH_RANGE else null)
+
+# The Fold's row: arch, arch, arch, roll. Each gate counts once and in turn;
+# a gate out of turn or any other move doesn't break it. A roll before its
+# turn, or leaving the Fold, quietly clears it.
+func _chain(dt: float, p: Vector3, flying: bool, m: Dictionary) -> void:
+	var was := _last
+	_last = p
+	if watcher.photo or watcher.cheer >= 0.0: return
+	if p.distance_to(_fold_middle) > FOLD_AREA or not flying:
+		_away += dt
+		if _away > LEAVE: watcher.done = 0
+		return
+	_away = 0.0
+	if was != Vector3.INF and watcher.done < 3:
+		var i := watcher.done
+		var xf := _gates[i]
+		var a := xf.affine_inverse()*was
+		var b := xf.affine_inverse()*p
+		if (a.z < 0.0) != (b.z < 0.0) and not is_equal_approx(a.z,b.z):
+			var q := a.lerp(b,a.z/(a.z-b.z))
+			var span := _gate_span[i]
+			if q.x > span.x and q.x < span.y and q.y > -6.0 and q.y < GATE_TOP:
+				watcher.done += 1
+				watcher.raise_arm()
+	if not m.is_empty() and str(m.get("of","")) == "barrel roll":
+		if watcher.done == 3:
+			watcher.done = 4
+			_answered(watcher,"three gates and a roll",p)
+		elif watcher.done > 0:
+			watcher.done = 0
+
+# The onlooker answers any move flown near, bigger for a better one.
+func _react(m: Dictionary, p: Vector3) -> void:
+	var at: Vector3 = m.get("at",p)
+	if at.distance_to(crowd.home) > REACT_RANGE: return
+	var grade := _grade(m)
+	if grade == 0:
+		crowd.raise_arm()
+		return
+	if grade == 1:
+		crowd.wave_back()
+	else:
+		crowd.celebrate(true)
+	if not crowd.photo or grade >= _crowd_grade:
+		_crowd_grade = grade
+		crowd.photo = true
+		crowd.stunt = _name(m)
+		_snap(crowd,p)
+
+## 0 small (a pass), 1 medium (close, or a named move), 2 big (razor close or
+## under something).
+static func _grade(m: Dictionary) -> int:
+	var band := str(m.get("band",""))
+	if band == "razor" or bool(m.get("under",false)): return 2
+	if band == "close" or str(m.get("of","")) in ["barrel roll","loop","immelmann","balloon bounce"]: return 1
+	return 0
+
+static func _name(m: Dictionary) -> String:
+	var of := str(m.get("of",""))
+	var kind := str(m.get("kind",""))
+	if kind == "thread": return "arch pass" if bool(m.get("under",false)) else "gap"
+	if not of.is_empty(): return of
+	match kind:
+		"graze": return "close pass"
+		"pull-out": return "pull-out"
+	return kind
+
+func _answered(who: Person, stunt: String, p: Vector3) -> void:
+	who.done = who.ask.size()
+	who.celebrate(true)
+	who.photo = true
+	who.stunt = stunt
+	_snap(who,p)
+
+func _snap(who: Person, p: Vector3) -> void:
+	if photographer == null: return
+	photographer.call("snap",p)
+	_take_in = 1.0
+	_take_for = who
+
+func _watch(who: Person) -> void:
+	if who == _watched: return
+	_watched = who
+	if photographer == null: return
+	if who == null: photographer.call("unwatch")
+	else: photographer.call("watch",who.home+Vector3.UP*1.65)
+
+func _hand_over(who: Person) -> void:
+	who.photo = false
+	who.done = 0
+	who.wave_back()
+	if who == crowd: _crowd_grade = -1
+	handed.emit(who.label,who.stunt)
+	if on_handover.is_valid(): on_handover.call(who.label,who.stunt)
+
+func _mark(who: Person, d: float, marks: Array[Dictionary]) -> void:
+	var asking := not who.ask.is_empty() and (not who.photo or who.cheer >= 0.0)
+	if not asking and not who.photo and who.cheer < 0.0: return
+	var camera: Camera3D = game.camera
+	var top: Vector3 = who.visitor.head.to_global(Vector3(0,39,0)) if who.visible else who.home+Vector3.UP*2.3
+	var rect := get_viewport().get_visible_rect()
+	var pinned := false
+	var at := Vector2.ZERO
+	var on := not camera.is_position_behind(top)
+	if on:
+		at = camera.unproject_position(top)
+		on = rect.grow(-30.0).has_point(at)
+	if not on:
+		# Only the Fold's row under way stays, held at the screen's edge.
+		if not (who == watcher and watcher.done > 0 and watcher.done < 4): return
+		var local := camera.global_transform.affine_inverse()*top
+		var dir := Vector2(local.x,-local.y)
+		if dir.length_squared() < 0.01: dir = Vector2.UP
+		var c := rect.get_center()
+		var half := rect.size*0.5-Vector2(110,90)
+		var s := minf(half.x/maxf(absf(dir.x),0.001),half.y/maxf(absf(dir.y),0.001))
+		at = c+dir*s
+		pinned = true
+	var fade := 1.0-smoothstep(SHOW_RANGE*0.8,SHOW_RANGE,d)
+	var ask: Array = []
+	if asking: ask = who.ask
+	marks.append({"at":at,"ask":ask,"done":who.done,"photo":who.photo and who.cheer < 0.0,
+		"joy":who.cheer,"pinned":pinned,"fade":maxf(fade,1.0 if pinned else 0.0)})
