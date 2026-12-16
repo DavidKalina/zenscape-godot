@@ -1,16 +1,6 @@
 extends Control
-## The flight HUD's corner pieces (docs/design/ui/spec-flight-ui.md, lane hud),
-## built from docs/design/ui/mock/Hud.dc.html and the flight tab of
-## Main.dc.html with the kit (ui_kit.gd). One full-rect Control on the HUD's
-## canvas layer, drawn each frame it shows:
-##
-## - top left: the finds chip (mark, found / total), the money chip beside it
-##   (coin, total, "+N", and behind a switch what the flight earned), the
-##   region tag under them when a region is entered, a find's name under that;
-## - lower right: the charge and the speed in one plate (surge mark, five cells,
-##   roll mark; km/h before them), and over it the key plates ("B SURGE",
-##   "Z ROLL") when each first becomes available and while it is held;
-## - lower left: the short hint from takeoff, and the landing's stop cue.
+## Flight instruments, finds and prompts. The game supplies the live
+## state. Keep the charge and coin anchors in sync with the drawings.
 ##
 ## `studies/endless_flight.gd` makes one with `make(game, layer)` unless
 ## `--hud=old` or `--ui=old`. It then takes today's pieces off the screen (the key line, the
@@ -31,10 +21,10 @@ extends Control
 ## - `money_anchor()`, `pending()`, `claim(n)`, `land_coin(n)`, `coin_flight`,
 ##   `top_alpha()`: the coin flight's hooks (coin_flight.gd). `up` is the HUD
 ##   on screen and `cells_point()` where its charge cells are.
-## - `draw_coin`, `draw_roll`, `draw_surge`, `draw_finds_mark`: the marks,
-##   one function each, each a glyph of near_glyphs.gd (`coin`, `roll`,
-##   `surge`, `relic`); `glyph` draws any id at a mock-up's size.
+## - `draw_coin`, `draw_roll`, `draw_surge`, `draw_finds_mark`: the marks
+##   shared with other screens.
 
+const Ink = preload("res://scripts/endless/ui/flight_ink.gd")
 const Kit = preload("res://scripts/endless/ui/ui_kit.gd")
 const Pad = preload("res://scripts/pad.gd")
 const Glyphs = preload("res://scripts/endless/near_glyphs.gd")
@@ -115,7 +105,7 @@ const MARK_OFF_A := 0.32
 ## An unlit charge mark's glyph (the bone ground) shows this much.
 const MARK_UNLIT_A := 0.42
 ## The hint stays this long from takeoff, and every fade of a corner piece.
-const HINT_HOLD := 6.5
+const HINT_HOLD := 5.0
 const FADE := 0.6
 ## A key plate shows this long when its key first has something to spend.
 const KEY_HOLD := 2.2
@@ -182,6 +172,7 @@ var _z_age := 99.0
 var _b_held := 0.0
 var _roll_age := 99.0
 var _charge_on := false
+var _charge_a := 0.0
 
 var _kmh := 0.0
 var _prev_kmh := -1.0
@@ -196,6 +187,7 @@ var _stop_a := 0.0
 var _stop_text := ""
 
 func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -387,6 +379,8 @@ func _charge_step(dt: float) -> void:
 	_prev_meter = _meter
 	_prev_ready = ready
 	_was_hot = _hot
+	var charged := _meter > 0.002 or _hot or _b_held > 0.01
+	_charge_a = move_toward(_charge_a,1.0 if charged else 0.0,dt/(0.14 if charged else 0.45))
 
 func _speed_step(dt: float, flying: bool) -> void:
 	var plane: Object = game.get("plane")
@@ -438,13 +432,13 @@ func _finds() -> Vector2i:
 	if _finds_hud == null: return Vector2i.ZERO
 	return Vector2i(int(_finds_hud.get("_got")),int(_finds_hud.get("_of")))
 
-## The finds chip's width, 0 with no finds.
+## A pocketful of finds at takeoff, on discovery and while the balance
+## is visible. This keeps the coin landing point steady during a payout.
 func _finds_w(k: float) -> float:
 	var f := _finds()
 	if f.y <= 0: return 0.0
-	return (10.0+19.0+7.0+5.0+20.0)*k+Kit.text_w(Kit.NUM,str(f.x),19.0,k)+Kit.text_w(Kit.NUM,"/ %d" % f.y,12.5,k)
+	return (39.0+Ink.width(str(f.x),17.0)+Ink.width("/"+str(f.y),12.0))*k
 
-## The money chip's left edge at rest: beside the finds chip (8 apart).
 func _money_x(k: float) -> float:
 	var fw := _finds_w(k)
 	return 28.0*k+(fw+8.0*k if fw > 0.0 else 0.0)
@@ -454,62 +448,57 @@ func _draw_top(k: float) -> void:
 	if a <= 0.003: return
 	var cy := 40.0*k
 	var f := _finds()
+	var caption: Label = game.get("_region_caption")
+	var region := 0.0
+	if caption != null and not caption.text.is_empty(): region = smoothstep(0.0,1.0,caption.modulate.a)*_menu_a
 	if f.y > 0:
-		var x := 28.0*k
-		var r := Rect2(x,26.0*k,_finds_w(k),28.0*k)
 		var pop := float(_finds_hud.get("_pop"))
 		var kick := 1.0-smoothstep(0.0,0.3,pop)
-		Kit.plate(self,r,k,false,a)
-		draw_finds_mark(self,Vector2(x+19.5*k,cy),19.0*k,a,1.0-smoothstep(0.0,0.6,pop))
-		var wn := Kit.text_w(Kit.NUM,str(f.x),19.0,k)
-		Kit.text(self,Kit.NUM,str(f.x),Vector2(x+36.0*k,cy),19.0*(1.0+0.16*kick),k,0.0,Kit.GOLD.lerp(KICK,kick),0.0,a)
-		Kit.text(self,Kit.NUM,"/ %d" % f.y,Vector2(x+41.0*k+wn,cy),12.5,k,0.0,Kit.PALE,0.0,a)
+		var held := maxf(_money_a,maxf(region,1.0-smoothstep(3.8,4.4,minf(pop,_hint_age))))
+		var alpha := a*held
+		if alpha > 0.003:
+			var at := Vector2(45.0*k,cy)
+			draw_finds_mark(self,at,26.0*k,alpha,1.0-smoothstep(0.0,0.6,pop))
+			at.x += 17.0*k
+			var h := 17.0*k*(1.0+0.16*kick)
+			Ink.number(self,str(f.x),at,h,Color(Ink.PAPER,alpha),pop)
+			at += Vector2(Ink.width(str(f.x),h)+2.0*k,1.5*k)
+			Ink.number(self,"/"+str(f.y),at,12.0*k,Color(Ink.PAPER,alpha))
 	_draw_money(k,a)
-	# Under the chips: the region entered, then a find's name.
-	var y := 62.0*k
-	var caption: Label = game.get("_region_caption")
-	if caption != null and caption.modulate.a > 0.003 and not caption.text.is_empty():
-		var ra := smoothstep(0.0,1.0,caption.modulate.a)*a*_menu_a
-		Kit.chip(self,[Kit.part(caption.text.to_upper(),Kit.MED,11.5,0.24,Kit.CREAM)],Vector2(28.0*k-6.0*k*(1.0-ra),y),k,24.0,14.0,20.0,false,ra)
-		y += 30.0*k
+	var y := (72.0 if f.y > 0 or _money_a > 0.003 else 41.0)*k
+	if region > 0.003:
+		Ink.caption(self,caption.text,Vector2((33.0-6.0*(1.0-region))*k,y),19.0,k,Color(Ink.PAPER,a*region))
+		y += 25.0*k
 	if _finds_hud != null:
 		var title := str(_finds_hud.get("_name"))
 		var age := float(_finds_hud.get("_pop"))
 		var fa := smoothstep(0.0,0.15,age)*(1.0-smoothstep(3.4,4.1,age))*a*_menu_a
 		if not title.is_empty() and fa > 0.003:
-			Kit.chip(self,[Kit.part(title,Kit.MED,12.0,0.08,Kit.TOAST)],Vector2(28.0*k,y),k,24.0,12.0,20.0,false,fa)
+			Ink.mark(self,"star",Vector2(42.0*k,y),19.0*k,Color(1,1,1,fa))
+			Ink.caption(self,title,Vector2(55.0*k,y),17.0,k,Color(Kit.GOLD,fa))
 
 func _draw_money(k: float, top_a: float) -> void:
 	var a := _money_a*top_a
 	if a <= 0.003: return
-	var x := _money_x(k)-10.0*k*(1.0-_money_a)
-	var cy := 40.0*k
-	var total := group(_shown)
+	var at := money_anchor()
 	var kick := 1.0-smoothstep(0.0,0.2,_kick_age)
 	var flash := 1.0-smoothstep(0.0,0.3,_kick_age)
+	draw_coin(self,at,27.0*k,a,flash)
+	at.x += 17.0*k
+	var total := group(_shown)
+	var h := 17.0*k*(1.0+0.12*kick)
+	Ink.number(self,total,at,h,Color(Kit.GOLD.lerp(KICK,kick),a),_kick_age)
+	at.x += Ink.width(total,h)+7.0*k
 	var plus_a := smoothstep(0.0,0.1,_plus_age)*(1.0-smoothstep(PLUS_FOR.x,PLUS_FOR.y,_plus_age)) if _plus > 0 else 0.0
-	var plus := "+"+group(_plus)
-	var wt := Kit.text_w(Kit.NUM,total,19.0,k)
-	var wp := (7.0*k+Kit.text_w(Kit.NUM,plus,13.0,k))*plus_a
-	var earned := opt("earned") == "on"
-	var earn := ""
-	var we := 0.0
-	if earned:
+	if plus_a > 0.003:
+		var plus := "+"+group(_plus)
+		Ink.number(self,plus,at,13.0*k,Color(Ink.PAPER,a*plus_a),_plus_age)
+		at.x += (Ink.width(plus,13.0)+10.0)*k*plus_a
+	if opt("earned") == "on":
 		var book: Object = game.get("book")
 		var flight: Dictionary = book.get("flight")
-		earn = "+"+group(maxi(int(flight.get("earned",0))-_pending,0))
-		we = (6.0+4.0+1.0+9.0+5.0)*k+Kit.text_w(Kit.MED,"FLIGHT",9.5,k,0.18)+Kit.text_w(Kit.NUM,earn,13.0,k)
-	Kit.plate(self,Rect2(x,26.0*k,(9.0+20.0+6.0+20.0)*k+wt+wp+we,28.0*k),k,false,a)
-	draw_coin(self,Vector2(x+19.0*k,cy),20.0*k,a,flash)
-	var tx := x+35.0*k
-	Kit.text(self,Kit.NUM,total,Vector2(tx,cy),19.0*(1.0+0.16*kick),k,0.0,Kit.GOLD.lerp(KICK,kick),0.0,a)
-	tx += wt
-	if plus_a > 0.003: Kit.text(self,Kit.NUM,plus,Vector2(tx+7.0*k*plus_a,cy),13.0,k,0.0,Kit.CREAM,0.0,a*smoothstep(0.5,1.0,plus_a))
-	tx += wp
-	if earned:
-		Kit.slant(self,Rect2(tx+10.0*k,cy-6.0*k,1.0*k,12.0*k),Color(Kit.CREAM,Kit.CELL_OFF_A*a))
-		var wf := Kit.text(self,Kit.MED,"FLIGHT",Vector2(tx+20.0*k,cy),9.5,k,0.18,Kit.PALE,0.0,a)
-		Kit.text(self,Kit.NUM,earn,Vector2(tx+25.0*k+wf,cy),13.0,k,0.0,Kit.CREAM,0.0,a)
+		var earn := "+%s" % group(maxi(int(flight.get("earned",0))-_pending,0))
+		Ink.caption(self,"FLIGHT  "+earn,at,13.0,k,Color(Ink.PAPER,a))
 
 ## The hint's words for the device last used: [keys, pad, word].
 const HINTS := [["A D","","bank"],["W S","","pitch"],["","L stick","steer"],["Space","RT","boost"],["Shift","LT","brake"],["Esc","Start","menu"]]
@@ -561,56 +550,46 @@ func _draw_hint(k: float) -> void:
 		parts.append(Kit.part(str(pair[1]),Kit.MED,12.0,0.08,Kit.PALE,6.0))
 	Kit.chip(self,parts,at,k,24.0,12.0,20.0,false,a)
 
+## Five feather strokes, half a second of charge apiece. Leave the corner
+## clear when the plane is coasting and the charge has run out.
 func _draw_charge(k: float) -> void:
 	var a := _a*_menu_a
 	if a <= 0.003: return
-	var speed_a := _spd_a
-	if not _charge_on and speed_a <= 0.003: return
-	# Right to left from the plate's right pad: roll mark, cells, surge mark, then the speed.
-	var bottom := size.y-26.0*k
-	var cy := bottom-13.0*k
 	var right := size.x-28.0*k
-	var charge_w := (14.0+6.0+93.0+7.0+15.0)*k if _charge_on else 0.0
-	var kmh_w := Kit.text_w(Kit.MED,"KM/H",9.5,k,0.18)
-	var speed_w := (30.0+4.0+(23.0 if _charge_on else 0.0))*k+kmh_w
-	var open := smoothstep(0.0,1.0,speed_a)
-	var w := (20.0+12.0)*k+charge_w+speed_w*open
-	Kit.plate(self,Rect2(right-w,bottom-26.0*k,w,26.0*k),k,true,a)
-	var x := right-12.0*k-charge_w
-	var ink := a*smoothstep(0.75,1.0,speed_a)
-	if ink > 0.003:
-		var sx := x-speed_w
-		Kit.text(self,Kit.NUM,str(roundi(_kmh)),Vector2(sx+30.0*k,cy),17.0,k,0.0,Kit.GOLD if _top else Kit.CREAM,1.0,ink)
-		Kit.text(self,Kit.MED,"KM/H",Vector2(sx+34.0*k,cy+1.0*k),9.5,k,0.18,Kit.PALE,0.0,ink)
-		if _charge_on: Kit.slant(self,Rect2(x-12.0*k,cy-6.0*k,1.0*k,12.0*k),Color(Kit.CREAM,Kit.CELL_OFF_A*ink))
+	var cells := cells_point()-global_position
+	var cy := cells.y
+	if _spd_a > 0.003:
+		var speed_a := a*smoothstep(0.0,1.0,_spd_a)
+		var speed := str(roundi(_kmh))
+		var x := right-(39.0+158.0*_charge_a)*k
+		Ink.number(self,speed,Vector2(x-Ink.width(speed,15.0*k),cy),15.0*k,Color(Kit.GOLD if _top else Ink.PAPER,speed_a))
+		Ink.caption(self,"km/h",Vector2(x+5.0*k,cy+1.0*k),13.0,k,Color(Ink.PAPER,speed_a))
 	if not _charge_on: return
 	var ready := _meter >= 0.999 and not _hot
 	var pulse := 0.5+0.5*sin(_clock*25.0)
-	# The surge mark: lit while there is any charge to hold a surge on. Both
-	# of the plate's marks are the mock-up's plain shapes (chevrons, a round
-	# arrow): at this size the `surge` and `roll` glyphs are both a ring round
-	# a speck and cannot be told apart, at 14 M or at 21.
-	draw_surge(self,Vector2(x+7.0*k,cy),14.0*k,a,0 if _meter <= 0.002 else (2 if _surge or _hot else 1),1.08+0.1*pulse if _surge else 1.0,true)
-	# The cells: half a second of surge each, drained from the right.
-	var cells := Rect2(x+20.0*k,cy-2.5*k,93.0*k,5.0*k)
-	var cell_col := HOT if _hot else (SURGING if _surge else (Kit.GOLD if ready else Kit.CELL))
-	if _hot: _glow(cells,Color(1.0,0.59,0.24,0.9*a),(7.0+4.0*pulse)*k)
-	elif _surge: _glow(cells,Color(1.0,0.84,0.42,0.7*a),7.0*k)
-	elif ready: _glow(cells,Color(1.0,0.84,0.42,0.75*a),8.0*k)
-	elif _rise > 0.0: _glow(cells,Color(1.0,0.84,0.42,0.55*a*minf(_rise/0.1,1.0)),7.0*k)
-	for i in 5:
-		var cell := Rect2(cells.position.x+19.0*k*i,cells.position.y,17.0*k,cells.size.y)
-		Kit.slant(self,cell,Color(Kit.CREAM,Kit.CELL_OFF_A*a))
-		var fill := clampf(_meter*5.0-i,0.0,1.0)
-		if fill > 0.0: Kit.slant(self,Rect2(cell.position,Vector2(cell.size.x*fill,cell.size.y)),Color(cell_col,a))
-	# The roll mark: lit only on a full meter, spun and spent by the surge roll.
-	var spin := TAU*2.0*(1.0-pow(1.0-clampf(_roll_age/0.62,0.0,1.0),2.0)) if _hot else 0.0
-	var breath := 1.0+0.08*(0.5+0.5*sin(_clock*3.4)) if ready else 1.0
-	draw_roll(self,Vector2(right-12.0*k-7.5*k,cy),15.0*k,a,2 if _hot else (1 if ready else 0),breath,spin,true)
+	var ca := a*_charge_a
+	if ca > 0.003:
+		var state := 2 if _surge or _hot else 1
+		draw_surge(self,cells-Vector2(64.0,0.0)*k,25.0*k,ca,state,1.05+0.12*pulse if _surge else 1.0)
+		var colour := HOT if _hot else (SURGING if _surge else (Kit.GOLD if ready else Ink.HONEY))
+		var lift := _rise/0.2
+		for i in 5:
+			var fill := clampf(_meter*5.0-i,0.0,1.0)
+			var y := 1.2*sin(0.3+i*1.1)-1.8*lift*fill
+			var at := cells+Vector2((i-2)*19.0,y)*k
+			Ink.mark(self,"feather",at,25.5*k,Color(Ink.INK,0.96*ca))
+			Ink.mark(self,"feather",at,19.5*k,Color(Ink.PAPER,0.32*ca))
+			if fill > 0.001:
+				var c := at-Vector2(8.0*(1.0-fill)*k,0.0)
+				draw_set_transform(c,0.0,Vector2(fill,1.0))
+				Ink.mark(self,"feather",Vector2.ZERO,19.5*k,Color(colour.lerp(KICK,lift),ca))
+				draw_set_transform_matrix(Transform2D.IDENTITY)
+		var spin := TAU*2.0*(1.0-pow(1.0-clampf(_roll_age/0.62,0.0,1.0),2.0)) if _hot else 0.0
+		var breath := 1.0+0.08*(0.5+0.5*sin(_clock*3.4)) if ready else 1.0
+		draw_roll(self,cells+Vector2(65.0,-1.0)*k,26.0*k,ca,2 if _hot else (1 if ready else 0),breath,spin)
 	if not hints_on(): return
-	# The key plates over the plate: a key's first chance, and while it is held.
 	var pad := Pad.using_pad()
-	var at := Vector2(right,bottom-34.0*k-22.0*k)
+	var at := Vector2(right,cy-44.0*k)
 	var z_held := _hot and _roll_age < 0.5
 	var z_a := maxf(_shown_for(_z_age),smoothstep(0.0,0.05,_roll_age)*(1.0-smoothstep(0.5,0.75,_roll_age)))*a
 	var b_a := maxf(_shown_for(_b_age),_b_held)*a
@@ -622,20 +601,8 @@ func _draw_charge(k: float) -> void:
 func _shown_for(age: float) -> float:
 	return smoothstep(0.0,0.15,age)*(1.0-smoothstep(KEY_HOLD,KEY_HOLD+0.4,age))
 
-## A soft light round `r` (CSS box-shadow 0 0 blur): a few faint grown boxes.
-func _glow(r: Rect2, col: Color, blur: float) -> void:
-	if col.a <= 0.003: return
-	for i in 4:
-		var g := blur*(i+1)/4.0
-		draw_rect(Rect2(r.position-Vector2(g,g*0.7),r.size+Vector2(g,g*0.7)*2.0),Color(col,col.a*0.11))
-
-# --- The marks: one function each, the one place each is drawn ----------------------------
-#
-# Each is a glyph of near_glyphs.gd's set of 2026-11-11, `d` across its
-# 24-unit box about `c`: `coin`, `relic`, `surge`, `roll`. No sun: with
-# today's drawing in force (`Glyphs.old`: --glyphs=old), where money, the
-# charge and the roll are all the one sun, the coin, the surge and the roll
-# keep the lane's plain marks (a gold disc, the chevrons, the ring and arrow).
+# The corner drawings, including the coins in the air and the shop.
+# Preserve the older icon sets for --glyphs=old and --glyphs=gilt.
 
 ## A glyph `d` across its 24-unit box about `c` (its texture's pad round the
 ## box is allowed for). Rasterised at `d`, or at `rest` when that is given (a
@@ -661,6 +628,10 @@ static func draw_coin(ci: CanvasItem, c: Vector2, d: float, a := 1.0, flash := 0
 	var r := d*0.5
 	if flash > 0.003:
 		for i in 3: ci.draw_circle(c,r+d*0.1*(i+1),Color(1.0,0.84,0.42,0.22*flash*a),true,-1.0,true)
+	if Glyphs.mode() == "tint":
+		Ink.mark(ci,"coin",c,d*(1.0+0.13*flash),Color(1,1,1,a))
+		if flash > 0.003: Ink.mark(ci,"star",c-Vector2(0.32,0.34)*d,d*0.63,Color(1,1,1,a*flash))
+		return
 	if Glyphs.mode() != "old":
 		# Its shadow on the plate (and on a bright sky), then the coin.
 		ci.draw_circle(c+Vector2(0.0,d*0.05),r*0.82,Color(Kit.NIGHT,0.5*a),true,-1.0,true)
@@ -675,6 +646,10 @@ static func draw_coin(ci: CanvasItem, c: Vector2, d: float, a := 1.0, flash := 0
 ## The finds' mark, `d` across at `c`: the `relic` glyph. `gleam` 0..1
 ## lights it as a find is made.
 static func draw_finds_mark(ci: CanvasItem, c: Vector2, d: float, a := 1.0, gleam := 0.0) -> void:
+	if Glyphs.mode() == "tint":
+		Ink.mark(ci,"relic",c,d*(1.0+0.25*gleam),Color(1,1,1,a))
+		if gleam > 0.003: Ink.mark(ci,"star",c-Vector2(0.44,0.5)*d,d*0.7,Color(1,1,1,gleam*a))
+		return
 	glyph(ci,"relic","icon",c,d,Color(1,1,1,a))
 	if gleam > 0.003: glyph(ci,"relic","lit",c,d,Color(1,1,1,a*gleam))
 
@@ -691,6 +666,9 @@ static func _stroke(ci: CanvasItem, pts: PackedVector2Array, c: Vector2, d: floa
 ## A charge mark's three states as one glyph: 0 unlit (the bone ground,
 ## faint), 1 lit (its own colour), 2 hot (lit up).
 static func _state_glyph(ci: CanvasItem, id: String, c: Vector2, d: float, a: float, state: int, rest: float) -> void:
+	if Glyphs.mode() == "tint":
+		Ink.mark(ci,id,c,d,Color(1,1,1,a) if state > 0 else Color(0.9,0.85,0.72,0.65*a))
+		return
 	if state <= 0: glyph(ci,id,"bone",c,d,Color(1,1,1,MARK_UNLIT_A*a),rest)
 	else: glyph(ci,id,"lit" if state >= 2 else "icon",c,d,Color(1,1,1,a),rest)
 
