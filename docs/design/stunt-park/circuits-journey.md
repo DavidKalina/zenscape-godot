@@ -1,5 +1,7 @@
 # The Relay to Low Meadow
 
+> Archived for the two-region build at `c038074b`. These flights are outside the current Western Isles map.
+
 Start with `./run-stunt-park.command relay` on Mac or `.\run-stunt-park.cmd relay` on Windows. Hold boost from the start to the flags at River Mouth. These times are landmarks from one continuous 6.03 km flight, with no time limit.
 
 | Elapsed | Flight | Line |

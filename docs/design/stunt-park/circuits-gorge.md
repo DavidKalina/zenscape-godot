@@ -1,5 +1,7 @@
 # Northern Kestrel flights
 
+> Archived for the two-region build at `c038074b`. These flights are outside the current Western Isles map.
+
 Use `./run-stunt-park.command` with one set of flags. All four start in flight.
 The first two run upstream in order. Continue east past the falls to reach Hook Lake.
 Twin Pass starts above the far bank and descends toward the lake.

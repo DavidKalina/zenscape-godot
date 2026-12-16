@@ -106,19 +106,9 @@ var _tex: Texture2D
 var _land := false
 var _park := false
 var _isles := false
-const PARK_BOX := Rect2(-1800,-1500,19800,10800)
+const PARK_BOX := Rect2(-1600,-100,8000,8000)
+const PARK_PICTURE := "res://assets/ui/map/land_stunt_park.png"
 const PARK_PLACES := [
-	{"name":"Western Isles","kind":"region","at":Vector2(2050,-790)},
-	{"name":"Kestrel Range","kind":"region","at":Vector2(12500,-790)},
-	{"name":"Low Meadow","kind":"coast","glyph":"ground","at":Vector2(10520,3945)},
-	{"name":"Needle Gorge","kind":"coast","glyph":"peak","at":Vector2(11686,3391)},
-	{"name":"Kestrel Falls","kind":"falls","glyph":"falls","at":Vector2(12700,2605)},
-	{"name":"Hook Lake","kind":"coast","glyph":"water","at":Vector2(14148,2029)},
-	{"name":"Twin Pass","kind":"coast","glyph":"peak","at":Vector2(14950,1430)},
-	{"name":"South Fork","kind":"coast","glyph":"tree","at":Vector2(11730,5192)},
-	{"name":"High Meadow","kind":"coast","glyph":"ground","at":Vector2(13320,4660)},
-	{"name":"Sickle Inlet","kind":"coast","glyph":"water","at":Vector2(13205,6470)},
-	{"name":"East Saddle","kind":"coast","glyph":"peak","at":Vector2(14600,4173)},
 	{"name":"The Skylight","neighbour":Vector2(1650,1230),"kind":"coast","glyph":"arch","at":Vector2(1500,1400)},
 	{"name":"The Broken Crown","kind":"coast","glyph":"arch","at":Vector2(1650,1230)},
 	{"name":"The Ravine","kind":"coast","glyph":"arch","at":Vector2(1840,3120)},
@@ -247,7 +237,6 @@ func _field_box() -> Rect2:
 	for pos: Vector2 in [start,plane_at()]:
 		if b.grow(-200.0).has_point(pos): continue
 		b = b.merge(Rect2(pos.snapped(Vector2(1000,1000))-Vector2(1500,1500),Vector2(3000,3000)))
-	if _isles: return b
 	var side := maxf(b.size.x,b.size.y)
 	return Rect2(b.get_center()-Vector2.ONE*side*0.5,Vector2.ONE*side)
 
@@ -258,8 +247,8 @@ func _build() -> void:
 	if _guide: _prints = Invitations.collected()
 	# Old engravings cover an early open during the first survey pass.
 	# Nahanni's fine river and wood detail stays available at full zoom.
-	if _tex == null and (survey or (_land and not _park and _sample.texture == null)):
-		_tex = _take(Survey.PICTURE if survey else Land.PICTURE)
+	if _tex == null and (survey or (_land and _sample.texture == null)):
+		_tex = _take(Survey.PICTURE if survey else (PARK_PICTURE if _park else Land.PICTURE))
 	_places = PARK_PLACES if _park else (places(game) if _land else [])
 	if survey:
 		if _open_tex == null: _open_tex = _take(Survey.OPEN)
@@ -435,7 +424,7 @@ func _layout() -> void:
 	queue_redraw()
 	_view.queue_redraw()
 
-## Fit both coasts, even with the requests in the right margin.
+## Fit the whole chart, including when the request list is open.
 func _fit() -> float:
 	var scale_by := _frame().size.maxf(1.0)/box().size
 	return minf(scale_by.x,scale_by.y)
@@ -777,10 +766,6 @@ func _draw_places(v: Control, k: float) -> void:
 		for f: Dictionary in _finds: taken.append(_mark_rect(to_screen(f.at),FIND_D,k))
 		taken.append(_mark_rect(to_screen(_start()),START_D,k))
 	var order := _places.duplicate()
-	# At overview scale the numbered page has less room than the
-	# ordinary map. Keep the regions and bring landmarks back on zoom.
-	if _guide and zoom < 0.065*k:
-		order = order.filter(func(p: Dictionary): return p.kind == "region")
 	if Kit.look() == Kit.ILLUSTRATED: taken.append(Rect2(v.size.x-74*k,0,74*k,84*k))
 	# The Peak's name first, then the rest by kind.
 	order.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return _rank(p) < _rank(q))
@@ -819,13 +804,7 @@ func _draw_places(v: Control, k: float) -> void:
 		var track := 0.14
 		var col := Kit.INK
 		var s := str(p.name).to_upper()
-		if kind == "region":
-			face = Kit.SERIF
-			px = 23.0
-			track = 0.05
-			col = WATER_INK
-			s = str(p.name)
-		elif kind == "peak":
+		if kind == "peak":
 			face = Kit.SERIF
 			px = 22.0
 			track = 0.02
@@ -845,8 +824,7 @@ func _draw_places(v: Control, k: float) -> void:
 		var h := px*k*1.1
 		var gap := 7.0*k if old_marks else ((START_D if kind == "start" else _mark_d(p))*0.5+RIM+3.0)*k
 		var tries := [Vector2(gap,-h*0.5),Vector2(-gap-w,-h*0.5),Vector2(-w*0.5,-gap-h),Vector2(-w*0.5,gap)]
-		if kind == "region": tries = [Vector2(-w*0.5,-h*0.5)]
-		elif kind == "road" or (kind == "peak" and old_marks): tries = [Vector2(-w*0.5,-h*0.5),Vector2(-w*0.5,-h*1.6),Vector2(-w*0.5,h*0.6)]
+		if kind == "road" or (kind == "peak" and old_marks): tries = [Vector2(-w*0.5,-h*0.5),Vector2(-w*0.5,-h*1.6),Vector2(-w*0.5,h*0.6)]
 		# The Peak's name under its mark, else over it.
 		elif kind == "peak": tries = [Vector2(-w*0.5,gap-1.0*k),Vector2(-w*0.5,-gap-h),Vector2(gap,-h*0.5)]
 		for o: Vector2 in tries:

@@ -1,5 +1,7 @@
 # Kestrel Range
 
+> Archived for the two-region build at `c038074b`. These flights are outside the current Western Isles map.
+
 Fly east from Festival near Z 4100. Allow 4.4 km over open water. The new
 land extends roughly from X 8430 to 16830 and Z −510 to 8270. For the last
 leg try `./run-stunt-park.command --at=8020,4100 --alt=85 --heading=90`.

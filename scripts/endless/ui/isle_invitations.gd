@@ -1,12 +1,11 @@
 extends RefCounted
-## The numbered margin of the islands and range chart. The point is the first
+## The numbered margin of the Western Isles chart. The point is the first
 ## move, not the spectator's feet. A line shows which way to approach it.
 const Kit = preload("res://scripts/endless/ui/ui_kit.gd")
 const WIDTH := 344.0
 const ROW := 64.0
 const PER_PAGE := 6
 const WATER := Color("226256")
-const Valley = preload("res://scripts/endless/world/stunt_park/valley_flights.gd")
 const ITEMS := [
 	{"who":"Onlooker", "count":1, "where":"Broken Crown", "at":Vector2(1672,1246),
 		"ask":"Roll over the fort or fly through its gate."},
@@ -25,11 +24,7 @@ const ITEMS := [
 		"from":Vector2(3634,4560), "to":Vector2(3634,4150),
 		"ask":"Fly under the pier pennants, then roll."},
 ] + preload("res://scripts/endless/world/stunt_park/island_flights.gd").ITEMS \
-	+ preload("res://scripts/endless/world/stunt_park/outer_flights.gd").ITEMS \
-	+ preload("res://scripts/endless/world/stunt_park/channel_flights.gd").ITEMS \
-	+ Valley.ARRIVAL \
-	+ preload("res://scripts/endless/world/stunt_park/gorge_flights.gd").ITEMS \
-	+ Valley.SOUTH
+	+ preload("res://scripts/endless/world/stunt_park/outer_flights.gd").ITEMS
 
 static func total(i: int) -> int:
 	var item: Dictionary = ITEMS[i]

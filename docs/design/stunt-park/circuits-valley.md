@@ -1,5 +1,7 @@
 # Flying the southern Kestrel Range
 
+> Archived for the two-region build at `c038074b`. These flights are outside the current Western Isles map.
+
 Append one start to `./run-stunt-park.command` (seed 1). Boost immediately on each start.
 
 | Flight | Start | Line |

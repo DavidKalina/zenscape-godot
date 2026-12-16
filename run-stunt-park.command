@@ -25,23 +25,10 @@ case "${1:-}" in
     ferry) shift; set -- --at=1510,4440 --alt=19 --heading=90 "$@" ;;
     lamps) shift; set -- --at=2040,1930 --alt=19 --heading=180 "$@" ;;
     tide) shift; set -- --at=2130,5820 --alt=17 --heading=0 "$@" ;;
-    relay) shift; set -- --at=4620,4100 --alt=42 --heading=90 "$@" ;;
-    buoys) shift; set -- --at=6500,4100 --alt=24 --heading=90 "$@" ;;
     north) shift; set -- --at=2209,1420 --alt=24 --heading=354.34 "$@" ;;
     saddle) shift; set -- --at=3160,1870 --alt=16 --heading=270 "$@" ;;
     castellan) shift; set -- --at=2310,6960 --alt=49 --heading=90 "$@" ;;
     shoals) shift; set -- --at=990,4440 --alt=64 --heading=0 "$@" ;;
-    range) shift; set -- --at=8020,4100 --alt=85 --heading=90 "$@" ;;
-    post) shift; set -- --at=10226,3945 --alt=25.3 --heading=90 "$@" ;;
-    bush) shift; set -- --at=13027.12,4685.62 --alt=48.1 --heading=85 "$@" ;;
-    gorge) shift; set -- --at=11739,3620 --alt=30 --heading=347 "$@" ;;
-    falls) shift; set -- --at=12289,2643 --alt=27 --heading=85 "$@" ;;
-    hook) shift; set -- --at=13680,1920 --alt=34.6 --heading=102 "$@" ;;
-    pass) shift; set -- --at=15200,1180 --alt=22 --heading=231 "$@" ;;
-    mouth) shift; set -- --at=9030,4125 --alt=43 --heading=86 "$@" ;;
-    fork) shift; set -- --at=11310,4780 --alt=34 --heading=170 "$@" ;;
-    weaver) shift; set -- --at=13690,4904 --alt=40 --heading=271 "$@" ;;
-    sickle) shift; set -- --at=13000,6211 --alt=32 --heading=268 "$@" ;;
 esac
 exec python3 tools/play.py --no-pull -- --no-title --world=stunt_park --seed=1 \
     --hour=9.28 --day=0 --sun-bearing=96 --mood=alpine_morning \
