@@ -14,6 +14,8 @@ const PANEL := AABB(Vector3(-556,-31,7357),Vector3(38,74,6))
 var needle := preload("res://scripts/endless/needle.gd").new()
 var camp := preload("res://scripts/endless/lake_camp.gd").new()
 var visitors := Node3D.new()
+var spectator: Node3D
+var island: Node3D
 var decks: Array[AABB] = []
 var gates: Array[Dictionary] = []
 var wall: Node3D
@@ -27,10 +29,19 @@ func setup(host: Node3D) -> void:
 	game = host
 	_arcade(needle.BRIDGE,8,48.0,96.0,6)
 	add_child(visitors)
-	Visitor.gather(visitors)
+	if "--spectator-pass" in preload("res://scripts/launch_args.gd").user_args():
+		spectator = preload("res://scripts/endless/spectator_pass.gd").new()
+		add_child(spectator)
+		spectator.setup(game)
+	else:
+		Visitor.gather(visitors)
 	needle.setup(game.book,visitors)
 	add_child(camp)
 	camp.setup(game.field)
+	if "--island-camp" in preload("res://scripts/launch_args.gd").user_args():
+		island = preload("res://scripts/endless/camper_island.gd").new()
+		add_child(island)
+		island.setup(game)
 	_arcade(Vector3(-561,57,7360),1,48.0,84.0)
 	# The short lake approach doubles as a narrow stopping challenge.
 	_arcade(Vector3(-1405,61,7605),4,32.0,32.0)
@@ -126,13 +137,17 @@ func crossed(a: Vector3, b: Vector3) -> Dictionary:
 		var q := a.lerp(b,(at.z-a.z)/(b.z-a.z))
 		var room := float(gate.half)-absf(q.x-at.x)
 		if room <= 0.0 or q.y > at.y-float(gate.spring): continue
-		if at.z == needle.BRIDGE.z: needle.thread()
+		if at.z == needle.BRIDGE.z:
+			if spectator != null: spectator.main_arch = true
+			else: needle.thread()
 		return {"name":"bay/%s"%at,"room":room,"half":gate.half}
 	return {}
 
 func reset() -> void:
 	needle.reset()
-	wall.show()
+	wall.visible = spectator == null
+	if spectator != null: spectator.reset()
+	if island != null: island.relaunch()
 	_prompted = false
 	_age = 2.0
 	for chunk in _debris: chunk.hide()

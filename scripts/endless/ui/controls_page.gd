@@ -32,6 +32,7 @@ const LINES := [
 	{},
 	{"label":"Start / leave run","actions":["fly_freestyle"]},
 	{"label":"Retry run","actions":["fly_retry"]},
+	{"label":"Binoculars","actions":["fly_binoculars"]},
 	{"label":"Photo mode","keys":"O","actions":["photo"]},
 	{"label":"Logbook","keys":"J"},
 	{"label":"Map","keys":"M","actions":["map"]},
