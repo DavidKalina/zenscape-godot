@@ -16,11 +16,13 @@ const OUT := 0.4
 const PHOTO_W := 430.0
 const BORDER := 9.0
 const CAPTION := 46.0
+const REWARD := 48.0
 const TILT := -3.2
 
 var _tex: ImageTexture
 var _who := ""
 var _stunt := ""
+var _skin := {}
 var _t := -1.0
 
 func _init() -> void:
@@ -33,17 +35,23 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-func show_photo(image: Image, who: String, stunt: String) -> void:
+func show_photo(image: Image, who: String, stunt: String, skin := {}) -> void:
 	if image == null or image.is_empty(): return
 	_tex = ImageTexture.create_from_image(image)
 	_who = who
 	_stunt = stunt
+	_skin = skin
 	_t = 0.0
 	visible = true
 	queue_redraw()
 
 func showing() -> bool:
 	return _t >= 0.0
+
+# A pilot may go straight to the Hangar to try the new paint.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED: hide()
+	if what == NOTIFICATION_UNPAUSED and showing(): show()
 
 func _process(delta: float) -> void:
 	if _t < 0.0: return
@@ -64,7 +72,8 @@ func _draw() -> void:
 	var a := minf(clampf(_t/(IN*0.6),0.0,1.0),1.0-leave)
 	var pw := PHOTO_W*s
 	var ph := pw*float(_tex.get_height())/float(_tex.get_width())
-	var paper := Vector2(pw+2.0*BORDER*s,ph+BORDER*s+CAPTION*s)
+	var extra := 0.0 if _skin.is_empty() else REWARD
+	var paper := Vector2(pw+2.0*BORDER*s,ph+(BORDER+CAPTION+extra)*s)
 	# On the left: the landing card takes the right as the plane stops.
 	var rest := Vector2(paper.x*0.5+64.0*s,size.y*0.45)
 	var centre := rest+Vector2(0.0,(1.0-arrive)*90.0*s)-Vector2(leave*(paper.x+90.0*s),0.0)
@@ -81,5 +90,18 @@ func _draw() -> void:
 	draw_rect(photo,Color(Kit.INK,0.25*a),false,1.0)
 	var y := photo.end.y+CAPTION*0.42*s
 	Kit.text(self,Kit.NUM,_who,Vector2(photo.position.x+2.0*s,y),17.0,s,0.02,Kit.INK,0.0,a)
-	Kit.text(self,Kit.MED,_stunt,Vector2(photo.end.x-2.0*s,y),14.0,s,0.06,Kit.DIM,1.0,a)
+	var room := photo.size.x-24.0*s-Kit.text_w(Kit.NUM,_who,17.0,s,0.02)
+	var px := 14.0
+	while px > 8 and Kit.text_w(Kit.MED,_stunt,px,s,0.06) > room: px -= 1.0
+	Kit.text(self,Kit.MED,_stunt,Vector2(photo.end.x-2.0*s,y),px,s,0.06,Kit.DIM,1.0,a)
+	if not _skin.is_empty():
+		var band := Rect2(photo.position.x,photo.end.y+(CAPTION-BORDER)*s,pw,REWARD*s)
+		draw_rect(band,Color(Kit.INK,a))
+		var x := band.position.x+12.0*s
+		for part in ["body","trim","dark"]:
+			draw_rect(Rect2(x,band.position.y+12.0*s,9.0*s,24.0*s),Color(_skin.livery[part],a))
+			x += 9.0*s
+		var cy := band.get_center().y
+		Kit.text(self,Kit.NUM,"%s unlocked" % _skin.name,Vector2(x+10.0*s,cy),17.0,s,0.02,Kit.GOLD,0.0,a)
+		Kit.text(self,Kit.MED,"Hangar  /  Preset",Vector2(band.end.x-12.0*s,cy),14.0,s,0.04,Kit.CREAM,1.0,a)
 	draw_set_transform(Vector2.ZERO,0.0,Vector2.ONE)

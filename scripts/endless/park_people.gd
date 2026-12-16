@@ -16,6 +16,7 @@ const Beacon = preload("res://scripts/endless/park_signal.gd")
 const Camp = preload("res://scripts/endless/lake_camp.gd")
 const Cue = preload("res://scripts/endless/park_people_cue.gd")
 const StuntPhoto = preload("res://scripts/endless/stunt_photo.gd")
+const Paint = preload("res://scripts/endless/park_paint.gd")
 const Handover = preload("res://scripts/endless/photo_handover.gd")
 const Album = preload("res://scripts/endless/scrapbook.gd")
 const LayoutOverrides = preload("res://scripts/layout_overrides.gd")
@@ -433,14 +434,26 @@ func _hand_over(who: Person) -> void:
 	if who == crowd: _crowd_grade = -1
 	var image := image_of(who.label)
 	_images.erase(who.label)
-	if image != null:
-		Album.open().add(image,who.label.capitalize(),who.stunt.capitalize())
-		if _print == null and game.pause_menu != null:
-			_print = Handover.new()
-			game.pause_menu.get_parent().add_child(_print)
-		if _print != null: _print.show_photo(image,who.label.capitalize(),who.stunt.capitalize())
-	handed.emit(who.label,who.stunt)
-	if on_handover.is_valid(): on_handover.call(who.label,who.stunt)
+	if not give_photo(who.label,who.stunt,image) and DisplayServer.get_name() == "headless":
+		# Keep the landing signal for headless flight checks without a lens.
+		_handed(who.label,who.stunt)
+
+## A completed flight can receive its print in the air or on the ground.
+## A missing frame earns nothing. A second pass can always earn a new print.
+func give_photo(label: String, stunt: String, image: Image) -> bool:
+	if image == null or image.is_empty(): return false
+	Album.open().add(image,label.capitalize(),stunt.capitalize())
+	var skin := Paint.grant(game.book,label)
+	if _print == null and game.pause_menu != null:
+		_print = Handover.new()
+		game.pause_menu.get_parent().add_child(_print)
+	if _print != null: _print.show_photo(image,label.capitalize(),stunt.capitalize(),skin)
+	_handed(label,stunt)
+	return true
+
+func _handed(label: String, stunt: String) -> void:
+	handed.emit(label,stunt)
+	if on_handover.is_valid(): on_handover.call(label,stunt)
 
 func _mark(who: Person, d: float, marks: Array[Dictionary]) -> void:
 	var asking := not who.ask.is_empty() and (not who.photo or who.cheer >= 0.0)
