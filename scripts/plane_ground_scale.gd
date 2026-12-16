@@ -105,12 +105,11 @@ func apply(figure: Node3D, at_size := NAN) -> void:
 ## After `apply`: turns the barrel roll about the propeller's shaft, not the
 ## line under the wheels that scaling leaves it on, so the plane spins in
 ## place. The bank keeps its old axis (landing reads the wheels there).
-func hold_spin(figure: Node3D, glide: RefCounted, at_size := NAN) -> void:
+func hold_spin(figure: Node3D, glide: RefCounted) -> void:
 	var spin := float(glide.spin)
 	if spin == 0.0: return
 	var bank := float(glide.bank)
-	var s := size() if is_nan(at_size) else at_size
-	var shaft := PIVOT*(1.0-s)
+	var shaft := PIVOT*(1.0-size())
 	var level := Basis.from_euler(Vector3(float(glide.pitch),float(glide.heading),0.0))
 	figure.transform.origin += level*(shaft.rotated(Vector3.BACK,-bank)-shaft.rotated(Vector3.BACK,-bank-spin))
 

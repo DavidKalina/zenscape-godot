@@ -304,10 +304,6 @@ var chase: RefCounted
 var hand_landing := ManualLanding.new()
 var bush_plane := false
 var crossing: Node3D
-# Key 6 in the two spectator studies compares the model beside the people.
-# Keep the chase, scoring and terrain probes at the normal flight scale.
-const SPECTATOR_SIZES := [1.0,1.3,1.5]
-var _spectator_size := 0
 var _start_parked := false
 ## Lift (scripts/endless/air_lift.gd): rising air along the paths places
 ## add to it, still air elsewhere; `air` is the plane's air callable.
@@ -975,8 +971,6 @@ func _ready() -> void:
 		crossing = preload("res://scripts/endless/stunt_crossing.gd").new()
 		add_child(crossing)
 		crossing.setup(self)
-		if crossing.island != null or crossing.spectator != null:
-			_spectator_size = 1
 	if spots.is_empty(): _launch(Vector3(_start.x,_start_height(),_start.y),_heading,park_here)
 	else: _park_for_menu(spots)
 	if race != null and RivalRace.near_start_wanted(): race.place_near_start(self)
@@ -1376,7 +1370,7 @@ func _launch(at: Vector3, heading: float, parked := false) -> void:
 	plane_figure.reset(plane)
 	_last_way = Vector3.ZERO
 	ground_scale.reset(parked)
-	ground_scale.apply(plane_figure,_figure_size())
+	ground_scale.apply(plane_figure)
 	plane_figure._mark.visible = false
 	flaps = false
 	chase = GlideCamera.new()
@@ -1391,10 +1385,6 @@ func _launch(at: Vector3, heading: float, parked := false) -> void:
 	if not _has_arg("--cam-speed-fov="): chase.speed_fov = RUSH_FOV
 	_size_chase()
 	_frame(0.0)
-
-# Camper contact follows this pose via the figure's global transform.
-func _figure_size() -> float:
-	return ground_scale.size()*SPECTATOR_SIZES[_spectator_size]
 
 func _size_chase() -> void:
 	chase.size = ground_scale.size()
@@ -1679,9 +1669,8 @@ func tick(delta: float) -> void:
 	sound.step(delta,self,events,float(input.get("boost",0.0)))
 	FrameLog.mark(&"sound")
 	ground_scale.step(delta,hand_landing.on_ground(),hand_landing.dipping(),plane)
-	var drawn_size := _figure_size()
-	ground_scale.apply(plane_figure,drawn_size)
-	ground_scale.hold_spin(plane_figure,plane,drawn_size)
+	ground_scale.apply(plane_figure)
+	ground_scale.hold_spin(plane_figure,plane)
 	if water != null: water.shake_figure(plane_figure)
 	plane_figure._mark.visible = false
 	_size_chase()
@@ -2306,11 +2295,6 @@ func _unhandled_input(event: InputEvent) -> void:
 					crossing.island.restart(event.keycode-KEY_1)
 				elif crossing != null and crossing.spectator != null and event.keycode <= KEY_3:
 					crossing.spectator.restart(event.keycode-KEY_1)
-			KEY_6:
-				if crossing != null and (crossing.island != null or crossing.spectator != null):
-					_spectator_size = (_spectator_size+1)%SPECTATOR_SIZES.size()
-					if flight_hud != null:
-						flight_hud.call("say","Plane size  %d%%" % roundi(100.0*SPECTATOR_SIZES[_spectator_size]))
 			KEY_F: _land_key()
 			KEY_F1: _hud.visible = not _hud.visible
 			KEY_F2: _next_scale()
