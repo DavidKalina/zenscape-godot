@@ -427,7 +427,7 @@ var held_by_load := false
 ## the default: every touch is graded as a landing, as ever.
 var land_most := INF
 
-## Endless Flight's --bush-plane. The wheels own turf impacts at any speed.
+## Endless Flight's default handling. The wheels own turf impacts at any speed.
 var bush := false
 var cruise_latched := false
 # Vertical speed during a free jump. Pull back to give the wings control.

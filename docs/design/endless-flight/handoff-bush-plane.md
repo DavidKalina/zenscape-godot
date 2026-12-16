@@ -1,4 +1,13 @@
-# Bush plane playtest
+# Default flight handling
+
+Start hands over on the wheels after the camera swings behind the plane.
+The normal launcher uses this handling in every world. For the old handling
+and automatic takeoff use `--no-bush-plane`. Explicit `--bush-plane` also
+keeps the Three Regions stunt crossing for its existing launchers.
+
+Headless checks covered Start, full throttle on the ground, manual lift,
+throttle release, hill launch, glide loop and inverted steering without
+the bush flag. The 400-frame smoke passed.
 
 ## Hill launch playtest
 
@@ -27,7 +36,7 @@ Run `run-bush-plane.command` or `run-bush-plane.cmd` for a meadow in Three Regio
   water or a steep drop within 80 m. This samples along the last travel direction.
   It does not measure obstacle clearance or usable runway width.
 
-The prototype uses `--bush-plane`. Hard contacts bounce and obstacles deflect. Wheels run on existing landing surfaces. Ruin decks, water
+Hard contacts bounce and obstacles deflect. Wheels run on existing landing surfaces. Ruin decks, water
 skis, independent suspension and stunt rewards are future experiments.
 
 Headless smoke on default and prototype, input-driven meadow, glide and cliff

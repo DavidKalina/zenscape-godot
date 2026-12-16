@@ -74,6 +74,7 @@ func retry() -> void:
 	_restore(game.plane,mark.plane)
 	_restore(game.hand_landing,mark.landing)
 	# A saved start may be opened with a different flight mode.
+	game.plane.free_pitch = game.bush_plane
 	game.hand_landing.bush = game.bush_plane
 	if not game.bush_plane: game.hand_landing.gliding = false
 	_restore(game.chase,mark.camera)

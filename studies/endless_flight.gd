@@ -35,8 +35,8 @@ extends Node3D
 ## `--no-title` it opens on the plane parked in a meadow near the start
 ## (scripts/endless/menu_spot.gd), idling, the eye circling it, the ZENSCAPE
 ## inscription and Start over it (scripts/endless/main_menu.gd); Start
-## swings the eye round behind it, runs it up and rolls it off into the
-## flight (scripts/endless/menu_stage.gd). `--no-title` (the harness's, the
+## swings the eye behind it and gives the pilot control on the wheels
+## (scripts/endless/menu_stage.gd). `--no-title` (the harness's, the
 ## captures') starts in the air as ever.
 ##
 ## The world: this script is the engine's (the plane and flight,
@@ -302,7 +302,8 @@ var plane: RefCounted
 var plane_figure: Node3D
 var chase: RefCounted
 var hand_landing := ManualLanding.new()
-var bush_plane := false
+var bush_plane := true
+var _stunt_crossing := false
 var crossing: Node3D
 var _start_parked := false
 ## Lift (scripts/endless/air_lift.gd): rising air along the paths places
@@ -674,7 +675,12 @@ func _ready() -> void:
 		elif arg == "--old-land": _ceiling_over = SkyPlane.CEILING-Field.SEA_Y
 		elif arg == "--climb=old": _climb_old = true
 		elif arg == "--no-title": _no_title = true
-		elif arg == "--bush-plane": bush_plane = true
+		elif arg == "--bush-plane":
+			bush_plane = true
+			_stunt_crossing = true
+		elif arg == "--no-bush-plane":
+			bush_plane = false
+			_stunt_crossing = false
 		elif arg == "--start-parked": _start_parked = true
 		elif arg == "--uncapped":
 			# No vsync and no cap, so the numbers' fps is the frame's cost.
@@ -1001,7 +1007,7 @@ func _ready() -> void:
 	add_child(parry)
 	parry.setup(self)
 	if boot != null: await boot.step("the plane")
-	if bush_plane and world.id == "three_regions" and field.pieces() != null:
+	if _stunt_crossing and world.id == "three_regions" and field.pieces() != null:
 		crossing = preload("res://scripts/endless/stunt_crossing.gd").new()
 		add_child(crossing)
 		crossing.setup(self)
@@ -1163,7 +1169,7 @@ func _park_for_menu(spots: Array) -> void:
 	stage.begin(_heading,menu)
 	_hint.visible = false
 
-## The menu's pick: Start hands off into the takeoff, Quit quits.
+## Start swings the camera into chase view. Quit closes the game.
 func _menu_picked(what: String) -> void:
 	if what == "quit":
 		get_tree().quit()
@@ -1258,7 +1264,9 @@ func _build_ui() -> void:
 	_hint.add_theme_color_override("font_outline_color",Color(0,0,0,0.8))
 	_hint.add_theme_constant_override("outline_size",4)
 	_hint.text = "A D bank  ·  W S pitch  ·  mouse steers  ·  Space boost  ·  Shift brake  ·  Z roll (full meter: surge roll)  ·  Q E knife edge  ·  F flaps  ·  J logbook  ·  M map  ·  O photo  ·  R up again  ·  B surge  ·  Tab (hold) race a plane  ·  P pace  ·  C clouds  ·  G grass  ·  H score  ·  F1 numbers  ·  F2 3D scale  ·  F3 graphics"
-	if bush_plane and world.id == "three_regions":
+	if bush_plane:
+		_hint.text = _hint.text.replace("Space boost  ·  Shift brake","Space throttle  ·  Shift drift  ·  V cruise")
+	if _stunt_crossing and world.id == "three_regions":
 		_hint.text = "STUNT PARK   ·   U mark line   ·   I retry   ·   Z roll through cracked stone   ·   Shift brake   ·   Space boost"
 	layer.add_child(_hint)
 	_hint.visible = GameSettings.hud_hints()
@@ -1674,7 +1682,8 @@ func tick(delta: float) -> void:
 	book.step(delta)
 	FrameLog.mark(&"book")
 	if not knocked.is_empty(): _knocked(events,knocked)
-	plane.engine = hand_landing.engine*float(plane.sputter)*(float(stage.engine) if stage != null else 1.0)
+	var motor := float(stage.engine) if stage != null and stage.holding() else hand_landing.engine
+	plane.engine = motor*float(plane.sputter)
 	# The roll's parry window, before the shots fly and meet the plane.
 	if parry != null: parry.step(delta)
 	if coast != null: coast.after(delta,events)
