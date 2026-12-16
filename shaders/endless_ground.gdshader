@@ -2302,7 +2302,7 @@ void fragment() {
 	// The northern cirques hold snow below the summits, on broken
 	// shelves and in the lee of the ridges. Leave the grassy saddle clear.
 	float cirque = 0.0;
-	if (upland_from_x > 0.0 && p.z < -255.0) {
+	if (upland_from_x > 0.0 && summit_amount > 0.0 && p.z < -255.0) {
 		cirque = pass_basin(p.xz);
 		// Lower snowline on the distant divide. On the walls, windblown
 		// snow catches on ledges and in long, sloping gullies.
