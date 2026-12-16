@@ -39,7 +39,7 @@ const SITES := preload("res://scripts/endless/world/wilderness/placed.gd").COAST
 
 	["park/west_ridge","flight_gate","line",1570,2990,5,FLAG],
 	["park/summit","flight_gate","sock",2120,3430,45,FLAG],
-	["park/inlet","flight_gate","lean",2550,3640,40,STONE],
+	["park/inlet","flight_gate","lean",2490,4050,40,STONE],
 	["park/split_overlook","flight_gate","posts",1720,4150,0,FLAG],
 	["park/strand_gate","flight_gate","piers",3455,4225,0,STONE],
 	["park/south_weave","flight_gate","weave",3130,4820,12,SLALOM],

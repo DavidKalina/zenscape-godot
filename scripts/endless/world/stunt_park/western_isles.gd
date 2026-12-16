@@ -25,22 +25,23 @@ const PROFILES := [
 # Surviving heads of the ridge, as centre X/Z and half-width/length.
 # Overlap lobes at the Crown and Fold to keep their approaches intact.
 const HEADS := [
-	Vector4(2070,700,310,172), Vector4(2490,810,105,100),
+	# Crown, high pass and the outer northern islands.
+	Vector4(2010,647,310,172),
 	Vector4(1640,1310,365,323), Vector4(1900,1250,185,130),
-	Vector4(1960,1650,180,180), Vector4(2600,1220,343,177),
-	Vector4(2860,1680,267,151), Vector4(3230,1870,100,117),
-	Vector4(1600,2200,235,238), Vector4(1830,2350,143,161),
+	Vector4(1960,1650,180,180), Vector4(2680,1160,343,177),
+	Vector4(2950,1670,267,151),
+
+	# Keep both banks of the Fold close to the spires and gate run.
+	Vector4(1570,2180,235,238), Vector4(1830,2350,143,161),
 	Vector4(2310,2150,177,237), Vector4(2500,2520,181,330),
-	Vector4(2540,2730,128,123),
-	Vector4(2860,2170,171,207), Vector4(3190,2760,245,111),
-	Vector4(1540,2870,214,220), Vector4(2010,2810,135,183),
-	Vector4(1800,3250,165,96), Vector4(2260,2900,121,132),
-	Vector4(3060,3370,153,126), Vector4(2020,3480,285,190),
-	Vector4(2570,3580,173,212), Vector4(1750,4040,232,281),
-	Vector4(2370,4160,219,208), Vector4(2730,4090,88,95),
-	Vector4(1810,4800,233,285), Vector4(2410,4690,165,152),
-	Vector4(3150,4900,169,164), Vector4(2530,5240,308,197),
-	Vector4(1870,5320,282,120), Vector4(2110,6070,355,224)
+	Vector4(2540,2730,128,123), Vector4(2860,2170,171,207),
+	Vector4(1540,2870,214,220),
+
+	# The basin, Split and southern approaches.
+	Vector4(1990,3450,285,190),
+	Vector4(1750,4040,232,281), Vector4(2400,4160,219,208),
+	Vector4(1810,4800,233,285), Vector4(3150,4900,169,164),
+	Vector4(2480,5250,308,197), Vector4(2110,6070,355,224)
 ]
 
 # Index by latitude once so a grass sample only visits nearby heads.
@@ -341,13 +342,9 @@ static func _fin(u: float,v: float,w: float,l: float,height: float) -> float:
 
 # Small separate remnants of the same folded strata.
 const SKERRIES := [
-	Vector4(1810,438,37,16), Vector4(1130,1850,52,34),
-	Vector4(998,2130,69,54), Vector4(1100,2040,29,24),
-	Vector4(952,2760,43,39), Vector4(898,2830,21,17),
-	Vector4(1090,4570,27,47),Vector4(1210,4890,47,53),
-	Vector4(1120,5090,31,17),Vector4(1150,5740,52,31),
-	Vector4(1310,6950,97,26),Vector4(1560,7100,39,13),
-	Vector4(3280,990,101,49),Vector4(3470,1120,32,27),
+	Vector4(1130,1850,52,34),
+	Vector4(1210,4890,47,53),
+	Vector4(1310,6950,97,26),
 ]
 
 static func _outliers(x: float,z: float) -> Vector2:

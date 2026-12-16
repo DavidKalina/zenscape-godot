@@ -17,3 +17,9 @@ The title meadow and terrain samples passed, including the former mainland. Both
 The default park now breaks the ridge into smaller islands and cuts two channels across the Strand. The 8 m chart samples show about 5.08 km² of land, down from 8.80 km². Grass distances are unchanged.
 
 Fly east through the new pass with `./run-stunt-park.command --at=1686,1890 --alt=19 --heading=90`. Five more spans sit by the Crown, Fold, Split, weave and elbow. The headless import, 400-frame smoke, 19 dry gate anchors and eight boosted flights through the arches passed. Local captures and driver are in `scratch/west-chain`. No known test breakage. Windows and the full suite were not run.
+
+## Wider crossings
+
+Removed secondary islands and offshore rocks, shifted several outer islands and moved the inlet gate to (2490,4050). The 8 m chart has 23 islands over a hectare, down from 33. North-south and east-west water gaps of at least 56 m between shores average 505 m through the main chain (x 1200–3608, z 500–6212), up from 382 m. Chart-wide they average 490 m, up from 405 m.
+
+Use `./run-stunt-park.command basin` for the open crossing. Headless import, 400-frame smoke, all 19 gate anchors and eight arch flights passed. Aerial comparison in scratch/west-chain/overview.png and scratch/west-space/overview.png. No known test breakage. Full suite and Windows unverified.
