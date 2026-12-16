@@ -69,6 +69,7 @@ var crowd: Person
 var people: Array[Person] = []
 var camp := Camp.new()
 var cue := Cue.new()
+var window := preload("res://scripts/endless/park_portrait.gd").new()
 var photographer: Object = null
 var on_handover: Callable
 var _gates: Array[Transform3D] = []
@@ -93,6 +94,7 @@ func setup(host: Node3D) -> void:
 	add_child(camp)
 	camp.setup_island(field,CAMP)
 	camper = _person("the camper",CAMP+Vector2(4,7),["roll"])
+	camper.avoid = Vector3(CAMP.x,camper.home.y+1.5,CAMP.y)
 	watcher = _person("the watcher",WATCHER,["arch","arch","arch","roll"])
 	crowd = _person("the onlooker",CROWD,[])
 	for g: Array in GATES:
@@ -106,6 +108,7 @@ func setup(host: Node3D) -> void:
 		_fold_middle += xf.origin/GATES.size()
 	_signals()
 	add_child(cue)
+	add_child(window)
 	var lens := StuntPhoto.new()
 	lens.setup(host)
 	add_child(lens)
@@ -146,6 +149,7 @@ func image_of(who: String) -> Image:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PAUSED and is_node_ready():
 		cue.show_marks([])
+		window.clear()
 
 func step(dt: float, events: Dictionary) -> void:
 	var plane = game.plane
@@ -197,6 +201,7 @@ func step(dt: float, events: Dictionary) -> void:
 			_hand_over(who)
 	cue.show_marks(marks)
 	_watch(nearest if nearest_d < WATCH_RANGE else null)
+	window.step(dt,game,people)
 
 ## The roll button's roll, finished, counts as a barrel roll for the people
 ## even when the flight's own (line_moves `_barrel`) didn't score it: that
@@ -343,8 +348,11 @@ func _mark(who: Person, d: float, marks: Array[Dictionary]) -> void:
 		at = camera.unproject_position(top)
 		on = rect.grow(-30.0).has_point(at)
 	if not on:
-		# Only the Fold's row under way stays, held at the screen's edge.
-		if not (who == watcher and watcher.done > 0 and watcher.done < 4): return
+		# The Fold's row under way, and a photo waiting (the plane is past
+		# them by then), stay held at the screen's edge.
+		var underway := who == watcher and watcher.done > 0 and watcher.done < 4
+		var waiting := who.photo and who.cheer < 0.0
+		if not underway and not waiting: return
 		var local := camera.global_transform.affine_inverse()*top
 		var dir := Vector2(local.x,-local.y)
 		if dir.length_squared() < 0.01: dir = Vector2.UP
@@ -357,4 +365,4 @@ func _mark(who: Person, d: float, marks: Array[Dictionary]) -> void:
 	var ask: Array = []
 	if asking: ask = who.ask
 	marks.append({"at":at,"ask":ask,"done":who.done,"photo":who.photo and who.cheer < 0.0,
-		"joy":who.cheer,"pinned":pinned,"fade":maxf(fade,1.0 if pinned else 0.0)})
+		"joy":who.cheer,"pinned":pinned,"fade":1.0 if pinned and not who.photo else fade})

@@ -8,6 +8,8 @@ var label := ""
 ## The glyph ids wanted, in order (near_glyphs.gd); empty asks for nothing.
 var ask: Array[String] = []
 var home := Vector3.ZERO
+## Something tall beside them the camera window should look past.
+var avoid := Vector3.INF
 ## How many of `ask` are done.
 var done := 0
 ## A photo is waiting to be handed over, of `stunt`.
