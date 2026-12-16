@@ -308,6 +308,7 @@ var touch_log: RefCounted
 var bush_plane := true
 var _stunt_crossing := false
 var crossing: Node3D
+var isle_bridges: Node3D
 ## --park-people: the Stunt Park's three people (scripts/endless/park_people.gd).
 var park_people: Node3D
 var _start_parked := false
@@ -1020,6 +1021,10 @@ func _ready() -> void:
 		crossing = preload("res://scripts/endless/stunt_crossing.gd").new()
 		add_child(crossing)
 		crossing.setup(self)
+	if world.id == "stunt_park" and seed == 1 and field.isles() != null:
+		isle_bridges = preload("res://scripts/endless/isle_bridges.gd").new()
+		add_child(isle_bridges)
+		isle_bridges.setup(self)
 	# Three people in the Stunt Park (scripts/endless/park_people.gd).
 	if world.id == "stunt_park" and "--park-people" in preload("res://scripts/launch_args.gd").user_args():
 		park_people = preload("res://scripts/endless/park_people.gd").new()
@@ -1764,6 +1769,7 @@ func tick(delta: float) -> void:
 		crossing.spectator.step(delta,events)
 	if crossing != null and crossing.island != null and replay == null:
 		crossing.island.step(delta,events)
+	if isle_bridges != null: isle_bridges.step(self,delta)
 	if park_people != null and replay == null: park_people.step(delta,events)
 	if replay != null: replay.frame(delta,self)
 	_bury(camera.global_position)
