@@ -100,7 +100,7 @@ func step(dt: float, events: Dictionary) -> void:
 	var velocity: Vector3 = plane.velocity
 	camp.step(p,game.look.celestial.daylight,dt)
 	var distance := p.distance_to(people[0].home)
-	if distance>430:
+	if distance>430 and not portrait.visible and not _celebrating():
 		if not fresh: reset()
 		for who in people: who.hide()
 		return
@@ -197,6 +197,11 @@ func _swept(feet: Vector3, probe: Vector3, now: Transform3D) -> bool:
 			feet+Vector3.UP*0.32,feet+Vector3.UP*2.23)
 	return pair[0].distance_squared_to(pair[1])<0.42*0.42
 
+func _celebrating() -> bool:
+	for camper in people:
+		if camper.state == Camper.State.CHEER: return true
+	return false
+
 func _show(dt: float) -> void:
 	if game.overlay != null or game.stage != null:
 		cue.hide()
@@ -209,9 +214,13 @@ func _show(dt: float) -> void:
 		cue.update_view(game.camera.unproject_position(top)+Vector2.DOWN*cue.size.y*0.033,"roll",minf(age,2.0),false,true)
 	var who := people[focus]
 	var hit := who.reacting()
-	var t := 4.46+who.age if who.state==Camper.State.CHEER else 0.0
-	var show_view := hit or who.flinch>0.0 or t>0 or (ask and age<1.7) or who.state==Camper.State.SCAMPER
-	portrait.follow(dt,who.position,who.facing,t,show_view,who.moving)
+	var cheering := _celebrating()
+	if cheering: game.sound.hear_applause()
+	var solo := hit or who.flinch>0.0 or who.state==Camper.State.SCAMPER
+	var group := not solo and (cheering or (ask and age<1.7))
+	var t := 4.46+lead.age if lead.state==Camper.State.CHEER else 0.0
+	var subject := lead if group else who
+	portrait.follow(dt,subject.position,subject.facing,t,solo or group,subject.moving,group)
 	if hit:
 		# Keep the camera on the water side as they go over the lip.
 		var out := who.position-who.home

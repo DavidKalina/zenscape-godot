@@ -8,6 +8,7 @@ const SOUNDS: Array[AudioStreamWAV] = [
 	preload("res://assets/audio/spectator/clap-2.wav"),
 	preload("res://assets/audio/spectator/clap-3.wav"),
 ]
+const FLIGHT_CLAPS := [5.81, 6.14, 6.49, 6.77, 7.13]
 const RESPONSE := 3.1
 const PERIOD := 7.0
 var visitor := Visitor.new()
@@ -16,7 +17,13 @@ var other_elbow: Node3D
 var other_wrist: Node3D
 var applause: AudioStreamPlayer
 
-func build_actor(model_scale: float) -> void:
+var beats := CLAPS
+var finish := PERIOD
+
+func build_actor(model_scale: float, in_flight := false) -> void:
+	if in_flight:
+		beats = FLIGHT_CLAPS
+		finish = 7.64
 	add_child(visitor)
 	visitor.scale = Vector3.ONE*model_scale
 	visitor.build()
@@ -24,8 +31,8 @@ func build_actor(model_scale: float) -> void:
 	other_wrist = other_elbow.get_child(1)
 	if FlightSound.wanted():
 		applause = AudioStreamPlayer.new()
-		applause.bus = FlightSound.SFX
-		applause.volume_db = -1.5
+		applause.bus = FlightSound.applause_bus() if in_flight else FlightSound.SFX
+		applause.volume_db = 4.0 if in_flight else -1.5
 		add_child(applause)
 	# The original visitor's two legs are a single static mesh. Bend its
 	# existing knee rings forward as the hip drops, keeping both soles planted.
@@ -54,10 +61,11 @@ void vertex() {
 
 func play_claps(previous: float, current: float) -> void:
 	if applause:
-		for i in CLAPS.size():
-			if previous < CLAPS[i] and current >= CLAPS[i]:
-				applause.stream = SOUNDS[i]
+		for i in beats.size():
+			if previous < beats[i] and current >= beats[i]:
+				applause.stream = SOUNDS[i % SOUNDS.size()]
 				applause.play()
+				break
 
 func pose_actor(t: float, request: int, running := 0.0, stride := 0.0) -> void:
 	var beat := t*10.5
@@ -69,7 +77,7 @@ func pose_actor(t: float, request: int, running := 0.0, stride := 0.0) -> void:
 	var lift := 4.0*hop*(1.0-hop)
 	var dip := 22.0*_pulse(t,4.8,0.19)+16.0*_pulse(t,5.62,0.135)+3.0*_pulse(t,5.91,0.11)
 	var contact := 0.0
-	for hit in CLAPS:
+	for hit in beats:
 		contact = maxf(contact, 1.0-smoothstep(0.025,0.155,absf(t-hit)))
 	dip += 2.0*contact
 	var breathe := sin(t*TAU/3.5)
@@ -88,7 +96,7 @@ func pose_actor(t: float, request: int, running := 0.0, stride := 0.0) -> void:
 	visitor.free_arm.rotation = Vector3(0.13*wave,0,-0.24-0.22*wave-1.33*fly-cheer*(2.14-0.13*bounce))
 	other_elbow.rotation = Vector3(-0.21*(1.0-fly),0,-0.21*cheer)
 	other_wrist.rotation = Vector3.ZERO
-	var clap := smoothstep(5.40,5.69,t)*(1.0-smoothstep(6.61,6.98,t))
+	var clap := smoothstep(5.40,5.69,t)*(1.0-smoothstep(finish-0.39,finish-0.02,t))
 	if clap > 0.0:
 		visitor.head.rotation.x += 0.06*contact
 		_clap_arm(visitor.shoulder,visitor.elbow,visitor.wrist,1.0,clap,contact)
