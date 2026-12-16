@@ -1,18 +1,22 @@
 # Illustrated flight UI
 
-One playable visual pass over the default game in studies/endless_flight.tscn, launched through studies/boot.tscn. Keep existing control paths, hit targets, navigation, device switching, data, settings, scores, ownership, game name, camera and saves. Keep developer alternatives available. No remote changes. Use the iterate skill's default cap.
+One playable visual pass over the default game in studies/endless_flight.tscn, launched through studies/boot.tscn. Keep existing control paths, hit targets, navigation, device switching, data, settings, scores, ownership, world and save IDs, camera and saves. Keep developer alternatives available. No remote changes. Use the iterate skill's default cap.
+
+## Update from the player
+
+Keep the original menu positions, scale, hierarchy and gentle typography. Restore the title's lower-left paper slip and the pause slip. Replace only the visible provisional title treatment, leaving the live meadow unbranded until the player picks a name. Keep small hand-illustrated glyphs and the photo controls. Use lightly rounded scrapbook paper edges, tactile details and understated type across the other pages and the streak. Remove the large wordmark, racing graphics, big red banners, and loud lettering. Keep visible information legible against the live scene. This update supersedes the first title and kit drafts.
 
 ## Lanes
 
-- Title. Redraw the main title and pause menu over the live world. Hand-letter the existing name, illustrate the menu actions and animate a tiny biplane as the selection moves. Keep all conditional actions working. Own title_menu.gd, pause_menu.gd and specific new art and scripts. Leave menu_base and kit to integration unless a small additive hook is essential.
+- Title. Keep the main and pause menus on their original slips over the live world. Illustrate the menu actions. Keep all conditional actions working. Own title_menu.gd, pause_menu.gd and specific new art and scripts. Leave menu_base and kit to integration unless a small additive hook is essential.
 - Loader. Illustrate multiple original Western Isles postcards on load, with a little biplane tracing a dotted route reflecting load progress and movement during warmup. Preserve the progress, input block, fade and transition code. Own loading_screen.gd and new postcard assets.
-- Streak. Draw a lively, legible illustrated stunt sequence, expressive points and multiplier, flourishes, bank and break reactions. Rework the active in-flight instruments, hints, find and charge states to be light and quiet between events. Preserve scoring, real streak data, coin flight and the nearby-only spectator system. Own near_miss_hud_plate.gd, ui/flight_hud.gd and specific new files.
+- Streak. Draw a legible illustrated stunt sequence, quiet points and multiplier, bank and break reactions. Rework the active in-flight instruments, hints, find and charge states to be light and quiet between events. Preserve scoring, real streak data, coin flight and the nearby-only spectator system. Own near_miss_hud_plate.gd, ui/flight_hud.gd and specific new files.
 - Root. Shared UI drawing and selection states, prompts and common controls, settings, controls, credits. Work in ui_kit.gd and the related pages, keep existing Kit call signatures and geometry contracts. Integrate a coordinated set of illustrations for page headings and actions.
-- Workshop. The Hangar and its parts, paints, presets and shop. Give it a distinct illustrated workshop treatment with the actual plane central, clear selected and owned states. Own hangar_page.gd, hangar section scripts and shop_panel.gd.
+- Workshop. The Hangar and its parts, paints, presets and shop. Keep the layout and give it small illustrated details with the actual plane central, clear selected and owned states. Own hangar_page.gd, hangar section scripts and shop_panel.gd.
 - Journal. Map, logbook, scrapbook, landing slip and photo presentation. Illustrate these pages around the existing real data, photos and places. Preserve discovery, no new markers. Own map_page.gd, book_kit.gd, logbook_book.gd, scrapbook_page.gd, landing_slip.gd, photo_handover.gd.
 - Integration covers any remaining visible menu pages, e.g. Lines and photo mode.
 
-Use the existing assets/ui/park_glyphs.svg as the visual reference for the drawings. Warm ivory #fff3d5, deep ink #202936, vermilion #e65332, honey #ffb435 and sea teal #226573. Clear silhouettes with expressive contours, illustrated details, irregular edges and playful, readable lettering. Design the shapes, spacing, motion and focus states for the live game at multiple sizes. Keep the scene and flight path visible. No stock UI icons, fake content, new progression or changes to flight mechanics.
+Use the existing assets/ui/park_glyphs.svg as the visual reference for the drawings. Warm ivory #fff3d5, deep ink #202936, vermilion #e65332, honey #ffb435 and sea teal #226573. Small motifs with expressive contours, gentle colours and readable lettering. Design the shapes, spacing, motion and focus states for the live game at multiple sizes. Keep the scene and flight path visible. No stock UI icons, fake content, new progression or changes to flight mechanics.
 
 ## Trunk
 
