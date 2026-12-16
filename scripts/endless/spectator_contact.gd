@@ -1,23 +1,23 @@
 extends RefCounted
-## Contact between the plane figure and a standing spectator.
+## Contact between the plane figure and a spectator.
 enum Hit { MISS, BODY, WING }
 const PROBES := [Vector3(0,0,-0.55),Vector3(0,0,0.3),Vector3(0.2,-0.41,-0.28),Vector3(-0.2,-0.41,-0.28)]
 
 # Sweep the spinner, wheels and both wings between actual figure poses, so
 # a fast pass counts even when neither frame ends inside the camper.
-static func touch(feet: Vector3, previous: Transform3D, now: Transform3D) -> Hit:
+static func touch(feet: Vector3, previous: Transform3D, now: Transform3D, top := 2.23) -> Hit:
 	if feet.distance_squared_to(now.origin)>pow(8.0+previous.origin.distance_to(now.origin),2): return Hit.MISS
 	for probe in PROBES:
-		if _swept(previous,feet,probe,now): return Hit.BODY
+		if _swept(previous,feet,probe,now,top): return Hit.BODY
 	for y in [-0.1,0.31]:
 		for i in range(-4,5):
-			if _swept(previous,feet,Vector3(0.175*i,y,0),now):
+			if _swept(previous,feet,Vector3(0.175*i,y,0),now,top):
 				return Hit.BODY if absi(i)<=1 else Hit.WING
 	return Hit.MISS
 
-static func _swept(previous: Transform3D, feet: Vector3, probe: Vector3, now: Transform3D) -> bool:
+static func _swept(previous: Transform3D, feet: Vector3, probe: Vector3, now: Transform3D, top: float) -> bool:
 	var pair := Geometry3D.get_closest_points_between_segments(previous*probe,now*probe,
-			feet+Vector3.UP*0.32,feet+Vector3.UP*2.23)
+			feet+Vector3.UP*0.32,feet+Vector3.UP*top)
 	return pair[0].distance_squared_to(pair[1])<0.42*0.42
 
 static func bounce(game, speed: float, wing: bool, side: float) -> void:

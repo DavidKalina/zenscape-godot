@@ -10,7 +10,7 @@ var upright := false
 
 func setup(actor) -> void:
 	mesh = actor.visitor.get_child(0)
-	mesh.custom_aabb = AABB(Vector3(-45,-100,-55),Vector3(90,310,320))
+	mesh.custom_aabb = AABB(Vector3(-45,-100,-200),Vector3(90,310,465))
 	seated.shader = Shader.new()
 	seated.shader.code = actor.visitor.material.shader.code + """
 uniform vec2 hip;

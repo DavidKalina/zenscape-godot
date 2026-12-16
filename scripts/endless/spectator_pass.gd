@@ -15,12 +15,12 @@ var wanted := ""
 var age := 0.0
 var celebration := 0.0
 var answered := false
-var dodging := false
+var reflex := preload("res://scripts/endless/bridge_reflex.gd").new()
+var dodging: bool:
+	get: return reflex.kind != reflex.Kind.WATCH
 var stride := 0.0
 var running := 0.0
-var dash_time := 0.0
 var facing := 0.0
-var escape_x := 0.0
 var main_arch := false
 var previous := Transform3D.IDENTITY
 var fresh := true
@@ -65,7 +65,6 @@ func reset() -> void:
 	visitor.scale = Vector3.ONE*0.01
 	if pop: pop.stop()
 	reset_attention()
-	dash_time = 0.0
 	position = HOME
 	facing = 0.0
 	wanted = ""
@@ -73,9 +72,8 @@ func reset() -> void:
 	celebration = 0.0
 	answered = false
 	main_arch = false
-	dodging = false
+	reflex.clear(self)
 	stride = 0.0
-	running = 0.0
 	cue.hide()
 	portrait.dismiss()
 	stop_celebration()
@@ -131,11 +129,11 @@ func step(dt: float, events: Dictionary) -> void:
 			answered = true
 			celebration = 4.46
 			play_flourish()
-	if spring<=0.0 and hat.time<0.0: _evade(dt,p,plane.velocity)
+	if spring<=0.0 and hat.time<0.0: reflex.step(self,dt,p,plane.velocity)
 	var t := minf(age,2.5)
 	if answered:
 		var before := celebration
-		if running < 0.2 or celebration > 4.7:
+		if not dodging and spring <= 0.0 and hat.time < 0.0:
 			celebration = minf(finish,celebration+dt)
 		play_claps(before,celebration)
 		t = celebration
@@ -146,10 +144,10 @@ func step(dt: float, events: Dictionary) -> void:
 	pose_actor(t,0,running,stride)
 	visitor.rotation.y = facing
 	visitor.head.rotation.x -= clampf((p.y-position.y-2.3)/maxf(distance,1.0),-0.5,0.45)*(1.0-running)
-	if dodging and hat.time<0.0: scatter_pose(dash_time-0.10,0.90,stride)
 	notice_pilot(dt,game,not answered and not dodging and running==0.0)
 	salute(game.camera.global_position)
 	perch.pose(self,dt)
+	reflex.pose(self)
 	if spring>0.0: spring_pose(1.0-spring,wing,spin,facing,0.01)
 	if hat.time>=0.0:
 		hat.pose(self,dt)
@@ -165,22 +163,20 @@ func _contact(dt: float, now: Transform3D, velocity: Vector3) -> void:
 		if spring==0.0: visitor.scale = Vector3.ONE*0.01
 		return
 	if velocity.length_squared()<=2.25: return
-	var hit := Contact.touch(position,start,now)
+	var hit := Contact.touch(position,start,now,reflex.top)
 	if hit==Contact.Hit.MISS:
 		# Use the moving head and the actual wing sweep. A hiker who has
 		# already reached safety keeps his hat even on a low, centered pass.
 		if hat.time<0.0 and velocity.length_squared()>16.0*16.0 and game.hand_landing.flying():
 			if _hat_gust(start,now):
 				hat.lift(self,velocity)
-				dodging = false
-				running = 0.0
+				reflex.clear(self)
 		return
 	hat.reset(visitor)
 	wing = hit==Contact.Hit.WING
 	spin = 1.0 if (position-now.origin).dot(now.basis.x)>0.0 else -1.0
 	spring = 1.0
-	dodging = false
-	running = 0.0
+	reflex.clear(self)
 	Contact.bounce(game,velocity.length(),wing,spin)
 	if pop:
 		pop.volume_db = -15.0 if wing else -10.0
@@ -202,37 +198,6 @@ func _hat_gust(start: Transform3D, now: Transform3D) -> bool:
 		if Geometry3D.get_closest_point_to_segment(cuff,a,b).distance_squared_to(cuff)<1.0:
 			return true
 	return false
-
-func _evade(dt: float, p: Vector3, velocity: Vector3) -> void:
-	# Look ahead to the closest point on the flight path, including height.
-	# Commit to one side until clear so a turning pilot can't flip the runner.
-	var time := maxf(0.0,(HOME-p).dot(velocity)/maxf(velocity.length_squared(),1.0))
-	var miss := p+velocity*time-HOME
-	# A direct approach makes the hiker hesitate. Only actual overlap bounces.
-	var direct := absf(miss.x)<2.65 and absf(miss.y-1.45)<1.65
-	var lead := 0.07 if direct else 1.18
-	var threat := time<=lead and absf(miss.y-1.3)<4.8 and absf(miss.z)<5.0 and absf(miss.x)<7.0
-	if threat and not dodging:
-		dodging = true
-		dash_time = 0.0
-		escape_x = HOME.x+(-9.0 if miss.x>0 else 9.0)
-	if dodging and not threat and p.distance_to(position)>25.0:
-		dodging = false
-	var dest := escape_x if dodging else HOME.x
-	# Spend the first tenth of the original second coiling, then spring
-	# across in the remaining nine tenths. Integrate partial frames too.
-	var distance := 3.8*dt
-	if dodging:
-		dash_time += dt
-		distance = 10.0*clampf(dash_time-0.10,0.0,dt)
-	var x := move_toward(position.x,dest,distance)
-	var travel := x-position.x
-	var moving := absf(travel)>0.0001
-	var aim := signf(travel)*PI*0.5 if moving else atan2(p.x-position.x,p.z-position.z)
-	facing = lerp_angle(facing,aim,1.0-exp(-dt*(15.0 if moving else 6.0)))
-	position.x = x
-	running = move_toward(running,1.0 if moving else 0.0,dt*7.5)
-	stride += absf(travel)*2.6
 
 func _show_reaction(t: float, distance: float, dt: float) -> void:
 	var camera: Camera3D = game.camera
