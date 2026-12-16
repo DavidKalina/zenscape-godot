@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2688" height="192" viewBox="0 0 896 64">
+<g stroke="#202936" stroke-width="3.4" fill="#ffe3a4" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Graphics. A landscape on a little easel. -->
+  <g transform="rotate(-7 32 32)">
+    <path d="M15 59 30 5h5l14 54M32 33v26" fill="none" stroke-width="5"/>
+    <path d="M6 13h52l1 34H5Z" fill="#95d5d5"/>
+    <circle cx="43" cy="24" r="8" fill="#ffb435" stroke="none"/>
+    <path d="M6 41 24 23l11 11 7-6 16 13v5H6Z" fill="#226573"/>
+    <path d="M14 36l9-10 8 8-8-3Z" fill="#fff3d5" stroke="none"/>
+    <path d="M4 48h56" stroke-width="5"/>
+  </g>
+  <!-- Sound. -->
+  <g transform="translate(64) rotate(-12 32 32)">
+    <path d="M13 33 7 52q0 6 7 6h4l8-21" fill="#a96338"/>
+    <path d="M10 21h12Q37 18 43 8v39Q30 37 20 37H9q-9-8 1-16Z" fill="#df5731"/>
+    <path d="M24 23q8-3 15-7l-1 5-14 5" stroke="none" fill="#ffe0a0"/>
+    <ellipse cx="43" cy="28" rx="6" ry="20" fill="#ffcc61"/>
+    <path d="M42 22q7 6 0 13Z" fill="#202936"/>
+    <path d="M16 22v15M54 18l4-3m-4 13h6m-6 10 4 3" fill="none"/>
+  </g>
+  <!-- Controls. -->
+  <g transform="translate(128) rotate(8 32 32)">
+    <path d="M25 20q-7-12 6-12t13-5" fill="none"/>
+    <path d="M16 16q-7 1-11 22t5 19l13-13h18l10 11q11 7 8-10L54 22q-1-8-13-7Z" fill="#4c99a0"/>
+    <path d="M13 22 44 20" stroke="#94d2c4"/>
+    <path d="M14 32h14m-7-7v14" fill="none" stroke-width="5"/>
+    <circle cx="40" cy="35" r="4.5" fill="#ffaf29"/><circle cx="48" cy="27" r="4.5" fill="#eb592e"/>
+  </g>
+  <!-- Credits. -->
+  <g transform="translate(192)">
+    <path d="M37 33l7 21-9-4-5 9-8-22m2-3-10 18 9-3 3 8 10-21" fill="#e65332"/>
+    <path d="m32 4 7 5 9 1 2 9 5 7-6 8-1 8-9 1-7 5-8-5-9-1-1-9-5-7 5-8 2-8 9-1Z" fill="#ffb435"/>
+    <path d="m32 12 4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1Z" stroke-width="2.4" fill="#fff3d5"/>
+  </g>
+  <!-- Typesetter's nib. -->
+  <g transform="translate(256)">
+    <path d="M24 24 52 4q9-1 7 9L39 40Z" fill="#276e73"/>
+    <path d="m24 23 16 16-11 11-24 9 8-25Z" fill="#ffbb39"/>
+    <path d="M7 57 24 40M24 22l18 18" stroke-width="4"/>
+    <circle cx="24" cy="40" r="3"/>
+  </g>
+  <!-- Compass. -->
+  <g transform="translate(320)">
+    <circle cx="32" cy="8" r="6" fill="none"/>
+    <circle cx="32" cy="35" r="25" fill="#ffb435"/>
+    <circle cx="32" cy="35" r="19" fill="#ffefd3" stroke-width="2.5"/>
+    <path d="M13 35h38M32 17v36" stroke-width="2"/>
+    <path d="M45 20 26 30l12 10Z" fill="#e65332"/><path d="M19 50 38 40 26 30Z" fill="#226573"/>
+  </g>
+  <!-- Lines. -->
+  <g transform="translate(384)">
+    <path d="M8 54Q3 37 26 29C49 21 51 47 33 41S26 12 48 12" fill="none" stroke="#226573" stroke-width="5"/>
+    <path d="m43 5 15 10-18 6Z" fill="#ef5a32"/>
+    <circle cx="9" cy="54" r="5" fill="#ffb435"/>
+  </g>
+  <!-- Field book. -->
+  <g transform="translate(448) rotate(-9 32 32)">
+    <path d="M16 9h37v47H15q-6 0-6-8V15q0-6 7-6Z" fill="#fff3d5"/>
+    <path d="M10 49V12q0-7 8-7h34v39H18q-5 0-8 5Z" fill="#29717b"/>
+    <path d="M18 7v36M48 51H20" stroke-width="2.4"/>
+    <path d="m23 19 10 3 3-3 3 3 10-3-6 9-7 4-8-4Z" fill="#ffbe49" stroke-width="2"/>
+    <path d="M31 46v14l4-3 4 3V46" fill="#e65332" stroke-width="2"/>
+  </g>
+  <!-- Camera. -->
+  <g transform="translate(512) rotate(7 32 32)">
+    <path d="M5 18h12l5-8h17l6 8h12q3 0 3 5v27q0 4-5 4H9q-5 0-5-6Z" fill="#417989"/>
+    <path d="M6 26h52" stroke="#ffe6b2" stroke-width="4"/>
+    <circle cx="31" cy="35" r="14" fill="#ffb435"/><circle cx="31" cy="35" r="9" fill="#254358"/>
+    <circle cx="28" cy="32" r="3" fill="#fff3d5" stroke="none"/>
+    <path d="M48 23h5" stroke-width="3"/>
+  </g>
+  <!-- Spanner. -->
+  <g transform="translate(576)">
+    <path d="M35 22Q34 5 51 5l-9 10 7 7 10-9q1 19-17 17L23 53Q13 64 6 55-1 47 11 40Z" fill="#8ecac5"/>
+    <path d="M13 49 38 25" stroke="#ffeac2" stroke-width="3.3"/>
+    <circle cx="14" cy="49" r="4" fill="#fff3d5"/>
+  </g>
+  <!-- Records. -->
+  <g transform="translate(640)">
+    <path d="M21 15H5q0 20 21 21m17-21h16q0 20-21 21M27 39l-3 12h16l-4-12" fill="#ffb435"/>
+    <path d="M14 8h36Q49 41 32 42T14 8Z" fill="#ffb435"/>
+    <path d="M21 15q0 11 5 15" stroke="#fff3d5" stroke-width="5"/>
+    <path d="M20 50h24l4 7H16Z" fill="#e65434"/>
+  </g>
+  <!-- Windsock. -->
+  <g transform="translate(704)">
+    <path d="M11 8v49M4 57h16"/>
+    <path d="M11 21 25 8v25Z" fill="none" stroke-width="2"/>
+    <path d="M23 8q13-4 35 13l-3 12q-19-8-32 0Z" fill="#e65332"/>
+    <path d="M31 10v18l7-1 1-15m9 4-2 11 5 1 2-9" fill="#fff3d5" stroke="none"/>
+    <path d="M23 8v25" stroke-width="4"/>
+  </g>
+  <!-- Stamp. -->
+  <g transform="translate(768) rotate(7 32 32)">
+    <path d="M26 35Q27 30 21 18T32 4q15 0 11 13l-6 18Z" fill="#e65332"/>
+    <path d="M11 49V39l11-5h20l11 5v10Z" fill="#e8ad58"/>
+    <path d="M7 49h50v7H7Z" fill="#226573"/><path d="M26 12q3-4 9-3" stroke="#fff3d5"/>
+  </g>
+  <!-- Chalk shop tag. -->
+  <g transform="translate(832)">
+    <path d="m5 34 26-27 24 2 2 23-26 27Z" fill="#ffb435"/>
+    <circle cx="45" cy="19" r="4" fill="#fff3d5"/><path d="m47 17 11-12"/>
+    <path d="M33 32q-4-9-10-5t2 10 0 11M16 38l16-8m-5 18 11-15" fill="none"/>
+  </g>
+</g>
+</svg>

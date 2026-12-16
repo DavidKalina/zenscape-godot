@@ -125,11 +125,14 @@ func _draw() -> void:
 	var a := arrival.y
 	var body := 0.0
 	for line: Array in _table: body += 12.0 if line.is_empty() else 25.0
-	var slip := Rect2(72.0*s-arrival.x*s,112.0*s,500.0*s,(8.0+30.0+22.0+body+rows_height(30.0)+12.0)*s)
+	var slip := Rect2(72.0*s-arrival.x*s,106.0*s,570.0*s,(8.0+30.0+22.0+body+rows_height(30.0)+12.0)*s)
 	Kit.slip(self,slip,s,a)
 	var y := slip.position.y+8.0*s
-	Kit.head(self,slip,y,s,"Controls",30.0,0.0,38.0,a)
-	y += 30.0*s
+	if Kit.look() == Kit.ILLUSTRATED:
+		Kit.leaf_title(self,slip,s,"Controls",a)
+	else:
+		Kit.head(self,slip,y,s,"Controls",30.0,0.0,38.0,a)
+	y += 15.0*s if Kit.look() == Kit.ILLUSTRATED else 30.0*s
 	Kit.ctrl_cols(self,slip,y,s,"Keyboard and mouse","Gamepad",a)
 	y += 22.0*s
 	for line: Array in _table:

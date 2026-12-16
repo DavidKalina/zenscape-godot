@@ -113,10 +113,13 @@ func _draw() -> void:
 	var s := k()
 	var arrival := Kit.slip_in(age)
 	var a := arrival.y
-	var slip := Rect2(72.0*s-arrival.x*s,150.0*s,560.0*s,(8.0+30.0+24.0+rows_height(30.0)+12.0)*s)
+	var slip := Rect2(72.0*s-arrival.x*s,150.0*s,600.0*s,(8.0+30.0+24.0+rows_height(30.0)+12.0)*s)
 	Kit.slip(self,slip,s,a)
 	var y := slip.position.y+8.0*s
-	Kit.head(self,slip,y,s,"Lines",30.0,0.0,38.0,a)
+	if Kit.look() == Kit.ILLUSTRATED:
+		Kit.leaf_title(self,slip,s,"Lines",a)
+	else:
+		Kit.head(self,slip,y,s,"Lines",30.0,0.0,38.0,a)
 	y += 30.0*s
 	var hint := "Retry a freestyle run or chase a ghost line." if not _lines.is_empty() else "U / D-pad down starts a run. Y / D-pad up records a ghost."
 	Kit.text(self,Kit.MED,hint,Vector2(slip.position.x+22.0*s,y+9.0*s),12.0,s,0.06,Kit.LAND,0.0,a*0.8)

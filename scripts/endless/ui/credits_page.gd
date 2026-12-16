@@ -315,12 +315,18 @@ func _draw() -> void:
 	Kit.slip(self,slip,s,a)
 	var x := slip.position.x+Kit.LABEL_X*s
 	var y := slip.position.y+8.0*s
-	Kit.head(self,slip,y,s,"Credits",30.0,0.0,38.0,a)
+	if Kit.look() == Kit.ILLUSTRATED:
+		Kit.leaf_title(self,slip,s,"Credits",a)
+	else:
+		Kit.head(self,slip,y,s,"Credits",30.0,0.0,38.0,a)
 	y += 30.0*s
 	# The name, who made it.
-	Kit.text(self,Kit.SERIF,GAME_NAME,Vector2(x,y+25.0*s),27.0,s,0.18,Kit.INK,0.0,a)
-	Kit.text(self,Kit.MED,"A GAME BY",Vector2(x,y+58.5*s),10.5,s,0.14,Kit.DIM,0.0,a)
-	Kit.text(self,Kit.NUM,GAME_BY,Vector2(x,y+77.0*s),17.0,s,0.06,Kit.INK,0.0,a)
+	Kit.text(self,Kit.BRUSH,GAME_NAME,Vector2(x,y+25.0*s),36.0,s,0.015,Kit.INK,0.0,a)
+	if not GAME_BY.begins_with("["):
+		Kit.text(self,Kit.MED,"A game by",Vector2(x,y+58.5*s),14.0,s,0.0,Kit.DIM,0.0,a)
+		Kit.text(self,Kit.NUM,GAME_BY,Vector2(x,y+77.0*s),17.0,s,0.06,Kit.INK,0.0,a)
+	else:
+		Kit.Notes.icon(self,"Type",Vector2(slip.end.x-84*s,y+24*s),78*s,a)
 	y += 89.0*s
 	Kit.head(self,slip,y,s,_section(),34.0,8.0,38.0,a)
 	y += (34.0+4.0+ROLL_H)*s
