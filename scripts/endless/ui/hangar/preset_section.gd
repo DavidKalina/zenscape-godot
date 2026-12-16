@@ -65,10 +65,12 @@ func rows() -> Array[Dictionary]:
 	var names: Array[String] = []
 	var notes: Array[String] = []
 	var parts: Array[String] = []
+	var looks: Array[Dictionary] = []
 	for l in _lines:
 		names.append(l.name)
 		notes.append(l.note)
 		parts.append(l.part)
+		looks.append(look if (l.look as Dictionary).is_empty() else l.look)
 	var slots: Array[String] = []
 	for n in ShopStock.CUSTOM_SLOTS: slots.append(ShopStock.custom_name(str(n+1)))
 	var full := book.presets.get(str(slot+1)) is Dictionary
@@ -76,7 +78,7 @@ func rows() -> Array[Dictionary]:
 	var shown: Dictionary = preview() if not preview().is_empty() else look
 	var glows: bool = shown.get("finish") is Dictionary and shown.finish.get("glow") is String
 	return [
-		{"id":"preset","label":"Preset","kind":"list","names":names,"notes":notes,"parts":parts,"on":at,"load":true,"night":glows},
+		{"id":"preset","label":"Preset","kind":"list","names":names,"notes":notes,"parts":parts,"looks":looks,"on":at,"load":true,"night":glows},
 		{"id":"slot","label":"Save to","kind":"choice","opts":slots,"on":slot},
 		{"id":"save","label":("Save over %s" if full else "Save look as %s") % slots[slot],"kind":"button"},
 	]
