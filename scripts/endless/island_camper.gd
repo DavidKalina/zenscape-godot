@@ -14,6 +14,7 @@ var age := 0.0
 var clock := 0.0
 var facing := 0.0
 var stride := 0.0
+var windup := -1.0
 var moving := 0.0
 var flight := Vector3.ZERO
 var spin := 0.0
@@ -99,6 +100,8 @@ func _enter(next: int) -> void:
 	if spray.visible: spray.global_position = position+Vector3.UP*0.09
 
 func reset() -> void:
+	reset_attention()
+	windup = -1.0
 	position = home
 	target = home
 	flinch = 0.0
@@ -145,16 +148,20 @@ func _move(dt: float, goal: Vector3, speed: float) -> void:
 	moving = move_toward(moving,minf(1.0,dist/maxf(dt*3.0,0.001)),dt*8.0)
 
 func _dodge(p: Vector3, v: Vector3) -> void:
+	windup = -1.0
 	if v.length_squared()<4.0 or p.distance_squared_to(position)>5600.0: return
 	var lead := (position-p).dot(v)/v.length_squared()
-	if lead<0.0 or lead>REACTION[number]: return
+	if lead<0.0 or lead>REACTION[number]+0.14: return
 	var miss := p+lead*v-position
 	# Only run ahead of a direct approach. Leave room for the wings to pass
 	# between two bystanders and let the slipstream catch them instead.
 	if absf(miss.y-1.25)>4.2 or Vector2(miss.x,miss.z).length()>2.15: return
 	var side := Vector3(-v.z,0,v.x).normalized()
 	# Head-on, hesitate a beat before choosing an escape direction.
-	if absf(side.dot(miss))<0.22 and lead>REACTION[number]-0.09: return
+	var reaction: float = REACTION[number]-(0.09 if absf(side.dot(miss))<0.22 else 0.0)
+	if lead>reaction:
+		windup = reaction-lead
+		return
 	if side.dot(miss)>0: side = -side
 	target = position+side*6.5
 	if field.height(target.x,target.z)<WATER+0.6: target = home
@@ -209,7 +216,8 @@ func step(dt: float, p: Vector3, velocity: Vector3, invite: bool) -> void:
 				target = home
 				_enter(State.WATCH if invite else State.STROLL)
 		State.STROLL:
-			if age>3.4+0.5*number:
+			if salute_time >= 0.0: target = position
+			if salute_time < 0.0 and age>3.4+0.5*number:
 				var angle := clock*1.52+number
 				target = home+Vector3(cos(angle),0,sin(angle))*2.35
 				age = 0.0
@@ -229,6 +237,8 @@ func step(dt: float, p: Vector3, velocity: Vector3, invite: bool) -> void:
 				if not invite: _enter(State.STROLL)
 	pose_actor(t,0,moving,stride)
 	visitor.rotation.y = facing
+	if state == State.SCAMPER or (windup > -0.14 and state != State.CHEER):
+		scatter_pose(age if state == State.SCAMPER else windup,6.5/7.8,stride,1.0+0.12*number)
 	if state == State.CHEER:
 		# A little skip, a full leap, and a two-arm wave before the claps.
 		if number == 1: visitor.position.y *= 1.45
@@ -248,19 +258,21 @@ func startle(away: Vector3) -> void:
 # A sharp duck, a sideways hop, then a smaller settling bounce. This layers
 # over the walk or wave without resetting the camper's destination.
 func recoil() -> void:
-	var t := FLINCH_TIME-flinch
+	var t := (FLINCH_TIME-flinch)*(1.0+0.075*number)
 	var force := gust.length()
 	var spring := smoothstep(0.0,0.065,t)*(1.0-smoothstep(0.26,0.73,t))
 	var hop := sin(PI*clampf((t-0.055)/0.30,0.0,1.0))
-	var dip := _pulse(t,0.06,0.06)+0.72*_pulse(t,0.375,0.10)
+	var settle := _pulse(t,0.505,0.105)
+	var dip := _pulse(t,0.06,0.06)+0.86*_pulse(t,0.375,0.085)+0.30*_pulse(t,0.635,0.075)
 	var lean := gust.dot(Vector3.RIGHT.rotated(Vector3.UP,facing))
-	visitor.position += gust*spring*0.49+Vector3.UP*(hop*0.36*force)
+	visitor.position += gust*(spring*0.49-0.12*settle)+Vector3.UP*((hop*0.52+0.135*settle)*force)
+	legs.set_shader_parameter("kick",hop*force)
 	var bend := 31.0*dip*force
 	visitor.torso.position.y -= bend
 	legs.set_shader_parameter("dip",bend)
-	visitor.torso.rotation.z -= lean*(0.54*spring-0.18*_pulse(t,0.47,0.15))
+	visitor.torso.rotation.z -= lean*(0.56*spring-0.43*settle)
 	visitor.torso.rotation.x += force*(0.32*dip-0.15*hop)
-	visitor.head.rotation.z += lean*0.22*spring
+	visitor.head.rotation.z += lean*(0.28*spring-0.26*_pulse(t,0.55,0.13))
 	visitor.head.rotation.x += force*(0.4*dip-0.28*hop)
 	var arms := spring*force
 	visitor.shoulder.rotation.z = lerpf(visitor.shoulder.rotation.z,2.55,arms)

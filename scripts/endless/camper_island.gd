@@ -132,7 +132,9 @@ func step(dt: float, events: Dictionary) -> void:
 			_impact(who,contact,velocity,now)
 		elif fast and who.flinch<=0.0 and (who.watching() or who.state==Camper.State.SCAMPER):
 			_pass_by(who,now.origin,velocity)
+		who.notice_pilot(dt,game,who.flinch<=0.0 and who.state in [Camper.State.WATCH,Camper.State.STROLL],who.number*0.12)
 		who.step(dt,p,velocity,ask)
+		if who.state in [Camper.State.WATCH,Camper.State.STROLL]: who.salute(game.camera.global_position)
 		if who.flinch>0.0: who.recoil()
 	previous = now
 	_show(dt)

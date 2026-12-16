@@ -11,6 +11,8 @@ const SOUNDS: Array[AudioStreamWAV] = [
 const FLIGHT_CLAPS := [5.81, 6.14, 6.49, 6.77, 7.13]
 const RESPONSE := 3.1
 const PERIOD := 7.0
+var attention := 0.0
+var salute_time := -1.0
 var visitor := Visitor.new()
 var legs := ShaderMaterial.new()
 var other_elbow: Node3D
@@ -111,6 +113,78 @@ func pose_actor(t: float, request: int, running := 0.0, stride := 0.0) -> void:
 		visitor.free_arm.rotation = visitor.free_arm.rotation.lerp(Vector3(-pump,0,-0.24),running)
 		for joint: Node3D in [visitor.elbow,other_elbow]:
 			joint.rotation = joint.rotation.lerp(Vector3(-1.25,0,0),running)
+
+# Watch the centre of the lens for a beat. A sustained look earns one wave.
+func reset_attention() -> void:
+	attention = 0.0
+	salute_time = -1.0
+
+func notice_pilot(dt: float, game: Node, available: bool, delay := 0.0) -> void:
+	if not available:
+		reset_attention()
+		return
+	var looking := false
+	if game.has_method("binoculars_active") and game.binoculars_active():
+		var lens: Camera3D = game.camera
+		var chest := global_position+Vector3.UP*1.65
+		if not lens.is_position_behind(chest):
+			var rect := lens.get_viewport().get_visible_rect()
+			var radius := minf(rect.size.x,rect.size.y)*0.18
+			looking = lens.unproject_position(chest).distance_to(rect.get_center()) < radius
+	if salute_time >= 0.0:
+		salute_time += dt
+		if salute_time >= 1.7: salute_time = -1.0
+	var wait := 0.55+delay
+	if not looking:
+		attention = 0.0
+	elif attention < wait:
+		attention += dt
+		if attention >= wait and salute_time < 0.0: salute_time = 0.0
+
+# The head turns first, then a two-handed wave with a small hop.
+func salute(eye: Vector3) -> void:
+	var t := salute_time
+	if t < 0.0: return
+	var face := smoothstep(0.0,0.26,t)*(1.0-smoothstep(1.38,1.70,t))
+	var wave := smoothstep(0.15,0.41,t)*(1.0-smoothstep(1.17,1.55,t))
+	var swing := sin((t-0.26)*14.0)
+	var offset := eye-global_position
+	visitor.rotation.y = lerp_angle(visitor.rotation.y,atan2(offset.x,offset.z),face)
+	visitor.head.rotation.y *= 1.0-face
+	visitor.head.rotation.x -= 0.17*face
+	visitor.torso.rotation.z += 0.16*swing*wave
+	visitor.position.y += 0.22*sin(PI*clampf((t-0.20)/0.36,0.0,1.0))
+	visitor.shoulder.rotation.z = lerpf(visitor.shoulder.rotation.z,2.32+0.28*swing,wave)
+	visitor.free_arm.rotation.z = lerpf(visitor.free_arm.rotation.z,-2.32+0.28*swing,wave)
+	visitor.elbow.rotation.z = lerpf(visitor.elbow.rotation.z,0.39+0.47*sin(t*14.0),wave)
+	other_elbow.rotation.z = lerpf(other_elbow.rotation.z,-0.39+0.47*sin(t*14.0),wave)
+
+# A quick wind-up, a jumping first stride, then a skid with the feet in
+# front of the hips. Only pose the rig so contact probes keep their timing.
+func scatter_pose(t: float, duration: float, stride: float, haste := 1.0) -> void:
+	var start := t*haste
+	var stop := t-duration
+	if start < -0.14 or stop > 0.38: return
+	var wind := _pulse(start,-0.042,0.098)
+	var leap := clampf(start/0.29,0.0,1.0)
+	var air := 4.0*leap*(1.0-leap)
+	var land := _pulse(start,0.315,0.085)
+	var skid := _pulse(stop,0.015,0.16)
+	var spring := _pulse(stop,0.18,0.12)
+	var run := smoothstep(0.18,0.35,start)*(1.0-smoothstep(-0.22,-0.08,stop))
+	var crouch := 36.0*wind+23.0*land+29.0*skid+7.0*_pulse(stop,0.31,0.07)
+	visitor.torso.position += Vector3(0,-crouch,-0.42*crouch)
+	legs.set_shader_parameter("dip",crouch)
+	legs.set_shader_parameter("kick",air)
+	visitor.position.y += 0.44*air+0.095*run*absf(sin(stride))+0.10*spring
+	visitor.torso.rotation.x += 0.44*wind-0.29*air+0.17*run-0.59*skid+0.26*spring
+	visitor.head.rotation.x += -0.31*wind-0.23*run+0.30*skid
+	visitor.head.rotation.z += 0.24*air+0.15*run*sin(stride-0.4)
+	var arms := maxf(air,skid)
+	visitor.shoulder.rotation.z += 2.2*arms+0.50*run
+	visitor.free_arm.rotation.z -= 2.0*arms+0.50*run
+	visitor.elbow.rotation.x += 0.98*arms
+	other_elbow.rotation.x += 0.98*arms
 
 func _pulse(t: float, centre: float, width: float) -> float:
 	return 1.0-smoothstep(0.0,width,absf(t-centre))
