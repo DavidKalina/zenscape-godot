@@ -211,13 +211,12 @@ func _show(dt: float) -> void:
 		portrait.dismiss()
 		return
 	var lead := people[0]
-	var zoom: bool = game.has_method("binoculars_active") and game.binoculars_active()
+	var zoom: bool = game.binoculars_active()
 	var asking := ask and lead.flinch<=0.0 and lead.state==Camper.State.WATCH
 	var caller := lead
 	if zoom:
 		for camper in people:
-			var wave = camper.get("salute_time")
-			if wave != null and wave>=0.0:
+			if camper.salute_time>=0.0:
 				caller = camper
 				break
 	cue.signal_world(game.camera,caller,"roll" if asking else "",age,true,zoom)

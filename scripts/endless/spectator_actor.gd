@@ -140,7 +140,7 @@ func notice_pilot(dt: float, game: Node, available: bool, delay := 0.0) -> void:
 		reset_attention()
 		return
 	var looking := false
-	if game.has_method("binoculars_active") and game.binoculars_active():
+	if game.binoculars_active():
 		var lens: Camera3D = game.camera
 		var chest := global_position+Vector3.UP*1.65
 		if not lens.is_position_behind(chest):

@@ -16,8 +16,7 @@ var shout_age := -1.0
 func signal_world(camera: Camera3D, speaker: Node3D, request: String, age: float, far_view: bool, zoom: bool) -> void:
 	var head: Node3D = speaker.visitor.head
 	var top := head.to_global(Vector3(0,39,0))
-	var wave = speaker.get("salute_time") if zoom else null
-	var greeting: bool = wave != null and wave >= 0.0
+	var greeting: bool = zoom and speaker.salute_time >= 0.0
 	visible = (greeting or not request.is_empty()) and not camera.is_position_behind(top)
 	if not visible: return
 	var point := camera.unproject_position(top)
@@ -25,7 +24,7 @@ func signal_world(camera: Camera3D, speaker: Node3D, request: String, age: float
 	var face := camera.unproject_position(head.global_position)
 	var radius := point.distance_to(face)
 	var k := clampf(size.y/800.0,0.6,2.2)
-	shout(face,clampf(radius,7*k,42*k),float(wave) if greeting else age-0.36)
+	shout(face,clampf(radius,7*k,42*k),speaker.salute_time if greeting else age-0.36)
 
 func shout(point: Vector2, radius: float, age: float) -> void:
 	shout_at = point
@@ -37,7 +36,8 @@ func _rays() -> void:
 	# Two short pulses. Fan the strokes upward from one side of the face.
 	var beat := shout_age - (0.48 if shout_age>0.48 else 0.0)
 	var power := smoothstep(0.0,0.09,beat)*(1.0-smoothstep(0.24,0.47,beat))
-	if power<0.03: return
+	if shout_size*power < 1.5: return
+	if not Rect2(Vector2.ZERO,size).grow(shout_size*2.5).has_point(shout_at): return
 	for i in 3:
 		var axis := Vector2.from_angle(PI-0.17+0.44*i)
 		var across := axis.orthogonal()
@@ -47,7 +47,9 @@ func _rays() -> void:
 		var half_width := across*shout_size*0.14*power
 		var ray := PackedVector2Array([start,tip-half_width,tip+half_width,start])
 		draw_polyline(ray,Color(0.23,0.12,0.04,0.80*power),maxf(1.45,shout_size*0.135),true)
-		draw_colored_polygon(ray.slice(0,3), Color("fff1b4") if i==1 else GOLD)
+		# A single triangle needs no polygon triangulation as its tip tapers away.
+		var fill := Color("fff1b4") if i==1 else GOLD
+		draw_primitive(ray.slice(0,3),PackedColorArray([fill]),PackedVector2Array())
 
 func update_view(point: Vector2, id: String, elapsed: float, freeze: bool, far_view: bool) -> void:
 	at = point

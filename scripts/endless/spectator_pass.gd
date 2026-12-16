@@ -28,6 +28,8 @@ func setup(host: Node3D) -> void:
 	add_child(cue)
 	cue.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(portrait)
+	# Look over the ivy at the edge of the deck during the escape.
+	portrait.eye_height = 3.65
 	portrait.setup()
 	reset()
 
@@ -150,7 +152,7 @@ func _show_reaction(t: float, distance: float, dt: float) -> void:
 		cue.hide()
 		portrait.dismiss()
 		return
-	var zoom: bool = game.has_method("binoculars_active") and game.binoculars_active()
+	var zoom: bool = game.binoculars_active()
 	cue.signal_world(camera,self,wanted if not answered and distance<266.0 else "",age,distance>65.0,zoom)
 	if answered and celebration>4.95 and celebration<finish: game.sound.hear_applause()
 	if zoom or wanted.is_empty():
