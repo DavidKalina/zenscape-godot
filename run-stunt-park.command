@@ -22,6 +22,8 @@ case "${1:-}" in
     crown) shift; set -- --at=1920,1230 --alt=24 --heading=270 "$@" ;;
     drums) shift; set -- --at=938,1528 --alt=19 --heading=3.01 "$@" ;;
     meadow) shift; set -- --start-parked --at=2070,6220 --heading=238 "$@" ;;
+    gates) shift; set -- --at=2533,2740 --alt=17 --heading=348 "$@" ;;
+    festival) shift; set -- --at=4050,4600 --alt=108 --heading=0 "$@" ;;
     fold) shift; set -- --at=2570,2780 --alt=55 --heading=350 "$@" ;;
     strand) shift; set -- --at=3550,4560 --alt=14 --heading=0 "$@" ;;
     split) shift; set -- --at=1446,4140 --alt=7 --heading=2.4 "$@" ;;

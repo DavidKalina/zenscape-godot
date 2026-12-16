@@ -1,4 +1,26 @@
-# Bush plane playtest
+# Default flight handling
+
+Start hands over on the wheels after the camera swings behind the plane.
+The normal launcher uses this handling in every world. For the old handling
+and automatic takeoff use `--no-bush-plane`. Explicit `--bush-plane` also
+keeps the Three Regions stunt crossing for its existing launchers.
+
+Headless checks covered Start, full throttle on the ground, manual lift,
+throttle release, hill launch, glide loop and inverted steering without
+the bush flag. The 400-frame smoke passed.
+
+## Hill launch playtest
+
+Start `run-grass-bowls.command` or `run-grass-bowls.cmd`. Hold Space / RT straight ahead.
+At about 5.5 seconds the ridge launches you. Leave the stick centered to bounce
+and roll, or pull back (S / down) to catch the jump. Throttle alone holds
+the wheels on flat land. Release to coast or glide. Shift / LT with steering
+swings the tail. V / L3 toggles cruise when the throttle is released.
+
+Headless import, 400-frame smoke and input checks passed. The ridge cleared
+11 m and bounced twice, a dive bounced three times, and a meadow coast from
+26 m/s stopped in 9.5 s. No known broken tests. Obstacle normals on the
+ground are estimated. Gamepad, Windows and full suite unchecked.
 
 Run `run-bush-plane.command` or `run-bush-plane.cmd` for a meadow in Three Regions.
 `run-cliff-drop.command` starts on the Amberlands shelf. On Windows pass
@@ -6,7 +28,7 @@ Run `run-bush-plane.command` or `run-bush-plane.cmd` for a meadow in Three Regio
 
 - Hold Space / RT to roll, steer to carve, add Shift / LT to swing the tail.
   Straighten and pull back under power to lift. Flaps slow the approach.
-- V / L3 cuts or restarts the engine in the air. Throttle also restarts it.
+- Throttle restarts the engine in the air.
   Diving builds speed, climbing spends it. Rising air still lifts the plane.
 - On the shelf try full throttle, then retry and hold brake for six seconds
   to back up before accelerating. Release brake before accelerating.
@@ -14,8 +36,7 @@ Run `run-bush-plane.command` or `run-bush-plane.cmd` for a meadow in Three Regio
   water or a steep drop within 80 m. This samples along the last travel direction.
   It does not measure obstacle clearance or usable runway width.
 
-First pass behind `--bush-plane`. Fast touchdown needs a shallow, level approach
-up to 115% of cruise. Wheels run on existing landing surfaces. Ruin decks, water
+Hard contacts bounce and obstacles deflect. Wheels run on existing landing surfaces. Ruin decks, water
 skis, independent suspension and stunt rewards are future experiments.
 
 Headless smoke on default and prototype, input-driven meadow, glide and cliff
@@ -31,3 +52,15 @@ switch directions, then release brake and
 center steering with throttle held. A sustained slide gives up to 4 m/s on
 exit. Pull back to lift. The body and gear spring around the driven path.
 The camera follows the underlying plane. Tall grass can hide the wheels.
+
+## Free pitch
+
+After the Grass Bowls launch, release throttle and pull back. Ease off
+while inverted, steer with A/D or stick, then push forward to retrace the
+pitch or pull through. The chase follows heading changes throughout.
+Throttle can come back at any angle. Neutral still levels shallow climbs
+and dives. Full rotations count toward scoring.
+
+Headless checks covered the inverted turn, camera movement, powered reversal,
+curved loop and full glide loops from cruise and the ridge. Import and 400
+frames passed. No known broken tests.

@@ -393,6 +393,13 @@ func step(delta: float, glide: RefCounted, dive: float, solid := Callable()) -> 
 ## the entry's, and after an Immelmann it swings round to the new one.
 func _loop_way(delta: float, glide: RefCounted, way: Vector3) -> Vector3:
 	if not loop_frame or not ("loop_mode" in glide): return way
+	if glide.free_pitch:
+		# Follow live yaw through vertical. Blend toward a level view
+		# before the nose reverses its horizontal projection.
+		var yaw := float(glide.heading)
+		var flat_yaw := Vector3(-sin(yaw),0.0,-cos(yaw))
+		_loop_hold = 1.0-smoothstep(0.05,0.65,cos(float(glide.pitch)))
+		return way.lerp(flat_yaw,_loop_hold).normalized()
 	var looping := int(glide.loop_mode) != 0
 	if not looping and _loop_hold <= 0.0: return way
 	var h := float(glide.heading)
