@@ -25,21 +25,7 @@ func setup() -> void:
 	circle.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	circle.mouse_filter = MOUSE_FILTER_IGNORE
 	var mat := ShaderMaterial.new()
-	mat.shader = Shader.new()
-	mat.shader.code = """
-shader_type canvas_item;
-uniform float breadth;
-uniform float cheer;
-void fragment() {
-	vec2 p = (UV-0.5)*vec2(2.,1.);
-	p.x = max(0.,abs(p.x)-breadth);
-	float r = length(p);
-	vec3 col = mix(texture(TEXTURE,UV).rgb,vec3(1.,0.83,0.46),smoothstep(.466,.475,r));
-	col = mix(col,vec3(.08,.11,.14),smoothstep(.477,.483,r));
-	col += vec3(.60,.39,.07)*cheer*smoothstep(.41,.475,r)*(1.-smoothstep(.468,.486,r));
-	COLOR = vec4(col,COLOR.a*(1.-smoothstep(.49,.5,r)));
-}
-"""
+	mat.shader = preload("res://shaders/spectator_patch.gdshader")
 	circle.material = mat
 	add_child(circle)
 	joy.mouse_filter = MOUSE_FILTER_IGNORE
@@ -81,6 +67,7 @@ func follow(dt: float, at: Vector3, yaw: float, t: float, active: bool, running:
 	if scenic: diameter *= 1.28
 	var breadth := 0.37 if wide else 0.0
 	circle.material.set_shader_parameter("breadth",breadth)
+	circle.material.set_shader_parameter("diameter",diameter)
 	var glow := smoothstep(4.50,4.87,t)*(1.0-smoothstep(4.93,5.59,t))
 	circle.material.set_shader_parameter("cheer",glow)
 	circle.size = Vector2(2,1)*diameter
