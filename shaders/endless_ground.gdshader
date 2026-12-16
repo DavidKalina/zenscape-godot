@@ -1361,7 +1361,10 @@ void fragment() {
 	float mid = ep_fade(gxz + vec2(133.0, 41.0), 19.0, fp);
 	float fine = zs_fade(gxz + vec2(17.0, 3.0), 5.5, fp);
 	// High ground goes to a tundra's browner turf.
-	float alpine = smoothstep(42.0, 78.0, over - (coastal_bands ? 180.0 : alpine_lift) + broad * 30.0);
+	// Sheltered turf on the saddle. Match EndlessPatch and grass_cell.h.
+	vec2 pass_uv = (p.xz - vec2(8550.0,-148.0)) / vec2(320.0,395.0);
+	float pass_lift = upland_from_x > 0.0 ? 148.0 * (1.0 - smoothstep(0.32,1.0,dot(pass_uv,pass_uv))) : 0.0;
+	float alpine = smoothstep(42.0, 78.0, over - (coastal_bands ? 180.0 : alpine_lift) - pass_lift + broad * 30.0);
 	vec2 snow_band = coastal_bands ? vec2(255.0, 290.0) : summit_snow;
 	vec2 turf_band = coastal_bands ? vec2(215.0, 245.0) : turf_high;
 	vec2 stone_band = coastal_bands ? vec2(240.0, 285.0) : alpine_stone;
@@ -1850,6 +1853,7 @@ void fragment() {
 				float wash = mix(bloom_wash.x * bloom_w, bloom_wash.y * dots, past);
 				// A field's colour held under and past its drawn flowers, so it reads as a patch.
 				wash = max(wash, field_on * FIELD_WASH * field_w.y * mix(FIELD_UNDER, 1.0, past) * mix(0.55, 1.0, blot_n) * mix(0.8, 1.0, dots));
+				if (pass_lift > 0.0) wash *= mix(1.0,smoothstep(0.22,0.8,zs_tnoise(gxz/7.0)),past*pass_lift/148.0);
 				grass = mix(grass, ep_wash(int(bloom.y + 0.5)), clamp(wash, 0.0, 1.0));
 			}
 		}
@@ -2273,6 +2277,18 @@ void fragment() {
 		ice = mix(ice, vec3(0.36, 0.35, 0.34), smoothstep(0.78, 1.0, pk.w) * 0.6 * (0.6 + 0.4 * zs_tnoise(gxz / 17.0)));
 		ice = mix(ice, vec3(0.20, 0.38, 0.50), rocky);
 		albedo = mix(albedo, ice, pk.y);
+	}
+	// The northern cirques hold snow below the summits, on broken
+	// shelves and in the lee of the ridges. Leave the grassy saddle clear.
+	float cirque = 0.0;
+	if (upland_from_x > 0.0 && p.z < -255.0) {
+		cirque = smoothstep(255.0,516.0,-p.z) * (1.0-smoothstep(1760.0,2860.0,abs(p.x-8550.0)))
+			* (1.0-smoothstep(5060.0,6110.0,-p.z));
+		float cold = smoothstep(595.0,925.0,over + broad*145.0 + mid*50.0);
+		float lee = n.y + 0.16*n.x + 0.25*mid + 0.19*fine;
+		float drift = smoothstep(0.52,0.73,lee + 0.15*cold);
+		snowy = max(snowy, cirque * cold * drift);
+		albedo *= mix(vec3(1.0),vec3(0.57,0.69,0.87),cirque * rocky);
 	}
 	albedo = mix(albedo, snow, snowy);
 	if (ps_on > 0.0) lit_n = normalize(mix(lit_n, ps_n, snowy * ps_on));
@@ -2951,6 +2967,11 @@ void fragment() {
 		float land_up = smoothstep(haze_height.x, haze_height.x + haze_height.y, over + haze_height.w);
 		float dark_up = smoothstep(PEAK_BASALT_HAZE.x, PEAK_BASALT_HAZE.y, over + haze_height.w);
 		land_haze.a *= mix(1.0, (1.0 - dark_up * PEAK_BASALT_HAZE.z) / max(1.0 - land_up * haze_height.z, 0.01), pk_dark);
+	}
+	if (cirque > 0.0) {
+		float veil = cirque * smoothstep(250.0,2420.0,length(VERTEX));
+		land_haze.rgb = mix(land_haze.rgb,vec3(0.55,0.79,1.40) * luma(land_haze.rgb), veil);
+		land_haze.a = mix(land_haze.a, 1.0, veil * 0.44);
 	}
 	FOG = land_haze;
 	// (Debug: the river's per-vertex inputs in bands; 1 distance, 2 width,

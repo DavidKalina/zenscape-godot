@@ -148,6 +148,7 @@ void vertex() {
 	vec2 size = mix(grow_near, grass_ring_grow.zw, smoothstep(grass_ring_grow.x, grass_ring_grow.y, ring_d));
 	VERTEX.xz *= ring_keep * size.x;
 	VERTEX.y *= ring_keep * size.y;
+	if (far_side_turf) VERTEX.y *= saddle_growth(root.xz);
 	// The grass reacting: bent and laid over by the wash, the walker, a gust.
 	react = 0.0;
 	if (zs_react_live() && ring_keep > 0.0) {

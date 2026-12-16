@@ -723,7 +723,13 @@ func puff(at: Vector2, n: int) -> void:
 ## the grass's colour there (`tint`), `small` of the size.
 func _throw(at: Vector2, vel: Vector3, tint: Color, small := 1.0) -> void:
 	if native == null and _bits.size() >= KICK: _bits.pop_front()
-	var bit := _blade(at,float(_ground.call(at.x,at.y)),vel,tint,small)
+	# Match the shorter exposed grass on the Far Side (endless_ring).
+	var size := lerpf(1.0,0.28,Patch.saddle(at.x,at.y))
+	if size < 1.0: size *= lerpf(0.38,1.0,smoothstep(2.0,8.0,at.distance_to(Vector2(8554,-300))))
+	var bit := _blade(at,float(_ground.call(at.x,at.y)),vel,tint,small*size)
+	if size < 1.0:
+		bit.pos.y = bit.ground+(bit.pos.y-bit.ground)*size
+		bit.rest *= size
 	if native != null: native.kick_add(_bit_record(bit))
 	else: _bits.append(bit)
 

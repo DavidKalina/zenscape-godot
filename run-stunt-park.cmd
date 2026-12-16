@@ -17,6 +17,9 @@ if /I "%~1"=="hidden-lawn" set "start=--start-parked --at=10008,4800 --heading=2
 if /I "%~1"=="hidden-land" set "start=--at=10048,4800 --alt=7 --heading=270"
 if /I "%~1"=="garden" set "start=--at=9755,2389 --alt=60 --heading=254"
 if /I "%~1"=="garden-lawn" set "start=--start-parked --at=9770,2530 --heading=253.74"
+if /I "%~1"=="far-side" set "start=--at=8620,554 --alt=169 --heading=355"
+if /I "%~1"=="far-side-land" set "start=--at=8550,-12 --alt=7 --heading=0"
+if /I "%~1"=="far-side-rim" set "start=--start-parked --at=8554,-302 --heading=35"
 if /I "%~1"=="saddle" set "start=--at=9050,1210 --alt=190 --heading=340"
 if /I "%~1"=="keep" set "start=--at=1990,6960 --alt=49 --heading=90"
 if /I "%~1"=="dive" set "start=--at=1460,1502 --alt=205 --heading=0"
@@ -39,6 +42,9 @@ if /I "%~1"=="falls-low" set "light=--hour=8.88 --sun-bearing=139 --cloud-cover=
 if /I "%~1"=="narrows" set "light=--hour=10.4 --sun-bearing=261 --cloud-cover=0.56 --cloud-clock=49 --key=0.92 --fill=1.07"
 if /I "%~1"=="garden" set "light=--hour=8.15 --sun-bearing=119 --cloud-cover=0.58 --cloud-clock=49 --key=1.19 --fill=0.91"
 if /I "%~1"=="garden-lawn" set "light=--hour=8.15 --sun-bearing=119 --cloud-cover=0.58 --cloud-clock=49 --key=1.19 --fill=0.91"
+if /I "%~1"=="far-side" set "light=--hour=17.36 --sun-bearing=159 --cloud-cover=0.34 --cloud-clock=109 --key=1.24 --fill=1.06"
+if /I "%~1"=="far-side-land" set "light=--hour=17.36 --sun-bearing=159 --cloud-cover=0.34 --cloud-clock=109 --key=1.24 --fill=1.06"
+if /I "%~1"=="far-side-rim" set "light=--hour=17.36 --sun-bearing=159 --cloud-cover=0.34 --cloud-clock=109 --key=1.24 --fill=1.06"
 set "park=--no-title --world=stunt_park --seed=1 %light% --day=0 --mood=alpine_morning --weather=off --cloud-lighting --preset=full --haze-end=0.82"
 if defined start (
     call "%~dp0run-endless-flight.cmd" %park% %start% %2 %3 %4 %5 %6 %7 %8 %9

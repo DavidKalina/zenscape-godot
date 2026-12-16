@@ -1004,8 +1004,8 @@ const NATIVE_CLASS := &"ZenScapeGrass"
 ## dither; 3: the alpine tufts, ALP_*; 4: the grass areas, area_amount;
 ## 5: their retune; 6: flower_part, the bloom layer's drifts; 7: the placed
 ## flower fields, bloom_fields and field_keep; 8: dandelions, weed_* and a
-## kind's lift; 9: spatially indexed flower spans).
-const NATIVE_VERSION := 9
+## kind's lift; 9: spatially indexed flower spans, 10: the Far Side meadow).
+const NATIVE_VERSION := 10
 static func native_wanted() -> bool:
 	var args := LaunchArgs.user_args()
 	if "--grass-native=0" in args or "--gdscript-kernels" in args: return false
@@ -1014,6 +1014,7 @@ static func native_wanted() -> bool:
 	var probe: Object = ClassDB.instantiate(NATIVE_CLASS)
 	if not probe.has_method("version") or not probe.has_method("assets"): return false
 	var version := int(probe.version())
+	if version < 10 and Patch.upland_from_x > 0.0: return false
 	# Older growers silently discarded spans past their fixed array.
 	if version < 9 and Patch.fields.size() > 24*Patch.FIELD_ROW: return false
 	return version >= 1 and version <= NATIVE_VERSION
@@ -1889,6 +1890,7 @@ func _calm(batch: MultiMeshInstance3D, bloom := false) -> void:
 	var m := batch.material_override as ShaderMaterial
 	if m == null or _calmed.has(m.get_instance_id()) or _fars.values().has(m): return
 	_calmed[m.get_instance_id()] = true
+	m.set_shader_parameter("far_side_turf",Patch.upland_from_x > 0.0)
 	_ring_mats[m.get_instance_id()] = m
 	m.set_shader_parameter("ring_lead",Vector4(lead_now.x,lead_now.y,rise,0.0 if rings_3d else 1.0))
 	m.set_shader_parameter("cloud_sun_shade",CLOUD_SUN)
@@ -1991,6 +1993,7 @@ func _far(key: String, ring: Dictionary) -> Material:
 	# Each comes up over the soft metres where a near tuft at its rank goes.
 	m.set_shader_parameter("grass_ring_in",Vector4(lod_v.x-soft,lod_v.y-soft,soft,0.0))
 	m.set_shader_parameter("grow_near",Vector2(FAR_NEAR.x,FAR_NEAR.y*tall))
+	m.set_shader_parameter("far_side_turf",Patch.upland_from_x > 0.0)
 	m.set_shader_parameter("grass_ring_grow",Vector4(lod_v.y,lod_v.z,grow.x,grow.y*tall))
 	# The drift's tufts come up as the flowers go (reference_surface
 	# `flower_far`: over wash_fade, as the last kept go).
@@ -2131,6 +2134,8 @@ static func grow_cell(land_seed: int, key: Vector2i, site_values: Dictionary, ri
 	var x0 := key.x*CELL
 	var z0 := key.y*CELL
 	var n := int(CELL)+1+PAD*2
+	if alp.y > 0.0 and Patch.upland_from_x > 0.0 and x0+n>=8230 and x0<=8870 and z0+n>=-543 and z0<=247:
+		top += 148.0
 	# The cell's 1 m grid in one call (LandField.grid; native when built):
 	# heights, meadows and how far outside a river's water each node is
 	# (land_field `last_river`): no tuft or flower on its bank.
@@ -2210,7 +2215,7 @@ static func grow_cell(land_seed: int, key: Vector2i, site_values: Dictionary, ri
 			var bx := clampf((p.x-x0)/CELL,0.0,1.0)
 			var bz := clampf((p.y-z0)/CELL,0.0,1.0)
 			var broad := lerpf(lerpf(b00,b10,bx),lerpf(b01,b11,bx),bz)
-			high = 1.0-smoothstep(alp.x,alp.y,Patch.alpine_of(over,broad,p.x))
+			high = 1.0-smoothstep(alp.x,alp.y,Patch.alpine_of(over,broad,p.x,p.y))
 			if high <= 0.0: return NAN
 		# Near the rock (not with --grass-cover=old): its edge as the ground
 		# paints it, ragged (EndlessPatch.rock_ragged, kept per node), so the

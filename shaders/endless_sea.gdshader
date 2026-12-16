@@ -219,6 +219,7 @@ uniform vec3 shell_bay = vec3(0.0);
 uniform vec2 skylight = vec2(0.0);
 uniform vec3 strand_bay = vec3(0.0);
 uniform bool isles_blue = false;
+uniform bool far_inlet = false;
 uniform vec3 tint_shallow : source_color = vec3(0.42, 0.90, 0.82);
 uniform vec3 tint_mid : source_color = vec3(0.07, 0.52, 0.66);
 uniform vec3 tint_deep : source_color = vec3(0.04, 0.27, 0.55);
@@ -1700,6 +1701,13 @@ void fragment() {
 		vec3 shoal = mix(vec3(0.14, 0.87, 0.69), vec3(0.004, 0.34, 0.36), smoothstep(0.0, 9.0, water_depth));
 		column = mix(column, shoal, clear);
 		seen *= mix(vec3(1.0), vec3(0.35, 0.76, 0.81), clear * smoothstep(0.0, 1.8, water_depth));
+	}
+	// Mineral suspended in the glacial inlet beyond the Far Side.
+	if (far_inlet && rest_xz.y < -380.0) {
+		float bay = (1.0 - smoothstep(570.0,1390.0,abs(rest_xz.x-8550.0)))
+			* smoothstep(380.0,1050.0,-rest_xz.y) * (1.0-smoothstep(3650.0,4760.0,-rest_xz.y));
+		column = mix(column, mix(vec3(0.13,0.82,0.68),vec3(0.024,0.48,0.53),
+			smoothstep(0.5,32.0,water_depth)), bay * smoothstep(0.0,3.0,water_depth));
 	}
 	column *= zs_palette_water;
 	vec3 ambient = zs_hemi_sky * zs_hemi_energy / PI * zs_wx_water_fill(); // weather lane rain

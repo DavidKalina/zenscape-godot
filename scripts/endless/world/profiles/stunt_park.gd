@@ -17,6 +17,7 @@ func _init() -> void:
 		paint.ground["crag_tex"] = load("res://assets/textures/crag.png")
 	title = "Stunt Park"
 	paint.sea["isles_blue"] = "--no-isles-blue" not in LaunchArgs.user_args()
+	paint.sea["far_inlet"] = true
 	paint.sea["shell_bay"] = Vector3(2365,6730,633)
 	paint.ground["shell_bay"] = paint.sea.shell_bay
 	paint.ground["keep_track"] = Vector2(2600.0,6960.0)
@@ -70,13 +71,14 @@ func _init() -> void:
 	flowers.append({"kind":"lupine","heart":1.20,"feather":4.0,"keep":0.62,"spine":[Vector3(8374,3345,5),Vector3(8402,3403,6)]})
 	preload("res://scripts/endless/world/stunt_park/hidden_lake.gd").plant(flowers)
 	preload("res://scripts/endless/world/stunt_park/braids.gd").plant(flowers)
+	preload("res://scripts/endless/world/stunt_park/far_side.gd").plant(flowers)
 	flora["flower_fields"] = flowers
 	land.merge({"coast_x":9620.0,"coast_z":4050.0,"coast_half":5500.0,
 		"coast_corner":1100.0,"coast_ramp":1100.0,"coast_depth":630.0,
 		"coast_wobble":345.0,"continent_lift":65.0,"continent_swing":45.0,
 		"range_width":0.54,"range_band":Vector2(-0.68,-0.16),"peak_tall":Vector2(220,460),
 		"ridge_crisp":0.36,"hill_tall":24.0,"snow":800.0,"outer_edge":Vector4(6200,4150,8100,2000),
-		"ponds":0.0,"rivers":1.0,"vale_shore":MAINLAND,"hanging_garden":1.0,"long_narrows":1.0,"hidden_lake":1.0},true)
+		"ponds":0.0,"rivers":1.0,"vale_shore":MAINLAND,"hanging_garden":1.0,"long_narrows":1.0,"hidden_lake":1.0,"far_side":1.0},true)
 	preload("res://scripts/endless/world/stunt_park/pass_river.gd").apply(land)
 	preload("res://scripts/endless/world/stunt_park/pass_ridges.gd").apply(land)
 	layers.merge({"peak":false,"splits":0.0,"arches":0.0,"tunnels":0.0,"stacks":0.0},true)
