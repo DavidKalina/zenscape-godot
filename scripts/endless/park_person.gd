@@ -1,0 +1,91 @@
+extends "res://scripts/endless/spectator_actor.gd"
+## One person in the park (park_people.gd): stands by their signal, waves at
+## a plane coming near, cheers a stunt and holds its photo until the pilot
+## lands beside them. Posed only while the plane is near.
+
+## Plain names, for the photo's caption.
+var label := ""
+## The glyph ids wanted, in order (near_glyphs.gd); empty asks for nothing.
+var ask: Array[String] = []
+var home := Vector3.ZERO
+## How many of `ask` are done.
+var done := 0
+## A photo is waiting to be handed over, of `stunt`.
+var photo := false
+var stunt := ""
+## The celebration's clock (pose_actor's t from 4.46), < 0 when not cheering.
+var cheer := -1.0
+## A small reaction: one arm up, its clock (< 0 none).
+var nod := -1.0
+var face := 0.0
+## Waving at an approaching plane.
+var greeting := false
+var near := false
+
+func setup_person(who: String, at: Vector3, wants: Array[String]) -> void:
+	label = who
+	home = at
+	ask = wants
+	position = at
+	build_actor(0.01,true)
+	visitor.scale = Vector3.ONE*0.01
+	pose_actor(0.0,0)
+
+## Big: the full jump, cheer and claps.
+func celebrate(with_flourish: bool) -> void:
+	cheer = 4.46
+	salute_time = -1.0
+	nod = -1.0
+	if with_flourish: play_flourish()
+
+## Medium: the turn, two-handed wave and hop (spectator_actor `salute`).
+func wave_back() -> void:
+	if cheer >= 0.0: return
+	salute_time = 0.0
+	nod = -1.0
+
+## Small: one arm up for a moment.
+func raise_arm() -> void:
+	if cheer >= 0.0 or salute_time >= 0.0: return
+	nod = 0.0
+
+func busy() -> bool:
+	return cheer >= 0.0 or salute_time >= 0.0 or nod >= 0.0
+
+func pose(dt: float, eye: Vector3, plane: Vector3, rolling: bool) -> void:
+	var t := 0.0
+	if cheer >= 0.0:
+		var before := cheer
+		cheer += dt
+		play_claps(before,cheer)
+		t = cheer
+		if cheer >= finish: cheer = -1.0
+	elif greeting:
+		# The wave's loop from the bridge study (spectator_pass `step`).
+		t = 2.5-3.0*TAU/10.5+fmod(Time.get_ticks_msec()*0.001,3.0*TAU/10.5)
+		if rolling and not ask.is_empty() and ask[mini(done,ask.size()-1)] == "roll": t = 3.55
+	pose_actor(t,0)
+	var offset := plane-position
+	face = lerp_angle(face,atan2(offset.x,offset.z),minf(1.0,dt*2.5))
+	visitor.rotation.y = face
+	var flat := Vector2(offset.x,offset.z).length()
+	visitor.head.rotation.x -= clampf((offset.y-2.3)/maxf(flat,1.0),-0.5,0.45)
+	if salute_time >= 0.0:
+		salute_time += dt
+		if salute_time >= 1.7: salute_time = -1.0
+	salute(eye)
+	if nod >= 0.0:
+		nod += dt
+		var up := smoothstep(0.0,0.22,nod)*(1.0-smoothstep(0.95,1.3,nod))
+		visitor.shoulder.rotation.z = lerpf(visitor.shoulder.rotation.z,2.5,up)
+		visitor.elbow.rotation.z = lerpf(visitor.elbow.rotation.z,0.25+0.2*sin(nod*12.0),up)
+		visitor.head.rotation.x -= 0.1*up
+		if nod >= 1.3: nod = -1.0
+
+func calm() -> void:
+	cheer = -1.0
+	salute_time = -1.0
+	nod = -1.0
+	greeting = false
+	stop_celebration()
+	pose_actor(0.0,0)
