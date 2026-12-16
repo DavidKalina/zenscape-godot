@@ -10,12 +10,6 @@ extends Node
 ## Left alone it comes up on its own after WAIT s (counted while the plane is
 ## over HOLD m off). Then it rests REST s and lies at another spot.
 ##
-## The find: its back up with the plane within NEAR m (under HIGH), it lets out the ring
-## where it rose (`finds.anchor(ANCHOR, ...)`, the row `whale-ring`); the ring
-## stays there for the flight. Come up with the plane far, nothing: the find
-## waits for the next time. A close pass of the tail (whale.gd's near miss)
-## while it is up fires EVENT_TAIL (the row `whale-tail`).
-##
 ## Flags: `--whale-home=0` none; `--whale-home-wait=S`, `--whale-home-rest=S`.
 
 const Field = preload("res://scripts/endless/land_field.gd")
@@ -52,24 +46,18 @@ const COLUMN_K := Vector2(0.3,2.2)
 const SHAPE_DEEP := 1.1
 const SHAPE_K := 0.75
 const DRIFT := 1.5
-## The clip's frame (measured): the root at t 0 lies this far astern of the
-## clip's origin, the first blow this far.
+## The clip's root at t 0 lies this far astern of its origin.
 const ROOT_ASTERN := 49.7
-const BLOW_ASTERN := 31.0
-const ANCHOR := "whale/home"
-const EVENT_TAIL := "whale/tail"
 
 enum {ASLEEP, TELL, UP, RESTING}
 
 ## Read by drivers: the phase, where the shape lies, how many times it came up
-## here, with the plane near, the ring let out (and where), the tell's blows.
+## here, with the plane near, and the tell's blows.
 var phase := ASLEEP
 var shape := Vector3.INF
 var heading := Vector3.FORWARD
 var shown := 0
 var shown_near := 0
-var revealed := false
-var ring_at := Vector3.INF
 var blows := 0
 var near_now := false
 
@@ -77,7 +65,6 @@ var _whale: Node3D
 var _rng := RandomNumberGenerator.new()
 var _t := 0.0
 var _blow_in := 0.0
-var _passes := 0
 var _wait := WAIT
 var _rest := REST
 var _shape_on := false
@@ -235,7 +222,6 @@ func _rise(game: Node3D, p: Vector3) -> void:
 	var origin := shape+heading*ROOT_ASTERN
 	origin.y = Field.SEA_Y
 	_whale._stage(game,origin,heading)
-	_passes = int(_whale.passes)
 	phase = UP
 	shown += 1
 	near_now = false
@@ -253,18 +239,3 @@ func _up(game: Node3D, p: Vector3) -> void:
 		if not near_now:
 			near_now = true
 			shown_near += 1
-		_reveal(game)
-	if int(_whale.passes) > _passes:
-		_passes = int(_whale.passes)
-		if game.finds != null: game.finds.fire(EVENT_TAIL)
-
-## The ring where it rose, once a flight.
-func _reveal(game: Node3D) -> void:
-	if revealed or game.finds == null: return
-	revealed = true
-	var origin: Vector3 = _whale.spot
-	ring_at = origin-heading*BLOW_ASTERN
-	ring_at.y = Field.SEA_Y
-	# Watched from abeam, its back along the view behind the ring.
-	game.finds.anchor(ANCHOR,ring_at,Vector3.UP.cross(heading).normalized())
-	print("whale home: the ring let out at %s" % str(ring_at.snapped(Vector3.ONE)))

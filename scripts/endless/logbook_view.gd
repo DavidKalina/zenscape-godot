@@ -1,17 +1,11 @@
 extends Control
-## The logbook (J; endless flight, docs/design/endless-flight/spec-wild-loop.md,
-## lane `logbook`): every tally, record and find the pilot's book keeps,
-## lifetime, and the money. An overlay: open, it is `game.overlay` (the main
-## scene's keys go quiet) and the flight is held (the tree paused; this runs
-## through it); J, Esc or the pad's cancel closes it.
+## The original logbook for --ui=old and --logbook=old. J, Esc or cancel closes it.
 ##
 ## Drawn in the near-miss tag's look through LandingSummary's helpers (`ink`,
 ## `words`, `nums`, `plate`).
 
 const Card = preload("res://scripts/endless/landing_summary.gd")
 const Tallies = preload("res://scripts/endless/pilot_tallies.gd")
-const PlaceLines = preload("res://scripts/endless/place_lines.gd")
-const Ledger = preload("res://scripts/endless/finds_ledger.gd")
 
 ## The page's width at a 900 px tall window, at most the window less MARGIN.
 const WIDTH := 1060.0
@@ -22,8 +16,6 @@ var game: Node
 var _a := 0.0
 var _cols: Array = []
 var _was_paused := false
-## On the Wilderness page (finds_ledger.gd); Tab or left/right turns it.
-var ledger := true
 
 func _init(host: Node = null) -> void:
 	game = host
@@ -66,9 +58,6 @@ func _unhandled_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key != null and key.pressed and not key.echo and key.keycode in [KEY_J,KEY_ESCAPE]: close_book()
 	elif event.is_action_pressed(&"ui_cancel"): close_book()
-	elif _has_ledger() and (event.is_action_pressed(&"ui_left") or event.is_action_pressed(&"ui_right") or event.is_action_pressed(&"ui_focus_next")):
-		ledger = not ledger
-		queue_redraw()
 	else: return
 	get_viewport().set_input_as_handled()
 
@@ -95,14 +84,10 @@ static func columns(book: PilotBook) -> Array:
 		# The place lines' times read under their place.
 		if key.begins_with("line/"): continue
 		if not key in known: records.append({"label":Tallies.label(key),"value":Tallies.say(key,float(book.records[key])),"col":Card.GOLD})
-	var finds := []
-	for kn: Array in Tallies.finds(book.found.keys()):
-		finds.append({"label":kn[0],"value":str(kn[1])})
-	finds.append({"label":"items owned","value":str(book.owned.size())})
+	var hangar := [{"label":"items owned","value":str(book.owned.size())}]
 	for slot: String in book.worn:
-		finds.append({"label":"worn: "+slot.replace("_"," "),"value":str(book.worn[slot]).get_slice("/",1) if "/" in str(book.worn[slot]) else str(book.worn[slot])})
-	var out := [["tallies",tallies],["records",records],["finds",finds]]
-	return out
+		hangar.append({"label":"worn: "+slot.replace("_"," "),"value":str(book.worn[slot]).get_slice("/",1) if "/" in str(book.worn[slot]) else str(book.worn[slot])})
+	return [["tallies",tallies],["records",records],["hangar",hangar]]
 
 ## The page as text lines (for drivers and checks).
 func lines() -> Array:
@@ -110,19 +95,11 @@ func lines() -> Array:
 	for col: Array in (_cols if not _cols.is_empty() else columns(game.book)):
 		out.append("[%s]" % col[0])
 		for r: Dictionary in col[1]: out.append(("  %s:" % r.label) if r.get("kind","") == "place" else ("  %s%s | %s" % ["  " if r.get("indent",false) else "",r.label,r.value]))
-	if _has_ledger(): out.append_array(Ledger.lines(game.finds.ledger()))
 	return out
-
-func _has_ledger() -> bool:
-	return game != null and game.get("finds") != null and int(game.finds.rows.size()) > 0
 
 func _draw() -> void:
 	if _cols.is_empty(): return
 	var a := _a
-	if ledger and _has_ledger():
-		draw_rect(Rect2(Vector2.ZERO,size),Color(Card.KEY,0.5*a))
-		Ledger.draw(self,game.finds,a)
-		return
 	var s := size.y/900.0
 	draw_rect(Rect2(Vector2.ZERO,size),Color(Card.KEY,0.5*a))
 	var rows := 0
@@ -160,4 +137,4 @@ func _draw() -> void:
 			Card.ink(self,Card.words(15.0*s,0.02),str(row.label),Vector2(ix,cy),15.0*s,Color(Card.CREAM,0.85*a),4.0*s,0.0)
 			Card.ink(self,Card.nums(),str(row.value),Vector2(cr,cy),19.0*s,Color(row.get("col",Card.CREAM),a),5.0*s,1.0)
 			cy += 30.0*s
-	Card.ink(self,Card.words(14.0*s,0.08),"Tab for the Wilderness.  J or Esc to close" if _has_ledger() else "J or Esc to close",Vector2(r.position.x+r.size.x*0.5,r.end.y-26.0*s),14.0*s,Color(Card.GREY,a),4.0*s,0.5)
+	Card.ink(self,Card.words(14.0*s,0.08),"J or Esc to close",Vector2(r.position.x+r.size.x*0.5,r.end.y-26.0*s),14.0*s,Color(Card.GREY,a),4.0*s,0.5)

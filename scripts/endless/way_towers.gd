@@ -7,7 +7,7 @@ extends Node3D
 ## the isles.
 ##
 ## Each stands from REACH m, built on a worker. Handles `way/<place>`: a move in
-## the layout file wins, and a find on the handle follows. Trees keep off
+## the layout file wins. Trees keep off
 ## (`tree_keepouts`). Its stone is the flight's solid through LandArches `loose`.
 ## Only the wilderness has them: they go while the plane is anywhere else.
 ## Each stands as a temple-kit ruin (temple_site.gd: the temple on the isle,
@@ -78,6 +78,11 @@ var tombs: Node3D
 var dome: Node3D
 ## The great bridge over the gorge (bridge_site.gd), or null with `--bridge=0`.
 var bridge: Node3D
+
+## These sites use the original Wilderness coordinates, including the home
+## side of the two-world door study.
+static func wanted(seed: int, world: RefCounted) -> bool:
+	return seed == 1 and world != null and world.id in ["wilderness","doors"]
 
 func setup(g: Node3D) -> void:
 	game = g
@@ -192,7 +197,8 @@ static func tree_keepouts(x0: float, z0: float, x1: float, z1: float) -> Array:
 
 ## One frame: the towers streamed round the eye.
 func step(eye: Vector3) -> void:
-	var here := game.finds == null or str(game.finds.world) == "wilderness"
+	var p: Vector3 = game.plane.position
+	var here: bool = game.world.id == "wilderness" or int(game.world.side_of(p.x,p.z)) == 0
 	# One kit ruin builds at a time: its loads and MultiMeshes on two workers at
 	# once broke RIDs (headless).
 	var kit_busy := false

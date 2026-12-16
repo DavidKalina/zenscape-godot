@@ -133,7 +133,6 @@ const GlideCamera = preload("res://scripts/glide_camera.gd")
 const WorldScale = preload("res://scripts/world_scale.gd")
 const Pad = preload("res://scripts/pad.gd")
 const PhotoMode = preload("res://scripts/endless/photo_mode.gd")
-const FindReveal = preload("res://scripts/endless/find_reveal.gd")
 const EndlessLook = preload("res://scripts/endless/endless_look.gd")
 const EndlessGrass = preload("res://scripts/endless/endless_grass.gd")
 const GrassReact = preload("res://scripts/endless/grass_react.gd")
@@ -175,13 +174,12 @@ const SurgeSpray = preload("res://scripts/endless/surge_spray.gd")
 const BeatRoutes = preload("res://scripts/endless/beat_routes.gd")
 ## Place lines: standing routes with a timed record. Out of the game; --lines=1 makes the node.
 const PlaceLines = preload("res://scripts/endless/place_lines.gd")
-const Finds = preload("res://scripts/endless/finds.gd")
+const WayTowers = preload("res://scripts/endless/way_towers.gd")
 const BurrowerFlight = preload("res://scripts/endless/burrower_flight.gd")
 const Whale = preload("res://scripts/endless/whale.gd")
 ## Erupting ruin gates (scripts/endless/eruptions.gd; --eruptions on).
 const Eruptions = preload("res://scripts/endless/eruptions.gd")
 const SurgeSmash = preload("res://scripts/endless/surge_smash.gd")
-const GoldenTrees = preload("res://scripts/endless/golden_trees.gd")
 const Parry = preload("res://scripts/endless/parry.gd")
 const LayoutOverrides = preload("res://scripts/layout_overrides.gd")
 const AirLift = preload("res://scripts/endless/air_lift.gd")
@@ -544,7 +542,7 @@ var water: Node3D
 ## The trees knocked down and falling (scripts/endless/tree_knock.gd).
 var knock: Node3D
 var _near_hud: Control
-## The corner HUD (scripts/endless/ui/flight_hud.gd): finds, money, region,
+## The corner HUD (scripts/endless/ui/flight_hud.gd): money, region,
 ## charge and speed, the hint. Null with --hud=old or --ui=old, which keep today's.
 var flight_hud: Control
 ## The bank's coins between the two (scripts/endless/ui/coin_flight.gd), or
@@ -569,9 +567,6 @@ var overlay: Object = null:
 		overlay = value
 ## Photo mode (scripts/endless/photo_mode.gd): O; the flight held while up.
 var photo: PhotoMode
-## A find appearing shown (scripts/endless/find_reveal.gd): the flight held
-## while the camera goes to it and back.
-var reveal: FindReveal
 ## A taped flight drawn again (--replay=FILE; scripts/endless/flight_replay.gd,
 ## tools/movie.py): it gives the tick the input, the plane's and the landing's
 ## state and the camera, in the flying's place. `--record=FILE` tapes one
@@ -594,9 +589,6 @@ var _pull := 0.0
 var stage: RefCounted
 ## The doors between the regions (--world=doors; scripts/endless/region_doors.gd).
 var doors: Node3D
-var finds: Node
-## The golden trees (scripts/endless/golden_trees.gd; wilderness only).
-var golden: Node3D
 var menu: Control
 ## The pause menu (Esc, the pad's Start), or null with `--menus=old` or `--ui=old`.
 var pause_menu: Control
@@ -619,7 +611,6 @@ func _ready() -> void:
 	get_tree().root.window_input.connect(Pad.note)
 	book = PilotBook.open()
 	photo = PhotoMode.new(self)
-	reveal = FindReveal.new(self)
 	add_child(sound)
 	# The graphics preset first: its flags lie under the command line's for
 	# everything below, its height under the render resolution.
@@ -1108,22 +1099,12 @@ func _ready() -> void:
 		doors = HallDoors.new()
 		add_child(doors)
 		doors.setup(self,_start,_heading,seed)
-	if boot != null: await boot.step("the finds")
-	if Finds.wanted(seed):
-		way = preload("res://scripts/endless/way_towers.gd").new()
+	if WayTowers.wanted(seed,world):
+		if boot != null: await boot.step("the ruins")
+		way = WayTowers.new()
 		way.name = "WayTowers"
 		add_child(way)
 		way.setup(self)
-		finds = Finds.new()
-		add_child(finds)
-		finds.setup(self)
-		if smash != null: finds.listen(smash.walls.broken,"broken")
-		if burrower != null: finds.listen(burrower.caught,"caught")
-		# The golden trees: a surge roll fells one, its ring over the stump (scripts/endless/golden_trees.gd).
-		if finds.world == "wilderness" and trees != null:
-			golden = GoldenTrees.new()
-			add_child(golden)
-			golden.setup(self)
 	if peak != null and PeakSpirals.wanted():
 		spirals = PeakSpirals.new()
 		spirals.name = "PeakSpirals"
@@ -1649,13 +1630,6 @@ func _process(delta: float) -> void:
 	if photo.active:
 		photo.step(minf(delta,1.0/20.0))
 		return
-	FrameLog.start()
-	if reveal.step(delta):
-		# The held frames logged too (a reveal's first use lands in them).
-		if FrameLog.on:
-			FrameLog.mark(&"reveal")
-			FrameLog.end(0.0,plane.position,float(plane.speed))
-		return
 	tick(minf(delta,1.0/20.0))
 
 ## One frame: the plane flown, drawn and followed, the land streamed round
@@ -1691,7 +1665,6 @@ func tick(delta: float) -> void:
 	# Rolling, the arches' legs and piers stand in the way (LandArches `inside`).
 	# The trees the coming move meets are knocked down first, so it flies on through.
 	FrameLog.mark(&"t_roofed")
-	if golden != null: golden.before(delta)
 	var knocked: Dictionary = knock.before(delta,self)
 	FrameLog.mark(&"knock_before")
 	solid_pad = WorldScale.reach_rolled(float(plane.bank)+float(plane.spin))
@@ -1831,8 +1804,6 @@ func tick(delta: float) -> void:
 	FrameLog.mark(&"ghost_lines")
 	if shops != null: shops.step(delta,self)
 	FrameLog.mark(&"shops")
-	if finds != null: finds.step(delta,self)
-	FrameLog.mark(&"finds")
 	if coast != null: coast.step(delta,self)
 	FrameLog.mark(&"coast")
 	if whale != null: whale.step(delta,self)
@@ -2365,8 +2336,6 @@ func _unhandled_input(event: InputEvent) -> void:
 	if replay != null:
 		if event is InputEventKey and event.pressed and (event as InputEventKey).keycode == KEY_ESCAPE: get_tree().quit()
 		return
-	# A find's reveal takes every key while it holds; a press skips it.
-	if reveal.handle(event): return
 	# Photo mode: O opens it while no overlay is up, and it takes them all.
 	if photo.handle(event): return
 	# An overlay (the shop, the logbook, photo mode) takes the keys while up.

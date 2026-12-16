@@ -3,10 +3,9 @@ extends Control
 ## the held flight with the land from above, north (-z) up. ChartSurvey
 ## samples the flight's terrain. ChartWash paints it under the marks.
 ##
-## On it: the built places by name (PLACES, read off their own scripts), the
-## Peak, the finds already found as small marks, the start, and the plane with
-## its heading, pinned to the frame's edge and pointing the way when it is
-## outside the view. With --park-guide, F or RB cycles spectator requests.
+## The map shows named places, the Peak, the start and the plane's heading.
+## When the plane is outside the view, an arrow on the frame points to it.
+## With --park-guide, F or RB cycles spectator requests.
 ##
 ## An overlay, as the logbook (logbook_book.gd): open, it is `game.overlay`
 ## (the main scene's keys go quiet) and the tree is held; this runs through
@@ -68,7 +67,7 @@ const TEMPLE_NAMES := {"way/isle":"Isle temple","way/bay":"Bay temple","way/sout
 const FALLS_NAMES := {"wild/river_falls":"River falls","wild/tarn_falls":"Tarn falls","wild/mere_falls":"Mere falls"}
 const WATER_INK := Color("335866")
 ## The marks: each place a glyph (near_glyphs.gd) on an ink disc rimmed in
-## cream (a find's rim gold), the plane the dart glyph (the tick's colour)
+## cream, the plane the dart glyph (the tick's colour)
 ## turned its heading's way. Discs' diameters and the plane's box, mock px;
 ## a glyph's 24-unit box is GLYPH_IN of its disc. --map-marks=old draws the
 ## squares, triangles and circles before them.
@@ -77,7 +76,6 @@ const PLACE_GLYPHS := {"Citadel":"citadel","Town":"ruin","Theatre":"theatre","Sa
 const KIND_GLYPHS := {"temple":"temple","falls":"falls","peak":"peak","ruin":"ruin"}
 const MARK_D := 22.0
 const PEAK_D := 28.0
-const FIND_D := 17.0
 const START_D := 20.0
 const PLANE_D := 30.0
 const GLYPH_IN := 0.8
@@ -119,7 +117,6 @@ const PARK_PLACES := [
 	{"name":"The Strand","kind":"coast","glyph":"ruin","at":Vector2(3422,4220)},
 ]
 var _places: Array = []
-var _finds: Array = []
 var _view: Control
 var _age := 0.0
 var _was_paused := false
@@ -253,12 +250,6 @@ func _build() -> void:
 			_places.append({"name":str(row[0]),"kind":"falls" if str(row[1]) == "falls" else "ruin","glyph":str(row[2]),"at":Vector2(float(row[3]),float(row[4]))})
 		if pins.is_empty(): pins = load_pins()
 		_cursor_at = Vector2.INF
-	_finds = []
-	var finds: Variant = game.get("finds")
-	if finds != null:
-		for e: Dictionary in finds.rows:
-			if str(e.get("world","")) == str(finds.world) and e.at != Vector3.INF and finds.is_found(e):
-				_finds.append({"at":Vector2(e.at.x,e.at.z),"glyph":Book.find_glyph(e)})
 
 func _warm(tries := 10) -> void:
 	if not is_inside_tree(): return
@@ -393,8 +384,7 @@ func lines() -> Array:
 		"open | %s" % ("on" if show_open else "off"),"cursor | %.1f %.1f ground %.1f" % [centre.x,centre.y,cursor_height()],
 		"pins | %s" % ", ".join(world_pins().map(func(p: Dictionary) -> String: return "%d@%.0f,%.0f" % [int(p.n),float(p.x),float(p.z)])),
 		"centre | %.0f %.0f" % [centre.x,centre.y],"zoom | %.3f px/m (%.2f of fit)" % [zoom,zoom/_fit()],
-		"plane | %.0f %.0f %s" % [plane_at().x,plane_at().y,"pinned" if pinned() else "in view"],
-		"finds | %d found" % _finds.size()]
+		"plane | %.0f %.0f %s" % [plane_at().x,plane_at().y,"pinned" if pinned() else "in view"]]
 	for p: Dictionary in _places: out.append("  %s (%s) | %.0f %.0f" % [p.name,p.kind,p.at.x,p.at.y])
 	return out
 
@@ -581,11 +571,6 @@ func _draw_sheet() -> void:
 			v.draw_line(start,end,Kit.INK,4*k,true)
 			v.draw_line(start,end,Kit.GOLD,2*k,true)
 			v.draw_colored_polygon(PackedVector2Array([end+d*5*k,end+(-d+d.orthogonal())*5*k,end+(-d-d.orthogonal())*5*k]),Kit.GOLD)
-	# The finds found, then the start, then the places' marks and names, then
-	# the plane over all.
-	for f: Dictionary in _finds:
-		if old_marks: _diamond(v,to_screen(f.at),3.0*k,Kit.GOLD,Kit.INK)
-		else: _mark(v,str(f.glyph),to_screen(f.at),FIND_D,k,Kit.GOLD)
 	_draw_start(v,to_screen(_start()),k)
 	_draw_places(v,k)
 	if survey: _draw_pins(v,k)
@@ -690,8 +675,6 @@ func _place_mark(p: Dictionary,k: float) -> Vector2:
 func _draw_places(v: Control, k: float) -> void:
 	var taken: Array[Rect2] = []
 	if not old_marks:
-		# The finds' marks and the start's keep the names off them.
-		for f: Dictionary in _finds: taken.append(_mark_rect(to_screen(f.at),FIND_D,k))
 		taken.append(_mark_rect(to_screen(_start()),START_D,k))
 	var order := _places.duplicate()
 	if Kit.look() == Kit.ILLUSTRATED: taken.append(Rect2(v.size.x-74*k,0,74*k,84*k))
@@ -702,7 +685,7 @@ func _draw_places(v: Control, k: float) -> void:
 		if not old_marks:
 			var d := _mark_d(p)
 			if d > 0.0:
-				_mark(v,str(p.glyph),at,d,k,MARK_RIM)
+				_mark(v,str(p.glyph),at,d,k)
 				taken.append(_mark_rect(at,d,k))
 			continue
 		match str(p.kind):
@@ -792,14 +775,14 @@ static func _mark_d(p: Dictionary) -> float:
 static func _mark_rect(at: Vector2, d: float, k: float) -> Rect2:
 	return Rect2(at-Vector2.ONE*(d*0.5+RIM)*k,Vector2.ONE*(d+RIM*2.0)*k)
 
-## A mark: the glyph `id` on an ink disc `d` mock px across, its rim `rim`,
+## A mark: the glyph `id` on an ink disc `d` mock px across, a cream rim and
 ## a soft shadow under it so it stands off the land.
-func _mark(v: Control, id: String, at: Vector2, d: float, k: float, rim: Color) -> void:
+func _mark(v: Control, id: String, at: Vector2, d: float, k: float) -> void:
 	var r := d*0.5*k
 	var w := RIM*k
 	v.draw_circle(at+Vector2(0.0,1.4*k),r+w+0.6*k,Color(Kit.NIGHT,0.3),true,-1.0,true)
-	v.draw_circle(at,r+w,rim,true,-1.0,true)
-	if _park and Kit.look() == Kit.ILLUSTRATED and Book.ISLES.has(id) and rim == MARK_RIM:
+	v.draw_circle(at,r+w,MARK_RIM,true,-1.0,true)
+	if _park and Kit.look() == Kit.ILLUSTRATED and Book.ISLES.has(id):
 		Book.sketch(v,Book.ISLES[id],at,d*k)
 		return
 	v.draw_circle(at,r,Kit.INK,true,-1.0,true)
@@ -819,15 +802,11 @@ func _label(v: Control, which: int, s: String, at: Vector2, px: float, k: float,
 func _draw_start(v: Control, at: Vector2, k: float) -> void:
 	if not old_marks:
 		# Its name goes with the places' (`_draw_places`), clear of the marks.
-		_mark(v,"start",at,START_D,k,MARK_RIM)
+		_mark(v,"start",at,START_D,k)
 		return
 	v.draw_arc(at,5.0*k,0.0,TAU,20,Color(Kit.INK,0.85),maxf(1.3*k,1.0),true)
 	v.draw_circle(at,1.6*k,Color(Kit.INK,0.85))
 	_label(v,Kit.MED,"START",at+Vector2(8.0*k,0.0),9.5,k,0.2,Kit.DIM)
-
-func _diamond(v: Control, at: Vector2, r: float, col: Color, rim: Color) -> void:
-	v.draw_colored_polygon(PackedVector2Array([at+Vector2(0,-r-1.0),at+Vector2(r+1.0,0),at+Vector2(0,r+1.0),at+Vector2(-r-1.0,0)]),rim)
-	v.draw_colored_polygon(PackedVector2Array([at+Vector2(0,-r),at+Vector2(r,0),at+Vector2(0,r),at+Vector2(-r,0)]),col)
 
 ## The plane: a red arrow its heading's way; outside the frame, pinned to its
 ## edge and pointing to it, with how far.

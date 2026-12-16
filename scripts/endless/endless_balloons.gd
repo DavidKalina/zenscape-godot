@@ -25,9 +25,7 @@ extends Node3D
 ## pushes the plane: flying through the cloth only shakes it, and scores nothing.
 ## The envelope is the exception: the plane touching it bounces off softly
 ## (scripts/endless/balloon_bounce.gd), and the balloon dents where it was hit
-## (`poke`), jolts away and sways back. The basket and ropes stay open. A few
-## fixed groups hold a find in their odd, gold balloon (scripts/endless/
-## balloon_odd.gd): a bounce off it lets the find out.
+## (`poke`), jolts away and sways back. The basket and ropes stay open.
 ##
 ## In the dark (the celestial's `daylight` low: dusk, the blue hour, night)
 ## each balloon is a lantern: the canvas shader passes the burner's light
@@ -72,8 +70,6 @@ const WorldProfile = preload("res://scripts/endless/world/world_profile.gd")
 const FlightSound = preload("res://scripts/endless/flight_sound.gd")
 const Clouds = preload("res://scripts/endless/endless_clouds.gd")
 const BalloonBounce = preload("res://scripts/endless/balloon_bounce.gd")
-const BalloonOdd = preload("res://scripts/endless/balloon_odd.gd")
-const Finds = preload("res://scripts/endless/finds.gd")
 
 const MODEL := "res://assets/models/balloon/balloon.glb"
 
@@ -492,23 +488,18 @@ var dark := 0.0
 var _mats: Array[ShaderMaterial] = []
 var _lamps: Array[OmniLight3D] = []
 var _lamp_most := LAMPS
-## The odd groups (balloon_odd.gd), seed 1 only; bounces off any balloon.
-var odd_groups: BalloonOdd
 var bounces := 0
 ## The plane in a balloon's cloth (balloon_bounce.gd's Catch) and whose; the
 ## first bounce instead with --balloon-bounce=old.
 var caught: BalloonBounce.Catch
 var _caught_b: Balloon
 var _catches := true
-var _seed := 0
-var _odd_tried := false
 ## The world profile's `balloons` table (WorldProfile `balloons`): the valley
 ## rows groups are put over (empty: anywhere ahead), how far ahead, how many
-## of the groups' may be up when the next comes, the odd groups on or off.
+## groups may be up when the next comes.
 var _vale := PackedFloat32Array()
 var _appear_at := APPEAR
 var _room := 0
-var _odd_on := true
 ## The share of groups whose first balloon is low (the rest: the middle band).
 var _low_first := 1.0
 
@@ -522,14 +513,12 @@ static func wanted() -> bool:
 func setup(land_seed: int) -> void:
 	add_to_group(&"line_guests")
 	_rng.seed = hash([land_seed,"balloons"])
-	_seed = land_seed
 	var prof: Dictionary = WorldProfile.current().balloons
 	_vale = prof.get("vale",PackedFloat32Array())
 	_appear_at = prof.get("appear",APPEAR)
 	_gap = float(prof.get("gap",GAP))
 	_room = int(prof.get("room",0))
 	_fields_on = bool(prof.get("fields",true))
-	_odd_on = bool(prof.get("odd",true))
 	_low_first = float(prof.get("low_first",1.0))
 	var first: Vector2 = prof.get("first",FIRST_GAP)
 	for a: String in LaunchArgs.user_args():
@@ -704,12 +693,6 @@ func step(delta: float, game: Node) -> void:
 	if not _hold.is_empty(): _hold_back(delta)
 	var plane: RefCounted = game.plane
 	var eye: Vector3 = game.camera.global_position
-	if not _odd_tried:
-		_odd_tried = true
-		if _odd_on and Finds.wanted(_seed) and game.get("finds") != null:
-			odd_groups = BalloonOdd.new()
-			odd_groups.setup(game)
-	if odd_groups != null: odd_groups.step(self,game)
 	if caught != null and (not _caught_b.live or not bool(game.hand_landing.flying())): _let_go()
 	if (_now or _field_now) and bool(game.hand_landing.flying()):
 		if _now: _place_now(game)
@@ -1425,8 +1408,7 @@ func _wash(b: Balloon, delta: float, game: Node, plane: RefCounted, to: Vector3,
 		b.armed = false
 
 ## The plane touching `b`'s envelope bounces off it (balloon_bounce.gd), never
-## left inside; the balloon dents there, jolts away from it, rocks and swings,
-## and an odd one lets its find out. A touch scores no graze.
+## left inside. The balloon dents there, jolts away, rocks and swings. A touch scores no graze.
 func _bounce(b: Balloon, game: Node, plane: RefCounted, crown := false) -> void:
 	if not bool(game.hand_landing.flying()): return
 	var t := BalloonBounce.touch(b.at+b.jolt,b.scale,R,LOW_BALL,plane.position)
@@ -1455,15 +1437,12 @@ func _bounce(b: Balloon, game: Node, plane: RefCounted, crown := false) -> void:
 	b.shudder = 1.0
 	b.still = false
 	_boom(b,game,k)
-	res["balloon"] = balloons.find(b)
 	if game.near != null: game.near.moves.bounce(game,plane.position,float(res.before),clampf(k/1.4,0.0,1.0),hash(["balloon",b.get_instance_id()]))
-	if odd_groups != null: odd_groups.bounced(self,game,b,res)
 
 ## The plane touching `b`'s envelope is taken in by the cloth and thrown back
 ## out (balloon_bounce.gd's catch): the cloth hollows round it as deep as it
 ## goes and springs back as it leaves, the balloon is shoved away all the
-## while, rocks and swings, and an odd one lets its find out as it throws the
-## plane. A touch scores no graze.
+## while, rocks and swings. A touch scores no graze.
 func _catch(b: Balloon, game: Node, plane: RefCounted, dt: float) -> void:
 	if caught != null and _caught_b != b: return
 	if not bool(game.hand_landing.flying()): return
@@ -1508,13 +1487,9 @@ func _catch(b: Balloon, game: Node, plane: RefCounted, dt: float) -> void:
 	var hit := clampf(c.into*c.before/float(plane.cruise())*sized/1.4,0.0,1.0)
 	var sound: Variant = game.get("sound")
 	if sound != null: sound.shot("balloon-boom",SNAP.x*lerpf(BOOM_GAIN.x,BOOM_GAIN.y,hit),SNAP.y*lerpf(BOOM_PITCH.x,BOOM_PITCH.y,hit)*sized)
-	res["balloon"] = balloons.find(b)
-	res["deepest"] = c.deepest
-	res["held"] = c.t
 	# The bounce is a move of the line (LineMoves `bounce`).
 	if game.near != null: game.near.moves.bounce(game,plane.position,float(c.before),hit,hash(["balloon",b.get_instance_id()]))
 	_let_go()
-	if odd_groups != null: odd_groups.bounced(self,game,b,res)
 
 ## The catch over (the plane thrown out, landed, or the balloon gone).
 func _let_go() -> void:
@@ -1612,8 +1587,7 @@ func _swing(b: Balloon, delta: float) -> void:
 # ones are kept off the line (none put within GUEST_RANGE of it, those there
 # faded out) and the line's own stand where they were at the line's clock,
 # fading in as they came; the plane can still bump them (the live springs
-# add to the taped ones). The odd groups' (balloon_odd.gd) are sited and
-# hold finds: taped, never put back, never held back.
+# add to the taped ones).
 
 const GUEST_RANGE := 600.0
 const TAPE_CALM := 1.0
@@ -1750,7 +1724,7 @@ func _play_begin(data: Dictionary, path: PackedVector3Array) -> void:
 	_hold_in = 0.0
 	for tr: Dictionary in data.get("tracks",[]):
 		var info: Dictionary = tr.get("info",{})
-		# The odd groups stand at their sites with their finds: theirs, not the line's.
+		# Older recordings can include the retired gold balloon groups.
 		if bool(info.get("odd",false)) or int(info.get("kind",SOLO)) == ODD: continue
 		var rows: Array = []
 		for r: Array in tr.get("rows",[]): rows.append(PackedFloat32Array(r))

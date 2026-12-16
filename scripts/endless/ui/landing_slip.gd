@@ -5,8 +5,7 @@ extends Control
 ## the air (PilotTallies `landed`), read from the book's `flight`. Top to
 ## bottom: the flight's number and where it ended, the money earned (counted
 ## up), time, way and lines in three cells, the best line with its moves as
-## small tiles, the flight's tallies two to a row, the records it set, its
-## challenges, and what it found as the logbook's slots.
+## small tiles, the flight's tallies two to a row, records and challenges.
 ##
 ## It takes no keys, hides while an overlay is up (`game.overlay`) and goes
 ## at lift-off. A part with nothing to say is left out. Drawn with the kit
@@ -39,9 +38,8 @@ const COUNT_AT := 0.35
 const COUNT_FOR := 0.9
 ## New records listed; the rest are counted.
 const RECORDS_SHOWN := 4
-## Tiles of the best line's moves and of the finds shown in a row.
+## Tiles of the best line's moves shown in a row.
 const MOVES_SHOWN := 9
-const FINDS_SHOWN := 7
 ## The tallies listed when not zero, each [key, the slip's short label].
 const ROWS := [["trees","trees"],["grass_m","grass"],["clouds","clouds"],["flocks","flocks"],["skims","skims"],
 	["scrapes","scrapes"],["crashes","crashes"],["photos","photos"]]
@@ -101,7 +99,7 @@ func step(delta: float) -> void:
 	_read -= delta
 	if _read <= 0.0:
 		_read = READ_EVERY
-		_card = card(game.book,game.get("finds"))
+		_card = card(game.book)
 		_parts = parts(_card)
 	var earned := float(_card.get("earned",0))
 	if _t >= COUNT_AT: _counted = move_toward(_counted,earned,maxf(earned,1.0)*delta/COUNT_FOR)
@@ -109,16 +107,16 @@ func step(delta: float) -> void:
 
 # --- What it says ------------------------------------------------------------------------
 
-## The slip's words from `book.flight` (`finds`: the game's finds, or null):
+## The slip's words from `book.flight`.
 ## {n, place, earned, aloft, metres, lines, best {name, points, mult,
 ## glyphs}, tallies [[label, value]], records [[label, value]], more,
-## challenges [[label, value, done]], found [{glyph, title}], other}.
-static func card(book: PilotBook, finds: Variant = null) -> Dictionary:
+## challenges [[label, value, done]]}.
+static func card(book: PilotBook) -> Dictionary:
 	var f: Dictionary = book.flight
 	var ft: Dictionary = f.get("tally",{})
 	var out := {"n":int(f.get("n",0)),"place":"","earned":int(f.get("earned",0)),
 		"aloft":Tallies.say("aloft",float(ft.get("aloft",0.0))),"metres":Tallies.say("metres",float(ft.get("metres",0.0))),
-		"lines":(f.get("lines",[]) as Array).size(),"best":{},"tallies":[],"records":[],"more":0,"challenges":[],"found":[],"other":""}
+		"lines":(f.get("lines",[]) as Array).size(),"best":{},"tallies":[],"records":[],"more":0,"challenges":[]}
 	if f.has("place"): out.place = str(load(PLACE_LINES).place_name(str(f.place)))
 	var line: Dictionary = f.get("best_line",{})
 	if not line.is_empty():
@@ -144,18 +142,6 @@ static func card(book: PilotBook, finds: Variant = null) -> Dictionary:
 		if float(c.get("time",0.0)) > 0.0: v += "  "+Tallies.clock(float(c.time))
 		if int(c.get("money",0)) > 0: v += "  +%d" % int(c.money)
 		out.challenges.append(["%s %s" % [str(c.get("kind","challenge")),"done" if done else "ended"],v,done])
-	# The finds: the table's as slots, the rest counted by kind.
-	var rest := []
-	var by_id := {}
-	if finds != null:
-		for e: Dictionary in finds.rows: by_id[str(e.book_id)] = e
-	for id: Variant in f.get("found",[]):
-		if by_id.has(str(id)): out.found.append({"glyph":Book.find_glyph(by_id[str(id)]),"title":str(by_id[str(id)].title)})
-		else: rest.append(id)
-	var words := PackedStringArray()
-	for kn: Array in Tallies.finds(rest):
-		if int(kn[1]) > 0: words.append("%d %s" % [kn[1],str(kn[0]).trim_suffix("s") if int(kn[1]) == 1 else kn[0]])
-	out.other = "  ·  ".join(words)
 	return out
 
 ## The slip's parts in order, each {kind, h (mock px), ...}.
@@ -178,27 +164,18 @@ static func parts(c: Dictionary) -> Array:
 	if not (c.challenges as Array).is_empty():
 		out.append({"kind":"head","h":30.0,"label":"Challenges"})
 		for r: Array in c.challenges: out.append({"kind":"row","h":22.0,"label":r[0],"value":r[1],"tick":bool(r[2])})
-	var found: Array = c.found
-	if not found.is_empty() or str(c.other) != "":
-		out.append({"kind":"head","h":30.0,"label":"Found"})
-		if not found.is_empty():
-			out.append({"kind":"slots","h":40.0})
-			out.append({"kind":"quiet","h":20.0,"label":str(found[0].title) if found.size() == 1 else "%d new in the logbook" % found.size(),"dark":true})
-		if str(c.other) != "": out.append({"kind":"quiet","h":20.0,"label":str(c.other)})
 	out.append({"kind":"foot","h":12.0})
 	return out
 
 ## The slip as text lines (for drivers and checks).
 func lines() -> Array:
-	var c: Dictionary = _card if not _card.is_empty() else card(game.book,game.get("finds"))
+	var c: Dictionary = _card if not _card.is_empty() else card(game.book)
 	var out := ["landed | flight %d%s" % [int(c.n)," | on "+str(c.place) if str(c.place) != "" else ""],"earned | +%d" % int(c.earned),
 		"aloft | %s" % c.aloft,"flown | %s" % c.metres,"lines | %d" % int(c.lines)]
 	if not (c.best as Dictionary).is_empty(): out.append("best line | %s | %s %s | %d moves" % [c.best.name,c.best.points,c.best.mult,(c.best.glyphs as Array).size()])
 	for r: Array in c.tallies: out.append("tally | %s | %s" % [r[0],r[1]])
 	for r: Array in c.records: out.append("record | %s | %s" % [r[0],r[1]])
 	for r: Array in c.challenges: out.append("challenge | %s | %s" % [r[0],r[1]])
-	for e: Dictionary in c.found: out.append("found | %s | %s" % [e.title,e.glyph])
-	if str(c.other) != "": out.append("found | %s" % c.other)
 	return out
 
 # --- Drawing -----------------------------------------------------------------------------
@@ -257,7 +234,7 @@ func _part(p: Dictionary, r: Rect2, y: float, k: float, a: float) -> void:
 		"head":
 			Kit.head(self,r,y,k,str(p.label),float(p.h),6.0,Kit.VALUE_PAD,a)
 		"quiet":
-			Kit.text(self,Kit.MED,str(p.label).to_upper(),Vector2(left,cy),11.0,k,0.12,Kit.LAND if p.get("dark",false) else Kit.DIM,0.0,a)
+			Kit.text(self,Kit.MED,str(p.label).to_upper(),Vector2(left,cy),11.0,k,0.12,Kit.DIM,0.0,a)
 		"best":
 			var best: Dictionary = _card.best
 			var mw := Kit.text(self,Kit.NUM,str(best.mult),Vector2(right,cy),13.0,k,0.0,Kit.HEAD,1.0,a)
@@ -295,15 +272,6 @@ func _part(p: Dictionary, r: Rect2, y: float, k: float, a: float) -> void:
 				x += 12.0*k
 			var vw := Kit.text(self,Kit.NUM,str(p.value),Vector2(right,cy),14.5,k,0.0,Kit.INK,1.0,a)
 			_fit(str(p.label).to_upper(),Vector2(x,cy),12.0,k,0.1,Kit.LAND,right-vw-10.0*k-x,a)
-		"slots":
-			var found: Array = _card.found
-			var d := 32.0*k
-			var n := mini(found.size(),FINDS_SHOWN)
-			for i in n:
-				# Each stamps in a beat after the one before.
-				var sa := a*smoothstep(0.0,0.15,_t-0.75-0.1*i)
-				Book.slot(self,Rect2(roundf(left+i*(d+6.0*k)),roundf(y+3.0*k),d,d),k,str(found[i].glyph),true,sa)
-			if found.size() > n: Kit.text(self,Kit.NUM,"+%d" % (found.size()-n),Vector2(left+n*(d+6.0*k)+3.0*k,y+3.0*k+d*0.5),13.0,k,0.0,Kit.DIM,0.0,a)
 
 ## `s` from `at`, narrowed to `room` px when it runs longer.
 func _fit(s: String, at: Vector2, px: float, k: float, track: float, col: Color, room: float, a: float) -> void:

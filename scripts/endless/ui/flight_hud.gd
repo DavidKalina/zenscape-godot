@@ -1,10 +1,10 @@
 extends Control
-## Flight instruments, finds and prompts. The game supplies the live
+## Flight instruments and prompts. The game supplies the live
 ## state. Keep the charge and coin anchors in sync with the drawings.
 ##
 ## `studies/endless_flight.gd` makes one with `make(game, layer)` unless
 ## `--hud=old` or `--ui=old`. It then takes today's pieces off the screen (the key line, the
-## stop cue's label, the centred region caption, the finds counter) and
+## stop cue's label, the centred region caption) and
 ## reads the game's own state for its own: nothing is fed to it.
 ##
 ## For the trunk:
@@ -21,7 +21,7 @@ extends Control
 ## - `money_anchor()`, `pending()`, `claim(n)`, `land_coin(n)`, `coin_flight`,
 ##   `top_alpha()`: the coin flight's hooks (coin_flight.gd). `up` is the HUD
 ##   on screen and `cells_point()` where its charge cells are.
-## - `draw_coin`, `draw_roll`, `draw_surge`, `draw_finds_mark`: the marks
+## - `draw_coin`, `draw_roll`, `draw_surge`: the marks
 ##   shared with other screens.
 
 const Ink = preload("res://scripts/endless/ui/flight_ink.gd")
@@ -144,7 +144,6 @@ var _note_age := 99.0
 var _note_row := 0.0
 var _clock := 0.0
 var _taken := false
-var _finds_hud: Node
 var _was_flying := false
 var _was_stage := true
 
@@ -204,7 +203,7 @@ func _exit_tree() -> void:
 ## True whether or not the chip is up yet.
 func money_anchor() -> Vector2:
 	var k := Kit.scale_of(size)
-	return Vector2(_money_x(k)+19.0*k,40.0*k)
+	return Vector2(47.0,40.0)*k
 
 ## Money the book holds that the total does not show yet: a bank's pay, until
 ## its coins land. The HUD finds the pay itself (the book's money against
@@ -312,18 +311,13 @@ func _process(delta: float) -> void:
 
 ## Today's pieces off the screen, once: the key line and the stop cue's label
 ## keep their `visible` (the game reads it) and lose their ink; the centred
-## region caption goes (its text and timing are read here); the finds
-## counter stops drawing its tally.
+## region caption goes (its text and timing are read here).
 func _take_over() -> void:
 	for n in ["_hint","_stop_cue"]:
 		var label: Control = game.get(n)
 		if label != null: label.self_modulate.a = 0.0
 	var caption: Control = game.get("_region_caption")
 	if caption != null: caption.visible = false
-	var finds: Node = game.get("finds")
-	if finds != null and finds.get("hud") != null:
-		_finds_hud = finds.get("hud")
-		_finds_hud.set("counter",false)
 	_taken = true
 
 func _money_step(dt: float, landed: bool) -> void:
@@ -428,54 +422,16 @@ static func group(n: int) -> String:
 		s = s.left(s.length()-3)
 	return ("-" if n < 0 else "")+s+out
 
-func _finds() -> Vector2i:
-	if _finds_hud == null: return Vector2i.ZERO
-	return Vector2i(int(_finds_hud.get("_got")),int(_finds_hud.get("_of")))
-
-## A pocketful of finds at takeoff, on discovery and while the balance
-## is visible. This keeps the coin landing point steady during a payout.
-func _finds_w(k: float) -> float:
-	var f := _finds()
-	if f.y <= 0: return 0.0
-	return 39.0*k+Ink.width(str(f.x),17.0*k)+Ink.width("/"+str(f.y),12.0*k)
-
-func _money_x(k: float) -> float:
-	var fw := _finds_w(k)
-	return 28.0*k+(fw+8.0*k if fw > 0.0 else 0.0)
-
 func _draw_top(k: float) -> void:
 	var a := _a*_top_a
 	if a <= 0.003: return
-	var cy := 40.0*k
-	var f := _finds()
 	var caption: Label = game.get("_region_caption")
 	var region := 0.0
 	if caption != null and not caption.text.is_empty(): region = smoothstep(0.0,1.0,caption.modulate.a)*_menu_a
-	if f.y > 0:
-		var pop := float(_finds_hud.get("_pop"))
-		var kick := 1.0-smoothstep(0.0,0.3,pop)
-		var held := maxf(_money_a,maxf(region,1.0-smoothstep(3.8,4.4,minf(pop,_hint_age))))
-		var alpha := a*held
-		if alpha > 0.003:
-			var at := Vector2(45.0*k,cy)
-			draw_finds_mark(self,at,26.0*k,alpha,1.0-smoothstep(0.0,0.6,pop))
-			at.x += 17.0*k
-			var h := 17.0*k*(1.0+0.16*kick)
-			Ink.number(self,str(f.x),at,h,Color(Ink.PAPER,alpha),pop)
-			at += Vector2(Ink.width(str(f.x),h)+2.0*k,1.5*k)
-			Ink.number(self,"/"+str(f.y),at,12.0*k,Color(Ink.PAPER,alpha))
 	_draw_money(k,a)
-	var y := (72.0 if f.y > 0 or _money_a > 0.003 else 41.0)*k
+	var y := (72.0 if _money_a > 0.003 else 41.0)*k
 	if region > 0.003:
 		Ink.caption(self,caption.text,Vector2((33.0-6.0*(1.0-region))*k,y),19.0,k,Color(Ink.PAPER,a*region))
-		y += 25.0*k
-	if _finds_hud != null:
-		var title := str(_finds_hud.get("_name"))
-		var age := float(_finds_hud.get("_pop"))
-		var fa := smoothstep(0.0,0.15,age)*(1.0-smoothstep(3.4,4.1,age))*a*_menu_a
-		if not title.is_empty() and fa > 0.003:
-			Ink.mark(self,"star",Vector2(42.0*k,y),19.0*k,Color(1,1,1,fa))
-			Ink.caption(self,title,Vector2(55.0*k,y),17.0,k,Color(Kit.GOLD,fa))
 
 func _draw_money(k: float, top_a: float) -> void:
 	var a := _money_a*top_a
@@ -642,16 +598,6 @@ static func draw_coin(ci: CanvasItem, c: Vector2, d: float, a := 1.0, flash := 0
 	ci.draw_circle(c,r*0.9,Color(Color("b9812a").lerp(Kit.GOLD,flash*0.5),a),true,-1.0,true)
 	ci.draw_circle(c,r*0.68,Color(Kit.GOLD.lerp(KICK,flash),a),true,-1.0,true)
 	ci.draw_arc(c,r*0.5,PI*1.05,PI*1.6,8,Color(KICK,0.8*a),maxf(d*0.07,1.0),true)
-
-## The finds' mark, `d` across at `c`: the `relic` glyph. `gleam` 0..1
-## lights it as a find is made.
-static func draw_finds_mark(ci: CanvasItem, c: Vector2, d: float, a := 1.0, gleam := 0.0) -> void:
-	if Glyphs.mode() == "tint":
-		Ink.mark(ci,"relic",c,d*(1.0+0.25*gleam),Color(1,1,1,a))
-		if gleam > 0.003: Ink.mark(ci,"star",c-Vector2(0.44,0.5)*d,d*0.7,Color(1,1,1,gleam*a))
-		return
-	glyph(ci,"relic","icon",c,d,Color(1,1,1,a))
-	if gleam > 0.003: glyph(ci,"relic","lit",c,d,Color(1,1,1,a*gleam))
 
 ## A stroked path on the mock-up's 16-unit box, `d` across about `c`, round
 ## at its ends and corners.

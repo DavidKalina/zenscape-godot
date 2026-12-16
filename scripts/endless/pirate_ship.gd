@@ -23,15 +23,12 @@ extends Node3D
 ## corridor, so it breaks too on the way out. Both plates come back once the
 ## plane is RESEAL_FAR m off (nothing is saved: fly it again).
 ##
-## Both plates open with no ring left aboard sinks her (`state`, `_sink`): the
-## ring taken, or a ship that never had it. A miss of the ring leaves her to
-## reseal. She settles by the end broken last, lists away from the plane and goes
+## Opening both plates starts the sink. She settles by the end broken last, lists away from the plane and goes
 ## under in SINK_S s (`sink_pose`). Her guns stop at once. In a sink the `loose`
 ## record is off and `wreck_ground`, `wreck_inside` and the StaticBody follow her
 ## true tilt, and a touch of her is a glance (`deck_way_off`), never a crash.
 ## RETURN_S s after she's gone a fresh ship comes up on the route where the eye
-## can't see it happen (`_return_spot`). The ring is one find in the book: ships
-## after it carry none, and sinking one pays SINK_POINTS (NearMiss `prize`).
+## can't see it happen (`_return_spot`). Sinking a ship pays SINK_POINTS (NearMiss `prize`).
 ##
 ## Her look is assets/models/pirate_ship.glb on the moving node (`_dress`), or the
 ## gray box's blocks with --ship-blocks. Either way `solids()` alone is what she
@@ -47,8 +44,7 @@ extends Node3D
 ##
 ## Handles: `coast/ship` (the ship, moved by its route), `coast/ship-route` (the
 ## oval's middle; a move in the layout file carries the whole route); the second's
-## are `coast/ship2` and `coast/ship2-route`. The relic is the finds row `ship-hold`,
-## anchored to `coast/ship`, so she alone carries it (`carries`).
+## are `coast/ship2` and `coast/ship2-route`.
 
 const WorldScale = preload("res://scripts/world_scale.gd")
 const SkyGlide = preload("res://scripts/sky_glide.gd")
@@ -241,16 +237,11 @@ const SKIM_NEAR := 500.0
 const SKIM_SCALE := 8.0
 ## Past this far (m) the plates are back.
 const RESEAL_FAR := 300.0
-## The finds row aboard her.
-const RELIC := "ship-hold"
-## Paid for sinking a ship with no ring: a line of its own, no multiplier, past
+## Paid for sinking a ship as a line of its own, no multiplier, past
 ## the corridor's own line (about 15,000); METER_FULL is 4000, so it fills the meter.
 const SINK_POINTS := 25000.0
 ## When the points land (s into the sink): the corridor's line has banked by then.
 const SINK_PAY_AT := 4.0
-## The toast at the start of a sink, with the ring just taken and without.
-const SINK_WORDS := "The ring is yours. She's going down"
-const SINK_WORDS_BARE := "She's going down"
 ## The prize's name on the read-out.
 const SINK_LINE := "Ship sunk"
 ## The sink, seconds: the least till she's gone (she's gone when she's under, about
@@ -401,8 +392,7 @@ var _whistle: AudioStreamPlayer3D
 var _plane_was := Vector3.INF
 ## The hull's StaticBody, off while she's gone.
 var _hull_body: StaticBody3D
-## This run: the ring aboard when its first plate broke; the plate broken last.
-var _carried := false
+## The plate broken last.
 var _last := "bow"
 ## The sink: bow (1) or stern (-1) down, the side she lists to (1 starboard), the
 ## next wash and cue, the plane past her solids (the deck flooded round it), the
@@ -508,7 +498,7 @@ func setup(g: Node3D, at := ROUTE_AT, label := "coast/ship", first: Node3D = nul
 	_ride_n = 0 if first == null else 1
 	add_to_group(Parry.GROUP)
 
-## The middle of the gun deck (her frame's y): the relic hangs here.
+## The middle of the gun deck (her frame's y).
 static func deck_mid(h: float) -> float:
 	return FLOOR_Y+h*0.5
 
@@ -706,7 +696,7 @@ func before(delta: float) -> void:
 	var d := p.distance_to(position)
 	skim = SKIM_SCALE if state == AFLOAT and d < SKIM_NEAR else 1.0
 	if state == AFLOAT:
-		if _all_open() and not carries(): _sink()
+		if _all_open(): _sink()
 		elif d > RESEAL_FAR: _reseal()
 	elif refill and not _refilled and d > RESEAL_FAR:
 		_refilled = true
@@ -1126,7 +1116,6 @@ func _strike(r: Dictionary, q: Vector3) -> void:
 	var part := str(r.part)
 	var plate: Dictionary = plates[part]
 	if bool(plate.open): return
-	if not bool(plates.stern.open) and not bool(plates.bow.open): _carried = carries()
 	_last = part
 	plate.open = true
 	game.arches.loose.erase(r)
@@ -1165,14 +1154,6 @@ func _reseal() -> void:
 
 # --- The sink ------------------------------------------------------------------
 
-## True while she has the ring aboard: its row is in the table, anchored to her, not
-## yet found.
-func carries() -> bool:
-	var finds: Node = game.get("finds")
-	if finds == null: return false
-	var row: Dictionary = finds.row(RELIC)
-	return not row.is_empty() and str(row.get("anchor","")) == handle and not bool(finds.is_found(row))
-
 func _all_open() -> bool:
 	return bool(plates.stern.open) and bool(plates.bow.open)
 
@@ -1202,7 +1183,7 @@ func _sink() -> void:
 	_panned = false
 	_handed_back = false
 	_refilled = false
-	_pay = not _carried
+	_pay = true
 	_end = 1.0 if _last == "bow" else -1.0
 	var l := local(game.plane.position)
 	_list = -1.0 if l.x > 0.0 else 1.0
@@ -1213,10 +1194,6 @@ func _sink() -> void:
 	game.feel_hit(0.045,12.0)
 	game.sound.shot("thump",1.4,0.42)
 	game.sound.shot("crash",1.1,0.55)
-	var finds: Node = game.get("finds")
-	if finds != null:
-		finds.beat.play("landing",position+Vector3.UP*20.0,0.0)
-		finds.hud.found({"title":SINK_WORDS if _carried else SINK_WORDS_BARE},int(finds.got()),int(finds.of()))
 	for z: float in [LONG*0.5,-LONG*0.5]:
 		var at: Vector3 = transform*Vector3(0.0,8.0,z)
 		var out: Vector3 = (transform.basis*Vector3(0.0,0.2,signf(z))).normalized()

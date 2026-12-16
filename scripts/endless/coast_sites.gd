@@ -45,7 +45,7 @@ const LIGHT_BOXES := [
 const Pier = preload("res://scripts/endless/world/stunt_park/strand_pier.gd")
 var pier: Pier
 var light_at := Vector3.INF
-## The pirate ships (pirate_ship.gd), and the first of them, the one with the ring,
+## The pirate ships (pirate_ship.gd), and the first of them,
 ## or null. --one-ship leaves the second out, for the cost pairs.
 var ships: Array[Node3D] = []
 var ship: Node3D

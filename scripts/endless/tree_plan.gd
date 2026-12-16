@@ -419,11 +419,11 @@ func _arches_near(field: RefCounted, x0: float, z0: float, x1: float, z1: float)
 			out.append_array(preload("res://scripts/endless/tunnel_sites.gd").tree_keepouts(t))
 	# The ruin door's stone and its way in (hall_seat.gd).
 	if seed == 1 and preload("res://scripts/endless/region_doors.gd").flagged(): out.append_array(preload("res://scripts/endless/hall_seat.gd").tree_keepouts(x0,z0,x1,z1))
-	# The way towers (way_towers.gd).
-	if seed == 1: out.append_array(preload("res://scripts/endless/way_towers.gd").tree_keepouts(x0,z0,x1,z1))
-	# The placed sites' clear footprints (placed_list.gd).
-	out.append_array(preload("res://scripts/endless/placed_list.gd").tree_keepouts(field.get("world"),x0-pad,z0-pad,x1+pad,z1+pad,ARCH_CLEAR))
+	# Leave clear footprints only for sites in this world.
+	const WayTowers = preload("res://scripts/endless/way_towers.gd")
 	var world: RefCounted = field.get("world")
+	if WayTowers.wanted(seed,world): out.append_array(WayTowers.tree_keepouts(x0,z0,x1,z1))
+	out.append_array(preload("res://scripts/endless/placed_list.gd").tree_keepouts(world,x0-pad,z0-pad,x1+pad,z1+pad,ARCH_CLEAR))
 	if world != null and world.flora.has("meadow_glide"):
 		var line: Array = world.flora.meadow_glide
 		var middle: Vector2 = (line[0]+line[1])*0.5

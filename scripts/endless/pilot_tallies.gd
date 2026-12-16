@@ -190,8 +190,6 @@ const TALLIES := [["metres","flown"],["aloft","aloft"],["landings","landings"],[
 ## The records in the order they read, each [key, label].
 const RECORDS := [["best_line","best line"],["best_mult","best multiplier"],["longest_line","longest line"],
 	["tightest_gap","tightest gap"],["top_speed","top speed"],["highest","highest flown"],["longest_flight","longest flight"]]
-## The finds by the start of their ids ("gap/..."), each [prefix, label].
-const FINDS := [["gap","gaps"],["starter","starters"],["shop","shops"],["place","places"],["find","wilderness finds"]]
 
 ## The label for `key` (a tally's or a record's), else its own name spaced.
 static func label(key: String) -> String:
@@ -230,17 +228,3 @@ static func big(v: float) -> String:
 	if n >= 100_000: return "%dk" % roundi(n/1000.0)
 	if n >= 1000: return "%d,%03d" % [n/1000,n%1000]
 	return str(n)
-
-## The finds in `found` (ids, an Array or a Dictionary's keys) counted by
-## FINDS' prefixes, each [label, n]; other kinds by their own prefix.
-static func finds(found: Variant) -> Array:
-	var counts := {}
-	for id: Variant in found:
-		var kind := str(id).get_slice("/",0)
-		counts[kind] = int(counts.get(kind,0))+1
-	var out := []
-	for row: Array in FINDS:
-		out.append([row[1],int(counts.get(row[0],0))])
-		counts.erase(row[0])
-	for kind: String in counts: out.append([kind.replace("_"," "),int(counts[kind])])
-	return out

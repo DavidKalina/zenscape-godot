@@ -3,7 +3,7 @@ extends Control
 ## lane `logbook`): a card at the right of the screen when the plane comes to
 ## rest from the air (PilotTallies `landed`), read from the book's `flight`:
 ## time and distance aloft, the money earned, the best line's read-back, the
-## flight's tallies, its challenges, the records it set and what it found.
+## flight's tallies, its challenges and the records it set.
 ## It takes no keys, hides while an overlay is up (`game.overlay`) and goes
 ## at lift-off. Empty parts (no line banked yet, no challenge) leave out
 ## their rows or say so in a word.
@@ -126,14 +126,6 @@ static func rows(book: PilotBook) -> Array:
 			var key: String = recs[i]
 			out.append({"kind":"row","label":Tallies.label(key),"value":Tallies.say(key,float(book.records.get(key,0.0))),"col":GOLD})
 		if recs.size() > RECORDS_SHOWN: out.append({"kind":"sub","label":"and %d more in the logbook (J)" % (recs.size()-RECORDS_SHOWN),"col":GREY})
-	# Finds.
-	var found: Array = f.get("found",[])
-	if not found.is_empty():
-		var parts := []
-		for kn: Array in Tallies.finds(found):
-			if int(kn[1]) > 0: parts.append("%d %s" % [kn[1],str(kn[0]).trim_suffix("s") if int(kn[1]) == 1 else kn[0]])
-		out.append({"kind":"head","label":"found"})
-		out.append({"kind":"sub","label":_list(parts,"  ·  ")})
 	return out
 
 ## The rows as text lines (for drivers and checks).
