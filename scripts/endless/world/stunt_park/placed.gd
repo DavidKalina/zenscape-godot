@@ -18,6 +18,8 @@ const SITES := preload("res://scripts/endless/world/wilderness/placed.gd").COAST
 	["park/split_arch","southern_arch","wide",2070,4110,0,ARCH],
 	["park/weave_arch","southern_arch","tall",2350,4440,-90,ARCH],
 	["park/elbow_arch","southern_arch","wide",2680,4930,90,ARCH],
+	["park/sickle_head","southern_arch","tall",12750,6220,92,ARCH],
+	["park/sickle_mouth","southern_arch","wide",12215,6650,152,ARCH],
 	["park/skylight","skylight","",1500.0,1400.0,0.0,
 	 {"y":-40.0,"off":["--isles=0"],"clear":165.0,"reach":18000.0}],
 	["park/broken_crown","hill_fort","",1650.0,1230.0,0.0,
