@@ -114,7 +114,10 @@ class Survey:
 		# seabed is cheap to sample. Blends and GDScript cost more per point.
 		var sides := [80,224,608]
 		if not field.native_on(): sides = [64,160,384]
-		elif world.id == "stunt_park": sides = [96,224,896]
+		if world.id == "stunt_park":
+			# The two coasts span 19.8 km. Keep the last samples
+			# 15 m apart with native terrain and 25 m in GDScript.
+			sides = [176,440,1320] if field.native_on() else [110,264,792]
 		final_size = _size(sides.back())
 		for side: int in sides:
 			var chart := _survey(field,helper,_size(side))

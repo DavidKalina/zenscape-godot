@@ -6,7 +6,6 @@ const SkyLine = preload("res://scripts/endless/sky_line.gd")
 const Kit = preload("res://scripts/endless/ui/ui_kit.gd")
 const Hud = preload("res://scripts/endless/ui/flight_hud.gd")
 const Pad = preload("res://scripts/pad.gd")
-const TOTAL := [1,4,1,3,2,2]
 
 var _index := -1
 var _done := 0
@@ -68,13 +67,13 @@ func _describe(park: Node, at: Vector2) -> void:
 		var who: Node = park.photographers[i]
 		_done = who.done
 		if who.photo:
-			_done = TOTAL[i]
+			_done = Chart.total(i)
 			_action = "Land and stop within 90 m for your photo."
 			_bearing = Chart._bearing(Vector2(who.home.x,who.home.z)-at)
 			return
 	elif i == air.recent:
 		_action = air.notice
-		if air.completed: _done = TOTAL[i]
+		if air.completed: _done = Chart.total(i)
 		_bearing = ""
 		return
 	elif i == air.route:
@@ -118,7 +117,7 @@ func _draw() -> void:
 	if _index < 0:
 		Kit.plate(self,Rect2(top-Vector2(188,0)*k,Vector2(376,34)*k),k,false,a)
 		Kit.text(self,Kit.NUM,map,top+Vector2(-170,17)*k,14,k,0.03,Kit.GOLD,0,a)
-		Kit.text(self,Kit.MED,"Six spectator requests around the isles",top+Vector2(-78,17)*k,14,k,0,Kit.CREAM,0,a)
+		Kit.text(self,Kit.MED,"%d spectator requests on the map" % Chart.ITEMS.size(),top+Vector2(-78,17)*k,14,k,0,Kit.CREAM,0,a)
 		return
 	var origin := top-Vector2(216,0)*k
 	Kit.plate(self,Rect2(origin,Vector2(432,65)*k),k,false,a)
@@ -128,7 +127,7 @@ func _draw() -> void:
 	Kit.text(self,Kit.NUM,_bearing,origin+Vector2(320,18)*k,14,k,0.03,Kit.PALE,1,a)
 	Kit.text(self,Kit.NUM,map,origin+Vector2(412,18)*k,13,k,0.04,Kit.CREAM,1,a)
 	Kit.text(self,Kit.MED,_action,origin+Vector2(51,43)*k,17,k,0,Kit.CREAM,0,a)
-	var total: int = TOTAL[_index]
+	var total: int = Chart.total(_index)
 	for i in total:
 		var filled := i < _done
 		var start := origin+Vector2(51+354.0*i/total,60)*k
