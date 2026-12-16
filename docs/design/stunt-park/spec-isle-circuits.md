@@ -4,6 +4,10 @@ Keep this round in the Western Isles. Park the Kestrel Range and the eastbound c
 
 Check the island chart, the former eastern sites, spectator progress on an older album and flight through a rebuilt bridge. Follow the existing prototype checks below.
 
+## Spectator flags
+
+Replace the paged list and sidebar on the Western Isles map. Show the 14 spectators as flags directly on the full chart. Let the player pick a flag, read a short note in that spectator's voice and see the flight drawn in ink. Keep the quiet map, existing keyboard and controller paths, the nearest unfinished shortcut and saved photographs. Check the input path and inspect rendered captures including the clustered flights and a small window. One chart task on this branch, with the existing prototype checks.
+
 ## Earlier two-region brief (superseded)
 
 Prototype on codex/isle-circuits, studies/endless_flight.tscn, default Western Isles (stunt_park seed 1). Local commits only. Keep main, existing launches, profile saves, other worlds and the six existing spectator requests intact. Iterate cap and budgets are the skill's default.
