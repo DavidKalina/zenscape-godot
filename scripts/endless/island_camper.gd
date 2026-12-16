@@ -1,6 +1,6 @@
 extends "res://scripts/endless/spectator_actor.gd"
-## A camper moves freely on the island. Only their own motion responds to contact.
-enum State { STROLL, WATCH, CHEER, SCAMPER, TUMBLE, DIZZY, SWIM, RETURN }
+## A camper moves freely on the island.
+enum State { STROLL, WATCH, CHEER, SCAMPER, TUMBLE, DIZZY, SWIM, RETURN, SQUASH, TWIRL }
 const WATER := 49.0
 const JACKETS := ["1fa29f","ef5530","ffc038"]
 const FLINCH_TIME := 0.78
@@ -151,6 +151,8 @@ func _dodge(p: Vector3, v: Vector3) -> void:
 	# between two bystanders and let the slipstream catch them instead.
 	if absf(miss.y-1.25)>4.2 or Vector2(miss.x,miss.z).length()>2.15: return
 	var side := Vector3(-v.z,0,v.x).normalized()
+	# Head-on, hesitate a beat before choosing an escape direction.
+	if absf(side.dot(miss))<0.22 and lead>REACTION[number]-0.09: return
 	if side.dot(miss)>0: side = -side
 	target = position+side*6.5
 	if field.height(target.x,target.z)<WATER+0.6: target = home
@@ -162,6 +164,9 @@ func step(dt: float, p: Vector3, velocity: Vector3, invite: bool) -> void:
 	if flinch>0.0:
 		visitor.position = Vector3.ZERO
 		flinch = maxf(0.0,flinch-dt)
+	if state in [State.SQUASH, State.TWIRL]:
+		_spring()
+		return
 	if state == State.TUMBLE:
 		_tumble(dt)
 		return
@@ -252,6 +257,41 @@ func recoil() -> void:
 	visitor.elbow.rotation.z = lerpf(visitor.elbow.rotation.z,0.21,arms)
 	other_elbow.rotation.z = lerpf(other_elbow.rotation.z,-0.21,arms)
 
+func reacting() -> bool:
+	return state in [State.SQUASH, State.TWIRL, State.TUMBLE, State.DIZZY, State.SWIM]
+
+func bonk(wing: bool, side: float) -> void:
+	flinch = 0.0
+	moving = 0.0
+	spin = side
+	_enter(State.TWIRL if wing else State.SQUASH)
+	_neutral()
+	if pop:
+		pop.pitch_scale = (1.46 if wing else 0.79)+number*0.065
+		pop.volume_db = -15.0 if wing else -10.0
+		pop.play()
+
+func _spring() -> void:
+	var wing := state == State.TWIRL
+	var arms := 1.0-smoothstep(0.53,0.97,age)
+	var hop := sin(PI*clampf((age-0.16)/0.42,0.0,1.0))
+	var squash := 0.67*smoothstep(0.0,0.055,age)*(1.0-smoothstep(0.115,0.23,age))
+	squash += -0.22*_pulse(age,0.24,0.12)+0.18*_pulse(age,0.60,0.10)-0.06*_pulse(age,0.74,0.10)
+	if wing: squash *= 0.26
+	pose_actor(0,0)
+	visitor.scale = Vector3(1+0.6*squash,1-squash,1+0.6*squash)*(0.01-number*0.0004)
+	visitor.position.y = hop*(0.18 if wing else 0.57)
+	visitor.rotation.y = facing
+	if wing:
+		visitor.rotation.y += spin*TAU*2.0*(1.0-pow(1.0-minf(age/0.83,1.0),2))
+		visitor.torso.rotation.z += spin*0.24*arms
+	visitor.shoulder.rotation.z += (1.40 if wing else 2.26)*arms
+	visitor.free_arm.rotation.z -= (1.40 if wing else 2.26)*arms
+	visitor.head.rotation.z += sin(age*22.0)*0.36*arms
+	if age>=1.0:
+		_neutral()
+		_enter(State.RETURN)
+
 func toss(v: Vector3) -> void:
 	flinch = 0.0
 	_enter(State.TUMBLE)
@@ -266,7 +306,10 @@ func toss(v: Vector3) -> void:
 	flight = forward*(6.0+0.28*speed+extra)+Vector3.UP*(7.4+0.11*speed)
 	flight += forward.cross(Vector3.UP)*(2.5 if number!=1 else -2.5)
 	facing = atan2(-forward.x,-forward.z)
-	if pop: pop.play()
+	if pop:
+		pop.pitch_scale = 1.0+number*0.095
+		pop.volume_db = -14.0
+		pop.play()
 
 func _tumble(dt: float) -> void:
 	if age<0.075:

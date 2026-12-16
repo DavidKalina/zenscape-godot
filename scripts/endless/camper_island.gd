@@ -3,6 +3,7 @@ extends Node3D
 const Lake = preload("res://scripts/endless/world/wilderness/hidden_lake.gd")
 const Camper = preload("res://scripts/endless/island_camper.gd")
 const SPOTS := [Vector2(0,9),Vector2(5,4),Vector2(-5,-4)]
+enum Contact { MISS, BODY, WING }
 const PROBES := [Vector3(0,0,-0.55),Vector3(0,0,0.3),Vector3(0.2,-0.41,-0.28),Vector3(-0.2,-0.41,-0.28)]
 var game
 var center: Vector2
@@ -73,8 +74,11 @@ func restart(index: int) -> void:
 		1:
 			at.x += 2.5
 			at.y = 57.0
-		2: at.y = 56.25
+		2:
+			at.x -= 0.32
+			at.y = 56.10
 		3: at = Vector3(center.x-2.0,54,center.y+14.0)
+		4: at.y = 55.95
 	game.tallies.moved_parked()
 	game._fly_look = Vector2.ZERO
 	game._roll_asked = 0.0
@@ -121,9 +125,11 @@ func step(dt: float, events: Dictionary) -> void:
 	var fast: bool = game.hand_landing.flying() and velocity.length_squared()>=16.0*16.0
 	for who in people:
 		who.show()
-		if (who.watching() or who.state in [Camper.State.CHEER,Camper.State.SCAMPER]) and velocity.length_squared()>2.25 and _touch(who.position,now):
-			who.toss(velocity)
-			focus = who.number
+		var contact := Contact.MISS
+		if not who.reacting() and velocity.length_squared()>2.25:
+			contact = _touch(who.position,now)
+		if contact != Contact.MISS:
+			_impact(who,contact,velocity,now)
 		elif fast and who.flinch<=0.0 and (who.watching() or who.state==Camper.State.SCAMPER):
 			_pass_by(who,now.origin,velocity)
 		who.step(dt,p,velocity,ask)
@@ -147,23 +153,44 @@ func _pass_by(who: Camper, end: Vector3, velocity: Vector3) -> void:
 	who.startle(away.normalized()*strength)
 	if hush>0.0: return
 	hush = 0.65
-	if people[focus].state not in [Camper.State.TUMBLE,Camper.State.DIZZY,Camper.State.SWIM]:
+	if not people[focus].reacting():
 		focus = who.number
 	if whoosh:
 		whoosh.volume_db = linear_to_db(0.22*strength)
 		whoosh.pitch_scale = clampf(velocity.length()/38.0,0.87,1.19)
 		whoosh.play()
 
+# Keep taxiing on the ground. In flight the nose or gear catches a spring,
+# while an outer wing brushes the camper in the direction of the pass.
+func _impact(who: Camper, contact: Contact, velocity: Vector3, now: Transform3D) -> void:
+	var wing := contact == Contact.WING
+	var side := 1.0 if (who.position-now.origin).dot(now.basis.x)>0.0 else -1.0
+	var speed := velocity.length()
+	if wing and speed>1.16*game.plane.cruise():
+		who.toss(velocity)
+	else:
+		who.bonk(wing,side)
+	focus = who.number
+	var strength := clampf(speed/36.0,0.24,1.1)
+	if game.hand_landing.flying():
+		var lift := (3.5 if wing else 19.0)*strength
+		var yaw := -side*(0.014 if wing else 0.031)*strength
+		game.plane.knock(0.99 if wing else 0.96,Vector3.UP*lift,yaw)
+	var kick := strength*(0.42 if wing else 1.0)
+	game.feel_hit(0.016*kick,3.5*kick)
+	game.rumble.knock(Vector3(0.40*kick,0.58*kick,0.14))
+
 # Sweep the spinner, wheels and both wings between actual figure poses, so
 # a fast pass counts even when neither frame ends inside the camper.
-func _touch(feet: Vector3, now: Transform3D) -> bool:
-	if feet.distance_squared_to(now.origin)>pow(8.0+previous.origin.distance_to(now.origin),2): return false
+func _touch(feet: Vector3, now: Transform3D) -> Contact:
+	if feet.distance_squared_to(now.origin)>pow(8.0+previous.origin.distance_to(now.origin),2): return Contact.MISS
 	for probe in PROBES:
-		if _swept(feet,probe,now): return true
+		if _swept(feet,probe,now): return Contact.BODY
 	for y in [-0.1,0.31]:
 		for i in range(-4,5):
-			if _swept(feet,Vector3(0.175*i,y,0),now): return true
-	return false
+			if _swept(feet,Vector3(0.175*i,y,0),now):
+				return Contact.BODY if absi(i)<=1 else Contact.WING
+	return Contact.MISS
 
 func _swept(feet: Vector3, probe: Vector3, now: Transform3D) -> bool:
 	var pair := Geometry3D.get_closest_points_between_segments(previous*probe,now*probe,
@@ -181,7 +208,7 @@ func _show(dt: float) -> void:
 	if cue.visible:
 		cue.update_view(game.camera.unproject_position(top)+Vector2.DOWN*cue.size.y*0.033,"roll",minf(age,2.0),false,true)
 	var who := people[focus]
-	var hit := who.state in [Camper.State.TUMBLE,Camper.State.SWIM,Camper.State.DIZZY]
+	var hit := who.reacting()
 	var t := 4.46+who.age if who.state==Camper.State.CHEER else 0.0
 	var show_view := hit or who.flinch>0.0 or t>0 or (ask and age<1.7) or who.state==Camper.State.SCAMPER
 	portrait.follow(dt,who.position,who.facing,t,show_view,who.moving)
