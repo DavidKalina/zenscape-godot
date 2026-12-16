@@ -55,6 +55,8 @@ func dismiss() -> void:
 	hide()
 	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 
+var seat_weight := 0.0
+
 func follow(dt: float, at: Vector3, yaw: float, t: float, active: bool, running: float, group: bool, head: Node3D, age: float, surprise: bool, film: Texture2D = null, scenic := false) -> void:
 	fade = move_toward(fade,1.0 if active else 0.0,dt*(4.8 if active else 3.1))
 	if fade <= 0.0:
@@ -90,9 +92,14 @@ func follow(dt: float, at: Vector3, yaw: float, t: float, active: bool, running:
 	circle.position = center-circle.size*0.5
 	lens.fov = 22.0 if wide else 40.0
 	lens.position = at+(Vector3(-1.85,2.65,12.05) if wide else Vector3(0,eye_height,6.15).rotated(Vector3.UP,bearing+0.22))
-	lens.look_at(at+Vector3.UP*1.56)
+	var target := at+Vector3.UP*1.56
+	if not wide and seat_weight > 0.0:
+		lens.position = lens.position.lerp(at+Vector3(2.35,1.08,5.65),seat_weight)
+		target = target.lerp(at+Vector3(0,0.19,1.15),seat_weight)
+		lens.fov -= 5.0*seat_weight
+	lens.look_at(target)
 	joy.update_view(center-Vector2(0,diameter*0.125),"roll",t,false,true)
-	var call := t-4.93 if t>0 else age-0.36
+	var call := t-4.93 if t>0 else age-(0.86 if seat_weight > 0.0 else 0.36)
 	if surprise: call = 0.35-kick
 	if not film and active and (not surprise or kick>0.0) and not lens.is_position_behind(head.global_position):
 		var point := circle.position+lens.unproject_position(head.global_position)*(diameter/view.size.y)

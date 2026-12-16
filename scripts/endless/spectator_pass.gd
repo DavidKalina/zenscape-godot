@@ -28,12 +28,14 @@ var spring := 0.0
 var wing := false
 var spin := 1.0
 var pop: AudioStreamPlayer
+var perch := preload("res://scripts/endless/bridge_perch.gd").new()
 var hat := preload("res://scripts/endless/bridge_hat.gd").new()
 
 func setup(host: Node3D) -> void:
 	game = host
 	visitor.movable_hat = true
 	build_actor(0.01,true)
+	perch.setup(self)
 	if FlightSound.wanted():
 		pop = AudioStreamPlayer.new()
 		pop.stream = Contact.boing()
@@ -78,6 +80,7 @@ func reset() -> void:
 	portrait.dismiss()
 	stop_celebration()
 	pose_actor(0.0,0)
+	perch.reset(self)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PAUSED and is_node_ready():
@@ -114,10 +117,11 @@ func step(dt: float, events: Dictionary) -> void:
 	if wanted.is_empty():
 		var waved := salute_time >= 0.0
 		notice_pilot(dt,game,true)
-		if waved or salute_time >= 0.0:
+		if waved or salute_time >= 0.0 or not perch.upright:
 			pose_actor(0.0,0)
 			salute(game.camera.global_position)
-			_show_reaction(0.0,distance,dt)
+			perch.pose(self,dt)
+			if waved or salute_time >= 0.0: _show_reaction(0.0,distance,dt)
 		return
 	age += dt
 	var scored: Dictionary = events.get("near",{})
@@ -145,6 +149,7 @@ func step(dt: float, events: Dictionary) -> void:
 	if dodging and hat.time<0.0: scatter_pose(dash_time-0.10,0.90,stride)
 	notice_pilot(dt,game,not answered and not dodging and running==0.0)
 	salute(game.camera.global_position)
+	perch.pose(self,dt)
 	if spring>0.0: spring_pose(1.0-spring,wing,spin,facing,0.01)
 	if hat.time>=0.0:
 		hat.pose(self,dt)
@@ -243,7 +248,7 @@ func _show_reaction(t: float, distance: float, dt: float) -> void:
 		flyby.clear()
 		portrait.dismiss()
 		return
-	var reacting := (hat.time>=0.0 or spring>0.0 or age<1.95 or running>0.0 or dodging or (answered and celebration<finish))
+	var reacting := (hat.time>=0.0 or spring>0.0 or age<2.58 or running>0.0 or dodging or (answered and celebration<finish))
 	var film: Texture2D
 	if flyby.use_arch(previous.origin.y<HOME.y-10.0):
 		if main_arch: flyby.request(game.plane.velocity.z)
