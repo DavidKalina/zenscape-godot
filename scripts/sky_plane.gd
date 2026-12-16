@@ -279,6 +279,9 @@ const LOOP_FALL_TO := -0.5
 ## 57 m/s, flown); one whose top would pass the ceiling (`ceiling_y`, the
 ## preset's `top_y()`) is refused at the start: the nose stops at the limit.
 const LOOP_ROOM := 1.75
+## Bush plane: pitch is a continuous control. Count complete revolutions
+## for scoring without handing the controls to the assisted loop.
+var free_pitch := false
 var loops_on: bool = "--loops" in preload("res://scripts/launch_args.gd").user_args()
 var loop_mode := LOOP_NONE
 var loop_heading := 0.0
@@ -641,15 +644,25 @@ func step(delta: float, input: Dictionary, ground: Callable, air := Callable()) 
 	# Heavy, the stick builds the pitch's rate rather than setting it.
 	if weighted: _pitch_rate = lerpf(_pitch_rate,steer*firm*PITCH_SPEED,_ease(maxf(float(weight.pitch_build),0.0001),delta))
 	else: _pitch_rate = lerpf(_pitch_rate,steer*PITCH_SPEED,_ease(HEAVY_PITCH*heavy,delta)) if heavy > 0.0 else steer*PITCH_SPEED
-	if loop_mode != LOOP_NONE: _loop_step(delta,steer)
+	if free_pitch:
+		# Keep the elevator responsive at wheel-jump speeds. Neutral
+		# damps the rate, even when the plane is upside down.
+		var tight := 1.0-smoothstep(16.0,32.0,speed)
+		pitch += look.y+_pitch_rate*delta*(1.0+0.38*tight)
+	elif loop_mode != LOOP_NONE: _loop_step(delta,steer)
 	else: pitch += look.y+_pitch_rate*delta
 	if loop_mode == LOOP_NONE and is_zero_approx(steer) and is_zero_approx(look.y):
 		var rest := approach_pitch(ground) if approach else 0.0
 		# Over the pace, so the settle sinks as many m/s at any pace.
 		if low > 0.0 and not approach: rest = lerpf(rest,float(weight.settle_pitch)/pace_scale,low)
-		pitch = lerpf(pitch,rest,_ease(EASE_LEVEL,delta))
+		if free_pitch:
+			# Ease only shallow attitudes toward the nearest upright
+			# horizon. A released stick never forces a roll or a pull.
+			var level := smoothstep(0.35,0.85,cos(pitch))
+			pitch += angle_difference(pitch,rest)*level*_ease(EASE_LEVEL,delta)
+		else: pitch = lerpf(pitch,rest,_ease(EASE_LEVEL,delta))
 	pitch += shove.x*delta
-	if deep > 0.0 and loop_mode == LOOP_NONE: pitch = lerpf(pitch,CUSHION_PITCH,_ease(0.5,delta)*deep)
+	if deep > 0.0 and not free_pitch and loop_mode == LOOP_NONE: pitch = lerpf(pitch,CUSHION_PITCH,_ease(0.5,delta)*deep)
 	# Thin air: the climb costs more speed and the engine pulls back weaker;
 	# the nose comes up only as far as the best climb there.
 	var tops := top_y()
@@ -664,17 +677,25 @@ func step(delta: float, input: Dictionary, ground: Callable, air := Callable()) 
 		nose_top = minf(nose_top,_thin_nose)
 	else: _thin_nose = PITCH_LIMIT.y
 	# Held back at the top fast enough, with the whole limit to fly in: over.
-	if loops_on and loop_mode == LOOP_NONE and steer > LOOP_STEER and pitch >= nose_top-0.02 \
+	if free_pitch:
+		if absf(pitch) <= 0.1: loop_entry_speed = speed
+		if absf(pitch) >= TAU:
+			var revolution := signf(pitch)*TAU
+			pitch -= revolution
+			_path_p -= revolution
+			loops_flown += 1
+	elif loops_on and loop_mode == LOOP_NONE and steer > LOOP_STEER and pitch >= nose_top-0.02 \
 			and nose_top >= PITCH_LIMIT.y-0.01 and speed >= LOOP_GATE*boost_speed() \
 			and not approach and deep <= 0.0 and position.y+LOOP_ROOM*speed <= minf(ceiling_y,tops):
 		loop_mode = LOOP_OVER
 		loop_heading = heading
 		loop_entry_speed = speed
-	if loop_mode == LOOP_NONE: pitch = clampf(pitch,PITCH_LIMIT.x,nose_top)
+	if not free_pitch and loop_mode == LOOP_NONE: pitch = clampf(pitch,PITCH_LIMIT.x,nose_top)
 	_loop_pitch = pitch
 	# Speed: the engine pulls it to the throttle's speed; the climb and the
 	# dive swing it either side.
 	var glide := bool(input.get("glide",false))
+	var jump_speed := speed
 	var target := cruise()+boost*(boost_speed()-cruise())-brake*(cruise()-brake_speed())
 	if power < 1.0: target = lerpf(CRUISE_SPEED*DEAD_GLIDE*speed_scale,target,power)
 	if approach: target = minf(target,LANDING_SPEED)
@@ -717,6 +738,10 @@ func step(delta: float, input: Dictionary, ground: Callable, air := Callable()) 
 		# is no pull back to cruise. Brake and flaps add drag.
 		var drag := 0.2+0.00034*speed*speed+brake*4.5+flap*1.3
 		speed -= (9.81*climb+drag+0.25*maxf(bleed,0.0)+DRIFT_BLEED*drift_strength*drift)*delta
+	if input.has("jump_y"):
+		# During a jump throttle sustains the run-up speed. Pulling
+		# back hands acceleration over to the flight model.
+		speed = jump_speed-(0.6*(1.0-boost)+brake*3.0)*delta
 	if surge > 0.0: _cap = maxf(_cap,boost_speed()*SURGE_OVER)
 	_cap = maxf(top_speed(),_cap-CAP_FALL*delta)
 	speed = clampf(speed-cushion_drag*delta,slow,_cap)
@@ -765,6 +790,10 @@ func step(delta: float, input: Dictionary, ground: Callable, air := Callable()) 
 		velocity += bump
 		bump *= exp(-delta/BUMP_FADE)
 		if bump.length() < 0.05: bump = Vector3.ZERO
+	# Keep steering through a wheel jump, with gravity handling height
+	# until the pilot catches it. Resolve collisions on the actual arc.
+	if input.has("jump_y"):
+		velocity.y = float(input.jump_y)
 	var was := position
 	var moved := velocity
 	position += velocity*delta
@@ -823,8 +852,15 @@ func scrape(normal: Vector3, keep: float, kick: float, out := SCRAPE_OUT) -> voi
 	if Vector2(path.x,path.z).length() > 0.01: _path_h = atan2(-path.x,-path.z)
 	else: _path_h = heading+slip
 	_path_p = asin(clampf(path.y,-1.0,1.0))
+	if free_pitch:
+		# Keep an inverted deflection on the same turn as the nose.
+		if cos(pitch) < 0.0:
+			_path_h += PI
+			_path_p = PI-_path_p
+		_path_p = pitch+angle_difference(pitch,_path_p)
 	if forward().dot(normal) < 0.0:
-		if normal.y > 0.5: pitch = maxf(pitch,_path_p)
+		if free_pitch and absf(normal.y) > 0.5: pitch = _path_p
+		elif normal.y > 0.5: pitch = maxf(pitch,_path_p)
 		elif normal.y < -0.5: pitch = minf(pitch,_path_p)
 		else: heading = _path_h-slip
 	bump = normal*kick

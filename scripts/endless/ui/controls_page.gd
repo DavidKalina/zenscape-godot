@@ -20,15 +20,15 @@ const LINES := [
 	{"label":"Bank","actions":["move_left","move_right"]},
 	{"label":"Pitch","actions":["move_forward","move_back"]},
 	{"label":"Steer","keys":"Mouse"},
-	{"label":"Boost","actions":["fly_boost"]},
-	{"label":"Brake","actions":["fly_brake"]},
+	{"label":"Boost","bush_label":"Throttle","actions":["fly_boost"]},
+	{"label":"Brake","bush_label":"Brake / drift","actions":["fly_brake"]},
 	{},
 	{"label":"Roll","actions":["fly_roll"]},
 	{"label":"Surge","actions":["fly_surge"],"note":"hold"},
 	{"label":"Surge roll","actions":["fly_roll","fly_surge"],"join":" or ","key_note":"at full charge"},
 	{"label":"Knife edge","keys":"Q E","actions":["fly_lean_left","fly_lean_right"],"note":"hold"},
 	{"label":"Flaps, land","keys":"F","actions":["fly_land"]},
-	{"label":"Glide / restart","actions":["fly_glide"],"bush":true},
+	{"label":"Toggle cruise","actions":["fly_glide"],"bush":true},
 	{},
 	{"label":"Start / leave run","actions":["fly_freestyle"]},
 	{"label":"Retry run","actions":["fly_retry"]},
@@ -84,7 +84,8 @@ static func table(bush := false) -> Array:
 			keys += " "+note
 			if not pad.is_empty(): pad += " "+note
 		if line.has("key_note"): keys += " "+str(line.key_note)
-		out.append([str(line.label),keys,pad])
+		var label := str(line.get("bush_label",line.label)) if bush else str(line.label)
+		out.append([label,keys,pad])
 	return out
 
 ## The first key (or with `pad` the first pad button or axis) each of
