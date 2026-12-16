@@ -18,7 +18,7 @@ func _init() -> void:
 	material = _ink
 
 func paint(sheet: Control, chart: Rect2, metres: float, field: Image, tex: Texture2D,
-		printed: Texture2D, fine: bool, k: float) -> void:
+		printed: Texture2D, fine: bool, k: float, bare_peaks: bool) -> void:
 	size = sheet.size
 	visible = tex != null
 	if not visible:
@@ -30,12 +30,13 @@ func paint(sheet: Control, chart: Rect2, metres: float, field: Image, tex: Textu
 		_ink.set_shader_parameter("height_water_forest",tex)
 		_ink.set_shader_parameter("metres",metres)
 		_ink.set_shader_parameter("engraved",fine)
+		_ink.set_shader_parameter("bare_peaks",bare_peaks)
 		if fine: _ink.set_shader_parameter("detail",printed)
 		_ocean = _offshore()
 		_ink.set_shader_parameter("ocean",_ocean)
 		_marks.clear()
-		_stipple(23,false)
-		_stipple(54,true)
+		_stipple(23,false,bare_peaks)
+		_stipple(54,true,bare_peaks)
 	_ink.set_shader_parameter("origin",-chart.position/chart.size)
 	_ink.set_shader_parameter("span",size/chart.size)
 	var magnification := chart.size.y/size.y
@@ -54,31 +55,33 @@ func paint(sheet: Control, chart: Rect2, metres: float, field: Image, tex: Textu
 
 ## Leave uncharted margins on paper unless the sides run out to sea.
 func _offshore() -> bool:
-	var n := _source.get_width()
+	var n := _source.get_height()
+	var right := _source.get_width()-1
 	var sea := 0.0
 	for y in n:
-		sea += _source.get_pixel(0,y).g+_source.get_pixel(n-1,y).g
+		sea += _source.get_pixel(0,y).g+_source.get_pixel(right,y).g
 	return sea/(2*n) > 0.92
 
 ## Stipple twice, with closer spacing for the finer pen. Each drawing is
 ## (u,v,atlas row,width). The finer pen has negative width. Jitter the
 ## positions once per survey, never when the pilot pans or changes scale.
-func _stipple(n: int, fine: bool) -> void:
+func _stipple(n: int, fine: bool, bare_peaks: bool) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = n*3721
-	var res := _source.get_width()
-	var r := maxi(1,roundi(res*0.38/n))
+	var res := _source.get_size()
+	var cols := maxi(1,roundi(n*float(res.x)/res.y))
+	var r := maxi(1,roundi(res.y*0.38/n))
 	for y in n:
 		# Room for the sea in the frame either side of the surveyed box.
-		for x in range(-n/2,n+n/2):
-			var point := (Vector2(x,y)+Vector2(0.2,0.2)+Vector2(rng.randf(),rng.randf())*0.6)/n
-			var pos := Vector2i(point*res).clampi(r,res-1-r)
+		for x in range(-cols/2,cols+cols/2):
+			var point := (Vector2(x,y)+Vector2(0.2,0.2)+Vector2(rng.randf(),rng.randf())*0.6)/Vector2(cols,n)
+			var pos := Vector2i(point*Vector2(res)).clamp(Vector2i.ONE*r,res-Vector2i.ONE*(1+r))
 			var s := _source.get_pixelv(pos)
 			var roll := rng.randf()
 			var variant := rng.randf()
 			var w := rng.randf_range(0.84,1.24)*(0.65 if fine else 1.0)
 			var row: int
-			var outside := x < 0 or x >= n
+			var outside := x < 0 or x >= cols
 			if outside or s.g > 0.85:
 				if roll > 0.033 or (outside and not _ocean): continue
 				if not outside:
@@ -99,7 +102,7 @@ func _stipple(n: int, fine: bool) -> void:
 					high = maxf(high,other.r)
 					if other.g > 0.5: cliff = true
 				if high > s.r + (0.0 if fine else 10.0): continue
-				row = 5 if s.r < 300.0 else (6 if variant < 0.55 else 7)
+				row = 5 if bare_peaks or s.r < 300.0 else (6 if variant < 0.55 else 7)
 				# Keep the pen clear of the shore on narrow headlands.
 				w *= 19.0 if cliff else 30.0
 			else:
