@@ -21,7 +21,7 @@ var main_arch := false
 
 func setup(host: Node3D) -> void:
 	game = host
-	build_actor(0.01)
+	build_actor(0.01,true)
 	cue.controls = false
 	cue.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(cue)
@@ -68,7 +68,8 @@ func step(dt: float, events: Dictionary) -> void:
 	var distance := offset.length()
 	var leaving := offset.dot(plane.velocity)>0.0
 	# A wide turn back toward the bridge can start another request.
-	if events.has("crash") or distance > 340.0 or (leaving and distance > 175.0 and (not answered or celebration>=PERIOD)):
+	var leaving_range := distance>340.0 or (leaving and distance>175.0)
+	if events.has("crash") or (leaving_range and not (answered and (celebration<finish or portrait.visible))):
 		if visible: reset()
 		hide()
 		return
@@ -89,7 +90,7 @@ func step(dt: float, events: Dictionary) -> void:
 	if answered:
 		var before := celebration
 		if running < 0.2 or celebration > 4.7:
-			celebration = minf(PERIOD,celebration+dt)
+			celebration = minf(finish,celebration+dt)
 		play_claps(before,celebration)
 		t = celebration
 	elif plane.rolling and wanted == "roll":
@@ -130,8 +131,9 @@ func _show_reaction(t: float, distance: float, dt: float) -> void:
 	if cue.visible:
 		var point := camera.unproject_position(top)+Vector2.DOWN*cue.size.y*0.033
 		cue.update_view(point,wanted,minf(age,2.0),false,distance>65.0)
-	var reacting := (age < 1.95 or running>0.0 or dodging or (answered and celebration<6.9))
+	var reacting := (age < 1.95 or running>0.0 or dodging or (answered and celebration<finish))
 	if not hud:
 		portrait.dismiss()
 	else:
 		portrait.follow(dt,position,facing,t if answered else 0.0,reacting,running)
+		if answered and celebration>4.95 and celebration<finish: game.sound.hear_applause()

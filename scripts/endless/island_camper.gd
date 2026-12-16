@@ -30,9 +30,10 @@ func setup(land, index: int, spot: Vector3, sound: AudioStreamWAV) -> void:
 	home = spot
 	visitor.shell_color = Color(JACKETS[index])
 	visitor.trim_color = visitor.shell_color.darkened(0.34)
-	build_actor(0.01-index*0.0004)
+	build_actor(0.01-index*0.0004,true)
 	if applause:
-		applause.volume_db -= 4.0
+		applause.volume_db -= 1.5+index*1.25
+		applause.pitch_scale = [1.0,0.92,1.08][index]
 		pop = AudioStreamPlayer.new()
 		pop.stream = sound
 		pop.bus = FlightSound.SFX
@@ -96,7 +97,6 @@ func _enter(next: int) -> void:
 	stars.visible = state == State.DIZZY
 	spray.visible = state == State.SWIM
 	if spray.visible: spray.global_position = position+Vector3.UP*0.09
-	if state != State.CHEER and applause: applause.stop()
 
 func reset() -> void:
 	position = home
@@ -108,6 +108,7 @@ func reset() -> void:
 	moving = 0.0
 	bounces = 0
 	_enter(State.STROLL)
+	if applause: applause.stop()
 	if pop: pop.stop()
 	_neutral()
 
@@ -128,7 +129,8 @@ func greet(plane: Vector3) -> void:
 func cheer() -> void:
 	if watching():
 		_enter(State.CHEER)
-		age = -number*0.095
+		# Together with the tempo below, offset palm contacts by at least 80 ms.
+		age = -[0.0,0.27,0.11][number]
 
 func _move(dt: float, goal: Vector3, speed: float) -> void:
 	var diff := goal-position
@@ -212,15 +214,24 @@ func step(dt: float, p: Vector3, velocity: Vector3, invite: bool) -> void:
 			if flinch<0.32:
 				facing = lerp_angle(facing,atan2(p.x-position.x,p.z-position.z),1.0-exp(-dt*5))
 			if state == State.CHEER:
-				t = minf(PERIOD,4.46+age)
-				play_claps(4.46+age-dt,t)
-				if t>=PERIOD: _enter(State.STROLL)
+				var tempo: float = [1.0,1.04,1.01][number]
+				t = minf(finish,4.46+age*tempo)
+				play_claps(4.46+(age-dt)*tempo,t)
+				if t>=finish: _enter(State.STROLL)
 			else:
 				var wave := age+number*0.21
 				t = wave if wave<2.5 else 0.7+fmod(wave-2.5,3*TAU/10.5)
 				if not invite: _enter(State.STROLL)
 	pose_actor(t,0,moving,stride)
 	visitor.rotation.y = facing
+	if state == State.CHEER:
+		# A little skip, a full leap, and a two-arm wave before the claps.
+		if number == 1: visitor.position.y *= 1.45
+		if number == 2:
+			visitor.position.y *= 0.35
+			var wave := smoothstep(4.82,5.0,t)*(1.0-smoothstep(5.35,5.6,t))
+			visitor.torso.rotation.z += 0.21*wave*sin(t*14.0)
+			visitor.free_arm.rotation.z += 0.43*wave*cos(t*14.0)
 	if state == State.STROLL:
 		visitor.head.rotation.y = sin(clock)*0.36
 		visitor.torso.rotation.x += 0.04*sin(clock*2.6)
