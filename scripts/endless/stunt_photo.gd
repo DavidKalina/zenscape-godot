@@ -119,6 +119,10 @@ func unwatch() -> void:
 ## The stunt just landed (near `at`): keep the best frame of the last WINDOW s.
 func snap(at: Vector3) -> void:
 	if not enabled or _source == null: return
+	# An earlier stunt's photo never stands in for this one.
+	_photo = null
+	_pending = -1
+	_pending_id += 1
 	var best := -1
 	var best_score := -INF
 	for i in SLOTS:

@@ -26,7 +26,11 @@ the player go looking for the second?
    photo. A small photo glyph over them says so. Land and stop near them and they
    hand it over: the photo shows on screen for a few seconds, then goes in
    the scrapbook.
-5. The scrapbook is a plain page opened from the pause menu: the photos, who
+5. The little round camera window from the bridge study shows at the upper
+   right for each person: them waving as the plane comes in, the plane going
+   by from beside them, their arm up as each gate is done, their cheer, and the
+   wave at the hand-over. The user calls it most of the charm.
+6. The scrapbook is a plain page opened from the pause menu: the photos, who
    took each, and what the stunt was. It survives a restart.
 
 Every person stands within about 100 m of ground the plane can land on and
