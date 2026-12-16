@@ -9,6 +9,7 @@ const LABELS := ["Close","Wide","Deck","Crowd","Story"]
 const PASS_DELAY := 0.68
 var angle := Angle.STORY
 var story := false
+var arch_view := false
 var side := 1.0
 var way_out := -1.0
 var approach_time := 0.0
@@ -33,9 +34,18 @@ func clear() -> void:
 	skip = 0.0
 	cut = 0.0
 
+# Select by the current flight, independently of the trick the hiker asked
+# for. Keep a shot in progress when the pilot climbs out of an arch.
+func use_arch(below_deck: bool) -> bool:
+	if below_deck!=arch_view and (event<0.0 or clock-event>END):
+		clear()
+		arch_view = below_deck
+	return arch_view
+
 func request(speed_z: float) -> void:
 	# A late toggle or binocular release can leave too little footage.
-	if not enabled or delayed(DELAY if angle==Angle.DECK else WIDE_DELAY)==null: return
+	if not enabled or clock-event<=END: return
+	if delayed(DELAY if angle==Angle.DECK else WIDE_DELAY)==null: return
 	event = clock
 	if angle!=Angle.DECK: return
 	# The arch scores at the midpoint. Skip the time hidden by the deck.
@@ -122,6 +132,10 @@ func pass_by(dt: float, p: Vector3, v: Vector3, home: Vector3, hit: bool, actor:
 	if angle==Angle.STORY:
 		var lead := -offset.dot(v)/maxf(v.length_squared(),1.0)
 		var miss := p+v*lead-home
+		# A tight turn can bring the plane back before the wave fades.
+		# Release the tail once the hat is back on and a new pass is inbound.
+		if story and event>=0.0 and clock-event>2.35 and inbound and miss.length_squared()<18.0*18.0:
+			clear()
 		if not story and lead>0.0 and lead<2.15 and absf(v.z)>16.0 and absf(miss.x)<6.0 and miss.y>1.0 and miss.y<6.0 and (miss.y>3.1 or absf(miss.x)>1.80):
 			clear()
 			story = true
@@ -177,7 +191,10 @@ func _story(lead: float, actor: Vector3) -> Texture2D:
 		record()
 	var delay := 0.36+clampf(t*0.5,0.0,0.46)
 	fading = t-delay>=2.11
-	if t-delay>2.45: return null
+	if t-delay>2.45:
+		# Discard the finished shot even if the pilot never leaves the area.
+		clear()
+		return null
 	return delayed(delay)
 
 func _hat_room(t: float) -> float:

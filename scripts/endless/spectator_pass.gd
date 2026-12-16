@@ -126,9 +126,7 @@ func step(dt: float, events: Dictionary) -> void:
 		if (wanted == "arch" and main_arch) or (wanted == "roll" and roll):
 			answered = true
 			celebration = 4.46
-			if wanted == "arch": flyby.request(plane.velocity.z)
 			play_flourish()
-	main_arch = false
 	if spring<=0.0 and hat.time<0.0: _evade(dt,p,plane.velocity)
 	var t := minf(age,2.5)
 	if answered:
@@ -151,6 +149,7 @@ func step(dt: float, events: Dictionary) -> void:
 	if hat.time>=0.0:
 		hat.pose(self,dt)
 	_show_reaction(t,distance,dt)
+	main_arch = false
 
 func _contact(dt: float, now: Transform3D, velocity: Vector3) -> void:
 	var start := now if fresh else previous
@@ -246,7 +245,8 @@ func _show_reaction(t: float, distance: float, dt: float) -> void:
 		return
 	var reacting := (hat.time>=0.0 or spring>0.0 or age<1.95 or running>0.0 or dodging or (answered and celebration<finish))
 	var film: Texture2D
-	if wanted == "arch":
+	if flyby.use_arch(previous.origin.y<HOME.y-10.0):
+		if main_arch: flyby.request(game.plane.velocity.z)
 		film = flyby.step(dt,previous.origin,game.plane.velocity,game.crossing.decks,game.field.height)
 	elif game.hand_landing.flying():
 		film = flyby.pass_by(dt,previous.origin,game.plane.velocity,HOME,spring==1.0,position)
