@@ -19,6 +19,17 @@ const MARKS := [
 ]
 const PARK_MARKS := {"balloon":0,"arch":2,"roll":5}
 
+## Some lines record the surface below a roll, or a shared icon for two
+## moves. Resolve the drawing for display without changing the pilot record.
+static func move_id(kind: String, recorded: String) -> String:
+	match kind:
+		"barrel roll": return "roll"
+		"loop","immelmann": return kind
+	return recorded
+
+static func has_mark(id: String) -> bool:
+	return PARK_MARKS.has(id) or id in MARKS
+
 ## Reuse the spectators' drawings for the same stunts.
 static func mark(ci: CanvasItem, id: String, c: Vector2, d: float, mod := Color.WHITE) -> bool:
 	var park := PARK_MARKS.has(id)
