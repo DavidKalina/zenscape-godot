@@ -57,7 +57,7 @@ static func build(parent: Node3D, field: RefCounted) -> void:
 		spruce[1] = Hero.spruce_mid_mesh(0,spruce[1].surface_get_material(0))
 	var green: Color = sky.get("_canopy_tint")
 	_groves(root,field,rng,spruce,close,green)
-	_woods(root,field,spruce,green)
+	preload("res://scripts/endless/world/stunt_park/river_woods.gd").build(root,field,spruce,green,WOODS,84601,true)
 	_stones(root,field,rng)
 	_mist(root,field,rng)
 
@@ -157,48 +157,6 @@ const WOODS := [
 	[6700,6360,7050,6423,52,327,24],
 	[6250,7230,6760,7040,79,502,26],
 ]
-
-static func _woods(root: Node3D,field: RefCounted,spruce: Array,green: Color) -> void:
-	var crown: Mesh = spruce[1]
-	if Hero.enabled() and Hero.spruce_has_far():
-		crown = Hero.spruce_low_mesh(0,crown.surface_get_material(0))
-	var top := crown.get_aabb().end.y
-	var rng := RandomNumberGenerator.new()
-	var clearings := FastNoiseLite.new()
-	clearings.seed = 46529
-	clearings.frequency = 0.016
-	clearings.fractal_octaves = 2
-	for index in WOODS.size():
-		rng.seed = 84601+index
-		var q: Array = WOODS[index]
-		var a := Vector2(q[0],q[1])
-		var b := Vector2(q[2],q[3])
-		var side := (b-a).normalized().orthogonal()
-		var phase := rng.randf()*TAU
-		var trees: Array[Transform3D] = []
-		var bark: Array[Color] = []
-		var needles: Array[Color] = []
-		for i in int(q[5]):
-			var t := rng.randf()
-			var spread := rng.randf_range(-1,1)
-			var edge := sin(PI*t)
-			var across := spread*(0.32+0.68*edge)+0.34*sin(8.0*t+phase)
-			var p := a.lerp(b,t)+side*across*float(q[4])
-			if absf(p.x-5920)<198 and absf(p.y-6630+0.68*(p.x-5900))<44: continue
-			var pocket := clearings.get_noise_2d(p.x,p.y)
-			if pocket < -0.48+0.32*absf(spread): continue
-			var y: float = field.sample(p.x,p.y).x
-			if y < -38.5 or field.last_river < 13.0: continue
-			var h: float = q[6]*(0.58+0.42*edge)*(0.93+0.24*pocket)*rng.randf_range(0.56,1.20)
-			var k := h/top
-			var w := k*rng.randf_range(1.28,1.95)
-			var turn := Basis(Vector3.UP,rng.randf()*TAU)
-			var place := Vector3(p.x,y-minf(0.78,h*0.075),p.y)
-			trees.append(Transform3D(turn.scaled_local(Vector3(w,k,w)),place))
-			bark.append(Color("674936").srgb_to_linear())
-			needles.append(green*rng.randf_range(0.55,1.14))
-		Bank._batch(root,"Timber%d"%index,spruce[0],trees,bark,2070)
-		Bank._batch(root,"Needles%d"%index,crown,trees,needles,2070)
 
 static func _stones(root: Node3D,field: RefCounted,rng: RandomNumberGenerator) -> void:
 	var stone: Mesh = Detail.new().meshes[Detail.STONE]

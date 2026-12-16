@@ -9,6 +9,7 @@ uniform vec4 rocks[12];
 uniform vec2 downstream = vec2(0.0,-1.0);
 uniform float wave_scale = 1.0;
 uniform bool shoal = false;
+uniform bool valley = false;
 varying vec3 world;
 varying vec4 hydraulic;
 varying vec2 drift;
@@ -37,7 +38,7 @@ void vertex() {
 		vec3 d = vec3(UV-rocks[i].xy,rocks[i].z);
 		float r = d.z;
 		float aft = max(0.0,d.y);
-		if (shoal) {
+		if (shoal || valley) {
 			// Each boulder stirs its own tongue in the wide plunge pool.
 			vec2 scaled = vec2(d.x, (d.y-2.0)*0.64) / (r+5.8);
 			shoal_flow = max(shoal_flow, 1.0-smoothstep(0.32,1.5,dot(scaled,scaled)));
@@ -82,6 +83,16 @@ void vertex() {
 		+0.36*cos(2.7*t-s*1.6+q)*vec2(1.0,-1.6);
 	float boil = textureLod(grain,vec2(q,s-4.8*t)/13.0,1.9).r;
 	float active_flow = (0.31+0.66*chute)*(0.76+0.29*smoothstep(-1.3,0.6,ledge))+0.52*min(wake,1.0);
+	// Across a wide section the fast stream splits into tongues. Pin them
+	// to the bed, with open lanes between the wakes of the large rocks.
+	if (valley) {
+		vec2 bar = vec2(q + 3.1*sin(s*0.19 + q*0.07),s + 0.38*q);
+		float split = textureLod(grain,bar/vec2(34.0,48.0),2.0).r;
+		float tongues = smoothstep(0.37,0.67,split);
+		float current = max(shoal_flow,tongues);
+		edge *= 0.12 + 0.88*current;
+		active_flow *= 0.31 + 0.70*current;
+	}
 	// The bed holds the standing wave in place. Individual sections build
 	// slowly, pitch forward, then shed a shorter roller into the trough.
 	// Keep frequency independent of position to prevent shearing over time.
@@ -177,6 +188,11 @@ void fragment() {
 	if (shoal) {
 		water *= vec3(0.94,1.06,1.30);
 		white *= vec3(0.85,0.99,1.10);
+	}
+	if (valley) {
+		water = water*vec3(0.89,1.36,1.75) + light*vec3(0.042,0.138,0.184);
+		white *= vec3(0.87,1.0,1.14);
+		foam = max(foam*0.96, smoothstep(0.51,0.77,trail + 0.36*wake)*0.49);
 	}
 	ALBEDO = mix(water,white,foam)*shade;
 	ALPHA = hydraulic.x * (0.78+0.22*smoothstep(0.45,0.84,foam)) * (1.0-smoothstep(300.0,750.0,range_to_eye));

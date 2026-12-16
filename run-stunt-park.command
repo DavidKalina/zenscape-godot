@@ -8,6 +8,7 @@ case "${1:-}" in
     braids|braids-land|braids-bar) light=(--hour=8.05 --sun-bearing=155 --cloud-cover=0.48 --cloud-clock=49 --key=1.10 --fill=1.03) ;;
     hidden|hidden-lawn|hidden-land) light=(--hour=8.32 --sun-bearing=246 --cloud-cover=0.43 --cloud-clock=49 --key=1.10 --fill=1.02) ;;
     falls|falls-low) light=(--hour=8.88 --sun-bearing=139 --cloud-cover=0.32 --cloud-clock=255 --key=1.03 --fill=1.10) ;;
+    valley) light=(--hour=8.62 --sun-bearing=224 --cloud-clock=49 --cloud-cover=0.38 --key=1.08 --fill=0.98) ;;
     narrows) light=(--hour=10.4 --sun-bearing=261 --cloud-cover=0.56 --cloud-clock=49 --key=0.92 --fill=1.07) ;;
     garden|garden-lawn) light=(--hour=8.15 --sun-bearing=119 --cloud-cover=0.58 --cloud-clock=49 --key=1.19 --fill=0.91) ;;
 esac
@@ -17,6 +18,7 @@ case "${1:-}" in
     braids-land) shift; set -- --at=5800,6698 --alt=7 --heading=55.78 "$@" ;;
     braids-bar) shift; set -- --start-parked --at=5825,6681 --heading=55.78 "$@" ;;
     pass) shift; set -- --at=4800,7090 --alt=49 --heading=71 "$@" ;;
+    valley) shift; set -- --at=7890,6010 --heading=16 --alt=35 "$@" ;;
     narrows) shift; set -- --at=7220,4723 --alt=15 --heading=75 "$@" ;;
     falls-low) shift; set -- --at=8459.914,3466.129 --alt=16 --heading=342.21 "$@" ;;
     falls) shift; set -- --at=8620,3540 --alt=115 --heading=328 "$@" ;;

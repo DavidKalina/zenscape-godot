@@ -1349,6 +1349,14 @@ void fragment() {
 		float margin = 28.0 + 12.0 * ep_noise(p.xz / vec2(42.0, 31.0));
 		shingle_spine = 1.0 - smoothstep(margin - 7.0, margin + 4.0, across);
 	}
+	// Valley cobbles share the baked shingle, retaining the original
+	// grass boundary along the channel and fading before both landmarks.
+	float valley_run = 0.0;
+	if (upland_from_x > 0.0) {
+		valley_run = smoothstep(6980.0,7370.0,p.x)*(1.0-smoothstep(8080.0,8350.0,p.x));
+		valley_run *= smoothstep(5140.0,5480.0,p.z)*(1.0-smoothstep(6450.0,6620.0,p.z));
+		shingle_reach = max(shingle_reach,valley_run);
+	}
 	float banked = r_here * (1.0 - smoothstep(bank_w * 0.55, bank_w + r_aa, r_out + (zs_noise(p.xz / 6.1 + 3.0) - 0.5) * 2.0 * min(bank_w, 2.5) * (1.0 - smoothstep(1.0, 4.0, fp))));
 	banked = max(banked, shingle_spine);
 
@@ -2942,6 +2950,11 @@ void fragment() {
 		fres = clamp(fres * (1.0 + sl * river_slick.z), 0.0, 1.0);
 		fres *= 1.0 - river_paws.z * paw;
 		fres *= 1.0 - stream * (0.55 + 0.21 * broken);
+		// Sunlight in suspended glacial flour, strongest in the deep runs.
+		if (valley_run > 0.0) {
+			float silt = valley_run * smoothstep(0.0,9.0,d_in) * (1.0-skin);
+			water += (ambient + 0.58*key)*vec3(0.054,0.158,0.193)*silt;
+		}
 		vec3 disp = mix(zs_scene_to_display(water), sky, fres * (1.0 - skin) * (1.0 - pad));
 		if (hidden > 0.0) {
 			vec2 local = p.xz-vec2(9918.0,4352.0);
@@ -3013,6 +3026,16 @@ void fragment() {
 		air.rgb = mix(air.rgb,scene_linear_for_display(vec3(0.65,0.66,0.83)),mist);
 		land_haze.rgb = mix(land_haze.rgb,air.rgb,light * smoothstep(0.0,540.0,reach));
 		land_haze.a = mix(land_haze.a,max(land_haze.a,air.a*(1.0-0.33*snowy)),light);
+	}
+	// From the floodplain, separate the far ridges from the limestone
+	// at the bend. Leave nearby rock and the view above the valley clear.
+	if (upland_from_x > 0.0) {
+		vec3 cam = CAMERA_POSITION_WORLD;
+		float bowl = 1.0-smoothstep(0.51,1.0,length((cam.xz-vec2(7730.0,5940.0))/vec2(960.0,870.0)));
+		bowl *= (1.0-smoothstep(135.0,405.0,cam.y))*smoothstep(-0.06,0.32,zs_sun_direction.y);
+		float air = bowl*smoothstep(300.0,1290.0,length(VERTEX));
+		land_haze.rgb = mix(land_haze.rgb,scene_linear_for_display(vec3(0.32,0.53,0.69)),0.76*air);
+		land_haze.a += (1.0-land_haze.a)*0.40*air;
 	}
 	FOG = land_haze;
 	// (Debug: the river's per-vertex inputs in bands; 1 distance, 2 width,

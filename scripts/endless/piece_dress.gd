@@ -43,10 +43,14 @@ func setup(game: Node) -> void:
 	if field.world.id == "stunt_park":
 		preload("res://scripts/endless/world/stunt_park/far_side.gd").build(self,field,game.look.clouds if game.look != null else null)
 		preload("res://scripts/endless/world/stunt_park/braids.gd").build(self,field)
+		if field.seed == 1:
+			preload("res://scripts/endless/world/stunt_park/valley.gd").build(self,field)
 		preload("res://scripts/endless/world/stunt_park/narrows_bank.gd").build(self,field)
 		preload("res://scripts/endless/world/stunt_park/narrows_light.gd").build(self,field)
 		if game.look != null and game.look.ground != null:
 			preload("res://scripts/endless/world/stunt_park/narrows_rapid.gd").build(self,field,game.look.ground.get_shader_parameter("river_live_height"))
+			if field.seed == 1:
+				preload("res://scripts/endless/world/stunt_park/valley_rapids.gd").build(self,field,game.look.ground.get_shader_parameter("river_live_height"))
 	if field.world.land.get("hidden_lake",0.0) > 0.0:
 		preload("res://scripts/endless/world/stunt_park/hidden_isle.gd").build(self,field,game.look.ground if game.look != null else null)
 		preload("res://scripts/endless/world/stunt_park/hidden_lake.gd").dress(self,field)
