@@ -8,7 +8,7 @@ extends Control
 ## On it: the built places by name (PLACES, read off their own scripts), the
 ## Peak, the finds already found as small marks, the start, and the plane with
 ## its heading, pinned to the frame's edge and pointing the way when it is
-## outside the view. On the Western Isles, F or RB cycles spectator requests.
+## outside the view. With --park-guide, F or RB cycles spectator requests.
 ##
 ## An overlay, as the logbook (logbook_book.gd): open, it is `game.overlay`
 ## (the main scene's keys go quiet) and the tree is held; this runs through
@@ -202,7 +202,7 @@ func _build() -> void:
 	var world: RefCounted = game.get("world")
 	var world_id := str(world.at(Land.START.x,Land.START.y).id) if world != null else ""
 	_park = land_seed == 1 and world_id == "stunt_park"
-	_guide = _park and game.get("park_people") != null
+	_guide = _park and game.get("park_people") != null and "--park-guide" in LaunchArgs.user_args()
 	_request = -1
 	if _guide: _prints = Invitations.collected()
 	_land = _park or (land_seed == Land.SEED and world_id == Land.WORLD)

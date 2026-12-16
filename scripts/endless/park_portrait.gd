@@ -1,46 +1,80 @@
 extends Node
-## The little round camera window for the park's people (park_people.gd), the
-## bridge study's: them waving as the plane comes in, the plane going by from
-## beside them a moment late, then their arm up, cheer or goodbye, live.
-## One person at a time; a shot in progress finishes before the next.
+## A single encounter on entry, with a short return for a local reaction.
+## Crossing back out of the neighbourhood arms the next visit.
 const SignalView = preload("res://scripts/endless/spectator_view.gd")
 const Flyby = preload("res://scripts/endless/park_flyby.gd")
 const Person = preload("res://scripts/endless/park_person.gd")
-
-## Stay in view through a turn at the edge of the circle.
-const ENTER := 300.0
-const EXIT := 355.0
-const MIN_PORTRAIT := 2.0
-const APPROACH := 185.0
+const Cue = preload("res://scripts/endless/park_people_cue.gd")
+const Hud = preload("res://scripts/endless/ui/flight_hud.gd")
+const EXIT := 185.0
+const REARM := 205.0
+const PICKUP: Array[String] = ["land","camera"]
 
 var view := SignalView.new()
 var flyby := Flyby.new()
+var cue := Cue.new()
 var subject: Person
+var _visited := {}
 var _age := 0.0
-var _near := false
-var _was_busy := false
-var _portrait_time := 0.0
+var _hold := 0.0
+var _reacting := false
+var _pickup := false
 
 func _ready() -> void:
 	add_child(flyby)
 	add_child(view)
 	view.setup()
-	# The land behind them, not just the deck round them.
+	view.add_child(cue)
 	view.lens.far = 900.0
-	# Over the tall grass, and past the blades right at the lens.
 	view.eye_height = 2.75
 	view.lens.near = 3.6
 
 func clear() -> void:
 	flyby.clear()
 	view.dismiss()
+	cue.hide()
 	subject = null
-	_near = false
-	_was_busy = false
-	_portrait_time = 0.0
+
+func reset_flight() -> void:
+	clear()
+	_visited.clear()
+
+func _meet(game: Node3D, people: Array[Person], p: Vector3) -> void:
+	var flying: bool = game.hand_landing.flying()
+	var best := Person.GREET_RANGE
+	for who in people:
+		var d := p.distance_to(who.home)
+		if d > REARM:
+			_visited.erase(who)
+			continue
+		if not who.visible or d > best: continue
+		# A cheer can bring the face back after the first glimpse. A
+		# looping wave or a turn right on the boundary cannot.
+		if _visited.has(who) and (_visited[who] or who.cheer < 0.0): continue
+		if not flying and not who.photo: continue
+		if not who.photo and who.cheer < 0.0:
+			if who.ask.is_empty() or who.done > 0: continue
+		if not _in_sight(game,who.home+Vector3.UP*1.65,p): continue
+		best = d
+		subject = who
+	if subject == null: return
+	_visited[subject] = false
+	flyby.avoid = subject.avoid
+	_age = 0.0
+	_hold = Cue.DURATION+0.24
+	_reacting = false
+	_pickup = subject.photo and subject.cheer < 0.0
+	cue.speak(PICKUP if _pickup else subject.ask)
+
+# A nearby person behind an island is still hidden. Check the terrain on
+# entry only, leaving the photographer's own stricter sight test intact.
+func _in_sight(game: Node3D, eye: Vector3, p: Vector3) -> bool:
+	for i in range(1,9):
+		var q := eye.lerp(p,float(i)/9.0)
+		if game.field.height(q.x,q.z) > q.y+0.4: return false
+	return true
 
 func step(dt: float, game: Node3D, people: Array[Person]) -> void:
-	# On the HUD's layer, over the landing card and under the menus.
 	if view.get_parent() == self and game.get("pause_menu") != null:
 		var menu: Control = game.pause_menu
 		view.reparent(menu.get_parent(),false)
@@ -50,46 +84,44 @@ func step(dt: float, game: Node3D, people: Array[Person]) -> void:
 		clear()
 		return
 	var p: Vector3 = game.plane.position
-	var v: Vector3 = game.plane.velocity
-	var flying: bool = game.hand_landing.flying()
 	if subject == null:
-		var best := INF
-		for person in people:
-			var d := p.distance_to(person.home)
-			if person.visible and d < best and ((flying and d <= ENTER) or (person.busy() and d < 900.0)):
-				subject = person
-				best = d
+		_meet(game,people,p)
 		if subject == null: return
-		flyby.avoid = subject.avoid
-		_age = 0.0
 	var who := subject
 	var offset := p-who.home
 	var distance := offset.length()
-	var nearby := (flying or (_near and v.length()>10.0)) and distance <= (EXIT if _near else ENTER)
-	if nearby and not _near and who.ask.is_empty(): who.wave_back()
-	_near = nearby
+	if distance > EXIT or not who.visible:
+		clear()
+		return
 	_age += dt
-	if who.busy() and not _was_busy: _age = 0.0
-	_was_busy = who.busy()
-	var incoming := flying and _near and offset.dot(v)<0.0 and v.length()>10.0
-	var approach: bool = incoming and (distance<APPROACH or game.plane.rolling)
-	# Skip a token greeting if the view opens already on final approach.
-	if view.visible and not view.wide and _portrait_time < MIN_PORTRAIT:
-		approach = false
-	var film := flyby.step(dt,p,v,who,game.field.height,approach)
-	# If we started close, let the first delayed frame open the window.
-	if film == null and flyby.placed and not view.visible: return
-	if film != null:
-		_portrait_time = 0.0
-	elif not flyby.placed:
-		_portrait_time += dt
-	# Keep a wide exit wide through the fade. Never insert a short
-	# portrait between the end of the take and leaving the area.
-	var active := _near or who.busy() or flyby.placed
-	if film == null and not active and view.wide and view.visible:
-		film = view.circle.texture
-	elif film == null and _portrait_time < MIN_PORTRAIT:
-		active = true
-	var t := maxf(0.0,who.cheer)
-	view.follow(dt,who.position,who.facing,t,active,0.0,film!=null,who.visitor.head,_age,false,film)
-	if not view.visible: clear()
+	if who.cheer >= 0.0 and not _reacting:
+		_visited[who] = true
+		_reacting = true
+		_hold = _age+2.45
+		flyby.clear()
+		cue.hide()
+	# Ground photographers keep the print. Mime the pickup once, then
+	# let the pilot circle around without an arrow pinned to the screen.
+	if who.photo and not _pickup and (not _reacting or who.cheer >= 5.65):
+		_pickup = true
+		cue.speak(PICKUP)
+		_hold = _age+Cue.DURATION
+	if _pickup and not who.photo:
+		cue.hide()
+		_hold = minf(_hold,_age+0.55)
+	var film: Texture2D
+	if not _reacting and not _pickup:
+		var v: Vector3 = game.plane.velocity
+		var approach := _age >= Cue.DURATION and _age < _hold and distance < 70.0 and offset.dot(v) < 0.0
+		if approach and not flyby.placed: _hold = _age+1.85
+		film = flyby.step(dt,p,v,who,game.field.height,approach)
+	var active := _age < _hold and distance < EXIT-22.0
+	view.follow(dt,who.position,who.facing,maxf(0.0,who.cheer),active,0.0,film!=null,who.visitor.head,_age,false,film)
+	if not view.visible:
+		clear()
+		return
+	var speaking := who.photo if _pickup else not _reacting
+	if speaking and Hud.hints_on():
+		cue.step(dt,view.circle)
+	else:
+		cue.hide()

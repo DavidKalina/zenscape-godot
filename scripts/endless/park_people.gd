@@ -12,7 +12,6 @@ const Card = preload("res://scripts/endless/ui/isle_request_card.gd")
 const Person = preload("res://scripts/endless/park_person.gd")
 const Beacon = preload("res://scripts/endless/park_signal.gd")
 const Camp = preload("res://scripts/endless/lake_camp.gd")
-const Cue = preload("res://scripts/endless/park_people_cue.gd")
 const StuntPhoto = preload("res://scripts/endless/stunt_photo.gd")
 const Paint = preload("res://scripts/endless/park_paint.gd")
 const Handover = preload("res://scripts/endless/photo_handover.gd")
@@ -42,10 +41,6 @@ const GATES := [
 ]
 ## Posed (and drawn) within this; past it a person costs a distance check.
 const POSE_RANGE := 700.0
-## The request's glyphs show within this.
-const SHOW_RANGE := 950.0
-## Waving at a plane coming in from here.
-const GREET_RANGE := 600.0
 ## A request is answered by a move within this of the person.
 const ASK_RANGE := 600.0
 ## The crowd reacts to moves within this of them.
@@ -82,14 +77,14 @@ const LEAVE := 2.5
 var game: Node3D
 var camper: Person
 var watcher: Person
+var gate_spotter: Person
 var crowd: Person
 var people: Array[Person] = []
 var photographers: Array[Person] = []
 var air := Runs.new()
-var card := Card.new()
+var card: Card
 var _take_route := -1
 var camp := Camp.new()
-var cue := Cue.new()
 var window := preload("res://scripts/endless/park_portrait.gd").new()
 var photographer: Object = null
 var on_handover: Callable
@@ -127,7 +122,10 @@ func setup(host: Node3D) -> void:
 	camper = _person("the camper",CAMP+Vector2(4,7),["roll"])
 	camper.avoid = Vector3(CAMP.x,camper.home.y+1.5,CAMP.y)
 	watcher = _person("the watcher",WATCHER,["arch","arch","arch","roll"])
-	crowd = _person("the onlooker",CROWD,[])
+	# The photographer stands beyond the third gate. Their friend on
+	# the approach can show the sequence before the first opening.
+	gate_spotter = _person("the gate spotter",Vector2(2485,2656),watcher.ask)
+	crowd = _person("the onlooker",CROWD,["fort"])
 	for g: Array in GATES:
 		var at := Vector3(float(g[1]),0.0,float(g[2]))
 		at.y = float(field.height(at.x,at.z))
@@ -138,17 +136,17 @@ func setup(host: Node3D) -> void:
 		_gate_top.append(float(g[5]))
 		_fold_middle += xf.origin/GATES.size()
 	_signals()
-	add_child(cue)
 	add_child(window)
-	photographers.assign([crowd,watcher,camper])
+	photographers.assign([crowd,watcher,camper,gate_spotter])
 	if game.sky_line != null:
 		photographers.append(game.sky_line.rider)
 		photographers.append(game.sky_line.spotter)
 	photographers.append(game.isle_bridges.spans.split.keeper)
-	if game.pause_menu != null:
-		game.pause_menu.get_parent().add_child(card)
-	else:
-		add_child(card)
+	# Keep the numbered route guide available for authoring flights.
+	if "--park-guide" in preload("res://scripts/launch_args.gd").user_args():
+		card = Card.new()
+		var layer: Node = game.pause_menu.get_parent() if game.pause_menu != null else self
+		layer.add_child(card)
 	var lens := StuntPhoto.new()
 	lens.setup(host)
 	add_child(lens)
@@ -170,17 +168,15 @@ func _signals() -> void:
 	# The camper's fire: grey wood smoke.
 	var fire := Vector3(CAMP.x+8.0,0.0,CAMP.y+1.0)
 	fire.y = float(game.field.height(fire.x,fire.z))
-	var smoke := Beacon.smoke(Color(0.85,0.84,0.81),Color(0.4,0.42,0.47),200.0,13.0,drift*4.0,sun,0.92,72,Color(0,0,0,0),1.6)
+	var smoke := Beacon.smoke(Color(0.85,0.84,0.81),Color(0.4,0.42,0.47),105.0,8.0,drift*3.0,sun,0.76,72,Color(0,0,0,0),1.6)
 	smoke.position = fire+Vector3.UP*1.5
 	add_child(smoke)
 	# The onlooker's flare: a tall column of rust-red smoke.
-	var flare := Beacon.smoke(Color(0.98,0.56,0.33),Color(0.56,0.30,0.27),300.0,12.0,drift*1.3,sun,0.9,56)
-	flare.position = crowd.home+Vector3(3.0,0.3,-2.0)
+	var flare := Beacon.smoke(Color(0.98,0.56,0.33),Color(0.56,0.30,0.27),150.0,9.0,drift*1.3,sun,0.72,56)
+	var edge := crowd.home+Vector3(3.0,0.0,-27.0)
+	edge.y = game.field.height(edge.x,edge.z)
+	flare.position = edge+Vector3.UP*0.3
 	add_child(flare)
-	# The watcher's balloon on its rope, and the mirror in their hand.
-	var glint := Beacon.tethered(game.field,watcher.home,drift)
-	glint.position = watcher.home+Vector3(0.0,2.1,0.0)
-	add_child(glint)
 
 ## The photo taken for `who`'s stunt, or null.
 func image_of(who: String) -> Image:
@@ -188,9 +184,8 @@ func image_of(who: String) -> Image:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PAUSED and is_node_ready():
-		cue.show_marks([])
 		window.clear()
-		card.hide()
+		if card != null: card.hide()
 
 # Warm the patch before the window opens, and retain it through the
 # delayed reaction even if the plane has flown on.
@@ -221,7 +216,7 @@ func reset_flight() -> void:
 		_take_for = null
 		_take_in = -1.0
 	_watch(null)
-	window.clear()
+	window.reset_flight()
 
 func step(dt: float, events: Dictionary) -> void:
 	var plane = game.plane
@@ -258,21 +253,15 @@ func step(dt: float, events: Dictionary) -> void:
 	var eye: Vector3 = game.camera.global_position
 	var nearest: Person = null
 	var nearest_d := INF
-	var marks: Array[Dictionary] = []
 	var menu: bool = game.get("overlay") != null or game.get("stage") != null or game.binoculars_active()
 	for who in people:
 		var d := p.distance_to(who.home)
-		if d < nearest_d:
+		if who != gate_spotter and d < nearest_d:
 			nearest_d = d
 			nearest = who
-		if d > SHOW_RANGE and not (who == watcher and watcher.done > 0):
-			if who.visible:
-				who.calm()
-				who.hide()
-			continue
 		if d <= POSE_RANGE or who.busy():
 			who.show()
-			who.greeting = flying and d < GREET_RANGE and not who.photo and not who.ask.is_empty() and who.done < who.ask.size()
+			who.greeting = flying and d < Person.GREET_RANGE and not who.photo and not who.ask.is_empty() and who.done < who.ask.size()
 			# Never sweep a restart or a warp through someone.
 			if events.has("crash") or who.previous.origin.distance_to(game.plane_figure.global_position) > JUMP:
 				who.reset_contact()
@@ -283,17 +272,15 @@ func step(dt: float, events: Dictionary) -> void:
 		elif who.visible:
 			who.calm()
 			who.hide()
-		if not menu: _mark(who,d,marks)
 		if who.photo and not flying and game.hand_landing.on_ground() and float(plane.speed) < STOPPED \
 				and Vector2(p.x-who.home.x,p.z-who.home.z).length() < REACH and who.cheer < 0.0:
 			_hand_over(who)
-	cue.show_marks(marks)
 	if air.route >= 0 and (air.route != Runs.BALLOON or air.done == 2):
 		_watch(Runs.actor(game,air.route),air.eye(game))
 	else:
 		_watch(nearest if nearest_d < WATCH_RANGE else null)
 	if _print != null: _print.visible = not menu and _print.showing()
-	card.step(dt,self,menu)
+	if card != null: card.step(dt,self,menu)
 	window.step(dt,game,photographers)
 	prepare_grass()
 
@@ -383,6 +370,7 @@ func _sight(dt: float, p: Vector3) -> void:
 	if _sight_clock < _sight_next: return
 	_sight_next = _sight_clock+1.0/SIGHT_RATE
 	for who in people:
+		if who == gate_spotter: continue
 		var eye := who.home+Vector3.UP*1.65
 		if eye.distance_to(p) > ASK_RANGE: continue
 		if _clear(eye,p): _seen_at[who.label] = _sight_clock
@@ -497,35 +485,3 @@ func give_photo(label: String, stunt: String, image: Image) -> bool:
 func _handed(label: String, stunt: String) -> void:
 	handed.emit(label,stunt)
 	if on_handover.is_valid(): on_handover.call(label,stunt)
-
-func _mark(who: Person, d: float, marks: Array[Dictionary]) -> void:
-	var asking := not who.ask.is_empty() and (not who.photo or who.cheer >= 0.0)
-	if not asking and not who.photo and who.cheer < 0.0: return
-	var camera: Camera3D = game.camera
-	var top: Vector3 = who.visitor.head.to_global(Vector3(0,39,0)) if who.visible else who.home+Vector3.UP*2.3
-	var rect := get_viewport().get_visible_rect()
-	var pinned := false
-	var at := Vector2.ZERO
-	var on := not camera.is_position_behind(top)
-	if on:
-		at = camera.unproject_position(top)
-		on = rect.grow(-30.0).has_point(at)
-	if not on:
-		# The Fold's row under way, and a photo waiting (the plane is past
-		# them by then), stay held at the screen's edge.
-		var underway := who == watcher and watcher.done > 0 and watcher.done < 4
-		var waiting := who.photo and who.cheer < 0.0
-		if not underway and not waiting: return
-		var local := camera.global_transform.affine_inverse()*top
-		var dir := Vector2(local.x,-local.y)
-		if dir.length_squared() < 0.01: dir = Vector2.UP
-		var c := rect.get_center()
-		var half := rect.size*0.5-Vector2(110,90)
-		var s := minf(half.x/maxf(absf(dir.x),0.001),half.y/maxf(absf(dir.y),0.001))
-		at = c+dir*s
-		pinned = true
-	var fade := 1.0-smoothstep(SHOW_RANGE*0.8,SHOW_RANGE,d)
-	var ask: Array = []
-	if asking: ask = who.ask
-	marks.append({"at":at,"ask":ask,"done":who.done,"photo":who.photo and who.cheer < 0.0,
-		"joy":who.cheer,"pinned":pinned,"fade":1.0 if pinned and not who.photo else fade})

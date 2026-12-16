@@ -1,92 +1,76 @@
 extends Control
-## What the park's people show over their heads (park_people.gd): the
-## request as a row of glyphs that fill as each is done, a heart when it's
-## answered and a small photo when one is waiting. Drawn only when set.
-const Glyphs = preload("res://scripts/endless/near_glyphs.gd")
-const INK := Color("16181d")
-const GOLD := Color("ffd36b")
-const CREAM := Color("fff1d2")
+## A wordless aside attached to the live portrait. The symbols arrive in
+## reading order, then leave together. No world-space or screen-edge pins.
+const STRIP = preload("res://assets/ui/park_glyphs.svg")
+const GLYPHS := ["bounce","koi","arch","bridge","pier","roll","fort","land","camera"]
+const INK := Color("202936")
+const PAPER := Color("fff3d5")
+const DURATION := 2.8
+const STEP := 0.16
 
-## One entry per person shown: {at (screen, over the head), ask, done,
-## photo, joy (the cheer's clock or -1), pinned (held at the screen's edge),
-## fade}.
-var marks: Array[Dictionary] = []
+var words: Array[String] = []
+var age := 0.0
+var _rim := Vector2.ZERO
+var _outline := PackedVector2Array()
 
 func _ready() -> void:
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mouse_filter = MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hide()
 
-func show_marks(list: Array[Dictionary]) -> void:
-	if list.is_empty() and marks.is_empty(): return
-	marks = list
+func speak(sequence: Array[String]) -> void:
+	words = sequence
+	age = 0.0
+	_shape()
+	hide()
+
+func step(dt: float, circle: TextureRect) -> void:
+	age += dt
+	visible = not words.is_empty() and age > 0.12 and age < DURATION
+	if not visible: return
+	_rim = circle.position+circle.size*Vector2(0.25,0.46)
 	queue_redraw()
 
+# The little curl at the right points back to the person. Only the middle
+# of the paper stretches to accommodate longer phrases.
+func _shape() -> void:
+	var left := -91.0-75.0*(words.size()-1)
+	_outline = PackedVector2Array([Vector2(0,7)])
+	_curve(Vector2(-8,-1),Vector2(-12,-2),Vector2(-14,-13))
+	_curve(Vector2(-22,-52),Vector2(left+34,-49),Vector2(left+16,-36))
+	_curve(Vector2(left-9,-21),Vector2(left-7,20),Vector2(left+14,32))
+	_curve(Vector2(left+33,45),Vector2(-29,48),Vector2(-16,14))
+	_curve(Vector2(-9,13),Vector2(-4,10),Vector2(0,7))
+
+func _curve(a: Vector2, b: Vector2, to: Vector2) -> void:
+	var start := _outline[-1]
+	for i in range(1,13):
+		_outline.append(start.bezier_interpolate(a,b,to,float(i)/12.0))
+
 func _draw() -> void:
-	var k := clampf(minf(size.y/800.0,size.x/1024.0),0.6,2.2)
-	for m in marks:
-		var at: Vector2 = m.at
-		var fade := float(m.get("fade",1.0))
-		var ask: Array = m.get("ask",[])
-		var y := at.y
-		if float(m.get("joy",-1.0)) >= 0.0: _heart(at,float(m.joy),k)
-		if bool(m.get("photo",false)):
-			_photo(Vector2(at.x,y-22.0*k),k,fade)
-			y -= 50.0*k
-		if not ask.is_empty():
-			_row(Vector2(at.x,y),ask,int(m.get("done",0)),k,fade,bool(m.get("pinned",false)))
-
-func _row(at: Vector2, ask: Array, done: int, k: float, fade: float, pinned: bool) -> void:
-	var r := 19.0*k
-	var gap := r*2.35
-	var n := ask.size()
-	var c0 := at+Vector2(-gap*(n-1)*0.5,-r-12.0*k)
-	var back := Rect2(c0-Vector2(r+7.0*k,r+7.0*k),Vector2(gap*(n-1)+2.0*(r+7.0*k),2.0*(r+7.0*k)))
-	draw_rect(back.grow(1.0*k),Color(0,0,0,0.22*fade))
-	draw_rect(back,Color(INK,0.80*fade))
-	if not pinned:
-		draw_colored_polygon(PackedVector2Array([at+Vector2(-6*k,-12*k+1),at+Vector2(0,-2*k),at+Vector2(6*k,-12*k+1)]),Color(INK,0.80*fade))
-	for i in n:
-		var c := c0+Vector2(gap*i,0)
-		var filled := i < done
-		var next := i == done
-		draw_circle(c,r,Color(INK,fade),true,-1,true)
-		if filled:
-			draw_circle(c,r*0.96,Color(GOLD,0.30*fade),true,-1,true)
-		draw_arc(c,r*0.92,0,TAU,48,Color(GOLD if filled or next else Color("8d8577"),fade),(2.2 if filled else 1.4)*k,true)
-		var tex := Glyphs.texture(str(ask[i]),"icon",96)
-		var tint := Color(1,1,1,fade) if filled or next else Color(1,1,1,0.42*fade)
-		draw_texture_rect(tex,Rect2(c-Vector2.ONE*r*0.8,Vector2.ONE*r*1.6),false,tint)
-
-func _photo(c: Vector2, k: float, fade: float) -> void:
-	var w := 30.0*k
-	var h := 21.0*k
-	var bob := 2.0*k*sin(Time.get_ticks_msec()*0.004)
-	c.y += bob
-	var card := Rect2(c-Vector2(w,h)*0.5-Vector2(5,5)*k,Vector2(w,h)+Vector2(10,10)*k)
-	draw_rect(card.grow(1.0*k),Color(0,0,0,0.25*fade))
-	draw_rect(card,Color(CREAM,fade))
-	draw_rect(Rect2(c-Vector2(w,h)*0.5,Vector2(w,h)),Color(INK,fade))
-	draw_rect(Rect2(c+Vector2(-w*0.36,-h*0.5-4.0*k),Vector2(w*0.3,4.0*k)),Color(INK,fade))
-	draw_circle(c,h*0.36,Color(GOLD,fade),true,-1,true)
-	draw_circle(c,h*0.22,Color(INK,fade),true,-1,true)
-	draw_circle(c+Vector2(w*0.36,-h*0.28),1.6*k,Color(CREAM,fade),true,-1,true)
-
-# The bridge study's heart (studies/spectator_overlay.gd `_draw`).
-func _heart(at: Vector2, t: float, k: float) -> void:
-	var joy := smoothstep(4.93,5.13,t)*(1.0-smoothstep(6.05,6.43,t))
-	if joy <= 0.12: return
-	var age := t-4.93
-	var c := at-Vector2(0,k*(48+age*34))
-	var r := k*joy*(19+5*exp(-pow((age-0.2)*10,2)))
-	for j in 6:
-		draw_circle(c,r*(1.1+j*0.24),Color(1,0.59,0.06,0.06*joy))
-	var heart := PackedVector2Array()
-	for i in 24:
-		var a := TAU*i/24.0
-		heart.append(c+r*Vector2(pow(sin(a),3.0),-(13*cos(a)-5*cos(2*a)-2*cos(3*a)-cos(4*a))/16.0))
-	draw_colored_polygon(heart,GOLD)
-	for i in 7:
-		var p := c+Vector2.from_angle(i*TAU/7.0)*k*(22+36*age)
-		var d := 5*k*joy*maxf(0,sin(age*5.0-i*0.35))
-		if d>0.6:
-			draw_colored_polygon(PackedVector2Array([p+Vector2.UP*d*1.5,p+Vector2.RIGHT*d*0.7,p+Vector2.DOWN*d*1.5,p+Vector2.LEFT*d*0.7]),Color("fff5c0"))
+	var k := minf(size.y/830.0,size.x/1340.0)
+	var t := age-0.12
+	var enter := smoothstep(0.0,0.18,t)
+	var leave := smoothstep(DURATION-0.38,DURATION,age)
+	var scale_by := k*(0.84+0.16*enter+0.05*sin(PI*enter)-0.12*leave)
+	modulate.a = enter*(1.0-leave)
+	var anchor := _rim+Vector2(-5.0,-2.0+1.8*sin(t*3.5))*k
+	var scale_xy := Vector2.ONE*scale_by
+	draw_set_transform(anchor+Vector2(0,4*k),-0.035,scale_xy)
+	draw_colored_polygon(_outline,Color(0.07,0.08,0.12,0.32))
+	draw_set_transform(anchor,-0.035,scale_xy)
+	draw_colored_polygon(_outline,PAPER)
+	draw_polyline(_outline,INK,3.0,true)
+	var unit := float(STRIP.get_height())
+	for i in words.size():
+		var beat := smoothstep(0.0,0.2,t-STEP*i)
+		if beat <= 0.0: break
+		var at := Vector2(-53.0-75.0*(words.size()-1-i),-2.0)
+		var glyph := GLYPHS.find(words[i])
+		if glyph < 0: continue
+		if i > 0:
+			var tip := at-Vector2(37,0)
+			draw_polyline(PackedVector2Array([tip+Vector2(-4,-6),tip+Vector2(3,0),tip+Vector2(-4,6)]),Color(INK,beat),3.8,true)
+		var r := 30.0*(beat+0.22*sin(beat*PI))
+		var src := Rect2(glyph*unit,0,unit,unit)
+		draw_texture_rect_region(STRIP,Rect2(at-Vector2.ONE*r,Vector2.ONE*2.0*r),src,Color(1,1,1,beat))

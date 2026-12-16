@@ -1,11 +1,13 @@
 extends "res://scripts/endless/spectator_flyby_actor.gd"
-## One person in the park (park_people.gd): stands by their signal, waves at
+## One person in the park (park_people.gd): waves at
 ## a plane coming near, cheers a stunt and holds its photo until the pilot
 ## lands beside them. Posed only while the plane is near.
 
+const GREET_RANGE := 155.0
+
 ## Plain names, for the photo's caption.
 var label := ""
-## The glyph ids wanted, in order (near_glyphs.gd); empty asks for nothing.
+## The glyphs they mime in order (park_people_cue.gd). Empty asks for nothing.
 var ask: Array[String] = []
 var home := Vector3.ZERO
 ## Something tall beside them the camera window should look past.

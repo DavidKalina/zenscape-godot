@@ -51,7 +51,7 @@ func build(mat: Material) -> Array:
 	add_child(keeper)
 	keeper.visitor.shell_color = COLORS[1]
 	keeper.top_level = true
-	keeper.setup_person("the beachcomber",AT+Vector3(54,DECK,-10),[])
+	keeper.setup_person("the beachcomber",AT+Vector3(54,DECK,-10),["pier","roll"])
 	for x in [-37,-34,-29,27,29,32,47]:
 		_guest(Vector3(x,DECK,1.8))
 	_guest(Vector3(56,DECK,11.8))
@@ -126,6 +126,6 @@ func step(game: Node,dt: float) -> void:
 	var p: Vector3 = game.plane.position
 	keeper.visible = keeper.home.distance_to(p)<480.0
 	if keeper.visible or keeper.busy():
-		keeper.greeting = game.hand_landing.flying()
+		keeper.greeting = game.hand_landing.flying() and keeper.home.distance_to(p) < Person.GREET_RANGE
 		keeper.pose(dt,game.camera.global_position,p,game.plane.rolling)
 	for v in _guests: v.watch(p-AT,dt)

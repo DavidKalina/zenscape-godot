@@ -76,6 +76,7 @@ func _gather(id: String, span: Dictionary) -> void:
 	var keeper := Person.new()
 	add_child(keeper)
 	keeper.setup_person("the "+id+" keeper",span.center,[])
+	if id == "split": keeper.ask.assign(["bridge","arch"])
 	keeper.hide()
 	span.keeper = keeper
 	var friends: Array[Visitor] = []
@@ -104,7 +105,7 @@ func step(game: Node3D, dt: float) -> void:
 				for runner: Visitor in span.friends: runner.hide()
 			continue
 		keeper.show()
-		keeper.greeting = d < 250.0 and not keeper.photo
+		keeper.greeting = d < Person.GREET_RANGE and not keeper.photo
 		if not keeper.fresh and keeper.previous.origin.distance_to(p)>40.0: keeper.reset_contact()
 		keeper.check_contact(dt,game)
 		keeper.pose(dt,game.camera.global_position,p,game.plane.rolling)

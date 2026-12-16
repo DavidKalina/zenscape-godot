@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1728" height="192" viewBox="0 0 576 64">
+  <!-- 64-unit frames, in the order of ParkPeopleCue.GLYPHS. -->
+  <g fill="none" stroke="#222938" stroke-linecap="round" stroke-linejoin="round" stroke-width="3">
+    <!-- Bounce off the envelope -->
+    <g>
+      <path d="M26 46l2 11h8l2-11" fill="#b86a38"/>
+      <path d="M26 48C23 43 14 38 14 29a18 15 0 0 1 36 0c0 9-9 14-12 19Z" fill="#ef5531"/>
+      <path d="M30 47c-13-19-4-32 2-32s15 13 2 32" fill="#ffbb34" stroke-width="2"/>
+      <path d="M15 27l9 2-1 7-7-2zm9 2 8 1v-8l-7-1zm8 1 8-1 1 7-9 1zm8-1 9-2-2-6h-8z" fill="#283347" stroke="none"/>
+      <path d="m5 5 26 8L55 4m-8-2 9 2-4 9" stroke="#145c65" stroke-width="4"/>
+    </g>
+    <!-- Koi windsock, open at the nose -->
+    <g transform="translate(64)">
+      <path d="m26 20 3-9q8-2 13 12m-17 19 8 10 6-11" fill="#ffae36"/>
+      <path d="M12 14C31 10 35 22 47 23l14-7-4 14 4 14-15-5C33 40 26 50 12 48Z" fill="#e84e31"/>
+      <path d="M20 38q14 3 29-6l7 6-10-1q-20 10-25 8Z" fill="#ffbd54" stroke="none"/>
+      <path d="M33 23q7 3 0 7 7 3 0 7m8-11q5 3 0 6" stroke="#ffe5ad" stroke-width="2.3"/>
+      <ellipse cx="12" cy="31" rx="9" ry="17" fill="#ffdb88"/>
+      <ellipse cx="12" cy="31" rx="6" ry="13" fill="#582839" stroke-width="2"/>
+      <circle cx="25" cy="23" r="5.3" fill="#fff5cf" stroke-width="1.8"/>
+      <circle cx="24" cy="23" r="2.7" fill="#222938" stroke="none"/>
+    </g>
+    <!-- Sea arch -->
+    <g transform="translate(128)">
+      <path d="M4 50 8 28 16 16 29 9 44 12 54 20 60 50H44l-1-14-4-7-9-2-8 7-2 16Z" fill="#978475"/>
+      <path d="m7 48 4-19 12-11-7 16-1 14Z" fill="#eed39b" stroke="none"/>
+      <path d="M43 28 51 25 58 49H47l-2-14Z" stroke="none" fill="#554d55"/>
+      <path d="M9 25 16 14 29 8 45 11 54 19 39 17 31 20 22 19Z" fill="#83ac56" stroke-width="2.5"/>
+      <path d="m4 54 14-1m24 1 16-1M26 56h8" stroke="#287c85" stroke-width="3.8"/>
+      <path d="M21 38h8l3-5 3 5h8v2l-8 1-3 3-3-3-8-1Z" fill="#222938" stroke-width="1.4"/>
+    </g>
+    <!-- Rope bridge -->
+    <g transform="translate(192)">
+      <path d="M8 47V12h5v35m38 0V12h5v35" fill="#c57b39"/>
+      <path d="M4 12Q32 37 60 12M5 25Q32 40 59 25" stroke-width="3.5"/>
+      <path d="M18 22v8m9-6v8m10-8v8m9-10v8" stroke-width="2"/>
+      <path d="M5 27Q32 42 59 27" stroke="#d97a32" stroke-width="3"/>
+      <path d="M4 51h16m24 0h16m-37 4h13" stroke="#287c85" stroke-width="3.8"/>
+      <path d="M21 40h8l3-5 3 5h8v2l-8 1-3 3-3-3-8-1Z" fill="#222938" stroke-width="1.4"/>
+    </g>
+    <!-- Fly between the flags and the planks -->
+    <g transform="translate(256)">
+      <path d="M8 48V9m48 39V9" stroke-width="4"/>
+      <path d="M8 12 15 25 23 16l8 11 9-11 7 10 9-14Q32 21 8 12Z" fill="#e65332" stroke-width="2"/>
+      <path d="M8 12Q32 21 56 12" stroke-width="3"/>
+      <path d="M4 45h56v6H4zm8 7v5m40-5v5" fill="#c77c42"/>
+      <path d="M21 34h8l3-5 3 5h8v2l-8 1-3 3-3-3-8-1Z" fill="#222938" stroke-width="1.4"/>
+      <path d="M19 56h22" stroke="#287c85" stroke-width="3.5"/>
+    </g>
+    <!-- Barrel roll -->
+    <g transform="translate(320)">
+      <path d="M10 30C8 6 43-6 55 22L61 17 58 35 41 26 48 24C38 6 17 11 10 30Z" fill="#ed7a2c"/>
+      <path d="M54 34C56 58 21 70 9 42L3 47 6 29 23 38 16 40C26 58 47 53 54 34Z" fill="#f6b431"/>
+      <g transform="rotate(-27 32 32)">
+        <path d="M15 32h34m-17-6v13" stroke-width="4.6"/>
+        <circle cx="32" cy="32" r="5" fill="#fff1c1"/>
+      </g>
+    </g>
+    <!-- Broken Crown gate -->
+    <g transform="translate(384)">
+      <path d="M7 54 5 17h9v6h6V12h9v7h7v-7h9v11h6v-6h8l-2 37H41V39q-9-14-18 0v15Z" fill="#b49673"/>
+      <path d="M9 27h8v24H9zm14-4h18v4H23Z" stroke="none" fill="#f7d697"/>
+      <path d="M17 53V32m31-1v22"/>
+      <path d="M23 42h6l3-5 3 5h6v2l-6 1-3 3-3-3-6-1Z" fill="#222938" stroke-width="1.4"/>
+    </g>
+    <!-- Land -->
+    <g transform="translate(448)">
+      <path d="m6 11 7 1 6 11 9 3-2-18 8 2 8 21 12 5q9 7 0 9l-14-4-18 2-5-4 8-5-16-7Z" fill="#e96533"/>
+      <path d="M7 53h50" stroke-width="5"/>
+      <path d="M14 59h22" stroke="#588348"/>
+    </g>
+    <!-- Photograph -->
+    <g transform="translate(512)">
+      <path d="M9 18h9l4-7h17l5 7h11q4 0 4 5v25q0 4-5 4H10q-5 0-5-4V23q0-5 4-5Z" fill="#32485a"/>
+      <circle cx="32" cy="35" r="14" fill="#ffcd67"/>
+      <circle cx="32" cy="35" r="8" fill="#286574"/>
+      <circle cx="29" cy="32" r="3" fill="#fff4cd" stroke="none"/>
+      <path d="M48 24h5" stroke="#fff4cd"/>
+    </g>
+  </g>
+</svg>
