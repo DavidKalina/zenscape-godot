@@ -10,6 +10,19 @@ const CROWN := Vector2(1560,1290)
 const MOUTH := Vector2(1440,1205)
 const SITES := [TEETH, TERRACES, SHELF, CROWN, MOUTH]
 
+static func banks(site: Vector2, fold_beds: bool) -> Array:
+	if not fold_beds or site not in [TERRACES,SHELF]:
+		return [bank(site)]
+	const FoldBeds = preload("res://scripts/endless/rocks/fold_beds.gd")
+	var groups := [FoldBeds.bank(site,site == SHELF)]
+	if site == SHELF:
+		# Keep the original fallen blocks with their seeded shapes.
+		var scree := bank(site)
+		scree.pillars = scree.pillars.filter(func(p: Dictionary) -> bool:
+			return p.get("fallen",false))
+		groups.append(scree)
+	return groups
+
 static func bank(site: Vector2) -> Dictionary:
 	if site == TEETH:
 		# Tilt the two families of fins together. Keep the saddle and

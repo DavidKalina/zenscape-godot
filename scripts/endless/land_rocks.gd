@@ -272,7 +272,7 @@ func _build_cell(key: Vector2i, field: RefCounted) -> Dictionary:
 				const North = preload("res://scripts/endless/rocks/north_crags.gd")
 				for site: Vector2 in North.SITES:
 					if Plan.cell_of(site.x,site.y) == key:
-						specs.append(North.bank(site))
+						specs.append_array(North.banks(site,"--fold-beds" in LaunchArgs.user_args()))
 			const Ribs = preload("res://scripts/endless/rocks/west_ribs.gd")
 			for site: Vector2 in Ribs.SITES:
 				if Plan.cell_of(site.x,site.y) == key:
