@@ -41,6 +41,12 @@ func clear() -> void:
 	_last_film = null
 
 func step(dt: float, game: Node3D, people: Array[Person]) -> void:
+	# On the HUD's layer, over the landing card and under the menus.
+	if view.get_parent() == self and game.get("pause_menu") != null:
+		var menu: Control = game.pause_menu
+		view.reparent(menu.get_parent(),false)
+		view.get_parent().move_child(view,menu.get_index())
+		view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if game.get("overlay") != null or game.get("stage") != null or game.binoculars_active():
 		clear()
 		return

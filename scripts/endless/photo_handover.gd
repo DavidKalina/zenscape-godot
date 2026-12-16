@@ -1,6 +1,6 @@
 extends Control
 ## A person hands the player their photo (docs/design/stunt-park/spec-three-people.md):
-## a print, tilted a little, slides up at the right of the screen over the
+## a print, tilted a little, slides up at the left of the screen over the
 ## flight, holds HOLD s with who took it and the stunt under it, then slides
 ## away. Takes no input and pauses nothing. `show_photo` while one is up
 ## replaces it.
@@ -10,10 +10,10 @@ const Kit = preload("res://scripts/endless/ui/ui_kit.gd")
 signal finished
 
 const IN := 0.45
-const HOLD := 4.2
+const HOLD := 6.5
 const OUT := 0.4
 ## The print's photo width, mock px (Kit.FRAME), and its paper border.
-const PHOTO_W := 300.0
+const PHOTO_W := 430.0
 const BORDER := 9.0
 const CAPTION := 46.0
 const TILT := -3.2
@@ -65,9 +65,9 @@ func _draw() -> void:
 	var pw := PHOTO_W*s
 	var ph := pw*float(_tex.get_height())/float(_tex.get_width())
 	var paper := Vector2(pw+2.0*BORDER*s,ph+BORDER*s+CAPTION*s)
-	# Lower right, clear of the flight HUD's chips and the plane in the middle.
-	var rest := Vector2(size.x-paper.x*0.5-64.0*s,size.y*0.56)
-	var centre := rest+Vector2(0.0,(1.0-arrive)*90.0*s)+Vector2(leave*(paper.x+90.0*s),0.0)
+	# On the left: the landing card takes the right as the plane stops.
+	var rest := Vector2(paper.x*0.5+64.0*s,size.y*0.45)
+	var centre := rest+Vector2(0.0,(1.0-arrive)*90.0*s)-Vector2(leave*(paper.x+90.0*s),0.0)
 	var tilt := deg_to_rad(TILT+(1.0-arrive)*4.0)
 	draw_set_transform(centre,tilt,Vector2.ONE)
 	var r := Rect2(-paper*0.5,paper)
