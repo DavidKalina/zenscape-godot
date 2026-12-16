@@ -139,14 +139,17 @@ static func build(spec: Dictionary) -> Dictionary:
 					base = maxf(base,bed[2]+_grade(bed).dot(d))
 		solid.append(bank._wedge(row,spec.yaw,base))
 		faces.append(bank.verts.slice(first))
+	return bank.finish(spec,faces,solid)
+
+func finish(spec: Dictionary, faces: Array, solid: Array) -> Dictionary:
 	var idx := PackedInt32Array()
-	idx.resize(bank.verts.size())
+	idx.resize(verts.size())
 	for i in idx.size(): idx[i] = i
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = bank.verts
-	arrays[Mesh.ARRAY_NORMAL] = bank.normals
-	arrays[Mesh.ARRAY_COLOR] = bank.colors
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_INDEX] = idx
 	RockShape.bake(arrays)
 	return {"spec":spec,"arrays":arrays,"lods":{},"faces":faces,"solid":solid,"tris":[idx.size()/3]}

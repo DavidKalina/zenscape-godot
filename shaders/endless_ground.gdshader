@@ -181,6 +181,7 @@ uniform float summit_tone : hint_range(0.0, 1.0) = 0.5;
 uniform float rock_up = 0.80;
 // Authored cliff meshes can mark turf explicitly in the meadow channel.
 uniform bool sod_mask = false;
+uniform vec3 sod_tint = vec3(1.42,1.28,0.74);
 uniform float thin_up = 0.93;
 // How much the patches swing, the velvet sheen at grazing angles and the
 // wind's crests.
@@ -1832,7 +1833,7 @@ void fragment() {
 			float amount = isles * smoothstep(21.0, 62.0, dist) * (1.0 - smoothstep(1050.0, 1650.0, dist));
 			if (amount > 0.0) grass = mix(grass, isles_grass(grass, p.xz, dpx, dpy, dist, sward_gust, wide, mid), amount);
 		}
-		if (sod_mask) grass *= vec3(1.42,1.28,0.74);
+		if (sod_mask) grass *= sod_tint;
 		// The flower drifts past the drawn flowers: heads of their colour dotted
 		// over the turf (two lattices, more of them at a drift's heart), which
 		// average to a wash of it as a pixel grows past a head; a light wash

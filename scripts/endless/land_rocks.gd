@@ -283,6 +283,12 @@ func _build_cell(key: Vector2i, field: RefCounted) -> Dictionary:
 			var crags: bool = field.world.id == "stunt_park" and not "--old-meadow-rocks" in LaunchArgs.user_args()
 			var reef := MeadowKit.meadow(isles,meadow,crags)
 			reef["mesher"] = MeadowKit
+			if crags and "--meadow-beds" in LaunchArgs.user_args():
+				const MeadowBeds = preload("res://scripts/endless/rocks/meadow_beds.gd")
+				specs.append(MeadowBeds.bank(isles,meadow))
+				# Keep the seeded beach rubble and reef below the new faces.
+				reef.pillars = reef.pillars.filter(func(p: Dictionary) -> bool:
+					return p.profile.back()[0] <= 34.0)
 			specs.append(reef)
 		var sound: Vector2 = isles.centre("coast/sound")
 		if sound != Vector2.INF and Plan.cell_of(sound.x,sound.y) == key:
@@ -351,6 +357,8 @@ func _commit_one(done: Dictionary) -> void:
 		var surface := ice if spec.has("ice") and ice != null else (bare if bool(spec.get("bare",false)) else material)
 		if (spec.get("mesher") == Drums or spec.get("drums_turf",false)) and material is ShaderMaterial:
 			surface = Drums.turf(material)
+			if spec.has("sod_tint"):
+				surface.set_shader_parameter("sod_tint",spec.sod_tint)
 		if spec.get("drums_bake",false) and surface is ShaderMaterial:
 			# The bare foot material is shared by unrelated banks.
 			var stone := surface.duplicate() as ShaderMaterial
