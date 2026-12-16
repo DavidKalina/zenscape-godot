@@ -2301,10 +2301,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"fly_roll") and not event.is_echo(): roll_button()
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match (event as InputEventKey).keycode:
-			KEY_1, KEY_2, KEY_3, KEY_4:
+			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
 				if crossing != null and crossing.island != null:
 					crossing.island.restart(event.keycode-KEY_1)
-				elif crossing != null and crossing.spectator != null and event.keycode != KEY_4:
+				elif crossing != null and crossing.spectator != null and event.keycode <= KEY_3:
 					crossing.spectator.restart(event.keycode-KEY_1)
 			KEY_6:
 				if crossing != null and (crossing.island != null or crossing.spectator != null):
