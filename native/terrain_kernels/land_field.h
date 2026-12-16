@@ -135,7 +135,7 @@ public:
 	double RIM_TALL = 0.0, RIM_RAMP = 1.0;
 	// land_field.gd `r_vale`: rows of 9 floats (x, z, floor, half-width, new line, wall left, wall right, way along, spurs).
 	std::vector<float> vale, vale_widths;
-	double HIDDEN = 0.0, NARROWS = 0.0, GARDEN = 0.0, VALE_SHORE = 0.0, vale_width = 0.0;
+	double FAR_SIDE = 0.0, HIDDEN = 0.0, NARROWS = 0.0, GARDEN = 0.0, VALE_SHORE = 0.0, vale_width = 0.0;
 	double VALE_SLOPE = 0.3, VALE_EASE = 400.0, VALE_KEEP = 0.12, VALE_WARP = 0.0, VALE_RIVER = 0.0;
 	// Set by vale_at: the signed distance from the nearest line, its way down.
 	double vale_r = INF, vale_dx = 0.0, vale_dz = 0.0, vale_rock = 0.0, vale_wedge = 0.0, vale_busy = 0.0;
@@ -372,9 +372,75 @@ public:
 			const double rise = 10.0+1.8*std::sin(x*0.095)+1.1*std::sin(x*0.17+z*0.18);
 			s.x += float(terrace*rise*smoothstep(4.0,37.0,last_river)*(1.0-smoothstep(38.0,70.0,last_river)));
 		}
+		if (FAR_SIDE > 0.0 && z < 372.0 && z > -6190.0 && absf(x-8550.0) < 2900.0) return far_side(x,z,s);
 		if (HIDDEN > 0.0 && std::abs(x-10025.0) < 750.0 && std::abs(z-4370.0) < 743.0) return hidden_lake(x,z,s);
 		if (GARDEN > 0.0 && std::abs(x-9620.0) < 500.0 && std::abs(z-2410.0) < 550.0) return garden(x,z,s);
 		return s;
+	}
+
+	// North of the pass. Distances run from the landing line (+u east, +v north).
+	// Heights above sea. Keep in sync with _far_side() in land_field.gd.
+	V2 far_side(double x, double z, V2 s) const {
+		const double u = x-8550.0;
+		const double v = -z;
+		const double side = absf(u);
+		const double north = smoothstep(275.0,780.0,v);
+		const double span = 344.0+2556.0*north+32.0*std::sin(v*0.028)*(1.0-north);
+		const double source = smoothstep(6.0,108.0,last_river);
+		const double approach = smoothstep(-372.0,-6.0,v)*lerpf(source,1.0,smoothstep(-104.0,-20.0,v));
+		const double blend = (1.0-smoothstep(span*0.40,span,side))*approach*(1.0-smoothstep(5090.0,6190.0,v));
+		if (blend <= 0.0) return s;
+
+		// A glacial trough cuts between the two ranges. As the inlet turns,
+		// the foothills on each bank alternately hide and reveal the water.
+		const double ridge = nz(n_ridges,x*0.93,z*0.93);
+		const double broad = nz(n_valley_wide,x,z);
+		const double cut = nz(n_hills,x*1.34,z*1.34);
+		const double grain = nz(n_hills,x*5.4,z*5.4);
+		const double bend = 164.0*std::sin(v*0.0046+0.31)+122.0*std::sin(v*0.0024)+67.0*broad;
+		const double bay = 87.0+47.0*std::sin(v*0.0035)+36.0*broad;
+		const double bank = absf(u-bend+bay)-184.0-bay-65.0*std::sin(v*0.0092)-75.0*cut-22.0*grain;
+		const double divide = maxf(bank,v-3790.0+140.0*cut);
+		const double foothill = smoothstep(-40.0,830.0,divide);
+		const double stone = ridge*106.0+cut*49.0+grain*14.0;
+		const double far = smoothstep(445.0,1510.0,divide+74.0*broad);
+		double h = -80.0+190.0*smoothstep(-150.0,210.0,divide);
+		const double bench = divide+107.0*broad+42.0*cut;
+		h += 57.0*smoothstep(125.0,279.0,bench)+92.0*smoothstep(587.0,732.0,bench);
+		h += foothill*(91.0+stone+110.0*broad)+far*(361.0+stone+172.0*broad);
+
+		// Offset summits break the skyline. Erode each crest with the same
+		// ridged field so it carries through the snow line into the spurs.
+		const double ledge = u+52.0*cut+24.0*grain;
+		const double crest = v+89.0*broad+33.0*cut;
+		const double west = 790.0-0.73*absf(ledge+1005.0+0.48*(crest-1890.0))-0.74*absf(crest-1890.0);
+		const double east = 858.0-0.67*absf(ledge-1330.0+0.32*(crest-2870.0))-0.64*absf(crest-2870.0);
+		const double crown = 1460.0-0.62*absf(ledge+460.0-0.31*(crest-4670.0))-0.66*absf(crest-4670.0);
+		const double horn = 1160.0-0.72*absf(ledge-830.0)-0.65*absf(crest-4500.0);
+		const double peaks = maxf(maxf(west,east),maxf(crown,horn))+stone*1.62;
+		h = maxf(h,smoothstep(0.0,474.0,divide)*peaks-90.0);
+
+		// Two fractured walls immediately below the saddle, with an open
+		// centre and a steep broken drop under the turf.
+		const double wall = side+cut*39.0+grain*17.0;
+		const double left = 1080.0-1.82*absf(wall-340.0)-1.08*absf(v-616.0);
+		const double right = 1010.0-1.54*absf(wall-359.0)-1.19*absf(v-710.0);
+		const double rock = (u < 0.0 ? left : right)+stone*1.12;
+		const double gap = smoothstep(126.0,295.0,wall-0.41*maxf(v-570.0,0.0));
+		h = maxf(h,lerpf(-100.0,rock,gap));
+
+		// Grade only the landing centre. Wind scours the lip unevenly and
+		// leaves a little roll on each side of the wheel line.
+		const double rough = smoothstep(22.0,78.0,side);
+		const double roll = rough*(2.1*std::sin(u*0.053+v*0.031)+3.2*cut+1.5*grain+0.00029*u*u);
+		const double lip = v-298.0+rough*(0.19*u+14.0*cut+4.5*grain);
+		const double top = 705.0+roll-11.5*smoothstep(0.0,40.0,lip);
+		const double drop = smoothstep(20.0,300.0,lip);
+		const double shelf = 1.0-smoothstep(92.0,234.0,wall)*smoothstep(296.0,461.0,v);
+		const double plain = (1.0-drop)*shelf;
+		h = lerpf(h,top,plain);
+		const double turf = maxf(plain,0.72*(1.0-smoothstep(95.0,350.0,h))*foothill);
+		return V2(lerpf(s.x,SEA_Y+h,blend),lerpf(s.y,turf,blend));
 	}
 
 	// Hidden Lake. Heights above sea, distances from the western spillway.

@@ -370,7 +370,7 @@ static func recipe_defaults() -> Dictionary:
 ## 8: fins with a waterfall, knolls in cells, scarps, the rim's relief.
 ## 9: blocks and scars (vale_blocks). 10: gorges (a vale row's wall over 1)
 ## and falls down a line (vale_falls).
-const NATIVE_VERSION := 17
+const NATIVE_VERSION := 18
 const V3_KEYS := ["ridge_crisp","notch","notch_scale","notch_width","terrace","terrace_step","terrace_flat","terrace_scale","terrace_band",
 	"mesa","mesa_tall","mesa_scale","mesa_level","mesa_edge","mesa_steps","mesa_gap","mesa_keep","mesa_mask_scale","mesa_band"]
 ## The recipe's sharp forms (gable crests, notches, terraces, mesas): their
@@ -713,6 +713,7 @@ static func _stock(k: Dictionary) -> bool:
 ## (vale_scarps) and the rim's relief (rim_relief), 9 blocks and scars
 ## (vale_blocks), 10 gorges (a vale row's wall over 1) and falls (vale_falls).
 static func _need(k: Dictionary) -> int:
+	if float(k.get("far_side",0.0)) > 0.0: return 18
 	if float(k.get("vale_shore",0.0)) > 0.0: return 17
 	if float(k.get("hidden_lake",0.0)) > 0.0: return 16
 	if float(k.get("long_narrows",0.0)) > 0.0: return 15
@@ -1674,6 +1675,7 @@ class GDField extends RefCounted:
 	var r_vale_shore := 0.0
 	var r_narrows := false
 	var r_garden := false
+	var r_far_side := false
 	var r_hidden := false
 	const VALE_RIVER_DROP := 2.4
 	const VALE_RIVER_FLOW := 2.6
@@ -2070,6 +2072,7 @@ class GDField extends RefCounted:
 		r_vale = k.get("vale",PackedFloat32Array())
 		r_vale_shore = float(k.get("vale_shore",0.0))
 		r_narrows = float(k.get("long_narrows",0.0)) > 0.0
+		r_far_side = float(k.get("far_side",0.0)) > 0.0
 		r_hidden = float(k.get("hidden_lake",0.0)) > 0.0
 		r_garden = float(k.get("hanging_garden",0.0)) > 0.0
 		r_vale_widths = k.get("vale_widths",PackedFloat32Array())
@@ -2208,9 +2211,74 @@ class GDField extends RefCounted:
 		if terrace > 0.0 and last_river > 4.0 and last_river < 70.0:
 			var rise := 10.0+1.8*sin(x*0.095)+1.1*sin(x*0.17+z*0.18)
 			s.x += terrace*rise*smoothstep(4.0,37.0,last_river)*(1.0-smoothstep(38.0,70.0,last_river))
+		if r_far_side and z < 372.0 and z > -6190.0 and absf(x-8550.0) < 2900.0: return _far_side(x,z,s)
 		if r_hidden and absf(x-10025.0) < 750.0 and absf(z-4370.0) < 743.0: return _hidden_lake(x,z,s)
 		if r_garden and absf(x-9620.0) < 500.0 and absf(z-2410.0) < 550.0: return _garden(x,z,s)
 		return s
+
+	## North of the pass. Distances run from the landing line (+u east, +v north).
+	## Heights above sea. Keep in sync with far_side() in land_field.h.
+	func _far_side(x: float, z: float, s: Vector2) -> Vector2:
+		var u := x-8550.0
+		var v := -z
+		var side := absf(u)
+		var north := smoothstep(275.0,780.0,v)
+		var span := 344.0+2556.0*north+32.0*sin(v*0.028)*(1.0-north)
+		var source := smoothstep(6.0,108.0,last_river)
+		var approach := smoothstep(-372.0,-6.0,v)*lerpf(source,1.0,smoothstep(-104.0,-20.0,v))
+		var blend := (1.0-smoothstep(span*0.40,span,side))*approach*(1.0-smoothstep(5090.0,6190.0,v))
+		if blend <= 0.0: return s
+
+		# A glacial trough cuts between the two ranges. As the inlet turns,
+		# the foothills on each bank alternately hide and reveal the water.
+		var ridge := _ridges.get_noise_2d(x*0.93,z*0.93)
+		var broad := _valley_wide.get_noise_2d(x,z)
+		var cut := _hills.get_noise_2d(x*1.34,z*1.34)
+		var grain := _hills.get_noise_2d(x*5.4,z*5.4)
+		var bend := 164.0*sin(v*0.0046+0.31)+122.0*sin(v*0.0024)+67.0*broad
+		var bay := 87.0+47.0*sin(v*0.0035)+36.0*broad
+		var bank := absf(u-bend+bay)-184.0-bay-65.0*sin(v*0.0092)-75.0*cut-22.0*grain
+		var divide := maxf(bank,v-3790.0+140.0*cut)
+		var foothill := smoothstep(-40.0,830.0,divide)
+		var stone := ridge*106.0+cut*49.0+grain*14.0
+		var far := smoothstep(445.0,1510.0,divide+74.0*broad)
+		var h := -80.0+190.0*smoothstep(-150.0,210.0,divide)
+		var bench := divide+107.0*broad+42.0*cut
+		h += 57.0*smoothstep(125.0,279.0,bench)+92.0*smoothstep(587.0,732.0,bench)
+		h += foothill*(91.0+stone+110.0*broad)+far*(361.0+stone+172.0*broad)
+
+		# Offset summits break the skyline. Erode each crest with the same
+		# ridged field so it carries through the snow line into the spurs.
+		var ledge := u+52.0*cut+24.0*grain
+		var crest := v+89.0*broad+33.0*cut
+		var west := 790.0-0.73*absf(ledge+1005.0+0.48*(crest-1890.0))-0.74*absf(crest-1890.0)
+		var east := 858.0-0.67*absf(ledge-1330.0+0.32*(crest-2870.0))-0.64*absf(crest-2870.0)
+		var crown := 1460.0-0.62*absf(ledge+460.0-0.31*(crest-4670.0))-0.66*absf(crest-4670.0)
+		var horn := 1160.0-0.72*absf(ledge-830.0)-0.65*absf(crest-4500.0)
+		var peaks := maxf(maxf(west,east),maxf(crown,horn))+stone*1.62
+		h = maxf(h,smoothstep(0.0,474.0,divide)*peaks-90.0)
+
+		# Two fractured walls immediately below the saddle, with an open
+		# centre and a steep broken drop under the turf.
+		var wall := side+cut*39.0+grain*17.0
+		var left := 1080.0-1.82*absf(wall-340.0)-1.08*absf(v-616.0)
+		var right := 1010.0-1.54*absf(wall-359.0)-1.19*absf(v-710.0)
+		var rock := (left if u < 0.0 else right)+stone*1.12
+		var gap := smoothstep(126.0,295.0,wall-0.41*maxf(v-570.0,0.0))
+		h = maxf(h,lerpf(-100.0,rock,gap))
+
+		# Grade only the landing centre. Wind scours the lip unevenly and
+		# leaves a little roll on each side of the wheel line.
+		var rough := smoothstep(22.0,78.0,side)
+		var roll := rough*(2.1*sin(u*0.053+v*0.031)+3.2*cut+1.5*grain+0.00029*u*u)
+		var lip := v-298.0+rough*(0.19*u+14.0*cut+4.5*grain)
+		var top := 705.0+roll-11.5*smoothstep(0.0,40.0,lip)
+		var drop := smoothstep(20.0,300.0,lip)
+		var shelf := 1.0-smoothstep(92.0,234.0,wall)*smoothstep(296.0,461.0,v)
+		var plain := (1.0-drop)*shelf
+		h = lerpf(h,top,plain)
+		var turf := maxf(plain,0.72*(1.0-smoothstep(95.0,350.0,h))*foothill)
+		return Vector2(lerpf(s.x,SEA_Y+h,blend),lerpf(s.y,turf,blend))
 
 	## Hidden Lake. Heights above sea, distances from the western spillway.
 	## Match hidden_lake() in land_field.h, including the dry vertical face.
