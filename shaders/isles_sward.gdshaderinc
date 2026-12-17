@@ -4,6 +4,7 @@ global uniform bool zs_painted_turf;
 uniform bool isles_sward = false;
 uniform sampler2D isles_strokes : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool isles_breeze_on = false;
+uniform vec2 isles_mini_fade = vec2(0.0);
 uniform sampler3D isles_breeze : filter_linear, repeat_enable;
 
 float isles_grain(vec2 p, vec2 dx, vec2 dy, mat2 frame, float size) {

@@ -9,9 +9,8 @@ func _init() -> void:
 		paint.ground["isles_strokes"] = load("res://assets/textures/isles_sward.png")
 		paint.ground["isles_breeze"] = load("res://assets/textures/isles_breeze.png")
 		var args := LaunchArgs.user_args()
-		# Keep the three comparison launches from the outer-blade pass.
-		paint.ground["isles_breeze_on"] = ("--mini-grass" not in args
-			and "--no-mini-grass" not in args and "--old-isles-stream" not in args)
+		# The stream-only comparisons leave the baked wind off.
+		paint.ground["isles_breeze_on"] = "--no-mini-grass" not in args and "--old-isles-stream" not in args
 	if "--old-meadow-rocks" not in LaunchArgs.user_args():
 		paint.ground["tidal_rocks"] = Vector3(1920,6590,260)
 	var basalt := "--crag-d" in LaunchArgs.user_args()

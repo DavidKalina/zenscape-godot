@@ -1587,6 +1587,9 @@ void fragment() {
 		float sward = isles * smoothstep(21.0, 62.0, dist);
 		// The rock shader also samples the grass colour for moss on ledges.
 		painted_turf = zs_painted_turf && rocky < 1.0 ? sward : 0.0;
+		// At the horizon keep the painted grain, but settle all the wind cues.
+		float still_turf = smoothstep(1050.0, 1650.0, dist);
+		float turf_motion = 1.0 - painted_turf * still_turf;
 		float detail = 1.0 - 0.86 * painted_turf;
 		float vast = ep_fade(gxz + vec2(311.0, 97.0), 900.0, fp);
 		float tuft = zs_fade(gxz + vec2(9.0, 29.0), 1.4, fp);
@@ -1632,7 +1635,7 @@ void fragment() {
 		// (From well above, `simple`, their mean.)
 		float crest_near = 0.35;
 		float crest_far = 0.35;
-		if (simple < 1.0) {
+		if (simple < 1.0 && turf_motion > 0.0) {
 			crest_near = zs_grass_crest(gxz, wave_lengths.x, ZS_GRASS_WAVE_SPEED, zs_grass_offset);
 			crest_far = zs_grass_crest(gxz * 0.97 + 50.0, wave_lengths.y, ZS_GRASS_WAVE_SPEED * 1.3, zs_grass_offset + 7.0);
 			crest_near = mix(0.35, crest_near, (1.0 - smoothstep(wave_lengths.x * 0.08, wave_lengths.x * 0.3, fp)) * (1.0 - simple));
@@ -1640,7 +1643,8 @@ void fragment() {
 		}
 		float air = clamp(zs_wind_plant_local_here(wind_h), 0.0, 2.0);
 		// (Grass that blows as one keeps their mean: the swell carries the motion.)
-		float crest = mix(crest_near * 0.35 + crest_far * 0.65, 0.35, rp_swell.x) * air * wind_sheen;
+		float crest = mix(crest_near * 0.35 + crest_far * 0.65, 0.35, rp_swell.x);
+		crest = mix(0.35, crest * air, turf_motion) * wind_sheen;
 		// Velvet: turf seen low catches the light along its blades.
 		float grazing = pow(1.0 - clamp(dot(n, eye), 0.0, 1.0), 2.0);
 		// (The carpet's tufts catch no velvet: past them its paint keeps less.)
@@ -1669,7 +1673,8 @@ void fragment() {
 		grass = mix(grass, sheen_colour, clamp(sheen * 0.42, 0.0, 0.8) * (1.0 - thin * 0.6));
 		// The carpet's tone past its tufts, and wherever none grow.
 		float turf = tuft_turf;
-		float beyond = carpet_reach.y > 0.0 ? clamp((endless_ring_d(CAMERA_POSITION_WORLD, p) - carpet_reach.x) / max(carpet_reach.y - carpet_reach.x, 1.0), 0.0, 1.0) : 1.0;
+		float ring_d = endless_ring_d(CAMERA_POSITION_WORLD, p);
+		float beyond = carpet_reach.y > 0.0 ? clamp((ring_d - carpet_reach.x) / max(carpet_reach.y - carpet_reach.x, 1.0), 0.0, 1.0) : 1.0;
 		float toned = mix(1.0, beyond, turf);
 		grass *= mix(vec3(1.0), mix(rp_tone_low, rp_tone_top, smoothstep(0.12, 0.6, eye.y)), toned);
 		grass *= mix(vec3(1.0), rp_under_tone, turf * (1.0 - toned));
@@ -1795,7 +1800,7 @@ void fragment() {
 		grass *= 1.0 + grain_near * detail * (1.0 - thin * 0.4) * (0.6 + 0.4 * tufted);
 		// Under the near carpet: the tufts' own ground (endless_patch.gd `grass`).
 		if (carpet_near.y > 0.0) {
-			float under = tuft_turf * (1.0 - smoothstep(carpet_near.x, carpet_near.y, endless_ring_d(CAMERA_POSITION_WORLD, p))) * (1.0 - wc_up);
+			float under = tuft_turf * (1.0 - smoothstep(carpet_near.x, carpet_near.y, ring_d)) * (1.0 - wc_up);
 			if (under > 0.0) {
 				float sunny_c = clamp((broad * 1.3 + wide * 1.5 + mid * 0.9 + clump * 0.9) * patch_strength, -1.0, 1.0);
 				vec3 coarse = mix(GREEN, sunny_c > 0.0 ? SUNLIT : DEEP * 0.82, abs(sunny_c));
@@ -1815,40 +1820,40 @@ void fragment() {
 		}
 		// The grass's silvery underside where the breeze bows it (grass_silver,
 		// off by default): the tufts' own bands, carried on over the paint.
-		if (grass_silver.x > 0.0) {
+		if (grass_silver.x > 0.0 && turf_motion > 0.0) {
 			// (From high up the lattice-free drive; near, the tufts' own, so the two meet.)
 			float silver_flip = zs_silver_drive(gxz, fp);
 			if (high_paint_old < 0.5 && wc_up > 0.0) silver_flip = mix(silver_flip, zs_silver_drive_smooth(gxz, fp), wc_up);
 			if (rp_swell.x > 0.0) silver_flip = mix(silver_flip, zs_swell_silver(zs_sheen_field_here(gxz, fp, rp_swell.x, wind_h)), rp_swell.x * zs_wind_silver_here(wind_h));
-			grass = zs_silver_paint_hue(grass, silver_flip, 1.0 - thin * 0.6, 0.8, rp_silver);
+			grass = zs_silver_paint_hue(grass, silver_flip, turf_motion * (1.0 - thin * 0.6), 0.8, rp_silver);
 		}
 		// The wind's sheen: light and dark swells rolling over the far meadow (grass_sheen).
 		float sward_gust = 0.0;
-		if (grass_sheen.x > 0.0 && simple < 1.0) {
-			float sheen_d = endless_ring_d(CAMERA_POSITION_WORLD, p);
+		if (grass_sheen.x > 0.0 && simple < 1.0 && turf_motion > 0.0) {
 			// From high up the paint's washes take over, but where the field's wind
 			// rolls the grass its swells keep reading (zs_wind_up_sheen).
-			float sheen_on = (1.0 - simple) * tuft_turf * smoothstep(grass_sheen.y, grass_sheen.z, sheen_d) * (1.0 - thin * 0.6) * (1.0 - 0.85 * wc_up * (1.0 - zs_wind_up_sheen_here(wind_h, rp_swell.x)));
+			float sheen_on = turf_motion * (1.0 - simple) * tuft_turf * smoothstep(grass_sheen.y, grass_sheen.z, ring_d) * (1.0 - thin * 0.6) * (1.0 - 0.85 * wc_up * (1.0 - zs_wind_up_sheen_here(wind_h, rp_swell.x)));
 			float sheen_s = 0.0;
 			if (sheen_on > 0.0 || grass_lawn.x > 0.0) sheen_s = zs_sheen_field_here(gxz, fp, rp_swell.x, wind_h);
-			sward_gust = sheen_s;
-			if (sheen_on > 0.0) grass *= mix(vec3(1.0), zs_sheen_tone(sheen_s * rp_swell.z, gxz, CAMERA_POSITION_WORLD, sheen_d, zs_key_irradiance), sheen_on);
+			sward_gust = sheen_s * turf_motion;
+			if (sheen_on > 0.0) grass *= mix(vec3(1.0), zs_sheen_tone(sheen_s * rp_swell.z, gxz, CAMERA_POSITION_WORLD, ring_d, zs_key_irradiance), sheen_on);
 			if (grass_wind_study && sheen_on > 0.0) {
 				grass *= mix(vec3(1.0), zs_wind_study_tone(sheen_s * rp_swell.x, p - CAMERA_POSITION_WORLD), sheen_on);
 			}
 			// The far grass as a fine lawn (far_lawn.gdshaderinc), from past the tufts.
 			if (grass_lawn.x > 0.0) {
-				float lawn_on = (1.0 - isles) * (1.0 - simple) * tuft_turf * smoothstep(grass_lawn.y, grass_lawn.z, sheen_d) * (1.0 - thin * 0.6);
+				float lawn_on = (1.0 - isles) * (1.0 - simple) * tuft_turf * smoothstep(grass_lawn.y, grass_lawn.z, ring_d) * (1.0 - thin * 0.6);
 				if (lawn_on > 0.0) grass = zs_far_lawn(grass, gxz, normalize(p - CAMERA_POSITION_WORLD), fp, sheen_s, zs_key_irradiance, zs_cool(vec3(0.93, 0.90, 1.02), paint_follow), lawn_on);
 			}
 		}
 		// The meadow's tone (distance_read): off lime, one pull for ground and tufts.
 		grass = zs_meadow_tone(grass);
 		if (sward > 0.0 && rocky < 1.0) {
-			float amount = sward * (1.0 - smoothstep(1050.0, 1650.0, dist));
-			// Bring up the loop where the 3D blades thin out. The baked
-			// strokes are a few metres wide, so let them go at the horizon.
-			float breeze = beyond * carpet_turf * smoothstep(0.0, 0.7, air) * (1.0 - smoothstep(3.0, 9.0, fp));
+			float amount = zs_painted_turf ? sward : sward * (1.0 - still_turf);
+			// The loop takes over as the outermost blades disappear. Follow
+			// their view-dependent reach, then fade to still paint in world metres.
+			float past_blades = isles_mini_fade.y > 0.0 ? smoothstep(isles_mini_fade.x, isles_mini_fade.y, ring_d) : beyond;
+			float breeze = past_blades * (1.0 - still_turf) * carpet_turf * smoothstep(0.0, 0.7, air) * (1.0 - smoothstep(3.0, 9.0, fp));
 			if (amount > 0.0) grass = mix(grass, isles_grass(grass, p.xz, dpx, dpy, dist, sward_gust, wide, mid, breeze), amount);
 		}
 		if (sod_mask) grass *= sod_tint;
@@ -1864,8 +1869,7 @@ void fragment() {
 			vec2 bloom = ep_bloom_field(gxz, bloom_amount, region_offset, field_w);
 			float bloom_w = bloom.x * bloom_on;
 			if (bloom_w > 0.0) {
-				float d = endless_ring_d(CAMERA_POSITION_WORLD, p);
-				float past = mix(smoothstep(bloom_fade.x, bloom_fade.y, d), 1.0, wc_up);
+				float past = mix(smoothstep(bloom_fade.x, bloom_fade.y, ring_d), 1.0, wc_up);
 				float cut = 0.78 - 0.3 * bloom_w;
 				float dot_a = smoothstep(cut, cut + 0.06, zs_tnoise(turned_speck(gxz, 0) / bloom_dots.x));
 				float dot_b = smoothstep(cut, cut + 0.06, zs_tnoise(turned_speck(gxz + 7.3, 1) / bloom_dots.y));

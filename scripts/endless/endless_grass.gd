@@ -512,6 +512,9 @@ class Layer extends RefCounted:
 var near_layer := Layer.new()
 var far_layer := Layer.new()
 var mini_layer := Layer.new()
+## Mini tuft fade endpoints and the width of each tuft's fade, in ring metres.
+var _mini_band := Vector2.ZERO
+var _mini_soft := 0.0
 var bloom_layer := Layer.new()
 ## The layers grown (the bloom layer while bloom_on), in the order their
 ## cells are asked for: near, bloom, far, mini.
@@ -733,7 +736,9 @@ func setup(land_seed: int, ground_material: ShaderMaterial = null, land: Node3D 
 		mini_layer.site = far_layer.site.duplicate()
 		mini_layer.site.tufts = MINI_TUFTS * share
 		mini_layer.site.sub = 0.0
-		mini_layer.reach = MINI_REACH.y * lod.w / LOD.w
+		_mini_band = MINI_REACH * (lod.w / LOD.w)
+		_mini_soft = minf(24.0,lod.w*0.1)
+		mini_layer.reach = _mini_band.y
 		layers.append(mini_layer)
 	# The alpine tufts: on the native placement only (ZenScapeGrass 3).
 	alp_on = alp_share > 0.0 and native_wanted() and int((ClassDB.instantiate(NATIVE_CLASS) as Object).version()) >= 3
@@ -1271,6 +1276,8 @@ func _reach() -> void:
 	if ground == null: return
 	ground.set_shader_parameter("carpet_reach",Vector2(lod.z,lod.w) if enabled else Vector2.ZERO)
 	ground.set_shader_parameter("carpet_near",Vector2(lod.x,lod.y) if enabled and ROOT_PAINT > 0.0 else Vector2.ZERO)
+	# From the first tuft starting to fade to the last one disappearing.
+	ground.set_shader_parameter("isles_mini_fade",Vector2(_mini_band.x-_mini_soft,_mini_band.y) if enabled else Vector2.ZERO)
 
 ## A --*-set= value: a float, or a Vector2/3/4 of comma-joined floats.
 static func _value(text: String) -> Variant:
@@ -1510,9 +1517,11 @@ func _priority_d(layer: Layer, key: Vector2i) -> float:
 			var dir := Vector2(ahead.x,ahead.z).normalized()
 			var front := _disc(layer.reach*0.85)
 			return _square_d(key,Vector2(front.x,front.y)+dir*front.z)
-		d = minf(d,CELL + _square_d(key,future+lead_now*layer.reach)*0.5)
-		# These can be populated directly from the outer ring's grid.
-		if layer == far_layer and mini_layer.cells.has(key): d *= 0.7
+		# A strip on the flight path with a mini grid can grow its regular
+		# blades straight away. Give it the same priority as the strip below.
+		var along := _square_d(key,future+lead_now*layer.reach)*0.5
+		if layer == far_layer and mini_layer.cells.has(key): d = minf(d*0.7,along)
+		else: d = minf(d,CELL + along)
 	return minf(d,_square_d(key,_preview)) if layer.pinned.has(key) else d
 
 ## The layer's name in the stream log.
@@ -1537,6 +1546,10 @@ func _ask() -> void:
 		# even while the dense carpet is still filling in.
 		var limit := MAX_TASKS
 		if layer != mini_layer and not mini_layer.queue.is_empty(): limit -= maxi(0,2-mini_layer.pending.size())
+		# Keep the regular blades coming in behind the minis even when
+		# the near grass and flowers both need a fresh strip of coastline.
+		if mini_layer.reach > 0.0 and (layer == near_layer or layer == bloom_layer) and not far_layer.queue.is_empty():
+			limit -= maxi(0,1-far_layer.pending.size())
 		while _tasks() < limit and not layer.queue.is_empty():
 			var key: Vector2i = layer.queue.pop_front()
 			if layer.cells.has(key) or layer.pending.has(key) or _waiting(layer,key): continue
@@ -1649,9 +1662,8 @@ func _stand_some(all: bool, began: int) -> void:
 		var own: Mesh = _fine(str(part.key)) if fine and not layer.far and str(part.key).begins_with("grass") else null
 		if layer == mini_layer:
 			own = _sparse_mesh(str(part.key))
-			var band := MINI_REACH * (lod.w / LOD.w)
-			ring = {"ring":2,"lod":Vector4(lod.z,lod.w,band.x,band.y),
-				"grow":Vector2(5.2,2.1),"soft":minf(24.0,lod.w*0.1),"mini":true}
+			ring = {"ring":2,"lod":Vector4(lod.z,lod.w,_mini_band.x,_mini_band.y),
+				"grow":Vector2(5.2,2.1),"soft":_mini_soft,"mini":true}
 		elif layer.far and far_lod > 0.0: own = _lite_morph(str(part.key))
 		var cheap := bool(part.get("cheap",false))
 		if cheap: own = _far_flower(str(part.key))
