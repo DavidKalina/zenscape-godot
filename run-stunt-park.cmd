@@ -30,7 +30,7 @@ if /I "%~1"=="north" set "start=--at=2209,1420 --alt=24 --heading=354.34"
 if /I "%~1"=="saddle" set "start=--at=3160,1870 --alt=16 --heading=270"
 if /I "%~1"=="castellan" set "start=--at=2310,6960 --alt=49 --heading=90"
 if /I "%~1"=="shoals" set "start=--at=990,4440 --alt=64 --heading=0"
-set "park=--no-title --world=stunt_park --seed=1 --hour=9.28 --day=0 --sun-bearing=96 --mood=alpine_morning --weather=off --cloud-cover=0.66 --cloud-clock=49 --cloud-lighting --preset=full --key=1.04 --fill=1.04 --haze-end=0.82"
+set "park=--no-title --world=stunt_park --seed=1 --weather=off --cloud-cover=0.66 --cloud-clock=49 --cloud-lighting --preset=full --key=1.04 --fill=1.04"
 if not defined start (
     call "%~dp0run-endless-flight.cmd" %park% %*
     exit /b

@@ -912,6 +912,7 @@ func _ready() -> void:
 			valley_mist = ValleyMist.new()
 			add_child(valley_mist)
 			valley_mist.setup(seed,world,self)
+			look.set_valley_mist(valley_mist)
 		if GrassReact.wanted():
 			react = GrassReact.new()
 			add_child(react)

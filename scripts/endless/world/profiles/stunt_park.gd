@@ -67,10 +67,11 @@ func _init() -> void:
 	spawn = {"at":Vector2(1466,4360),"alt":35.0,"heading":0.0}
 
 func _isles_light() -> void:
-	# Let the morning sun clear the meadow ridge. Keep the far islands
-	# in blue haze and the glow on the bright sky and water glints.
+	# Start in low light. As the valley mist clears, the more distant
+	# islands come into view through the blue daytime haze.
 	paint["mood"] = "alpine_morning"
-	paint["hour"] = 8.25
+	paint["hour"] = 7.3
+	paint["morning_mist"] = {"haze_end":0.45,"haze_curve":0.5}
 	paint["haze_end"] = 0.82
 	paint["haze_curve"] = 0.60
 	paint["glow"] = Vector2(0.21,1.45)

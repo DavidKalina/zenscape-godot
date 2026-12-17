@@ -153,8 +153,10 @@ var ground_copies: Array[ShaderMaterial] = []
 var ground_dry: ShaderMaterial
 ## The haze's aerial share by day (AERIAL, or DistanceRead's with --far-haze).
 var _aerial := AERIAL
-## The haze's curve by day (FOG_CURVE, or DistanceRead's with --far-haze).
-var _fog_curve := FOG_CURVE
+var _valley_mist: Node3D
+## Fog end (m) and curve in clear air and in the morning mist.
+var _clear_haze := Vector2.ZERO
+var _mist_haze := Vector2.ZERO
 ## The haze's colour toward the air's (DistanceRead `air`, --haze-air=).
 var _haze_air := 0.0
 var _time := 0.0
@@ -443,11 +445,12 @@ func setup(land_seed: int) -> void:
 	# Depth fog's density scales its curve: 1 runs it to all sky.
 	environment.fog_density = 1.0
 	environment.fog_depth_begin = FOG_BEGIN
-	var haze_end := preload("res://scripts/endless/look_nahanni.gd").haze_end(world.paint)
-	environment.fog_depth_end = FOG_END*LandStream.view()*haze_end
-	_fog_curve = DistanceRead.fog_curve(world.paint)
+	_clear_haze = _haze_settings(world.paint)
+	if world.paint.has("morning_mist"):
+		_mist_haze = _haze_settings(world.paint.morning_mist)
+	environment.fog_depth_end = _clear_haze.x
 	_haze_air = DistanceRead.haze_air()
-	environment.fog_depth_curve = _fog_curve
+	environment.fog_depth_curve = _clear_haze.y
 	_aerial = DistanceRead.aerial(AERIAL)
 	environment.fog_aerial_perspective = _aerial
 	DistanceRead.publish(world.paint.get("meadow_tint",DistanceRead.MEADOW_TINT))
@@ -1012,6 +1015,15 @@ func land_phase() -> float:
 	if _sky_phase >= 0.0 and is_equal_approx(float(celestial.phase),_sky_phase): return _land_phase
 	return float(celestial.phase)
 
+func set_valley_mist(mist: Node3D) -> void:
+	_valley_mist = mist
+	# The mist is ready after setup, before the first flight step.
+	if _mist_haze.x > 0.0: _haze(Vector3.FORWARD)
+
+func _haze_settings(paint: Dictionary) -> Vector2:
+	var reach := preload("res://scripts/endless/look_nahanni.gd").haze_end(paint)
+	return Vector2(FOG_END*LandStream.view()*reach,DistanceRead.fog_curve(paint))
+
 ## The haze's colour: the sky's at the horizon toward `facing` (the
 ## dome's zsSkyBase, shaders/reference_sky_common.gdshaderinc, at y 0 and
 ## taken from display to scene light as the dome takes it).
@@ -1025,7 +1037,15 @@ func _haze(facing: Vector3) -> void:
 	environment.fog_aerial_perspective = lerpf(_aerial,AERIAL_SUN,k)
 	var day := DistanceRead.day_share(k,(celestial.state.zs_sun_direction as Vector3).y)
 	RenderingServer.global_shader_parameter_set(&"zs_haze_tint",DistanceRead.tree_tint(c,day))
-	environment.fog_depth_curve = lerpf(FOG_CURVE,_fog_curve,day)
+	# Sample the same hour as the mist over the water, including time skips.
+	var haze := _clear_haze
+	if _valley_mist != null and _mist_haze.x > 0.0:
+		var mist: Vector2 = _valley_mist.state_at(hour())
+		haze = _clear_haze.lerp(_mist_haze,mist.x*(1.0-mist.y))
+	if environment.fog_depth_end != haze.x:
+		environment.fog_depth_end = haze.x
+		if clouds != null: clouds.set_haze_end(haze.x)
+	environment.fog_depth_curve = lerpf(FOG_CURVE,haze.y,day)
 	environment.fog_sun_scatter = lerpf(SUN_SCATTER,SUN_SCATTER_SUN,k)
 	_haze_ground(c,k,air)
 

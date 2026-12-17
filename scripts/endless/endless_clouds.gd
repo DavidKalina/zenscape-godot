@@ -196,6 +196,7 @@ const WEATHER_AT := 88
 var collar := Collar.new()
 var effect := Effect.new()
 var material := ShaderMaterial.new()
+var _haze := Vector4.ZERO
 var sheet := MeshInstance3D.new()
 var camera: Camera3D
 var celestial: RefCounted
@@ -392,11 +393,16 @@ func setup(seed_value: int, sky: RefCounted, haze: Vector4, sun_scatter: float) 
 	for a: String in LaunchArgs.user_args():
 		if a.begins_with("--cloud-haze="): haze.w = clampf(a.get_slice("=",1).to_float(),0.0,1.0)
 	_sync_cirrus()
-	material.set_shader_parameter("haze",haze)
+	_haze = haze
+	material.set_shader_parameter("haze",_haze)
 	material.set_shader_parameter("fog_gain",fog_gain)
 	material.set_shader_parameter("sea_y",Field.SEA_Y)
 	material.set_shader_parameter("sun_scatter",sun_scatter)
 	CumulusNoise.request()
+
+func set_haze_end(distance: float) -> void:
+	_haze.y = distance
+	material.set_shader_parameter("haze",_haze)
 
 func _enter_tree() -> void:
 	if not RenderingServer.frame_pre_draw.is_connected(_before_draw):

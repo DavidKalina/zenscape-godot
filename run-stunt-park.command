@@ -31,6 +31,5 @@ case "${1:-}" in
     shoals) shift; set -- --at=990,4440 --alt=64 --heading=0 "$@" ;;
 esac
 exec python3 tools/play.py --no-pull -- --no-title --world=stunt_park --seed=1 \
-    --hour=9.28 --day=0 --sun-bearing=96 --mood=alpine_morning \
     --weather=off --cloud-cover=0.66 --cloud-clock=49 --cloud-lighting \
-    --preset=full --key=1.04 --fill=1.04 --haze-end=0.82 "$@"
+    --preset=full --key=1.04 --fill=1.04 "$@"
