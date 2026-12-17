@@ -86,8 +86,8 @@ extends Node3D
 ## cell's tufts are placed by ZenScapeGrass (native/terrain_kernels/
 ## grass_cell.h) when the library is built, the same tufts bit for bit;
 ## --grass-native=0 (or --gdscript-kernels) places them in GDScript.
-## --grass-prefetch=S (1 s, 3 s in the Isles, 0 off). --no-mini-grass
-## leaves out the Isles' sparse outer ring. --old-isles-stream restores
+## --grass-prefetch=S (1 s, 3 s in the Isles, 0 off). --mini-grass
+## selects the sparse outer ring in the Isles. --old-isles-stream restores
 ## both the previous reach and its prefetch for comparisons.
 ##
 ## Look round 5 (docs/design/endless-flight/flowers-colour-handoff.md): the
@@ -726,7 +726,8 @@ func setup(land_seed: int, ground_material: ShaderMaterial = null, land: Node3D 
 		bloom_layer.reach = flower_end
 		bloom_layer.share = 0.0
 		layers = [near_layer,bloom_layer,far_layer]
-	if _isles_stream and share > 0.0 and not "--no-mini-grass" in LaunchArgs.user_args():
+	var mini := "--mini-grass" in LaunchArgs.user_args() and "--no-mini-grass" not in LaunchArgs.user_args()
+	if _isles_stream and share > 0.0 and mini:
 		mini_layer.far = true
 		mini_layer.share = 1.0
 		mini_layer.site = far_layer.site.duplicate()

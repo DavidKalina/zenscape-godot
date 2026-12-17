@@ -1839,7 +1839,10 @@ void fragment() {
 		grass = zs_meadow_tone(grass);
 		if (sward > 0.0 && rocky < 1.0) {
 			float amount = sward * (1.0 - smoothstep(1050.0, 1650.0, dist));
-			if (amount > 0.0) grass = mix(grass, isles_grass(grass, p.xz, dpx, dpy, dist, sward_gust, wide, mid), amount);
+			// Bring up the loop where the 3D blades thin out. The baked
+			// strokes are a few metres wide, so let them go at the horizon.
+			float breeze = beyond * carpet_turf * smoothstep(0.0, 0.7, air) * (1.0 - smoothstep(3.0, 9.0, fp));
+			if (amount > 0.0) grass = mix(grass, isles_grass(grass, p.xz, dpx, dpy, dist, sward_gust, wide, mid, breeze), amount);
 		}
 		if (sod_mask) grass *= sod_tint;
 		// The flower drifts past the drawn flowers: heads of their colour dotted

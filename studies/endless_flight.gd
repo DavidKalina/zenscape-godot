@@ -2416,6 +2416,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				if grass != null: grass.set_enabled(not grass.enabled)
 			KEY_7:
 				if world.id == "stunt_park": _set_painted_turf(not _painted_turf)
+			KEY_8:
+				if world.id == "stunt_park" and look != null and look.ground.get_shader_parameter("isles_breeze") != null:
+					var on := not _painted_turf or not bool(look.ground.get_shader_parameter("isles_breeze_on"))
+					_set_painted_turf(true)
+					look.ground.set_shader_parameter("isles_breeze_on",on)
 			KEY_H: _next_near_layout()
 			KEY_J: logbook.open_book()
 			KEY_M: map_page.open_map()
