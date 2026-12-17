@@ -19,7 +19,7 @@ option only when the user explicitly requests a graphical test.
 
 Rendered captures to judge visual work (animation, models, looks, layouts)
 are allowed without asking: one window at a time, short, quit by a watchdog.
-Look at them yourself and iterate before handing off. Every windowed run
+Inspect the captures and revise the work before handing off. Every windowed run
 passes `-- --no-title`, or the title world shows up in the capture.
 
 Run the suite with `python3 tools/run_tests.py` (headless, 8 jobs). A new test
@@ -105,8 +105,9 @@ existing test its change breaks. Run the full suite only when the user asks.
 
 - When the user is talking through ideas, only discuss. Start work, or add
   asks to a running agent, only on an explicit go.
-- In Codex, work directly without the `iterate` skill or its agent loop.
-  Skip references to that workflow in other skills too.
+- In Codex, work directly. Ignore older instructions to run a build through
+  a skill or a loop of agents. Do not look for a missing or disabled build
+  workflow in backups, other checkouts or another assistant's settings.
 - Size the brief to the ask. A demo or experiment gets the smallest playable
   build, a smoke check and a few-line note, with no bot sweeps, perf passes
   or extra tests unless asked.
@@ -115,15 +116,6 @@ existing test its change breaks. Run the full suite only when the user asks.
   comments, skills or handoffs unless the user asks. Skills describe
   mechanics (steps, contracts, proof) and stay general. Code, assets and
   tools built for earlier directions stay; they are tools.
-
-## Claude Code only
-
-- Load `iterate` before any build, fix or experiment and follow its lanes,
-  budgets and context rules. A small ask is one lane.
-- Delegated work goes one round per agent. A round ends with its commits and
-  a short handoff doc, and the next round is a fresh agent briefed from that
-  doc. A build that spans several stages, or would run long in one agent,
-  runs as a loop of fresh agents.
 
 # Stutter and frame rate
 
