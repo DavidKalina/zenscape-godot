@@ -169,8 +169,8 @@ void fragment() {
 	float patch = wear_noise(local * 1.8) * 0.56 + wear_noise(local * 6.0) * 0.25 + grain * 0.19;
 	float drip = wear_noise(local * vec3(5.5,0.63,5.5) + grain * 0.16);
 	float damp = smoothstep(0.48,0.83,drip) * (1.0 - smoothstep(0.03,0.14,vcol.r));
-	base *= mix(vec3(1.0), vec3(0.60,0.71,0.75), damp);
-	float crust = smoothstep(0.66,0.75,patch) * smoothstep(-0.4,0.1,stone_tile_n.y);
+	base *= mix(vec3(1.0), vec3(0.49,0.62,0.68), damp);
+	float crust = smoothstep(0.63,0.72,patch) * smoothstep(-0.4,0.1,stone_tile_n.y);
 	base = mix(base, vec3(0.113,0.121,0.085) * (0.6 + grain), crust * 0.50);
 	base += vec3(0.017,0.016,0.012) * smoothstep(0.68,0.85,drip) * grain;
 	base *= fracture_shade(UV, grain, patch);

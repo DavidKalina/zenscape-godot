@@ -93,6 +93,8 @@ def make_arch(tint, aged=False):
     bm = bmesh.new()
     erosion = np.random.default_rng(312)
     tone = bm.faces.layers.float.new("tone")
+    splits = np.random.default_rng(861)
+    breaks = np.random.default_rng(491)
     cracks = np.random.default_rng(290)
     fracture = bm.loops.layers.uv.new("Fracture") if aged else None
     def section(t, d):
@@ -106,8 +108,8 @@ def make_arch(tint, aged=False):
         worn = aged and value > .5
         if worn:
             width += erosion.uniform(-.047, .028)
-            dip = erosion.uniform(-.022, .018)
-            lean = erosion.uniform(-.024, .024)
+            dip = erosion.uniform(-.033, .023)
+            lean = erosion.uniform(-.037, .037)
             value *= erosion.uniform(.84, 1.11)
         for end, t in enumerate((t0,t1)):
             for d in (inner, outer):
@@ -115,12 +117,23 @@ def make_arch(tint, aged=False):
                 x, z = section(t, level)
                 for y in (-width, width):
                     verts.append(bm.verts.new((x, y+erosion.uniform(-.018,.018) if worn else y, z)))
+        # Exposed ledge ends lose more stone than the sheltered courses.
+        # Recess just one end of one face to reveal the mortar bed.
+        if worn:
+            ledge = outer > 1.5 or inner < .1
+            if breaks.random() < (.58 if ledge else .26):
+                corner = int(breaks.choice([0, 1, 4, 5]))
+                loss = breaks.uniform(.19, .365) if ledge else breaks.uniform(.105, .235)
+                for i in (corner, corner+2):
+                    v = verts[i]
+                    v.co.y -= math.copysign(loss * breaks.uniform(.65, 1), v.co.y)
+                    v.co = v.co.lerp(verts[i ^ 4].co, breaks.uniform(.075, .27))
         for indices in ((0,2,3,1),(4,5,7,6),(0,1,5,4),(2,6,7,3),(0,4,6,2),(1,3,7,5)):
             face = bm.faces.new([verts[i] for i in indices])
             face[tone] = value
             # On selected outward faces encode a fault line in block-local UVs.
             # Each end can move independently. The shader tapers it into the face.
-            if worn and indices in ((0,4,6,2),(1,3,7,5)) and cracks.random() < .29:
+            if worn and indices in ((0,4,6,2),(1,3,7,5)) and cracks.random() < .38:
                 start = cracks.uniform(.15, .85)
                 stop = start + cracks.choice([-1,1]) * cracks.uniform(.18,.53)
                 reverse = cracks.random() < .5
@@ -142,10 +155,20 @@ def make_arch(tint, aged=False):
             for a,b in zip(cuts, cuts[1:]):
                 gap = erosion.uniform(.009,.024) if aged else .007
                 t0,t1 = np.interp([a+gap,b-gap],arc,theta)
-                wedge(t0,t1,lo+.006,hi-.006,width+rng.uniform(-.018,.018),rng.uniform(.86,1.27))
+                face_width = width + rng.uniform(-.018,.018)
+                shade = rng.uniform(.86,1.27)
+                # Some long stones split through and settle as two pieces.
+                # Leave a ragged cleft with one side sunk into the mortar.
+                if aged and b-a > 1.0 and splits.random() < .23:
+                    split = a + (b-a)*splits.uniform(.43,.57)
+                    left, right = np.interp([split-.022,split+.022],arc,theta)
+                    wedge(t0,left,lo+.006,hi-.006,face_width,shade)
+                    wedge(right,t1,lo+.014,hi-.016,face_width-splits.uniform(.045,.13),shade*.93)
+                else:
+                    wedge(t0,t1,lo+.006,hi-.006,face_width,shade)
             # Continuous recessed bed visible in the joints.
             for a,b in zip(theta[::10],theta[10::10]):
-                wedge(a,b,lo+.035 if lo==0 else lo-.01,hi-.035 if hi==1.64 else hi+.01,width-(.102 if aged else .045),.46)
+                wedge(a,b,lo+(.092 if aged else .035) if lo==0 else lo-.01,hi-.035 if hi==1.64 else hi+.01,width-(.166 if aged else .045),.46)
     bm.normal_update()
     if aged:
         # Separate sizes of corner loss. Keep large breaks on deep courses.
@@ -155,11 +178,11 @@ def make_arch(tint, aged=False):
                 continue
             chance = erosion.random()
             depth = min(e.calc_length() for e in v.link_edges)
-            if chance < .145 and depth > .4:
+            if chance < .22 and depth > .45:
                 chips[2].append(v)
-            elif chance < .30:
+            elif chance < .405:
                 chips[1].append(v)
-            elif chance < .55:
+            elif chance < .68:
                 chips[0].append(v)
         for group, size in zip(chips, [.082, .125, .223]):
             bmesh.ops.bevel(bm, geom=group, offset=size, segments=1, affect="VERTICES")
