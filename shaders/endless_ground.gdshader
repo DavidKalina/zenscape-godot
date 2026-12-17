@@ -1571,12 +1571,22 @@ void fragment() {
 	vec3 grass = vec3(0.0);
 	// The grass as the rock's ledges and moss take it (before the near grain).
 	vec3 moss_grass = vec3(0.0);
+	float painted_turf = 0.0;
 	if (!skip_grass) {
+		// Keep the tufts' root colour underfoot. Thin out the fine noise as
+		// the painted strokes take over, including at low flight altitude.
+		float isles = isles_sward ? 1.0 - smoothstep(4300.0, 4800.0, p.x) : 0.0;
+		float dist = distance(p, CAMERA_POSITION_WORLD);
+		float sward = isles * smoothstep(21.0, 62.0, dist);
+		// The rock shader also samples the grass colour for moss on ledges.
+		painted_turf = zs_painted_turf && rocky < 1.0 ? sward : 0.0;
+		float detail = 1.0 - 0.86 * painted_turf;
 		float vast = ep_fade(gxz + vec2(311.0, 97.0), 900.0, fp);
 		float tuft = zs_fade(gxz + vec2(9.0, 29.0), 1.4, fp);
 		// Patches with an edge: clover and lush hollows among the lighter grass.
 		float clump = ep_patch(gxz + vec2(57.0, 19.0), 34.0, fp) * 0.7 + ep_patch(gxz + vec2(3.0, 77.0), 8.0, fp) * 0.5;
-		float sunny = clamp((broad * 1.3 + wide * 1.5 + mid * 0.9 + fine * 0.6 + tuft * 0.8 + clump * 0.9) * patch_strength, -1.0, 1.0);
+		float sunny = clamp((broad * 1.3 + wide * 1.5 + mid * 0.9
+			+ detail * (fine * 0.6 + tuft * 0.8 + clump * 0.9)) * patch_strength, -1.0, 1.0);
 		grass = mix(GREEN, sunny > 0.0 ? SUNLIT : DEEP * 0.82, abs(sunny));
 		// The meadows lusher and brighter.
 		grass = mix(grass, MEADOW * (1.0 + mid * 0.5), meadow * 0.75);
@@ -1665,7 +1675,7 @@ void fragment() {
 		}
 		// Only off where tufts would be pixels: near, the paint's own grain.
 		float high_up = smoothstep(high_paint_alt.x, high_paint_alt.y, CAMERA_POSITION_WORLD.y - p.y) * high_paint;
-		grass *= 1.0 + speck * carpet_grain * turf * beyond * smoothstep(40.0, 110.0, length(CAMERA_POSITION_WORLD - p)) * (1.0 - clamp(high_up, 0.0, 1.0));
+		grass *= 1.0 + speck * detail * carpet_grain * turf * beyond * smoothstep(40.0, 110.0, dist) * (1.0 - clamp(high_up, 0.0, 1.0));
 		float wc_up = clamp(high_up, 0.0, 1.0) * wc_paint;
 		if (high_up > 0.0) {
 			// Broad patches of lighter and deeper, warmer and cooler meadow.
@@ -1775,7 +1785,7 @@ void fragment() {
 				+ gn_fade(gxz + vec2(9.0, 2.0), 1.3, fp) * 0.5 * tufted;
 			grain_near = mix(grain_near, g_soft, grain_soft);
 		}
-		grass *= 1.0 + grain_near * (1.0 - thin * 0.4) * (0.6 + 0.4 * tufted);
+		grass *= 1.0 + grain_near * detail * (1.0 - thin * 0.4) * (0.6 + 0.4 * tufted);
 		// Under the near carpet: the tufts' own ground (endless_patch.gd `grass`).
 		if (carpet_near.y > 0.0) {
 			float under = tuft_turf * (1.0 - smoothstep(carpet_near.x, carpet_near.y, endless_ring_d(CAMERA_POSITION_WORLD, p))) * (1.0 - wc_up);
@@ -1806,7 +1816,6 @@ void fragment() {
 			grass = zs_silver_paint_hue(grass, silver_flip, 1.0 - thin * 0.6, 0.8, rp_silver);
 		}
 		// The wind's sheen: light and dark swells rolling over the far meadow (grass_sheen).
-		float isles = isles_sward ? 1.0 - smoothstep(4300.0, 4800.0, p.x) : 0.0;
 		float sward_gust = 0.0;
 		if (grass_sheen.x > 0.0 && simple < 1.0) {
 			float sheen_d = endless_ring_d(CAMERA_POSITION_WORLD, p);
@@ -1828,9 +1837,8 @@ void fragment() {
 		}
 		// The meadow's tone (distance_read): off lime, one pull for ground and tufts.
 		grass = zs_meadow_tone(grass);
-		if (isles > 0.0 && rocky < 1.0) {
-			float dist = distance(p, CAMERA_POSITION_WORLD);
-			float amount = isles * smoothstep(21.0, 62.0, dist) * (1.0 - smoothstep(1050.0, 1650.0, dist));
+		if (sward > 0.0 && rocky < 1.0) {
+			float amount = sward * (1.0 - smoothstep(1050.0, 1650.0, dist));
 			if (amount > 0.0) grass = mix(grass, isles_grass(grass, p.xz, dpx, dpy, dist, sward_gust, wide, mid), amount);
 		}
 		if (sod_mask) grass *= sod_tint;
@@ -2129,7 +2137,7 @@ void fragment() {
 	}
 
 	if (terrain_trial) {
-		grass *= trial_turf(p.xz);
+		grass *= trial_turf(p.xz, painted_turf);
 		// Parallel worn strips through the gate, with grass in the middle.
 		// Same bend as western_isles.gd. Weather the edges in world space.
 		vec2 path = p.xz - fort_track;

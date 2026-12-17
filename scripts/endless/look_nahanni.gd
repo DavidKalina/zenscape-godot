@@ -42,9 +42,10 @@ static func tree_scale() -> Vector3:
 			s = Vector2(h,maxf(p[1].to_float(),0.1) if p.size() > 1 else h)
 	return Vector3(s.y,s.x,s.y)
 
-## The haze's end, times the usual.
-static func haze_end() -> float:
+## The haze's end, times the usual. The launch flag wins over the world.
+static func haze_end(paint := {}) -> float:
 	var e := (WORLD_HAZE_END if WORLD in LaunchArgs.user_args() else HAZE_END) if wanted() else 1.0
+	e = float(paint.get("haze_end",e))
 	for a: String in LaunchArgs.user_args():
 		if a.begins_with("--haze-end="): e = clampf(a.get_slice("=",1).to_float(),0.1,4.0)
 	return e

@@ -37,6 +37,9 @@ func _init() -> void:
 		"glen_wash":Vector4(2410,2230,1.0/1240.0,1.0/1130.0),
 		"meadow_wash":Vector4(1940,6290,1.0/940.0,1.0/910.0),
 	}
+	# Replace the inherited river light, leaving the older --look=old study alone.
+	if preload("res://scripts/endless/look_nahanni.gd").wanted() and "--old-isles-light" not in LaunchArgs.user_args():
+		_isles_light()
 	var flowers: Array = flora.get("flower_fields",[])
 	# The native grower and the turf shader share 16 spans. The Split
 	# and the Meadow use seven, leaving three for each planting below.
@@ -62,3 +65,22 @@ func _init() -> void:
 		"outer_edge":Vector4(2350,3850,5200,1600),"ponds":0.0,"rivers":0.0,"snow":10000.0},true)
 	layers.merge({"peak":false,"splits":0.0,"arches":0.0,"tunnels":0.0,"stacks":0.0},true)
 	spawn = {"at":Vector2(1466,4360),"alt":35.0,"heading":0.0}
+
+func _isles_light() -> void:
+	# Start in low light. As the valley mist clears, the more distant
+	# islands come into view through the blue daytime haze.
+	paint["mood"] = "alpine_morning"
+	paint["hour"] = 7.3
+	paint["morning_mist"] = {"haze_end":0.45,"haze_curve":0.5}
+	paint["haze_end"] = 0.82
+	paint["haze_curve"] = 0.60
+	paint["glow"] = Vector2(0.21,1.45)
+	if flora.turf_washes.isles_green:
+		paint["meadow_tint"] = Vector3(1.04,0.31,0.95)
+	if paint.sea.isles_blue:
+		# Clear water over the shelf, grading from turquoise to open blue.
+		(paint.sea as Dictionary).merge({
+			"tint_shallow":Color(0.25,0.79,0.73),"tint_mid":Color(0.04,0.53,0.61),
+			"tint_deep":Color(0.025,0.33,0.46),"tint_abyss":Color(0.015,0.20,0.32),
+			"glitter":1.28,"glitter_filter":0.77,
+		},true)

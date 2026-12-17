@@ -337,6 +337,8 @@ var dynamic_res := preload("res://scripts/endless/dynamic_resolution.gd").new()
 ## The grass carpet round the eye (off at the start under --no-grass), or
 ## null under --plain-look.
 var grass: Node3D
+## 7 compares the two turf treatments in the Western Isles.
+var _painted_turf := false
 ## The grass reacting to the wash and the gusts (scripts/endless/
 ## grass_react.gd), or null under --no-grass-react or --plain-look.
 var react: Node
@@ -646,6 +648,7 @@ func _ready() -> void:
 	# The world: its shader globals over the reset, its start under the flags.
 	world = WorldProfile.current()
 	world.apply_globals()
+	_set_painted_turf(world.id == "stunt_park")
 	_start = world.spawn.get("at",_start)
 	_alt = float(world.spawn.get("alt",_alt))
 	var spawn_heading := float(world.spawn.get("heading",0.0))
@@ -911,13 +914,14 @@ func _ready() -> void:
 	if boot != null: await boot.step("the grass")
 	if look != null:
 		grass = EndlessGrass.new()
-		grass.setup(seed,look.ground)
+		grass.setup(seed,look.ground,land)
 		add_child(grass)
 		grass.set_enabled(EndlessGrass.wanted())
 		if ValleyMist.wanted():
 			valley_mist = ValleyMist.new()
 			add_child(valley_mist)
 			valley_mist.setup(seed,world,self)
+			look.set_valley_mist(valley_mist)
 		if GrassReact.wanted():
 			react = GrassReact.new()
 			add_child(react)
@@ -2410,6 +2414,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				if look != null and look.clouds != null: look.clouds.set_enabled(not look.clouds.enabled)
 			KEY_G:
 				if grass != null: grass.set_enabled(not grass.enabled)
+			KEY_7:
+				if world.id == "stunt_park": _set_painted_turf(not _painted_turf)
 			KEY_H: _next_near_layout()
 			KEY_J: logbook.open_book()
 			KEY_M: map_page.open_map()
@@ -2417,7 +2423,13 @@ func _unhandled_input(event: InputEvent) -> void:
 				if look != null and look.land_shade != null: look.land_shade.toggle()
 			KEY_ESCAPE: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
+# Keep the wet and dry terrain materials in sync.
+func _set_painted_turf(enabled: bool) -> void:
+	_painted_turf = enabled
+	RenderingServer.global_shader_parameter_set(&"zs_painted_turf",enabled)
+
 func _exit_tree() -> void:
+	if _painted_turf: _set_painted_turf(false)
 	FlightTape.flush()
 	tallies.finish()
 	if book != null: book.save()
