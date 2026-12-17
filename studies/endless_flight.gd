@@ -1773,6 +1773,8 @@ func tick(delta: float) -> void:
 		# Look over the grass and down the line of travel when steering.
 		chase.cine = Vector3(-0.28,-0.32,-0.12) if bush_plane else Vector3(-1.25,0.0,0.3)
 	chase.ground = driving
+	chase.tumbling = hand_landing.jumping()
+	chase.lift += hand_landing.middle_swing(delta)
 	_stop_note()
 	FrameLog.mark(&"ground_scale")
 	# A door flown into carries the plane to the other side (region_doors.gd).

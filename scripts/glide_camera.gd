@@ -199,6 +199,9 @@ var sight := Callable()
 var near := 0.0
 ## On the wheels (the host says): the way follows the nose (GROUND_PATH).
 var ground := false
+## Off them in a jump, turning freely: the way is the path alone, level, and
+## the view doesn't lean.
+var tumbling := false
 ## The top of the land or the water under a point: Callable(Vector3) ->
 ## float. Framed, the eye keeps FLOOR_KEEP over it (not `tight`: in a bore
 ## the tunnel's own sight keeps it). `_floor_lift`: how far it is lifted now.
@@ -313,7 +316,11 @@ func step(delta: float, glide: RefCounted, dive: float, solid := Callable()) -> 
 	# The way it flies: half where it points, half where it goes.
 	var moving: Vector3 = glide.velocity
 	var way: Vector3 = glide.forward()
-	if ground:
+	if tumbling:
+		# The plane turns any way it likes: the path alone, level.
+		way = Vector3(moving.x,0.0,moving.z)
+		way = way.normalized() if way.length() > 0.5 else Vector3(_way.x,0.0,_way.z).normalized()
+	elif ground:
 		# On the wheels: the nose, and the path only rolling forwards; level,
 		# not tipped up by the tail sitting down (that dropped the eye behind
 		# into the ground).
@@ -323,7 +330,8 @@ func step(delta: float, glide: RefCounted, dive: float, solid := Callable()) -> 
 	elif moving.length() > 0.5:
 		if path_share == 0.5: way = (way+moving.normalized()).normalized()
 		else: way = (way*(1.0-path_share)+moving.normalized()*path_share).normalized()
-	way = _loop_way(delta,glide,way)
+	if not tumbling: way = _loop_way(delta,glide,way)
+	else: _loop_hold = lerpf(_loop_hold,0.0,_ease(LOOP_OUT,delta))
 	# Nearly the same way, a lerp: slerp's axis is then too short to
 	# normalise cleanly (the engine's "must be normalized" error, skimming).
 	var ease_way := _ease(EASE_WAY*way_lag,delta)
@@ -368,6 +376,7 @@ func step(delta: float, glide: RefCounted, dive: float, solid := Callable()) -> 
 	# Framed, the look ahead leads into the turn a little.
 	if framed:
 		var h := float(glide.heading) if is_nan(_loop_h) else _loop_h
+		if tumbling: h = atan2(-way.x,-way.z)
 		var rate := 0.0 if is_nan(_heading) or delta <= 0.0 else angle_difference(_heading,h)/delta
 		_heading = h
 		_yaw_rate = lerpf(_yaw_rate,clampf(rate,-4.0,4.0),_ease(EASE_LEAD,delta))
@@ -375,7 +384,7 @@ func step(delta: float, glide: RefCounted, dive: float, solid := Callable()) -> 
 		on = on.rotated(Vector3.UP,clampf(_yaw_rate*LEAD_TIME,-LEAD_MAX,LEAD_MAX)*own)
 	look = at.lerp(at+on+Vector3.UP*LOOK_UP*size,1.0-smoothstep(0.3,1.0,absf(swing.x)/PI))
 	if _loop_hold > 0.0: _loop_look()
-	roll = lerpf(roll,_lean(float(glide.bank)),_ease(EASE_ROLL*way_lag,delta))
+	roll = lerpf(roll,_lean(0.0 if tumbling else float(glide.bank)),_ease(EASE_ROLL*way_lag,delta))
 	clipped = false
 	FrameLog.mark(&"c_spring")
 	if framed:
