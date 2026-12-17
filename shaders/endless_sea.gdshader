@@ -66,6 +66,8 @@ uniform vec2 ripple_strength = vec2(0.0, 0.0);
 // fresnel (`calm_share`), the soft sun path (`path_share`). 1 = all of it.
 uniform float calm_share = 0.5;
 uniform float path_share = 0.2;
+// Extra slope of the metre-scale wind ripples in the reflection only.
+uniform float reflection_ripples : hint_range(0.0, 2.0) = 1.0;
 
 // The motion (EndlessSea, `--sea-motion=old` sets 0): 0 the rigidly
 // scrolling layers and four Gerstner swells; 1 a live surface:
@@ -810,11 +812,12 @@ vec3 zs_fft_heave(vec2 p, float cell, float scale) {
 // height (`height`) and the slope variance the mips have smoothed away past
 // the pixel (`lost`). `scale` the slicks' and rough stretches', `air` the
 // wind's paws (zs_sea_air).
-vec2 zs_fft_surface(vec2 p, float footprint, float scale, float air, out vec2 wave, out float jac, out float fold, out float height, out float lost) {
+vec2 zs_fft_surface(vec2 p, float footprint, float scale, float air, out vec2 wave, out vec2 ripples, out float jac, out float fold, out float height, out float lost) {
 	float dxx = 0.0, dzz = 0.0, dxz = 0.0;
 	float fxx = 0.0, fzz = 0.0, fxz = 0.0;
 	vec2 dh = vec2(0.0);
 	wave = vec2(0.0);
+	ripples = vec2(0.0);
 	height = 0.0;
 	lost = 0.0;
 	for (int c = 0; c < 3; c++) {
@@ -824,6 +827,8 @@ vec2 zs_fft_surface(vec2 p, float footprint, float scale, float air, out vec2 wa
 		vec4 a = texture(fft_maps, uv);
 		vec4 b = texture(fft_maps, vec3(uv.xy, float(c + 3)));
 		if (c == 0) wave = b.xy * sc; else dh += b.xy * sc;
+		// Keep the 1–6 m band for the mirror before the slicks flatten it.
+		if (c == 1) ripples = b.xy * fft_strength.y;
 		dxx += b.z * sc;
 		dzz += b.w * sc;
 		dxz += a.w * sc;
@@ -906,7 +911,8 @@ vec2 zs_flow_layer(sampler2D tex, vec2 p, vec2 dir, float speed, float size, flo
 // three ways at speeds that grow with their size, under packets of peaked
 // wavelets that build and vanish in place rather than slide. Each fades into `rough` where finer
 // than the pixel.
-vec2 zs_chop_live(vec2 p, float t, float air, float footprint, out float rough) {
+vec2 zs_chop_live(vec2 p, float t, float air, float footprint, out float rough, out vec2 ripples) {
+	ripples = vec2(0.0);
 	vec2 wind = zs_wind_direction;
 	vec2 side = vec2(-wind.y, wind.x);
 	vec2 d1 = normalize(wind * 0.9 + side * 0.3);
@@ -966,14 +972,17 @@ vec2 zs_chop_live(vec2 p, float t, float air, float footprint, out float rough) 
 			sum += d * (cos(phase) * e * w * pulse);
 		}
 		// Back from the grid's turn to the world's.
-		slope += (sum * to_grid) * (s * norm * hold * 1.6);
+		vec2 packet_slope = (sum * to_grid) * (s * norm * hold * 1.6);
+		slope += packet_slope;
+		if (len >= 1.0) ripples += packet_slope;
 	}
 	return slope;
 }
 
 // The chop: two noise normal maps at three scales, scrolling three ways.
-vec2 zs_chop(vec2 p, float t, float air, float footprint, out float rough) {
-	if (sea_motion > 0) return zs_chop_live(p, t, air, footprint, rough);
+vec2 zs_chop(vec2 p, float t, float air, float footprint, out float rough, out vec2 ripples) {
+	if (sea_motion > 0) return zs_chop_live(p, t, air, footprint, rough, ripples);
+	ripples = vec2(0.0);
 	vec2 wind = zs_wind_direction;
 	vec2 side = vec2(-wind.y, wind.x);
 	vec2 d1 = wind;
@@ -1441,7 +1450,8 @@ void fragment() {
 	}
 	vec3 eye = normalize(CAMERA_POSITION_WORLD - world_position);
 	float distance_to = length(CAMERA_POSITION_WORLD - world_position);
-	float footprint = max(length(dFdx(rest_xz)), length(dFdy(rest_xz)));
+	vec2 dx = dFdx(rest_xz), dy = dFdy(rest_xz);
+	float footprint = max(length(dx), length(dy));
 	float t = zs_flow_time;
 	float paw;
 	float air = zs_sea_air(rest_xz, paw);
@@ -1482,6 +1492,7 @@ void fragment() {
 		slope += surge_slope;
 	}
 	vec2 detail;
+	vec2 ripples;
 	// The FFT sea (sea_fft 1): the wind sea's slope joins the swell's, the
 	// finer cascades are the chop, and the folds make the fresh caps.
 	float fft_jac = 1.0;
@@ -1489,7 +1500,7 @@ void fragment() {
 		float rough_patch = zs_body_rough(rest_xz, t);
 		vec2 wave;
 		float fold, height;
-		detail = zs_fft_surface(rest_xz, footprint, mix(fft_patch.x, fft_patch.y, rough_patch), air, wave, fft_jac, fold, height, chop_rough) * (1.0 - still * (1.0 - calm_chop));
+		detail = zs_fft_surface(rest_xz, footprint, mix(fft_patch.x, fft_patch.y, rough_patch), air, wave, ripples, fft_jac, fold, height, chop_rough) * (1.0 - still * (1.0 - calm_chop));
 		slope += wave * (1.0 - still);
 		shift.y += height * (1.0 - still);
 		jac *= mix(clamp(fft_jac, 0.0, 1.5), 1.0, still);
@@ -1504,7 +1515,7 @@ void fragment() {
 		caps = max(caps, mix(far * 0.5, fresh, fine));
 		trail = vec2(mix(far, fresh * 0.9, fine), fresh * fine);
 	} else {
-		detail = zs_chop(rest_xz, t, air, footprint, chop_rough);
+		detail = zs_chop(rest_xz, t, air, footprint, chop_rough, ripples);
 	}
 	// Short crossing sets break up the rounded residual chop in sheltered
 	// water. The broader swell, wakes and buoyancy keep their own motion.
@@ -1550,7 +1561,7 @@ void fragment() {
 	}
 	float rain_on = zs_rain_on_water(rest_xz); // weather lane rain
 	slope += zs_rain_pocks(rest_xz, rain_on, footprint, t);
-	vec2 cap = zs_capillary(detail_b, rest_xz, zs_wind_direction * 0.14, t, dFdx(rest_xz), dFdy(rest_xz));
+	vec2 cap = zs_capillary(detail_b, rest_xz, zs_wind_direction * 0.14, t, dx, dy);
 	slope += water_shimmer * cap * min(air,1.0) * (1.0 - smoothstep(0.016,0.09,footprint));
 	vec3 normal = normalize(vec3(-(slope.x + detail.x + wake_slope.x), 1.0, -(slope.y + detail.y + wake_slope.y)));
 	// A calmer normal for the sky's mirror, so the reflection reads as one
@@ -1560,7 +1571,26 @@ void fragment() {
 	// draw the far rows.
 	float surge_kept = surge_share > 0.0 ? zs_surge_mirror(rest_xz, t, distance_to, surge_crest) : 1.0;
 	vec2 calm_slope = slope - surge_slope * (1.0 - surge_kept);
-	vec3 calm = normalize(vec3(-(calm_slope.x + detail.x * calm_share), 1.0, -(calm_slope.y + detail.y * calm_share)));
+	// Open water can lose the wind ripples in the slicks. Let the sky
+	// catch them while they span several pixels. Sheltered water already
+	// has crossing sets, and the big breakers have their own reflection.
+	float breeze = smoothstep(0.0, 0.18, air) * (1.0 - 0.65 * smoothstep(0.45, 1.15, air));
+	float ripple_gain = reflection_ripples * breeze * (1.0 - still) * (1.0 - swim_slick) * (1.0 - 0.7 * surge_share);
+	ripple_gain *= 1.0 - smoothstep(150.0, 320.0, distance_to);
+	ripples *= 1.0 - smoothstep(0.28, 1.08, footprint);
+	if (sea_fft > 0 && ripple_gain > 0.0 && footprint < 0.56) {
+		// Cross the prevailing crests with a shorter set from the same
+		// moving slope map (layer 1 + 3). Fade it before the longer set.
+		mat2 cross_set = mat2(vec2(0.6,-0.8), vec2(0.8,0.6));
+		float scale = 1.85 / fft_sizes.y;
+		vec2 at = (cross_set * rest_xz) * scale;
+		vec2 crossing = textureGrad(fft_maps, vec3(at, 4.0), cross_set * dx * scale, cross_set * dy * scale).xy;
+		ripples += (crossing * cross_set) * fft_strength.y * (1.0 - smoothstep(0.16, 0.56, footprint));
+	}
+	ripples *= ripple_gain;
+	ripples *= inversesqrt(1.0 + 48.0 * dot(ripples, ripples));
+	vec2 sky_slope = calm_slope + detail * calm_share + ripples;
+	vec3 calm = normalize(vec3(-sky_slope.x, 1.0, -sky_slope.y));
 	float facing = max(dot(eye, normal), 0.0);
 	float sigma = sqrt(swell_rough + chop_rough);
 	float roughness = clamp(0.06 + sigma * 1.4 + footprint * 0.0015, 0.06, 0.5);
@@ -1915,7 +1945,8 @@ void fragment() {
 			// shore and the cliffs' mirror into dark dashes and jagged blobs.
 			float ray_detail = 0.2;
 			float ray_share = mirror_calm * (1.0 - 0.8 * smoothstep(80.0, 500.0, distance_to));
-			vec3 ray = reflect(-eye, normalize(mix(vec3(0.0, 1.0, 0.0), normalize(vec3(-(calm_slope.x + detail.x * ray_detail), 1.0, -(calm_slope.y + detail.y * ray_detail))), ray_share)));
+			vec2 ray_slope = calm_slope + detail * ray_detail + ripples * 0.4;
+			vec3 ray = reflect(-eye, normalize(mix(vec3(0.0, 1.0, 0.0), normalize(vec3(-ray_slope.x, 1.0, -ray_slope.y)), ray_share)));
 		ray.y = abs(ray.y);
 		mat4 to_clip = PROJECTION_MATRIX * VIEW_MATRIX;
 		float step_length = mirror_march.x * (1.0 + distance_to * 0.01);

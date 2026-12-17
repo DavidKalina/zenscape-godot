@@ -2466,6 +2466,12 @@ func _unhandled_input(event: InputEvent) -> void:
 					_set_isles_rocks((_isles_rocks+1)%ISLES_ROCKS.size())
 			KEY_0, KEY_MINUS, KEY_EQUAL, KEY_BACKSLASH, KEY_SLASH:
 				_compare_bounce(event.keycode)
+			KEY_APOSTROPHE:
+				if look != null and look.water != null:
+					var sea_mat: ShaderMaterial = look.water.material
+					var enable: bool = sea_mat.get_shader_parameter("reflection_ripples") == 0.0
+					sea_mat.set_shader_parameter("reflection_ripples",float(enable))
+					_light_note("Sea ripples %s" % ("on" if enable else "off"))
 			KEY_H: _next_near_layout()
 			KEY_J: logbook.open_book()
 			KEY_M: map_page.open_map()
@@ -2491,6 +2497,9 @@ func _compare_bounce(key: Key) -> void:
 		"on" if _structure_bounce else "off","on" if _plane_bounce else "off","on" if _water_bounce else "off"]
 	if isle_bridges != null:
 		note += "  ·  lanterns %s" % ("on" if isle_bridges.lantern_spill else "off")
+	_light_note(note)
+
+func _light_note(note: String) -> void:
 	if flight_hud != null: flight_hud.call("say",note)
 	else:
 		_weight_note.text = note
