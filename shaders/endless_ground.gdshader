@@ -29,6 +29,7 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 #include "res://shaders/endless_patch.gdshaderinc"
 #include "res://shaders/endless_rock.gdshaderinc"
 #include "res://shaders/split_cliff.gdshaderinc"
+global uniform bool zs_painted_isles;
 #include "res://shaders/crag.gdshaderinc"
 
 // zs_noise's paint twin from a baked lattice (tools/bake_land_noise.py,
@@ -1571,12 +1572,22 @@ void fragment() {
 	vec3 grass = vec3(0.0);
 	// The grass as the rock's ledges and moss take it (before the near grain).
 	vec3 moss_grass = vec3(0.0);
+	float west_isles = 1.0 - smoothstep(4300.0, 4800.0, p.x);
+	float isles = isles_sward ? west_isles : 0.0;
+	float painted_turf = 0.0;
 	if (!skip_grass) {
+		// Keep the tufts' root colour underfoot. Thin out the fine noise as
+		// the painted strokes take over, including at low flight altitude.
+		float dist = distance(p, CAMERA_POSITION_WORLD);
+		float sward = isles * smoothstep(21.0, 62.0, dist);
+		painted_turf = zs_painted_isles ? sward : 0.0;
+		float detail = 1.0 - 0.86 * painted_turf;
 		float vast = ep_fade(gxz + vec2(311.0, 97.0), 900.0, fp);
 		float tuft = zs_fade(gxz + vec2(9.0, 29.0), 1.4, fp);
 		// Patches with an edge: clover and lush hollows among the lighter grass.
 		float clump = ep_patch(gxz + vec2(57.0, 19.0), 34.0, fp) * 0.7 + ep_patch(gxz + vec2(3.0, 77.0), 8.0, fp) * 0.5;
-		float sunny = clamp((broad * 1.3 + wide * 1.5 + mid * 0.9 + fine * 0.6 + tuft * 0.8 + clump * 0.9) * patch_strength, -1.0, 1.0);
+		float sunny = clamp((broad * 1.3 + wide * 1.5 + mid * 0.9
+			+ detail * (fine * 0.6 + tuft * 0.8 + clump * 0.9)) * patch_strength, -1.0, 1.0);
 		grass = mix(GREEN, sunny > 0.0 ? SUNLIT : DEEP * 0.82, abs(sunny));
 		// The meadows lusher and brighter.
 		grass = mix(grass, MEADOW * (1.0 + mid * 0.5), meadow * 0.75);
@@ -1665,7 +1676,7 @@ void fragment() {
 		}
 		// Only off where tufts would be pixels: near, the paint's own grain.
 		float high_up = smoothstep(high_paint_alt.x, high_paint_alt.y, CAMERA_POSITION_WORLD.y - p.y) * high_paint;
-		grass *= 1.0 + speck * carpet_grain * turf * beyond * smoothstep(40.0, 110.0, length(CAMERA_POSITION_WORLD - p)) * (1.0 - clamp(high_up, 0.0, 1.0));
+		grass *= 1.0 + speck * detail * carpet_grain * turf * beyond * smoothstep(40.0, 110.0, dist) * (1.0 - clamp(high_up, 0.0, 1.0));
 		float wc_up = clamp(high_up, 0.0, 1.0) * wc_paint;
 		if (high_up > 0.0) {
 			// Broad patches of lighter and deeper, warmer and cooler meadow.
@@ -1775,7 +1786,7 @@ void fragment() {
 				+ gn_fade(gxz + vec2(9.0, 2.0), 1.3, fp) * 0.5 * tufted;
 			grain_near = mix(grain_near, g_soft, grain_soft);
 		}
-		grass *= 1.0 + grain_near * (1.0 - thin * 0.4) * (0.6 + 0.4 * tufted);
+		grass *= 1.0 + grain_near * detail * (1.0 - thin * 0.4) * (0.6 + 0.4 * tufted);
 		// Under the near carpet: the tufts' own ground (endless_patch.gd `grass`).
 		if (carpet_near.y > 0.0) {
 			float under = tuft_turf * (1.0 - smoothstep(carpet_near.x, carpet_near.y, endless_ring_d(CAMERA_POSITION_WORLD, p))) * (1.0 - wc_up);
@@ -1806,7 +1817,6 @@ void fragment() {
 			grass = zs_silver_paint_hue(grass, silver_flip, 1.0 - thin * 0.6, 0.8, rp_silver);
 		}
 		// The wind's sheen: light and dark swells rolling over the far meadow (grass_sheen).
-		float isles = isles_sward ? 1.0 - smoothstep(4300.0, 4800.0, p.x) : 0.0;
 		float sward_gust = 0.0;
 		if (grass_sheen.x > 0.0 && simple < 1.0) {
 			float sheen_d = endless_ring_d(CAMERA_POSITION_WORLD, p);
@@ -1828,9 +1838,8 @@ void fragment() {
 		}
 		// The meadow's tone (distance_read): off lime, one pull for ground and tufts.
 		grass = zs_meadow_tone(grass);
-		if (isles > 0.0 && rocky < 1.0) {
-			float dist = distance(p, CAMERA_POSITION_WORLD);
-			float amount = isles * smoothstep(21.0, 62.0, dist) * (1.0 - smoothstep(1050.0, 1650.0, dist));
+		if (sward > 0.0 && rocky < 1.0) {
+			float amount = sward * (1.0 - smoothstep(1050.0, 1650.0, dist));
 			if (amount > 0.0) grass = mix(grass, isles_grass(grass, p.xz, dpx, dpy, dist, sward_gust, wide, mid), amount);
 		}
 		if (sod_mask) grass *= sod_tint;
@@ -1884,6 +1893,9 @@ void fragment() {
 	vec3 rock_glow = vec3(0.0);
 	float cliff = cliff_material && !old_rock ? 1.0 - smoothstep(0.45, 0.72, n.y) : 0.0;
 	if (drums_bake) cliff = 1.0;
+	// Carry the cliff paint over low shelves and loose stone as well.
+	float painted_rock = zs_painted_isles && crag_basalt && !drums_bake && !old_rock ? west_isles : 0.0;
+	cliff = max(cliff, painted_rock);
 	if (!old_rock && rocky > 0.002) {
 		// (The Peak's beds: the same paint on a coordinate stretched up and folded,
 		// so a smooth face wears big tilted bands, not a stack of even plates.)
@@ -1915,22 +1927,27 @@ void fragment() {
 		float fill_level = clamp(luma(zs_hemi_sky) * zs_hemi_energy / ER_REF_FILL, 0.25, 2.0);
 		rock_glow *= mix(1.0, fill_level, clamp(rock_follow * zs_light_follow, 0.0, 1.0));
 		if (cliff > 0.0) {
-			vec3 cliff_n;
-			vec3 stone;
+			vec3 cliff_n = n;
+			vec3 stone = rock;
 			if (drums_bake) {
 				stone = drums_stone(p, n, fp3, rock_shape_in, zs_sun_direction, cliff_n);
-			} else {
+			} else if (painted_rock < 1.0) {
 				stone = split_cliff(p, n, fp3, zs_sun_direction, cliff_n);
 			}
 			if (crag_weathering && p.x < 4800.0) {
-				float coast = 1.0 - smoothstep(4300.0, 4800.0, p.x);
-				if (!drums_bake) crag_weather(p, n, fp3, rock_shape_in, over, coast, stone, cliff_n);
+				if (!drums_bake && painted_rock < 1.0) crag_weather(p, n, fp3, rock_shape_in, over, west_isles, stone, cliff_n);
 				// Extend the Meadow wet rock response to steep coastal faces.
 				// The Drums already have their own spray and brine wash.
 				if (!sod_mask && over < 7.0) {
 					float splash = 1.0 - smoothstep(0.7, 4.5, over + mid * 2.4);
-					tidal_wet = max(tidal_wet, splash * smoothstep(-0.5, 0.2, over) * cliff * coast * rocky);
+					tidal_wet = max(tidal_wet, splash * smoothstep(-0.5, 0.2, over) * cliff * west_isles * rocky);
 				}
+			}
+			if (painted_rock > 0.0) {
+				vec3 painted_n;
+				vec3 basalt = painted_basalt(p, n, fp3, rock_shape_in, zs_sun_direction, over, painted_n);
+				stone = mix(stone, basalt, painted_rock);
+				cliff_n = normalize(mix(cliff_n, painted_n, painted_rock));
 			}
 			float limestone = 0.0;
 			if (upland_from_x > 0.0 && !drums_bake && abs(p.x - 7680.0) < 1080.0) {
@@ -2129,7 +2146,7 @@ void fragment() {
 	}
 
 	if (terrain_trial) {
-		grass *= trial_turf(p.xz);
+		grass *= trial_turf(p.xz, painted_turf);
 		// Parallel worn strips through the gate, with grass in the middle.
 		// Same bend as western_isles.gd. Weather the edges in world space.
 		vec2 path = p.xz - fort_track;
@@ -2201,8 +2218,7 @@ void fragment() {
 		sand = mix(sand, gravel, amount * 0.8 * (1.0 - smoothstep(1.1,2.8,over)));
 	}
 	if (crag_basalt && !drums_bake && rocky > 0.002 && p.x < 4800.0) {
-		float west = 1.0 - smoothstep(4300.0, 4800.0, p.x);
-		rock = mix(rock, crag_basalt_color(rock, n, lit_n, zs_sun_direction, over, mid), west);
+		if (painted_rock == 0.0) rock = mix(rock, crag_basalt_color(rock, n, lit_n, zs_sun_direction, over, mid), west_isles);
 		// Small recesses baked on the original template, before the bank is assembled.
 		if (crag_vertex_ao) rock *= mix(0.72, 1.0, land_colour.r);
 	}

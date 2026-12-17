@@ -11,6 +11,17 @@ vec3 isles_grass(vec3 g, vec2 p, vec2 dx, vec2 dy, float dist, float gust, float
 	// Fixed roots. The changing lean only catches more light on the tips.
 	// Bend the grain around the existing patches to break up repeated fans.
 	vec2 q = p + vec2(wide * 8.0 + mid * 2.0, mid * 3.0 - wide * 5.0);
+	if (zs_painted_isles) {
+		// Load a broad stroke with the colour of the patch. Keep scattered
+		// bright ends in the gusts. Both scales stay planted in world space.
+		mat2 rake = mat2(vec2(0.41, 0.0), vec2(0.0, 1.0)) * zs_lawn_turn(-0.46);
+		float body = isles_grain(q, dx, dy, rake, 210.0);
+		float tips = isles_grain(q, dx, dy, rake, 61.0);
+		float light = smoothstep(0.04, 0.31, tips + 0.46 * body + 0.12 * gust);
+		float wash = smoothstep(-0.14, 0.16, body + 0.18 * mid);
+		vec3 colour = mix(vec3(0.75, 0.86, 0.91), vec3(1.12, 1.03, 0.62), wash);
+		return g * (colour + vec3(0.37, 0.25, 0.09) * light);
+	}
 	float blade = isles_grain(q, dx, dy, zs_lawn_turn(2.68), 46.0);
 	float clump = isles_grain(q, dx, dy, zs_lawn_turn(3.03), 142.0);
 	float sweep = isles_grain(q, dx, dy, zs_lawn_turn(2.52), 341.0);

@@ -117,6 +117,10 @@ zs_surface_post={
 "type": "bool",
 "value": false
 }
+zs_painted_isles={
+"type": "bool",
+"value": false
+}
 zs_gust_speed={
 "type": "float",
 "value": 2.36

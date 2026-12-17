@@ -25,10 +25,16 @@ float trial_field(vec2 q) {
 	return mix(mix(h.x, h.y, t.x), mix(h.z, h.w, t.x), t.y);
 }
 
-vec3 trial_turf(vec2 p) {
+vec3 trial_turf(vec2 p, float painted) {
 	vec2 q = vec2(p.x + 0.48*p.y, p.y - 0.48*p.x);
 	float patchiness = trial_field(q / vec2(34.0, 18.0)) * 0.58
 		+ trial_field(q / vec2(10.0, 6.0)) * 0.28 + trial_field(q / 2.6) * 0.14;
+	if (painted > 0.0) {
+		// Join the little yellow and green patches into longer runs.
+		float bend = 21.0 * (trial_field(q / 83.0) - 0.5);
+		float wash = trial_field((q + vec2(0.0, bend)) / vec2(103.0, 23.0));
+		patchiness = mix(patchiness, 0.15 + 0.70 * wash, 0.80 * painted);
+	}
 	vec3 green = mix(vec3(0.48, 0.77, 0.91), vec3(1.0), smoothstep(0.24, 0.53, patchiness));
 	vec3 turf = mix(green, vec3(1.62, 1.16, 0.64), smoothstep(0.51, 0.78, patchiness));
 	if (dune_wash.z > 0.0) {
@@ -61,4 +67,8 @@ vec3 trial_turf(vec2 p) {
 		turf = mix(turf, slope, lake * 0.86);
 	}
 	return turf;
+}
+
+vec3 trial_turf(vec2 p) {
+	return trial_turf(p, 0.0);
 }
