@@ -33,6 +33,7 @@ const Arcade = preload("res://scripts/ruin_kit_gorge_arcade.gd")
 # --- lane gorge-wall (loop isle-sets) ---
 const GorgeWall = preload("res://scripts/ruin_kit_gorge_wall.gd")
 # --- end lane gorge-wall ---
+const Flyer = preload("res://scripts/ruin_kit_flyer.gd")
 # lane cathedral-pieces: the ridge's cathedral, cath_<piece>_<variant>.
 const Cath = preload("res://scripts/ruin_kit_cathedral.gd")
 
@@ -55,7 +56,7 @@ static func id_of(piece: String, variant: String) -> String:
 	if piece in Span.PIECES: return "span_%s_%s" % [piece,variant]
 	if piece in GorgePier.PIECES: return "gorge_%s_%s" % [piece,variant] # lane gorge-piers
 	# lane gorge-arcade: the piece name is the id's stem (arcade_<tier>...).
-	if piece in Arcade.PIECES: return "%s_%s" % [piece,variant]
+	if piece in Flyer.PIECES or piece in Arcade.PIECES: return "%s_%s" % [piece,variant]
 	# --- lane gorge-wall: gwall_<piece>_<variant> ---
 	if piece in GorgeWall.PIECES: return "gwall_%s_%s" % [piece,variant]
 	if piece in Cath.PIECES: return "cath_%s_%s" % [piece,variant]  # lane cathedral-pieces
@@ -107,6 +108,7 @@ static func build(piece: String, seed_value: int, weathered: float, coarse := fa
 	if piece in GorgeWall.PIECES: return GorgeWall.build(piece,seed_value,weathered)
 	# lane cathedral-pieces: the ridge's cathedral (scripts/ruin_kit_cathedral.gd,
 	# cath_<piece>_<variant>): no coarse build, the far is the bake's cut.
+	if piece in Flyer.PIECES: return Flyer.build(piece,seed_value,weathered)
 	if piece in Cath.PIECES: return Cath.build(piece,seed_value,weathered)
 	push_error("isle kit export: no piece %s" % piece)
 	return null

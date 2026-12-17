@@ -1,0 +1,21 @@
+{
+ "id": "flyer_single_a",
+ "near_tris": 5593,
+ "far_tris": 2400,
+ "tex": 1024,
+ "code_near": {
+  "ivy": 60795,
+  "stone": 5447
+ },
+ "code_coarse": {
+  "ivy": 60795,
+  "stone": 5447
+ },
+ "ivy_cards": {
+  "far": 780,
+  "near": 4200
+ },
+ "seed": 32,
+ "weathered": 0.62,
+ "piece": "flyer_single"
+}
