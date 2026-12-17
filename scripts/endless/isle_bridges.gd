@@ -105,7 +105,7 @@ func _gather(id: String, span: Dictionary) -> void:
 		var side := -1.0 if friends.size() in [2,3,6,9,10] else 1.0
 		runner.position = _deck(span,t)+edge*side
 		add_child(runner)
-		runner.build()
+		runner.build_crowd_member()
 		runner.hide()
 		friends.append(runner)
 	span.friends = friends

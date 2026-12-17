@@ -55,7 +55,9 @@ func step(dt: float, p: Vector3, velocity: Vector3, who, floor_at: Callable, app
 		if clock-delay > _end or (cheering and elapsed-delay > 0.14):
 			clear()
 			return null
-	if clock >= next:
+	# The last buffered frames still play after the camera stops.
+	# Contact can extend the shot while the person is busy.
+	if clock >= next and (event < 0.0 or contact or clock <= _end):
 		if not _ground and (lead <= GROUND_LEAD or event >= 0.0):
 			_ground = true
 			# Choose the lens once. If they won't fit together at the

@@ -182,6 +182,7 @@ func step(dt: float, game: Node3D, people: Array[Person], visit: Visit) -> void:
 	# Stay for the whole cheer, down to the last clap.
 	if who.cheer >= 0.0 or who.ovation >= 0.0: _hold = maxf(_hold,_age+0.4)
 	var film: Texture2D
+	var previous_slot := flyby.cursor
 	if not _reacting or flyby.placed:
 		var lead := _lead(game,who)
 		if lead >= 0.0 and lead < 3.5 and (_age > who.wave_length or lead < FILM_LEAD) and not who.reacting():
@@ -212,7 +213,13 @@ func step(dt: float, game: Node3D, people: Array[Person], visit: Visit) -> void:
 	else:
 		cue.hide()
 	view.compose_pass(dt,flyby.placed or film != null,cue.words.size() if cue.visible else 0)
+	# During the short lead-in, alternate the live portrait with the
+	# recorder when possible. Always draw the first frame, never hold two
+	# frames in a row, and keep updating the HUD and lens every tick.
+	var live := view.view.render_target_update_mode == SubViewport.UPDATE_ALWAYS
 	view.follow(dt,who.position,who.facing,maxf(0.0,who.cheer),active,0.0,film!=null,who.visitor.head,_age,false,film)
+	if live and film == null and flyby.cursor != previous_slot and dt <= 1.0/40.0:
+		view.view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	if not view.visible:
 		clear()
 		return

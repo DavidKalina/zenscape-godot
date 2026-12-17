@@ -24,6 +24,8 @@ var time := 0.0
 static var _body_shader: Shader
 var material := ShaderMaterial.new()
 var mesh_builder := SurfaceTool.new()
+var _rig: Skeleton3D
+var _joints: Array[Node3D] = []
 
 static func gather(deck: Node3D) -> void:
 	var runner = new()
@@ -39,7 +41,34 @@ func _joint(parent: Node3D, at: Vector3) -> Node3D:
 	pivot.position = at
 	return pivot
 
+# A bystander never detaches a hat or holds a camera. Draw the whole
+# runner once per pass, following the same pivots with one bone per part.
+func build_crowd_member() -> void:
+	_rig = Skeleton3D.new()
+	add_child(_rig)
+	build()
+	var skin := Skin.new()
+	for i in _joints.size():
+		var joint := _joints[i]
+		_rig.add_bone("part%d"%i)
+		if joint != self:
+			_rig.set_bone_parent(i,_joints.find(joint.get_parent()))
+			_rig.set_bone_pose_position(i,joint.position)
+			_rig.set_bone_pose_rotation(i,joint.quaternion)
+		# Each part's vertices are already local to its pivot.
+		skin.add_bind(i,Transform3D.IDENTITY)
+	var body := MeshInstance3D.new()
+	body.mesh = mesh_builder.commit()
+	body.material_override = material
+	body.skin = skin
+	body.skeleton = NodePath("..")
+	_rig.add_child(body)
+
 func _finish(parent: Node3D) -> void:
+	if _rig != null:
+		_joints.append(parent)
+		mesh_builder.set_bones(PackedInt32Array([_joints.size(),0,0,0]))
+		return
 	var part := MeshInstance3D.new()
 	part.mesh = mesh_builder.commit()
 	part.material_override = material
@@ -89,6 +118,9 @@ void fragment() {
 """
 	material.shader = _body_shader
 	mesh_builder.begin(Mesh.PRIMITIVE_TRIANGLES)
+	if _rig != null:
+		mesh_builder.set_bones(PackedInt32Array([0,0,0,0]))
+		mesh_builder.set_weights(PackedFloat32Array([1.0,0.0,0.0,0.0]))
 	for s in [-1,1]:
 		var foot: int = 16*s-11
 		var stride: int = 11*s
@@ -181,3 +213,6 @@ func watch(p: Vector3, dt: float, excitement := 0) -> void:
 		var hop := clampf(fmod(time,1.07)/0.64,0.0,1.0)
 		_hop = leap*0.54*4.0*hop*(1.0-hop)
 		position.y += _hop
+	if _rig != null:
+		for i in range(1,_joints.size()):
+			_rig.set_bone_pose_rotation(i,_joints[i].quaternion)

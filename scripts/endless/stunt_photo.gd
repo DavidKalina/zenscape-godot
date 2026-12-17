@@ -196,10 +196,14 @@ func _process(delta: float) -> void:
 	var d := eye.distance_to(p)
 	if d > FAR or d < 2.0: return
 	_span = PlaneFigure.SPAN*pose.basis.get_scale().x
-	_aim(p,d)
-	_source.render_target_update_mode = SubViewport.UPDATE_ONCE
-	_copy = _cursor
-	_notes[_cursor] = _note(pose,d)
+	# A blocked view can never be printed. Age out its slot on schedule
+	# without drawing the world or copying a frame into the ring.
+	var note := _note(pose,d)
+	_notes[_cursor] = note
+	if not note.blocked:
+		_aim(p,d)
+		_source.render_target_update_mode = SubViewport.UPDATE_ONCE
+		_copy = _cursor
 	_cursor = (_cursor+1)%SLOTS
 
 ## The lens at the eye, zoomed so the frame is FILL spans wide at the plane,
