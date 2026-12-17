@@ -21,8 +21,13 @@ const STONE := Color("766e60")
 const COATS := [Color("ee5528"),Color("f1b533"),Color("3ca4cd"),Color("6fad58")]
 const HALF := Timber.HALF
 const DEPTH := Timber.DEPTH
+const LAMP_FADE := Vector2(85.0,150.0)
 var spans := {}
 var _rng := RandomNumberGenerator.new()
+var lantern_spill := true
+var _gates: Array[PackedVector3Array] = []
+var _lamps: Array[OmniLight3D] = []
+var _lit_gate := -1
 
 func setup(game: Node3D) -> void:
 	for id: String in LINKS:
@@ -111,6 +116,7 @@ func _gather(id: String, span: Dictionary) -> void:
 	span.friends = friends
 
 func step(game: Node3D, dt: float) -> void:
+	_light_gate(game.camera.global_position,game.look.celestial.daylight if game.look != null else 1.0)
 	var p: Vector3 = game.plane.position
 	for span: Dictionary in spans.values():
 		var keeper: Person = span.keeper
@@ -127,6 +133,46 @@ func step(game: Node3D, dt: float) -> void:
 		keeper.check_contact(dt,game)
 		keeper.pose(dt,game.camera.global_position,p,game.plane.rolling)
 		for runner: Visitor in span.friends: runner.watch(p,dt,keeper.excitement)
+
+## Keep the four glass centres in world space for each gate, sharing
+## one set of lights across all the crossings.
+func _add_gate(centres: PackedVector3Array) -> void:
+	_gates.append(centres)
+	if not _lamps.is_empty(): return
+	for i in centres.size():
+		var lamp := OmniLight3D.new()
+		lamp.visible = false
+		lamp.shadow_enabled = false
+		lamp.light_color = Color("ffcb88")
+		lamp.light_specular = 0.26
+		lamp.omni_range = 7.0
+		lamp.omni_attenuation = 1.25
+		add_child(lamp)
+		_lamps.append(lamp)
+
+## The glass is visible from afar. Only the nearest gate needs lights on
+## the wood and passing plane. Fade them out before reaching mid-span.
+func _light_gate(eye: Vector3, daylight: float) -> void:
+	var dark := smoothstep(0.62,0.04,daylight) if lantern_spill else 0.0
+	var nearest := -1
+	var best := LAMP_FADE.y*LAMP_FADE.y
+	if dark > 0.0:
+		for i in _gates.size():
+			var gate := _gates[i]
+			# First and last are diagonally opposite on the two posts.
+			var d2 := eye.distance_squared_to((gate[0]+gate[-1])*0.5)
+			if d2 < best:
+				nearest = i
+				best = d2
+	if nearest != _lit_gate:
+		_lit_gate = nearest
+		for i in _lamps.size():
+			if nearest >= 0: _lamps[i].global_position = _gates[nearest][i]
+			_lamps[i].visible = nearest >= 0
+	if nearest < 0: return
+	var energy := 1.6*dark*(1.0-smoothstep(LAMP_FADE.x,LAMP_FADE.y,sqrt(best)))
+	if not is_equal_approx(energy,_lamps[0].light_energy):
+		for lamp in _lamps: lamp.light_energy = energy
 
 func _hang(game: Node3D,id: String,span: Dictionary) -> void:
 	var origin: Vector3 = span.center
@@ -229,7 +275,9 @@ func _approach(kit: Timber,body: StaticBody3D,boxes: Array[AABB],field: RefCount
 	var foot := _pier(kit,body,boxes,field,seat,inland,across)
 	var pennant := Signals.new()
 	body.add_child(pennant)
-	pennant.position = kit.gate(seat,inland,foot)
+	var lamps := PackedVector3Array()
+	pennant.position = kit.gate(seat,inland,foot,lamps)
+	_add_gate(body.global_transform*lamps)
 	pennant.scale = Vector3(0.59,0.43,0.59)
 	pennant.pennant(wind)
 	var up := Vector3.UP

@@ -2464,7 +2464,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_9:
 				if rocks != null and rocks.outcrops != null:
 					_set_isles_rocks((_isles_rocks+1)%ISLES_ROCKS.size())
-			KEY_0, KEY_MINUS, KEY_EQUAL, KEY_BACKSLASH:
+			KEY_0, KEY_MINUS, KEY_EQUAL, KEY_BACKSLASH, KEY_SLASH:
 				_compare_bounce(event.keycode)
 			KEY_H: _next_near_layout()
 			KEY_J: logbook.open_book()
@@ -2473,17 +2473,24 @@ func _unhandled_input(event: InputEvent) -> void:
 				if look != null and look.land_shade != null: look.land_shade.toggle()
 			KEY_ESCAPE: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
-## 0 compares all the bounce light. Minus, equals and backslash isolate each contribution.
+## 0 compares the set. The two slash keys isolate the water and lanterns.
 func _compare_bounce(key: Key) -> void:
+	var lamps := isle_bridges != null and bool(isle_bridges.lantern_spill)
 	match key:
 		KEY_MINUS: _set_bounce(not _structure_bounce,_plane_bounce,_water_bounce)
 		KEY_EQUAL: _set_bounce(_structure_bounce,not _plane_bounce,_water_bounce)
 		KEY_BACKSLASH: _set_bounce(_structure_bounce,_plane_bounce,not _water_bounce)
+		KEY_SLASH:
+			if isle_bridges == null: return
+			isle_bridges.lantern_spill = not lamps
 		KEY_0:
-			var enable := not (_structure_bounce or _plane_bounce or _water_bounce)
+			var enable := not (_structure_bounce or _plane_bounce or _water_bounce or lamps)
 			_set_bounce(enable,enable,enable)
-	var note := "Bounce light  ·  structures %s  ·  plane %s  ·  water %s" % [
+			if isle_bridges != null: isle_bridges.lantern_spill = enable
+	var note := "Light  ·  structures %s  ·  plane %s  ·  water %s" % [
 		"on" if _structure_bounce else "off","on" if _plane_bounce else "off","on" if _water_bounce else "off"]
+	if isle_bridges != null:
+		note += "  ·  lanterns %s" % ("on" if isle_bridges.lantern_spill else "off")
 	if flight_hud != null: flight_hud.call("say",note)
 	else:
 		_weight_note.text = note

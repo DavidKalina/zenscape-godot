@@ -144,10 +144,12 @@ func _wrap(at: Vector3, x: Vector3, y: Vector3, axis: Vector3, turns: int) -> vo
 			rope(p+x*side-y,p+x*side+y,0.081,HEMP)
 			rope(p+y*side-x,p+y*side+x,0.081,HEMP)
 
-func _lamp(p: Vector3, along: Vector3, across: Vector3) -> void:
+func _lamp(p: Vector3, along: Vector3, across: Vector3) -> Vector3:
 	var up := Vector3.UP
 	beam(p,p+up*0.12,0.82,0.82,IRON,along,METAL)
-	beam(p+up*0.12,p+up*0.76,0.53,0.53,Color("ffad38"),along,GLASS)
+	var bottom := p+up*0.12
+	var top := p+up*0.76
+	beam(bottom,top,0.53,0.53,Color("ffad38"),along,GLASS)
 	for side: float in [-1.0,1.0]:
 		for back: float in [-1.0,1.0]:
 			var foot := p+(along*back+across*side)*0.27
@@ -155,10 +157,11 @@ func _lamp(p: Vector3, along: Vector3, across: Vector3) -> void:
 	beam(p+up*0.76,p+up*0.88,0.88,0.88,IRON,along,METAL)
 	beam(p+up*0.88,p+up*1.02,0.58,0.58,BRASS,along,METAL)
 	beam(p+up*1.02,p+up*1.23,0.23,0.23,IRON,along,METAL)
+	return (bottom+top)*0.5
 
 ## The gate faces inland. Two parallel lintels sandwich the tenons,
 ## leaving the centre clear up to the underside of the beams.
-func gate(seat: Vector3, inland: Vector3, foot: float) -> Vector3:
+func gate(seat: Vector3, inland: Vector3, foot: float, lamps: PackedVector3Array) -> Vector3:
 	var across := inland.cross(Vector3.UP)
 	var up := Vector3.UP
 	var sill := seat-up*0.79
@@ -188,7 +191,7 @@ func gate(seat: Vector3, inland: Vector3, foot: float) -> Vector3:
 			var plinth := mast+inland*face*1.5-out*0.35
 			beam(plinth-up*0.84,plinth+up*1.01,1.02,1.02,END,inland)
 			beam(plinth+up*0.82,plinth+up*1.05,1.1,1.1,BRASS,inland,METAL)
-			_lamp(plinth+up*1.05,inland,out)
+			lamps.append(_lamp(plinth+up*1.05,inland,out))
 		beam(base+up*0.21-inland*1.16,base+up*0.21+inland*2.48,1.26,0.43,BEAM)
 	var pole := rail-across*(HALF+1.65)
 	beam(pole,pole+up*3.7,0.19,0.19,END,inland)
