@@ -21,6 +21,13 @@ vec3 zs_grass_shade_lift(vec3 light_color, vec3 sky, float shade, float sun_up) 
 	vec3 cool = sky / max(dot(sky, vec3(0.2126, 0.7152, 0.0722)), 1.0e-3);
 	return mix(vec3(1.0), cool, ZS_SHADE_COOL) * l * ZS_SHADE_KEEP * shade / PI;
 }
+// Neighbouring blades share nearly the same normal. A grazing reflection can
+// wash out a whole slope. Keep the ordinary sheen and let tips glint brighter.
+vec3 zs_grass_glint(vec3 reflection, float along) {
+	float peak = max(reflection.r, max(reflection.g, reflection.b));
+	float excess = max(peak - 0.025, 0.0);
+	return reflection / (1.0 + excess * mix(32.0, 16.0, along));
+}
 float zs_sch(float u) {
 	float m = clamp(1.0 - u, 0.0, 1.0);
 	float m2 = m * m;
