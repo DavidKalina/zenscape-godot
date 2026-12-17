@@ -21,8 +21,8 @@ const FILM_LEAD := 1.9
 ## The wave stays up this long before the film, unless the plane is nearly there.
 const MIN_WAVE := 1.4
 const LATE_LEAD := 1.2
-## Their goodbye after a pass too wide for the film to settle on them.
-const GOODBYE := 1.8
+## Return to the live face after the departing wing.
+const GOODBYE := 2.2
 const PICKUP: Array[String] = ["land","camera"]
 
 var view := SignalView.new()
@@ -51,7 +51,7 @@ func _ready() -> void:
 func clear() -> void:
 	flyby.clear()
 	view.dismiss()
-	hearts.step(0.0,view.circle,0)
+	hearts.step(0.0,view,0)
 	if subject != null: subject.audible = false
 	cue.hide()
 	subject = null
@@ -146,11 +146,10 @@ func step(dt: float, game: Node3D, people: Array[Person]) -> void:
 	if who.cheer >= 0.0 and not _reacting:
 		_visited[who] = 4
 		_reacting = true
-		flyby.clear()
 		cue.hide()
 	# Ground photographers keep the print. Mime the pickup once, then
 	# let the pilot circle around without an arrow pinned to the screen.
-	if who.photo and not _pickup and (not _reacting or who.cheer >= 5.65):
+	if who.photo and not _pickup and (not _reacting or who.cheer >= 6.25):
 		_pickup = true
 		cue.speak(PICKUP)
 		_hold = maxf(_hold,_age+Cue.DURATION)
@@ -160,31 +159,35 @@ func step(dt: float, game: Node3D, people: Array[Person]) -> void:
 	# Stay for the whole cheer, down to the last clap.
 	if who.cheer >= 0.0 or who.ovation >= 0.0: _hold = maxf(_hold,_age+0.4)
 	var film: Texture2D
-	if not _reacting:
+	if not _reacting or flyby.placed:
 		var lead := _lead(game,who)
 		if lead >= 0.0 and lead < MEET_LEAD: _hold = maxf(_hold,_age+0.4)
 		var approach := lead >= 0.0 and lead < FILM_LEAD and who.ovation < 0.0 and (_age >= MIN_WAVE or lead < LATE_LEAD)
 		var ahead := flyby.event < 0.0
-		var close := flyby.close_pass
+		var contact := flyby.contact
 		var rolling := flyby.placed
 		film = flyby.step(dt,p,game.plane.velocity,who,game.field.height,approach)
 		# They wave the plane off as it goes by.
 		if flyby.placed and ahead and flyby.event >= 0.0: who.wave_back()
-		if rolling and not flyby.placed and not close:
+		if rolling and not flyby.placed and not contact and not _reacting:
 			_hold = maxf(_hold,_age+GOODBYE)
 			who.wave_back()
 		# Met at the last moment: let the first delayed frame open the window.
 		if film == null and flyby.placed and not view.visible: return
 	var active := _age < _hold or flyby.placed
-	# A close take ends on the person. Fade on its last frame.
+	# A catch ends on the person. Fade on its last frame.
 	if film == null and not active and view.wide and view.visible: film = view.circle.texture
+	var speaking := who.photo if _pickup else not _reacting
+	if speaking and Hud.hints_on():
+		cue.step(dt,flyby.placed)
+	else:
+		cue.hide()
+	view.compose_pass(dt,flyby.placed or film != null,cue.words.size() if cue.visible else 0)
 	view.follow(dt,who.position,who.facing,maxf(0.0,who.cheer),active,0.0,film!=null,who.visitor.head,_age,false,film)
 	if not view.visible:
 		clear()
 		return
-	hearts.step(dt,view.circle,0 if _pickup or film != null else who.excitement)
-	var speaking := who.photo if _pickup else not _reacting
-	if speaking and Hud.hints_on():
-		cue.step(dt,view.circle)
-	else:
-		cue.hide()
+	if cue.visible: cue.layout(view.circle)
+	var gold := who.cheer >= 4.93 and who.cheer < 6.43 and film == null and not cue.visible
+	var level := 0 if _pickup or cue.visible else who.excitement
+	hearts.step(dt,view,1 if gold else level,gold)
