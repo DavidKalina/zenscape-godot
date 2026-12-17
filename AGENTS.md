@@ -105,20 +105,25 @@ existing test its change breaks. Run the full suite only when the user asks.
 
 - When the user is talking through ideas, only discuss. Start work, or add
   asks to a running agent, only on an explicit go.
-- All work in this project runs through the `iterate` skill: load it before
-  starting any build, fix or experiment, whatever its size, and follow its
-  lanes, budgets and context rules. A small ask is one lane.
-- Delegated work goes one round per agent. A round ends with its commits and
-  a short handoff doc, and the next round is a fresh agent briefed from that
-  doc. A build that spans several stages, or would run long in one agent,
-  runs as a loop of fresh agents instead (skill `iterate`). Size the brief to the ask: a demo or experiment gets the smallest
-  playable build, a smoke check and a few-line note, with no bot sweeps,
-  perf passes or extra tests unless asked.
+- In Codex, work directly without the `iterate` skill or its agent loop.
+  Skip references to that workflow in other skills too.
+- Size the brief to the ask. A demo or experiment gets the smallest playable
+  build, a smoke check and a few-line note, with no bot sweeps, perf passes
+  or extra tests unless asked.
 - The user explores what the game is by playing it. Don't write a game
   pitch, pillars, taste rules or comparisons to other games into docs,
   comments, skills or handoffs unless the user asks. Skills describe
   mechanics (steps, contracts, proof) and stay general. Code, assets and
   tools built for earlier directions stay; they are tools.
+
+## Claude Code only
+
+- Load `iterate` before any build, fix or experiment and follow its lanes,
+  budgets and context rules. A small ask is one lane.
+- Delegated work goes one round per agent. A round ends with its commits and
+  a short handoff doc, and the next round is a fresh agent briefed from that
+  doc. A build that spans several stages, or would run long in one agent,
+  runs as a loop of fresh agents.
 
 # Stutter and frame rate
 
