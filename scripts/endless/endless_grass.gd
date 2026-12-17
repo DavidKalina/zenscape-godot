@@ -422,7 +422,7 @@ var _isles_stream := false
 var ahead := Vector3.ZERO
 var ahead_y := 0.0
 ## The cell being stood over several frames: [result, node, groups, count,
-## next part], or empty.
+## next part, cull data], or empty.
 var _standing: Array = []
 var far_lod := FAR_LOD
 var _far_meshes := {}
@@ -1604,7 +1604,7 @@ func _stand(all := false) -> void:
 			var tier := "Mini" if r.layer == mini_layer else ("Far" if (r.layer as Layer).far else "Near")
 			node.name = "%s_%d_%d" % [tier,r.key.x,r.key.y]
 			add_child(node)
-			_standing = [r,node,{},0,0]
+			_standing = [r,node,{},0,0,CullCell.new() if cull else null]
 		_stand_some(all,began)
 	stats.slowest_stand_ms = maxf(stats.slowest_stand_ms,(Time.get_ticks_usec()-began)/1000.0)
 
@@ -1653,30 +1653,35 @@ func _stand_some(all: bool, began: int) -> void:
 	var r: Dictionary = _standing[0]
 	var node: Node3D = _standing[1]
 	var groups: Dictionary = _standing[2]
+	var cc: CullCell = _standing[5]
 	var layer: Layer = r.layer
 	var parts: Array = r.parts
 	while int(_standing[4]) < parts.size():
 		if not all and (Time.get_ticks_usec()-began)/1000.0 > STAND_BUDGET: return
 		var part: Dictionary = parts[_standing[4]]
+		# Release each large placement buffer within the batch budget.
+		parts[_standing[4]] = null
 		_standing[4] = int(_standing[4])+1
+		var key: String = part.key
 		var ring: Dictionary = part.get("ring",{})
-		var own: Mesh = _fine(str(part.key)) if fine and not layer.far and str(part.key).begins_with("grass") else null
+		var own: Mesh = _fine(key) if fine and not layer.far and key.begins_with("grass") else null
 		if layer == mini_layer:
-			own = _sparse_mesh(str(part.key))
+			own = _sparse_mesh(key)
 			ring = {"ring":2,"lod":Vector4(lod.z,lod.w,_mini_band.x,_mini_band.y),
 				"grow":Vector2(5.2,2.1),"soft":_mini_soft,"mini":true}
-		elif layer.far and far_lod > 0.0: own = _lite_morph(str(part.key))
+		elif layer.far and far_lod > 0.0: own = _lite_morph(key)
 		var cheap := bool(part.get("cheap",false))
-		if cheap: own = _far_flower(str(part.key))
+		if cheap: own = _far_flower(key)
 		# The seed clocks airy, in the near carpet (MeadowFlowerMesh airy_clock).
-		elif str(part.key) == CLOCK_KEY and not layer.bloom: own = MeadowFlowers.airy_clock_mesh()
-		var batch := KitFlora.batch_node(str(part.key),part.tile,int(part.count),part.buffer,lod.w,ring,own)
+		elif key == CLOCK_KEY and not layer.bloom: own = MeadowFlowers.airy_clock_mesh()
+		var tile: Vector2i = part.get("sub",part.tile) if layer == near_layer else part.tile
+		var batch := KitFlora.batch_node(key,tile,int(part.count),part.buffer,lod.w,ring,own)
 		_standing[3] = int(_standing[3])+int(part.count)
 		# A tile is drawn out to its ring's reach led ahead, and over
 		# the height the rings stay flat to (Godot's range is 3D).
 		var past := KitFlora.TILE*0.75+(rise if rings_3d else flat_up)
 		if layer.far:
-			batch.material_override = _far(str(part.key),ring)
+			batch.material_override = _far(key,ring)
 			batch.visibility_range_end = layer.reach*(1.0+lead)+past
 			if layer == mini_layer: batch.visibility_range_end += CELL*0.75
 			# Its buffer kept for the far lod's swap (_swap_mesh).
@@ -1689,41 +1694,29 @@ func _stand_some(all: bool, began: int) -> void:
 			batch.visibility_range_end_margin = 0.0
 			batch.visibility_range_end = _flower_reach(layer,part)*(1.0+lead)+past
 			if layer.bloom: batch.material_override = _bloom_material(batch.material_override,int(part.get("rest",-1)),(-1 if cheap else 1) if flower_swap.x > 0.0 else 0)
-			elif str(part.key) == CLOCK_KEY and clock_material() != null: batch.material_override = clock_material()
+			elif key == CLOCK_KEY and clock_material() != null: batch.material_override = clock_material()
 		else: batch.visibility_range_end = lod.y*(1.0+lead)+past
-		_calm(batch,layer.bloom)
-		# Culled: the batches under a holder a tile and ring (its roots' box,
-		# its ring's reach), [reach, holder, box, shown, far lod].
-		if cull and part.has("box"):
+		if not layer.far: _calm(batch,layer.bloom)
+		# One holder per tile and ring. Near tiles only toggle visibility,
+		# so the first batch can hold its siblings. Far LOD swaps walk
+		# the holder's children and need a separate parent.
+		if cc != null and part.has("box"):
 			var reach := layer.reach if layer.far else (_flower_reach(layer,part) if ring.is_empty() else lod.y)
 			var gk := [reach,part.get("sub",part.tile)]
-			if not groups.has(gk):
-				var holder := Node3D.new()
-				holder.name = "Tile_%d" % groups.size()
+			var index: int = groups.get(gk,-1)
+			if index >= 0:
+				cc.extend_tile(index,part.box)
+				cc.holders[index].add_child(batch)
+			else:
+				var holder: Node3D = batch
+				if layer != near_layer:
+					holder = Node3D.new()
+					holder.name = "Tile_%d" % groups.size()
+					holder.add_child(batch)
 				node.add_child(holder)
-				groups[gk] = [reach,holder,part.box,true,false]
-			var g: Array = groups[gk]
-			g[2] = (g[2] as Rect2).merge(part.box)
-			(g[1] as Node3D).add_child(batch)
+				groups[gk] = cc.add_tile(reach,part.box,holder)
 		else: node.add_child(batch)
-	if cull:
-		var stood: Array = groups.values()
-		# For _cull: the cell's tiles as flat arrays (CullCell).
-		if not stood.is_empty():
-			var cc := CullCell.new()
-			cc.box = stood[0][2]
-			for g: Array in stood:
-				var b: Rect2 = g[2]
-				cc.box = cc.box.merge(b)
-				var ri := cc.reaches.find(g[0])
-				if ri < 0:
-					ri = cc.reaches.size()
-					cc.reaches.append(g[0])
-				cc.reach_of.append(ri)
-				cc.boxes.append_array(PackedFloat32Array([b.position.x,b.position.y,b.end.x,b.end.y]))
-				cc.state.append(1)
-				cc.holders.append(g[1])
-			node.set_meta("cull",cc)
+	if cc != null and not cc.holders.is_empty(): node.set_meta("cull",cc)
 	if bank_details != null and layer == near_layer: bank_details.attach(node,r.banks)
 	node.set_meta("instances",int(_standing[3]))
 	if r.grid != null: node.set_meta("grid",r.grid)
@@ -1808,6 +1801,32 @@ class CullCell extends RefCounted:
 	var holders: Array[Node3D] = []
 	var box := Rect2()
 	var whole := -1
+
+	# Pack bounds as the batches go up so the last frame of a dense
+	# cell needn't process every tile after the upload budget runs out.
+	func add_tile(reach: float, b: Rect2, holder: Node3D) -> int:
+		var i := holders.size()
+		box = b if i == 0 else box.merge(b)
+		var ri := reaches.find(reach)
+		if ri < 0:
+			ri = reaches.size()
+			reaches.append(reach)
+		reach_of.append(ri)
+		boxes.append(b.position.x)
+		boxes.append(b.position.y)
+		boxes.append(b.end.x)
+		boxes.append(b.end.y)
+		state.append(1)
+		holders.append(holder)
+		return i
+
+	func extend_tile(i: int, b: Rect2) -> void:
+		box = box.merge(b)
+		var j := i*4
+		boxes[j] = minf(boxes[j],b.position.x)
+		boxes[j+1] = minf(boxes[j+1],b.position.y)
+		boxes[j+2] = maxf(boxes[j+2],b.end.x)
+		boxes[j+3] = maxf(boxes[j+3],b.end.y)
 
 ## One cell's tiles against the discs: each tile shown while its box meets its
 ## ring's disc (`show`: a disc a ring, [centre x, z, radius squared]); a far
@@ -2020,7 +2039,7 @@ func _bloom_material(m: Material, rest := -1, swap := 0) -> Material:
 ## to flower_end, else the near carpet's, STRAY_FADE).
 func _calm(batch: MultiMeshInstance3D, bloom := false) -> void:
 	var m := batch.material_override as ShaderMaterial
-	if m == null or _calmed.has(m.get_instance_id()) or _fars.values().has(m): return
+	if m == null or _calmed.has(m.get_instance_id()): return
 	_calmed[m.get_instance_id()] = true
 	m.set_shader_parameter("far_side_turf",Patch.upland_from_x > 0.0)
 	_ring_mats[m.get_instance_id()] = m

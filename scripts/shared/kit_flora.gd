@@ -855,24 +855,25 @@ static func batch_node(key: String, tile: Vector2i, count: int, buffer: PackedFl
 	multimesh.instance_count = count
 	multimesh.buffer = buffer
 	var batch := MultiMeshInstance3D.new()
-	batch.name = "%s_%d_%d" % [key.replace(":","_"),tile.x,tile.y]
+	var suffix := "" if k == 0 else ("_near" if k == 1 else "_mid")
+	batch.name = "%s_%d_%d%s" % [key.replace(":","_"),tile.x,tile.y,suffix]
 	batch.multimesh = multimesh
-	batch.material_override = SkyIslets._plant_material(key)
 	batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	batch.visibility_range_end = grass_range if key.begins_with("grass") else FLOWER_RANGE
-	batch.visibility_range_end_margin = FADE
-	batch.visibility_range_fade_mode = KitFlora.fade_mode()
 	batch.set_meta("part",key)
 	if k > 0:
 		# A ringed batch: its tufts are all gone (the shader's ring) by the
 		# band's end, so the tile stops there, past its farthest tuft.
 		var lod: Vector4 = ring.lod
-		batch.name += "_near" if k == 1 else "_mid"
 		batch.material_override = KitFlora.ring_material(key,ring)
 		batch.visibility_range_end = (lod.y if k == 1 else lod.w)+TILE*0.75
 		batch.visibility_range_end_margin = 2.0
 		batch.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 		batch.set_meta("ring",k)
+	else:
+		batch.material_override = SkyIslets._plant_material(key)
+		batch.visibility_range_end = grass_range if key.begins_with("grass") else FLOWER_RANGE
+		batch.visibility_range_end_margin = FADE
+		batch.visibility_range_fade_mode = KitFlora.fade_mode()
 	return batch
 
 ## Whether `key`'s batches take the distance rings (the soft grass tuft).
