@@ -381,6 +381,10 @@ func setup(land_seed: int) -> void:
 	add_child(lighting)
 	lighting.setup(source)
 	environment = lighting.environment
+	if world.paint.has("glow"):
+		var glow: Vector2 = world.paint.glow
+		environment.glow_intensity = glow.x
+		environment.glow_hdr_threshold = glow.y
 	sun = lighting.lights[0]
 	sun.name = "Sun"
 	# The isle's one orthogonal map fits a diorama; over open land, four
@@ -439,9 +443,9 @@ func setup(land_seed: int) -> void:
 	# Depth fog's density scales its curve: 1 runs it to all sky.
 	environment.fog_density = 1.0
 	environment.fog_depth_begin = FOG_BEGIN
-	# The Nahanni look, --haze-end=: the haze nearer (scripts/endless/look_nahanni.gd).
-	environment.fog_depth_end = FOG_END*LandStream.view()*preload("res://scripts/endless/look_nahanni.gd").haze_end()
-	_fog_curve = DistanceRead.fog_curve()
+	var haze_end := preload("res://scripts/endless/look_nahanni.gd").haze_end(world.paint)
+	environment.fog_depth_end = FOG_END*LandStream.view()*haze_end
+	_fog_curve = DistanceRead.fog_curve(world.paint)
 	_haze_air = DistanceRead.haze_air()
 	environment.fog_depth_curve = _fog_curve
 	_aerial = DistanceRead.aerial(AERIAL)

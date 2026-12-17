@@ -82,9 +82,10 @@ static func meadow_tone() -> float: return _arg("meadow-tone",1.0)
 static func tree_vary() -> float: return _arg("tree-vary",1.0)
 
 ## The depth fog's curve.
-static func fog_curve() -> float:
+static func fog_curve(paint := {}) -> float:
 	if far_haze() <= 0.0: return FOG_CURVE_OFF
-	return _arg("haze-curve",lerpf(FOG_CURVE_OFF,FOG_CURVE,minf(far_haze(),1.0)))
+	var curve := float(paint.get("haze_curve",FOG_CURVE))
+	return _arg("haze-curve",lerpf(FOG_CURVE_OFF,curve,minf(far_haze(),1.0)))
 
 ## The aerial share (the low sun's own, endless_look AERIAL_SUN, stays).
 static func aerial(old: float) -> float:
