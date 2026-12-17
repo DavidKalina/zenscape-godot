@@ -2,6 +2,7 @@ extends RefCounted
 ## The two hillside flyers. Local X runs from the low pier to the wall.
 const Kit = preload("res://scripts/ruin_kit.gd")
 const Gothic = preload("res://scripts/ruin_kit_gothic.gd")
+const Growth = preload("res://scripts/ruin_growth.gd")
 const Build = Kit.Build
 const PIECES := ["flyer_pair","flyer_single"]
 const FOOT := -3.5
@@ -15,10 +16,16 @@ static func build(piece: String, seed_value: int, weathered: float) -> Node3D:
 	b.drop_floating = true
 	var pair := piece == "flyer_pair"
 	var half := 17.0 if pair else 11.0
+	var coping := []
 	_foot(b,-half,pair)
-	_rib(b,half,3.2,8.3 if pair else 7.8)
-	if pair: _rib(b,half,9.5,12.5)
+	_rib(b,coping,half,3.2,8.3 if pair else 7.8)
+	if pair: _rib(b,coping,half,9.5,12.5)
 	_wall(b,half,pair)
+	# A separate seed leaves the masonry and hanging ivy unchanged.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	b.growth_tint = func(f: Growth.Faces) -> void:
+		for edge in coping: _turf(f,rng,edge[0],edge[1])
 	return b.finish()
 
 static func _block(b: Build, x: float, y: float, w: float, h: float, d: float) -> void:
@@ -38,7 +45,7 @@ static func _foot(b: Build, x: float, pair: bool) -> void:
 
 # Three concentric bands on the same quarter ellipse. Widen the coping and
 # the lower moulding so the soffit has a readable shadow from down the hill.
-static func _rib(b: Build, half: float, spring: float, rise: float) -> void:
+static func _rib(b: Build, coping: Array, half: float, spring: float, rise: float) -> void:
 	var span := 2.0*half-1.0
 	var steps := int(span*0.85)
 	var centre := Vector2(half,spring)
@@ -51,6 +58,7 @@ static func _rib(b: Build, half: float, spring: float, rise: float) -> void:
 		var q := centre+c*Vector2(span,rise)
 		var n := (a*Vector2(rise,span)).normalized()
 		var m := (c*Vector2(rise,span)).normalized()
+		if q.x < half-1.0: coping.append([p+n*1.64,q+m*1.64])
 		for band: Vector3 in [Vector3(0,0.35,1.04),Vector3(0.34,1.38,0.88),Vector3(1.36,1.64,1.12)]:
 			var pts := PackedVector3Array()
 			for z: float in [-band.z,band.z]:
@@ -87,3 +95,37 @@ static func _wall(b: Build, x: float, pair: bool) -> void:
 		for i in 12:
 			var z := side*b.rng.randf_range(8.6,10.7)
 			b.hang(Vector3(x-1.43,0,z),b.rng.randf_range(2.5,6.0),true,23.0 if pair else 10.0)
+
+# Follow each coping facet exactly, keeping the turf out of the stone bake.
+static func _turf(f: Growth.Faces, rng: RandomNumberGenerator, p: Vector2, q: Vector2) -> void:
+	var run := q-p
+	var up := Vector3(-run.y,run.x,0).normalized()
+	if up.y < 0.57: return
+	var count := ceili(run.length()*4.5)
+	for i in count:
+		var xy := p.lerp(q,(i+0.5)/count)
+		var lush := 0.6+0.25*sin(xy.x*1.34)+0.15*sin(xy.x*3.2)
+		for j in 9:
+			if rng.randf() > lush+0.17: continue
+			var root := Vector3(xy.x,xy.y,(j-4)*0.24)+Vector3.BACK*rng.randf_range(-0.1,0.1)-up*0.045
+			var moss := Color("354b23").lerp(Color("838637"),rng.randf()*0.68).srgb_to_linear()
+			var tip := root+up*rng.randf_range(0.10,0.20)
+			var across := Vector3(up.y,-up.x,0)*rng.randf_range(0.17,0.32)
+			var edge := [root+across,root+Vector3.BACK*0.25,root-across,root-Vector3.BACK*0.25]
+			for k in 4:
+				var a: Vector3 = edge[k]
+				var b: Vector3 = edge[(k+1)%4]
+				Growth.emit(f,[a,b,tip],(tip-a).cross(b-a).normalized(),moss,Growth.still())
+			var h := rng.randf_range(0.2,0.57)*lush
+			var wind := Growth.attrs(root.y,h,Vector3.ZERO,1.0,0.45,rng.randf(),true)
+			for k in 5:
+				var side := Vector3.RIGHT.rotated(Vector3.UP,rng.randf()*TAU)
+				var at := root+side*0.095
+				var end := at+Vector3.UP*h*rng.randf_range(0.7,1.3)+side*0.13+Vector3.BACK*0.09
+				var w := up.cross(side).normalized()*0.035
+				Growth.emit(f,[at-w,at+w,end],(up+side).normalized(),moss*1.5,wind)
+				if k == 0 and h > 0.37 and rng.randf() < 0.35:
+					var bloom := Color("ec9d2d") if rng.randf() < 0.7 else Color("e7ddb6")
+					for axis: Vector3 in [Vector3.RIGHT,Vector3.BACK]:
+						var r := axis*0.053
+						Growth.emit(f,[end-r,end+Vector3.UP*0.042,end+r,end-Vector3.UP*0.046],up,bloom.srgb_to_linear(),wind)

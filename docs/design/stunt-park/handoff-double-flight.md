@@ -9,8 +9,10 @@ The aircraft starts 150 m before the paired ribs. Stay low for the lower opening
 - `scripts/ruin_kit_flyer.gd` builds the stepped piers, ribs and lancet walls. The checked-in models, maps, ivy and collision hulls rebuild with these commands.
 
 ```sh
-python3 tools/isle_kit.py flyer_pair --seed 87 --weathered 0.62 --near 8100 --far 3400 --ivy-near 5800 --ivy-far 1200
-python3 tools/isle_kit.py flyer_single --seed 32 --weathered 0.62 --near 5600 --far 2400 --ivy-near 4200 --ivy-far 780
+python3 tools/isle_kit.py flyer_pair --seed 87 --weathered 0.62 --near 8100 --far 3400 --ivy-leaves --tex 2048 --ivy-far 1200
+python3 tools/isle_kit.py flyer_single --seed 32 --weathered 0.62 --near 5600 --far 2400 --ivy-leaves --tex 2048 --ivy-far 780
 ```
 
-Headless import and normal and study smoke checks passed, 400 frames each. Scratch driver passed 18 checks, including two stick-controlled runs, retry, rolling out into a brake-held landing from the upper run, waving, stone queries and a physical rebound. Local captures include `scratch/final-low.png` and `scratch/final-weave.png`. The exporter reported ObjectDB instances at shutdown and captures reported unfreed shaders at shutdown. Windows launch flags match the Mac launcher but Windows is untested. No known test breakage. Full suite not run for this prototype.
+The foliage pass keeps individual leaves, grass and flowers on the near mesh and uses cards in the distance. Near growth costs 141,138 triangles per pair and 67,042 per single. Stone meshes and hulls are unchanged. Frame cost is unmeasured.
+
+Headless import and normal and study smoke checks passed, 400 frames each. Scratch driver passed 18 checks, including two stick-controlled runs, retry, rolling out into a brake-held landing from the upper run, waving, stone queries and a physical rebound. Matched views are in `scratch/before-low.png` and `scratch/crisp-low.png`, with the same prefixes for detail and high views. The exporter reported ObjectDB instances at shutdown and captures reported unfreed shaders at shutdown. Windows launch flags match the Mac launcher but Windows is untested. No known test breakage. Full suite not run for this prototype.

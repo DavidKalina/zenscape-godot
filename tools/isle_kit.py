@@ -57,6 +57,7 @@ def main():
     p.add_argument("--near", type=int, default=2500, help="the near stone's triangles")
     p.add_argument("--far", type=int, default=900, help="the far stone's triangles")
     p.add_argument("--tex", type=int, default=1024, help="the maps' size")
+    p.add_argument("--ivy-leaves", action="store_true", help="keep the original near foliage instead of reducing it to cards")
     p.add_argument("--ivy-near", type=int, default=2500, help="the near ivy's triangles")
     p.add_argument("--ivy-far", type=int, default=300, help="the far ivy's triangles")
     a = p.parse_args()
@@ -67,7 +68,7 @@ def main():
     if a.piece in GWALL: pid = f"gwall_{a.piece}_{a.variant}"  # lane gorge-wall
     run([py, "tools/godot.py", "tools/isle_kit/export.tscn", "--",
          f"--piece={a.piece}", f"--variant={a.variant}", f"--seed={a.seed}", f"--weathered={a.weathered}",
-         f"--ivy-near={a.ivy_near}", f"--ivy-far={a.ivy_far}"])
+         f"--ivy-leaves={int(a.ivy_leaves)}", f"--ivy-near={a.ivy_near}", f"--ivy-far={a.ivy_far}"])
     run([py, "tools/blender.py", "run", "art/blender/isle_kit/isle_kit_bake.py", "--",
          "--id", pid, "--near", str(a.near), "--far", str(a.far), "--tex", str(a.tex)])
     run([py, "tools/godot.py", "--import"])

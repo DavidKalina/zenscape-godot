@@ -228,9 +228,14 @@ func _ready() -> void:
 	var f := FileAccess.open(src.path_join("stone.bin"),FileAccess.WRITE)
 	f.store_buffer(buf.to_byte_array())
 	f.close()
-	# The ivy, as cards.
+	# Distant ivy always uses cards.
 	# (A piece with no growth, the pier extension, has no ivy files.)
-	var near_ivy := IvyCards.make(growth,int(_arg("ivy-near",str(IVY_NEAR))),seed_value)
+	var near_ivy := ArrayMesh.new()
+	if _arg("ivy-leaves","0") == "1":
+		if not growth.is_empty():
+			near_ivy.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,growth,[],{},preload("res://scripts/ruin_growth.gd").FORMAT)
+	else:
+		near_ivy = IvyCards.make(growth,int(_arg("ivy-near",str(IVY_NEAR))),seed_value)
 	var far_ivy := IvyCards.make(growth,int(_arg("ivy-far",str(IVY_FAR))),seed_value+1,false)
 	if near_ivy.get_surface_count() > 0: ResourceSaver.save(near_ivy,OUT_MODELS.path_join(id+"_ivy.res"),ResourceSaver.FLAG_COMPRESS)
 	if far_ivy.get_surface_count() > 0: ResourceSaver.save(far_ivy,OUT_MODELS.path_join(id+"_ivy_far.res"),ResourceSaver.FLAG_COMPRESS)
