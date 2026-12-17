@@ -140,8 +140,10 @@ func _fine_pair() -> Node3D:
 	var source := preload("res://assets/models/isle_kit/flyer_pair_fine.glb").instantiate()
 	near.mesh = source.get_node("Supports").mesh
 	near.material_override = stone
-	var courses := source.get_node("Courses") as MeshInstance3D
-	courses.reparent(fine,false)
+	var courses := MeshInstance3D.new()
+	courses.name = "Courses"
+	courses.mesh = source.get_node("Courses").mesh
+	fine.add_child(courses)
 	courses.visibility_range_end = near.visibility_range_end
 	# The ribs have modelled joints. A second grid would cut across them.
 	var cut := stone.duplicate() as ShaderMaterial
