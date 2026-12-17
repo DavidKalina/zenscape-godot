@@ -274,6 +274,13 @@ const TOPS_DEPTH := 2
 const TOPS_MOST := 32768
 var _tops := {}            # key -> highest ground (m)
 var _tops_own := {}        # keys whose top came from their own build
+
+## Grass cells match the finest chunks. Coarser chunks also report a
+## sampled high point here. Missing samples leave the cell eligible.
+func grass_cell_underwater(cell: Vector2i) -> bool:
+	var key := Vector3i(0,cell.x,cell.y)
+	return float(_tops.get(key,INF)) < Field.SEA_Y - 1.0
+
 func _top(key: Vector3i) -> float:
 	var k := key
 	while k.x <= TOP_LEVEL:

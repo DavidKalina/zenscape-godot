@@ -17,7 +17,7 @@ extends Node3D
 ## takes the painted ground's patches under it (scripts/endless/
 ## endless_patch.gd) as its instance colour, so the carpet sits in its field.
 ##
-## Three layers of cells, in KitFlora's distance rings (Site `lod`, LOD m from
+## Layers of cells, in KitFlora's distance rings (Site `lod`, LOD m from
 ## the eye). The ring distance (shaders/endless_ring.gdshaderinc, `ring_lead`)
 ## is measured along the ground, so flying low doesn't put the turf under
 ## the eye in a band; past FLAT_UP m over the ground the eye's height counts,
@@ -45,6 +45,8 @@ extends Node3D
 ##         slowly to FAR_GROW by LOD.z; thinning out over LOD.z..LOD.w. Its
 ##         tufts in a drift's colour come up as the last drawn flowers go
 ##         (wash_fade), the colour on their upper blades.
+##   mini Western Isles only: sparse, five-triangle clusters rise as the
+##         far ring thins, using the same ground masks, tints and wind.
 ## Past that the painted ground (shaders/endless_ground.gdshader) alone, which
 ## takes the carpet's tone and grain past LOD.z (told here), so the tufts
 ## give way to it with no ring.
@@ -84,8 +86,9 @@ extends Node3D
 ## cell's tufts are placed by ZenScapeGrass (native/terrain_kernels/
 ## grass_cell.h) when the library is built, the same tufts bit for bit;
 ## --grass-native=0 (or --gdscript-kernels) places them in GDScript.
-## --grass-prefetch=S (PREFETCH, 1: the cells round where the eye will be S s
-## on asked for too; 0 off).
+## --grass-prefetch=S (1 s, 3 s in the Isles, 0 off). --no-mini-grass
+## leaves out the Isles' sparse outer ring. --old-isles-stream restores
+## both the previous reach and its prefetch for comparisons.
 ##
 ## Look round 5 (docs/design/endless-flight/flowers-colour-handoff.md): the
 ## grass's colour regions and the flower drifts are endless_patch.gd
@@ -356,6 +359,12 @@ const STAND_BUDGET := 1.5
 ## they're in view (--grass-prefetch=S; 0 off).
 const PREFETCH := 1.0
 const PREFETCH_MOST := 64.0
+## The Isles' outer carpet has one cluster per 15 far tufts. At full
+## range, fade it to paint over 320..420 m (464..609 m straight ahead).
+const MINI_TUFTS := FAR_TUFTS / 15.0
+const MINI_REACH := Vector2(320.0,420.0)
+const ISLES_PREFETCH := 3.0
+const ISLES_MOST := CELL * 3.0
 ## How far the near tufts' roots take the painted ground's colour under them
 ## (reference_surface `grass_root_paint`; 0: the isles' ground_look colour),
 ## the paint under them taking the tufts' own ground (endless_ground
@@ -405,6 +414,9 @@ var far_lod2 := FAR_LOD2
 var cull := true
 var sub := SUB
 var prefetch := PREFETCH
+var _prefetch_limit := PREFETCH_MOST
+var _land: Node3D
+var _isles_stream := false
 ## The prefetch's offset now (world, level; `lead_with`), and the climb or
 ## descent over it (m: a descent asks for the near ring before it shows).
 var ahead := Vector3.ZERO
@@ -499,9 +511,10 @@ class Layer extends RefCounted:
 
 var near_layer := Layer.new()
 var far_layer := Layer.new()
+var mini_layer := Layer.new()
 var bloom_layer := Layer.new()
 ## The layers grown (the bloom layer while bloom_on), in the order their
-## cells are asked for: near, bloom, far.
+## cells are asked for: near, bloom, far, mini.
 var layers: Array[Layer] = [near_layer,far_layer]
 var _done: Array = []
 ## The finished cells waiting to stand (main thread only; each one's key in
@@ -537,13 +550,18 @@ func _set_areas() -> void:
 static func wanted() -> bool:
 	return bool(WorldProfile.current().layer("grass",true)) and not "--no-grass" in LaunchArgs.user_args()
 
-func setup(land_seed: int, ground_material: ShaderMaterial = null) -> void:
+func setup(land_seed: int, ground_material: ShaderMaterial = null, land: Node3D = null) -> void:
 	name = "Grass"
 	seed = land_seed
 	ground = ground_material
 	field = Field.new(seed)
 	# The world's flora first (its tufts' share, its flowers), the flags over it.
 	world = field.world
+	_land = land
+	_isles_stream = world.id == "stunt_park" and not "--old-isles-stream" in LaunchArgs.user_args()
+	if _isles_stream:
+		prefetch = ISLES_PREFETCH
+		_prefetch_limit = ISLES_MOST
 	# Match the ground even when the player switches grass levels.
 	var terrain_materials := not "--no-terrain-materials" in LaunchArgs.user_args()
 	if world.id == "wilderness" and "--bank-study" in LaunchArgs.user_args():
@@ -708,6 +726,14 @@ func setup(land_seed: int, ground_material: ShaderMaterial = null) -> void:
 		bloom_layer.reach = flower_end
 		bloom_layer.share = 0.0
 		layers = [near_layer,bloom_layer,far_layer]
+	if _isles_stream and share > 0.0 and not "--no-mini-grass" in LaunchArgs.user_args():
+		mini_layer.far = true
+		mini_layer.share = 1.0
+		mini_layer.site = far_layer.site.duplicate()
+		mini_layer.site.tufts = MINI_TUFTS * share
+		mini_layer.site.sub = 0.0
+		mini_layer.reach = MINI_REACH.y * lod.w / LOD.w
+		layers.append(mini_layer)
 	# The alpine tufts: on the native placement only (ZenScapeGrass 3).
 	alp_on = alp_share > 0.0 and native_wanted() and int((ClassDB.instantiate(NATIVE_CLASS) as Object).version()) >= 3
 	if alp_on:
@@ -1300,12 +1326,10 @@ func _pin_tiles(node: Node3D, disc: PackedFloat32Array) -> void:
 			for b: Node in cc.holders[i].get_children():
 				_swap_mesh(b as MultiMeshInstance3D,_tier_mesh(str(b.get_meta("part","")),0 if pin else cc.state[i]>>1))
 
-## The prefetch from the flight's velocity (m/s): PREFETCH s of its level
-## part, at most PREFETCH_MOST m. Before `step`.
+## Look along the flight vector, even when the camera turns to the side.
 func lead_with(velocity: Vector3) -> void:
-	ahead = Vector3(velocity.x,0.0,velocity.z)*prefetch
-	if ahead.length() > PREFETCH_MOST: ahead = ahead.normalized()*PREFETCH_MOST
-	ahead_y = clampf(velocity.y*prefetch,-PREFETCH_MOST,PREFETCH_MOST)
+	ahead = (Vector3(velocity.x,0.0,velocity.z)*prefetch).limit_length(_prefetch_limit)
+	ahead_y = clampf(velocity.y*prefetch,-_prefetch_limit,_prefetch_limit)
 
 ## One frame: the cells round `eye` (the camera that draws) asked for,
 ## finished ones stood within the budget, far ones freed.
@@ -1436,9 +1460,14 @@ func _plan() -> void:
 		var centre := Vector2(disc.x,disc.y)
 		var reach := disc.z
 		layer.wanted.clear()
-		# Round the eye, and round where it will be (the prefetch).
+		# Cover the flight path between the two discs even for the small
+		# near ring. Flowers and the outer ring need just one cell's lead.
 		var centres := [centre]
-		if ahead != Vector3.ZERO: centres.append(centre+Vector2(ahead.x,ahead.z))
+		var offset := Vector2(ahead.x,ahead.z)
+		if layer == mini_layer or layer.bloom: offset = offset.limit_length(CELL)
+		if offset != Vector2.ZERO:
+			var steps := ceili(offset.length()/maxf(CELL,reach))
+			for i in range(1,steps+1): centres.append(centre+offset*(float(i)/steps))
 		for at: Vector2 in centres:
 			if reach <= 0.0: break
 			var r := ceili((reach+CELL)/CELL)
@@ -1447,7 +1476,12 @@ func _plan() -> void:
 			for dz in range(-r,r+1):
 				for dx in range(-r,r+1):
 					var key := Vector2i(cx+dx,cz+dz)
-					if _square_d(key,at) <= reach: layer.wanted[key] = true
+					if _square_d(key,at) > reach or layer.wanted.has(key): continue
+					if layer == mini_layer and key.x*CELL >= 4800.0: continue
+					# Don't spend the extra lookahead growing open water.
+					# Recheck nearby cells at full resolution for small islets.
+					if _isles_stream and _land != null and not layer.cells.has(key) and _land.grass_cell_underwater(key) and _cell_d(key) > PRIME_FAR: continue
+					layer.wanted[key] = true
 		for key: Vector2i in layer.pinned: layer.wanted[key] = true
 		var keep := _disc(layer.reach+KEEP)
 		for key: Vector2i in layer.cells.keys():
@@ -1462,14 +1496,30 @@ func _plan() -> void:
 			StreamLog.keep(log_as,layer.wanted,layer.pending)
 		# Treat the patch as a second eye so it can't sit behind the
 		# whole far ring while the aircraft keeps moving.
-		layer.queue.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return _priority_d(layer,a) < _priority_d(layer,b))
+		var priority := {}
+		for key: Vector2i in layer.queue: priority[key] = _priority_d(layer,key)
+		layer.queue.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return priority[a] < priority[b])
 
 func _priority_d(layer: Layer, key: Vector2i) -> float:
 	var d := _cell_d(key)
+	if _isles_stream and ahead != Vector3.ZERO:
+		# Protect the grass at the eye, then favour the next landfall over
+		# the flanks. Use the same ordering for uploads and worker requests.
+		var future := Vector2(_eye.x+ahead.x,_eye.z+ahead.z)
+		if layer == mini_layer:
+			# Its nearest tufts are shrunk away. Fill the visible band
+			# straight down the flight path first.
+			var dir := Vector2(ahead.x,ahead.z).normalized()
+			var front := _disc(layer.reach*0.85)
+			return _square_d(key,Vector2(front.x,front.y)+dir*front.z)
+		d = minf(d,CELL + _square_d(key,future+lead_now*layer.reach)*0.5)
+		# These can be populated directly from the outer ring's grid.
+		if layer == far_layer and mini_layer.cells.has(key): d *= 0.7
 	return minf(d,_square_d(key,_preview)) if layer.pinned.has(key) else d
 
 ## The layer's name in the stream log.
-static func _log_as(layer: Layer) -> StringName:
+func _log_as(layer: Layer) -> StringName:
+	if layer == mini_layer: return &"grass_mini"
 	return &"grass_far" if layer.far else (&"grass_bloom" if layer.bloom else &"grass")
 
 func _free(layer: Layer, key: Vector2i) -> void:
@@ -1485,7 +1535,11 @@ func _tasks() -> int:
 
 func _ask() -> void:
 	for layer: Layer in layers:
-		while _tasks() < MAX_TASKS and not layer.queue.is_empty():
+		# Leave two workers available for the outline of the next island
+		# even while the dense carpet is still filling in.
+		var limit := MAX_TASKS
+		if layer != mini_layer and not mini_layer.queue.is_empty(): limit -= maxi(0,2-mini_layer.pending.size())
+		while _tasks() < limit and not layer.queue.is_empty():
 			var key: Vector2i = layer.queue.pop_front()
 			if layer.cells.has(key) or layer.pending.has(key) or _waiting(layer,key): continue
 			var mix := {}
@@ -1494,6 +1548,11 @@ func _ask() -> void:
 			for one: Array in mix.groups:
 				one[0] = (one[0] as Dictionary).duplicate()
 				if layer.native == null: one[1] = null
+			# Share the first outer layer's masked grid on the way in.
+			# Each worker still owns its dictionary and output.
+			if _isles_stream:
+				var outer: Node = mini_layer.cells.get(key,far_layer.cells.get(key))
+				if outer != null: mix.grid = (outer.get_meta("grid") as Dictionary).duplicate()
 			layer.pending[key] = WorkerThreadPool.add_task(_grow.bind(layer,key,seed,mix,lod),false,"grass cell")
 			if StreamLog.on: StreamLog.ask(_log_as(layer),key)
 
@@ -1530,7 +1589,8 @@ func _stand(all := false) -> void:
 			var r := _next_ready()
 			if r.is_empty(): break
 			var node := Node3D.new()
-			node.name = "%s_%d_%d" % ["Far" if (r.layer as Layer).far else "Near",r.key.x,r.key.y]
+			var tier := "Mini" if r.layer == mini_layer else ("Far" if (r.layer as Layer).far else "Near")
+			node.name = "%s_%d_%d" % [tier,r.key.x,r.key.y]
 			add_child(node)
 			_standing = [r,node,{},0,0]
 		_stand_some(all,began)
@@ -1589,7 +1649,12 @@ func _stand_some(all: bool, began: int) -> void:
 		_standing[4] = int(_standing[4])+1
 		var ring: Dictionary = part.get("ring",{})
 		var own: Mesh = _fine(str(part.key)) if fine and not layer.far and str(part.key).begins_with("grass") else null
-		if layer.far and far_lod > 0.0: own = _lite_morph(str(part.key))
+		if layer == mini_layer:
+			own = _sparse_mesh(str(part.key))
+			var band := MINI_REACH * (lod.w / LOD.w)
+			ring = {"ring":2,"lod":Vector4(lod.z,lod.w,band.x,band.y),
+				"grow":Vector2(5.2,2.1),"soft":minf(24.0,lod.w*0.1),"mini":true}
+		elif layer.far and far_lod > 0.0: own = _lite_morph(str(part.key))
 		var cheap := bool(part.get("cheap",false))
 		if cheap: own = _far_flower(str(part.key))
 		# The seed clocks airy, in the near carpet (MeadowFlowerMesh airy_clock).
@@ -1601,9 +1666,10 @@ func _stand_some(all: bool, began: int) -> void:
 		var past := KitFlora.TILE*0.75+(rise if rings_3d else flat_up)
 		if layer.far:
 			batch.material_override = _far(str(part.key),ring)
-			batch.visibility_range_end = lod.w*(1.0+lead)+past
+			batch.visibility_range_end = layer.reach*(1.0+lead)+past
+			if layer == mini_layer: batch.visibility_range_end += CELL*0.75
 			# Its buffer kept for the far lod's swap (_swap_mesh).
-			if far_lod > 0.0: batch.set_meta("buffer",part.buffer)
+			if layer == far_layer and far_lod > 0.0: batch.set_meta("buffer",part.buffer)
 		elif ring.is_empty():
 			# The flowers thin out each at its own distance (no tile
 			# fade, which would draw them in the transparent pass); the
@@ -1618,7 +1684,7 @@ func _stand_some(all: bool, began: int) -> void:
 		# Culled: the batches under a holder a tile and ring (its roots' box,
 		# its ring's reach), [reach, holder, box, shown, far lod].
 		if cull and part.has("box"):
-			var reach := lod.w if layer.far else (_flower_reach(layer,part) if ring.is_empty() else lod.y)
+			var reach := layer.reach if layer.far else (_flower_reach(layer,part) if ring.is_empty() else lod.y)
 			var gk := [reach,part.get("sub",part.tile)]
 			if not groups.has(gk):
 				var holder := Node3D.new()
@@ -1649,6 +1715,7 @@ func _stand_some(all: bool, began: int) -> void:
 			node.set_meta("cull",cc)
 	if bank_details != null and layer == near_layer: bank_details.attach(node,r.banks)
 	node.set_meta("instances",int(_standing[3]))
+	if r.grid != null: node.set_meta("grid",r.grid)
 	var grown_clocks: PackedFloat32Array = r.get("clocks",PackedFloat32Array())
 	if not grown_clocks.is_empty(): node.set_meta("clocks",grown_clocks)
 	layer.cells[r.key] = node
@@ -1689,7 +1756,7 @@ func _cull() -> void:
 			var cc: CullCell = node.get_meta("cull")
 			# A cell wholly inside or wholly past its rings, as it was the
 			# last time its tiles were gone through, has nothing to change.
-			var whole := _cull_whole(cc,layer.far,slack,eye,discs)
+			var whole := _cull_whole(cc,layer == far_layer,slack,eye,discs)
 			if whole >= 0 and whole == cc.whole: continue
 			cc.whole = whole
 			# Its rings' discs, and the far lods' (each lod's own and its
@@ -1699,7 +1766,7 @@ func _cull() -> void:
 				if not discs.has(reach): discs[reach] = _cull_disc(reach+slack,eye)
 				show.append_array(discs[reach])
 			var lods := PackedFloat32Array()
-			if layer.far and far_lod > 0.0:
+			if layer == far_layer and far_lod > 0.0:
 				for lod_r: float in ([far_lod,far_lod+FAR_LOD_BACK,far_lod2,far_lod2+FAR_LOD_BACK] if far_lod2 > 0.0 else [far_lod,far_lod+FAR_LOD_BACK]):
 					if not discs.has(-lod_r): discs[-lod_r] = _cull_disc(lod_r,eye)
 					lods.append_array(discs[-lod_r])
@@ -2038,7 +2105,8 @@ func _fine(key: String) -> Mesh:
 ## frame.
 func _far(key: String, ring: Dictionary) -> Material:
 	var lod_v: Vector4 = ring.lod
-	var id := [key,lod_v,ring.grow,ring.soft]
+	var mini := bool(ring.get("mini",false))
+	var id := [key,lod_v,ring.grow,ring.soft,mini]
 	if _fars.has(id): return _fars[id]
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/endless_tuft_far.gdshader")
@@ -2046,14 +2114,16 @@ func _far(key: String, ring: Dictionary) -> Material:
 	var soft := float(ring.soft)
 	m.set_shader_parameter("grass_ring",Vector4(lod_v.z,lod_v.w,soft,0.0))
 	# Each comes up over the soft metres where a near tuft at its rank goes.
-	m.set_shader_parameter("grass_ring_in",Vector4(lod_v.x-soft,lod_v.y-soft,soft,0.0))
-	m.set_shader_parameter("grow_near",Vector2(FAR_NEAR.x,FAR_NEAR.y*tall))
+	var entry := Vector4(lod_v.x-soft,lod_v.y-soft,soft,0.0)
+	m.set_shader_parameter("grass_ring_in",entry)
+	var start := Vector2(3.8,1.65) if mini else FAR_NEAR
+	m.set_shader_parameter("grow_near",Vector2(start.x,start.y*tall))
 	m.set_shader_parameter("far_side_turf",Patch.upland_from_x > 0.0)
 	m.set_shader_parameter("grass_ring_grow",Vector4(lod_v.y,lod_v.z,grow.x,grow.y*tall))
 	# The drift's tufts come up as the flowers go (reference_surface
 	# `flower_far`: over wash_fade, as the last kept go).
 	var wf := wash_fade()
-	m.set_shader_parameter("wash_in",Vector4(wf.x-soft*0.5,wf.y-soft*0.5,soft*0.5,0.0))
+	m.set_shader_parameter("wash_in",entry if mini else Vector4(wf.x-soft*0.5,wf.y-soft*0.5,soft*0.5,0.0))
 	var washes := PackedVector3Array()
 	for k: Array in Patch.KINDS: washes.append(k[2])
 	washes.resize(8)
@@ -2071,8 +2141,9 @@ func _far(key: String, ring: Dictionary) -> Material:
 	m.set_shader_parameter("cloud_shade",CLOUD_SUN)
 	# The far lod: each tuft in its shape by FAR_LOD_SAFE m short of it, so a
 	# tile swapping there (its nearest root past it) changes no pixel.
-	if far_lod > 0.0: m.set_shader_parameter("far_morph",Vector2(far_lod-FAR_MORPH,far_lod-FAR_LOD_SAFE))
-	if far_lod > 0.0 and far_lod2 > 0.0: m.set_shader_parameter("far_morph2",Vector2(maxf(far_lod2-FAR_MORPH2,far_lod-FAR_LOD_SAFE),far_lod2-FAR_LOD_SAFE))
+	if not mini and far_lod > 0.0:
+		m.set_shader_parameter("far_morph",Vector2(far_lod-FAR_MORPH,far_lod-FAR_LOD_SAFE))
+		if far_lod2 > 0.0: m.set_shader_parameter("far_morph2",Vector2(maxf(far_lod2-FAR_MORPH2,far_lod-FAR_LOD_SAFE),far_lod2-FAR_LOD_SAFE))
 	_silver(m,"",0.0,true)
 	GrassSheen.apply(m,true)
 	world.apply_far(m)
@@ -2116,6 +2187,7 @@ func counts() -> Dictionary:
 		for key: Vector2i in layer.cells: out.instances += int((layer.cells[key] as Node).get_meta("instances",0))
 	out.near_cells = near_layer.cells.size()
 	out.far_cells = far_layer.cells.size()
+	out.mini_cells = mini_layer.cells.size()
 	out.bloom_cells = bloom_layer.cells.size()
 	return out
 
@@ -2137,7 +2209,7 @@ func _grow(layer: Layer, key: Vector2i, land_seed: int, mix: Dictionary, rings: 
 	var groups: Array = mix.groups
 	# The cell's grid between its groups' grows, and the seed clocks grown
 	# (`clocks`, _grow_native).
-	var got := {}
+	var got: Dictionary = mix.get("grid",{})
 	if groups.size() == 1:
 		if groups[0][2]: parts = grow_cell(land_seed,key,groups[0][0],rings,layer.share,groups[0][1],got)
 	else:
@@ -2168,10 +2240,15 @@ func _grow(layer: Layer, key: Vector2i, land_seed: int, mix: Dictionary, rings: 
 			for part: Dictionary in parts: part.cheap = true
 			near.append_array(parts)
 			parts = near
+	if layer == mini_layer:
+		# The sparse ring needs just one draw per cell and tuft type.
+		for part: Dictionary in parts: part.tile = key
+		parts = _join(parts)
 	var banks := Banks.scatter(got,key,land_seed,int(CELL),PAD) if bank_details != null and layer == near_layer else []
 	var took := (Time.get_ticks_usec()-began)/1000.0
 	_lock.lock()
-	_done.append({"layer":layer,"banks":banks,"key":key,"parts":parts,"ms":took,"ended":Time.get_ticks_usec(),"clocks":got.get("clocks",PackedFloat32Array())})
+	_done.append({"layer":layer,"banks":banks,"key":key,"parts":parts,"ms":took,"ended":Time.get_ticks_usec(),
+		"grid":got if _isles_stream and layer.far else null,"clocks":got.get("clocks",PackedFloat32Array())})
 	_lock.unlock()
 
 ## One cell's grass (and, for the near layer, flowers) as plain batches, one

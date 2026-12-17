@@ -908,7 +908,7 @@ func _ready() -> void:
 	if boot != null: await boot.step("the grass")
 	if look != null:
 		grass = EndlessGrass.new()
-		grass.setup(seed,look.ground)
+		grass.setup(seed,look.ground,land)
 		add_child(grass)
 		grass.set_enabled(EndlessGrass.wanted())
 		if ValleyMist.wanted():
