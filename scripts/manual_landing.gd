@@ -130,6 +130,7 @@ const SkyPlane = preload("res://scripts/sky_plane.gd")
 const FlightWeight = preload("res://scripts/flight_weight.gd")
 const PlaneStrip = preload("res://scripts/plane_strip.gd")
 const PlaneLanding = preload("res://scripts/plane_landing.gd")
+const WorldScale = preload("res://scripts/world_scale.gd")
 
 enum {AIR,ROLL,STOPPED,EXIT,OUT,JUMP}
 const NAMES := ["air","roll","stopped","exit","out","jump"]
@@ -468,6 +469,63 @@ const HOP_KEEP := 0.88
 const BUSH_SCRUB := 13.0
 const DROP_GRADE := 0.65
 
+## Off the wheels the body turns freely (`_tumble`). Torques are rad/s² at
+## full bite: the elevator, the rudder and a lean's ailerons; over the drag
+## (per s: pitch, yaw, roll) each gives the fastest it turns. The controls
+## bite BITE_LEAST stood still and in full by about AIR_FULL m/s.
+const AIR_PITCH := 7.5
+const AIR_YAW := 5.0
+const AIR_ROLL := 15.0
+const AIR_DRAG := Vector3(2.4,2.0,2.8)
+const AIR_FULL := 20.0
+const BITE_LEAST := 0.4
+## The mouse's turn, and the roll button's flick: how fast it goes round
+## (rad/s), how hard it starts and how hard it stops (rad/s²).
+const AIR_LOOK := 2.6
+const ROLL_FLICK := 10.0
+const FLICK_BITE := 110.0
+const FLICK_STOP := 45.0
+## The tail's pull into the wind, how much of the path's slope the nose
+## takes, the dihedral's levelling and the lean a held turn settles at.
+const VANE := 4.5
+const PATH_NOSE := 0.55
+const LEVEL := 6.0
+const TURN_LEAN := 0.42
+## More than WHEELS_TILT off the land (radians) it isn't landing on its
+## wheels: the hull strikes and bounces (STRIKE_GIVE back, STRIKE_RUB of it
+## as friction, at least STRIKE_HOP m/s up), then it rights itself. After
+## STRIKES_MOST in one jump it goes on its wheels regardless.
+const WHEELS_TILT := 0.75
+const STRIKE_REACH := 3.0
+const STRIKES_MOST := 4
+const STRIKE_GIVE := 0.35
+const STRIKE_RUB := 0.35
+const STRIKE_HOP := 2.6
+const STRIKE_SPIN := 9.0
+const STRIKE_KEEP := 0.85
+const RIGHTING := 34.0
+const RIGHTING_TIME := 0.7
+const INERTIA := 0.7
+## The wings catch with the body's up this far up and the nose this far
+## along the path (cosines).
+const CATCH_UP := 0.55
+const CATCH_NOSE := 0.25
+## The wheels' contact in the figure's frame, which it is drawn scaled about,
+## and the ends of the plane at toy size: tail, spinner, wingtips, fin, top.
+const AXLE := Vector3(0.0,-PlaneStrip.WHEEL_DROP,-PlaneStrip.WHEEL)
+const HULL: Array[Vector3] = [Vector3(0.0,-0.12,0.66),Vector3(0.0,0.0,-0.72),Vector3(-0.66,-0.1,-0.1),Vector3(0.66,-0.1,-0.1),
+	Vector3(-0.7,0.3,-0.15),Vector3(0.7,0.3,-0.15),Vector3(0.0,0.28,0.68),Vector3(0.0,0.34,-0.1),Vector3(-0.2,-0.41,-0.28),Vector3(0.2,-0.41,-0.28)]
+## The body's turning (rad/s about its own axes), on the wheels and off them;
+## seconds left of righting itself, and the strikes this jump.
+var turning := Vector3.ZERO
+var strikes := 0
+var _righting := 0.0
+var _swing := Vector3.ZERO
+## What is left of a roll asked for (radians, signed; a whole turn while it
+## waits for the height to do it in, `_clear_under` m).
+var _flick := 0.0
+var _clear_under := 0.0
+
 func begin(on_plane: RefCounted, on_ground := false) -> void:
 	roll_metres = 0.0
 	room = MARGIN_REACH
@@ -623,6 +681,7 @@ func step(delta: float, input: Dictionary, ground: Callable, floor_at: Callable,
 
 func _enter(next: int) -> void:
 	carve = 0.0
+	if next != JUMP: turning = Vector3.ZERO
 	phase = next
 	time = 0.0
 
@@ -897,6 +956,7 @@ func _roll(delta: float, input: Dictionary, floor_at: Callable, blocked: Callabl
 	var rotate := false
 	var at := Vector2(plane.position.x,plane.position.z)
 	var heading := float(plane.heading)
+	var heading_was := heading
 	# The slope pulls it, any way it leans.
 	var grade_xy := _gradient(floor_at,at)
 	if bush:
@@ -1116,6 +1176,7 @@ func _roll(delta: float, input: Dictionary, floor_at: Callable, blocked: Callabl
 	if bush and not last_touch.is_empty(): roll_metres += next_at.distance_to(at)
 	plane.carry(Vector3(next_at.x,plane.position.y,next_at.y),Vector3(_v.x,plane.velocity.y if bush else 0.0,_v.y),speed)
 	var prior_pitch := float(plane.pitch)
+	var prior_bank := float(plane.bank)
 	var ground_pitch := _place_on(land,floor_at,smoothstep(0.0,TAIL_DOWN,_since_touch))
 	# The tail comes up as it rolls on its mains, following the slope.
 	var tail_up := (boost > 0.0 or bush) and brake <= 0.3 and not sliding and not reversing
@@ -1136,6 +1197,13 @@ func _roll(delta: float, input: Dictionary, floor_at: Callable, blocked: Callabl
 		var target := float(plane.pitch)
 		plane.pitch = lerpf(prior_pitch,target,1.0-exp(-delta/0.10))
 		plane.position.y += PlaneStrip.contact(plane.pitch)-PlaneStrip.contact(target)
+		if delta > 0.0:
+			# The turn it would leave the wheels with.
+			var pitching := clampf((float(plane.pitch)-prior_pitch)/delta,-1.6,1.6)
+			var yawing := clampf(angle_difference(heading_was,heading)/delta,-2.5,2.5)
+			var rolling := clampf((float(plane.bank)-prior_bank)/delta,-1.2,1.2)
+			var rates := _attitude().inverse()*(Vector3.UP*yawing)+Vector3(pitching,0.0,-rolling)
+			turning = turning.lerp(rates,1.0-exp(-delta/0.05))
 		_ride_gear(delta,last_support)
 		if jumping(): return
 	if rotate and _rot >= 1.0 and speed >= LIFT_SPEED+load_lift and not too_heavy:
@@ -1208,10 +1276,15 @@ func _leave_wheels(edge: bool) -> void:
 	plane.speed = plane.velocity.length()
 	plane.g_load = 0.0
 	plane.skimming = false
+	strikes = 0
+	_righting = 0.0
+	_flick = 0.0
+	_clear_under = 0.0
 	_enter(JUMP)
 
-## A jump is part of the drive. The prop can build speed and the stick
-## trims the nose, but neither can bend the vertical arc.
+## A jump is part of the drive. The prop can build speed but nothing bends
+## the vertical arc. The body turns freely through it (`_tumble`), keeping
+## the turn it left the wheels with.
 func _jump(delta: float, input: Dictionary, floor_at: Callable, blocked: Callable, out: Dictionary) -> void:
 	var boost := clampf(float(input.get("boost",0.0)),0.0,1.0)
 	throttle = boost if boost > 0.0 else -1.0
@@ -1232,25 +1305,34 @@ func _jump(delta: float, input: Dictionary, floor_at: Callable, blocked: Callabl
 		to = at
 		land = float(floor_at.call(to))
 		speed = _v.length()
-	var look: Vector2 = input.get("look",Vector2.ZERO)
-	var pitch := clampf(float(input.get("pitch",0.0))+look.y*20.0,-1.0,1.0)
-	var path := atan2(jump_y,maxf(speed,1.0))
-	var trim := clampf(path*0.55+TAIL_NOSE+0.22*pitch,-0.55,0.45)
-	plane.pitch = move_toward(float(plane.pitch),trim,delta*1.6)
-	plane.bank = move_toward(float(plane.bank),0.18*float(input.get("turn",0.0)),delta*1.4)
+	var body := _tumble(delta,input,boost)
+	# It turns about the middle of the plane as drawn, not the flight's own
+	# point down by the wheels.
+	var shift := _attitude()*_middle()-body*_middle()
+	_pose(body)
+	to += Vector2(shift.x,shift.z)
+	y += shift.y
 	var moving := Vector3(_v.x,jump_y,_v.y)
 	plane.carry(Vector3(to.x,y,to.y),moving,moving.length())
-	if not last_touch.is_empty(): roll_metres += at.distance_to(to)
+	if not last_touch.is_empty(): roll_metres += _v.length()*delta
 	var water := is_nan(land)
 	var gap := y-(float(plane.water)+SkyPlane.SKIM if water else land+PlaneStrip.contact(TAIL_NOSE))
+	_clear_under = gap
+	var grade_xy := Vector2.ZERO if water else _gradient(floor_at,to).limit_length(DROP_GRADE)
+	var normal := Vector3(-grade_xy.x,1.0,-grade_xy.y).normalized()
+	var tilt := body.y.angle_to(normal)
+	if gap < STRIKE_REACH and (tilt > WHEELS_TILT and strikes < STRIKES_MOST):
+		# Not on its wheels: whatever is lowest hits and kicks it round.
+		if _strike(body,normal,float(plane.water) if water else land,grade_xy,out): return
 	# Use the same wheel probes as the ground run, including on a slope.
-	if not water and gap < 0.4 and y <= _wheel_rest(land,floor_at).w+PlaneStrip.contact(plane.pitch):
+	elif not water and gap < 0.4 and y <= _wheel_rest(land,floor_at).w+PlaneStrip.contact(plane.pitch):
 		# Touch down on the same run. Feed the impact back through the
 		# suspension, without recording a landing or losing the slide.
-		var rise := _v.dot(_gradient(floor_at,to).limit_length(DROP_GRADE))
+		var rise := _v.dot(grade_xy)
 		var sink := maxf(0.0,rise-jump_y)
 		_v = _v.move_toward(Vector2.ZERO,THUMP_SCRUB*maxf(0.0,sink-2.0))
 		if sink > 2.0: out["thump"] = {"k":clampf((sink-2.0)/THUMP_SINK,0.0,1.0)}
+		_upright_angles(body)
 		_touch_pitch = plane.pitch
 		_since_touch = 0.0
 		_travel = 0.0
@@ -1261,16 +1343,28 @@ func _jump(delta: float, input: Dictionary, floor_at: Callable, blocked: Callabl
 		jump_y = NAN
 		return
 	# Hand shallow water contact to the ordinary water skim. Everywhere
-	# else the wings need room, time off the wheels and enough airspeed.
+	# else the wings need room, time off the wheels and enough airspeed, and
+	# the plane more or less upright with its nose into the wind.
 	var skim := water and gap <= 0.0
-	if not skim and (time < WING_DELAY or gap < WING_CLEAR or plane.speed < SkyPlane.WING_SPEED+load_dip): return
+	if not skim:
+		if time < WING_DELAY or gap < WING_CLEAR or plane.speed < SkyPlane.WING_SPEED+load_dip: return
+		if _righting > 0.0 or body.y.y < CATCH_UP or (-body.z).dot(moving.normalized()) < CATCH_NOSE: return
+		# Rolling under a held lean, not till it is round on that side: the
+		# wings' own knife edge would snap it across.
+		if float(input.get("lean",0.0))*float(plane.bank) < -0.1: return
+		if _flick != 0.0 and absf(_flick) < TAU: return
+	_upright_angles(body)
 	if skim:
 		plane.position.y = float(plane.water)+SkyPlane.SKIM
 		moving.y = 0.0
-	var sideways := slip
-	_lift(speed,plane.pitch,false)
+	var nose := float(plane.pitch)
+	var lean := float(plane.bank)
+	var rates := turning
+	var sideways := angle_difference(atan2(-_v.x,-_v.y),float(plane.heading)) if _v.length() > 0.3 else 0.0
+	_lift(speed,nose,false)
 	plane.slip = -sideways
 	plane.take_path(moving)
+	plane.take_turn(nose,lean,rates)
 	_grace = 0.0
 	_wing_time = 0.0
 	jump_y = NAN
@@ -1281,6 +1375,140 @@ func _jump(delta: float, input: Dictionary, floor_at: Callable, blocked: Callabl
 		stats.lift_offs += 1
 		out["lifted"] = {"speed":speed,"crest":true}
 	if not skim: out["wings"] = {"speed":plane.speed}
+
+## The body's attitude this step of a jump. `turning` (rad/s about its own
+## axes: x nose up, y nose left, z left wing down) is turned by torques: the
+## elevator and rudder, with more bite the more air and prop wash run over
+## them; a lean on the ailerons, and the roll button's flick; the tail
+## swinging the nose into the wind; the wings' dihedral levelling it; and
+## the air's drag. Nothing limits the angles.
+func _tumble(delta: float, input: Dictionary, boost: float) -> Basis:
+	var body := _attitude()
+	if delta <= 0.0: return body
+	var look: Vector2 = input.get("look",Vector2.ZERO)
+	var pitch := clampf(float(input.get("pitch",0.0)),-1.0,1.0)
+	var turn := clampf(float(input.get("turn",0.0)),-1.0,1.0)
+	var lean := clampf(float(input.get("lean",0.0)),-1.0,1.0)
+	var moving := Vector3(_v.x,jump_y,_v.y)
+	var wind := clampf(moving.length_squared()/(AIR_FULL*AIR_FULL),0.0,1.4)
+	var bite := lerpf(BITE_LEAST,1.0,clampf(wind*0.7+boost*0.5,0.0,1.0))
+	if _righting > 0.0: bite *= 0.3
+	var torque := Vector3(pitch*AIR_PITCH,-turn*AIR_YAW,-lean*AIR_ROLL)*bite
+	# The tail: the nose comes round to the path, a little over it going down.
+	if moving.length() > 1.0:
+		var path := Vector3(moving.x,moving.y*PATH_NOSE,moving.z).normalized()
+		var off := (body.inverse()*path).cross(Vector3.FORWARD)*-VANE*wind
+		torque.x += off.x*(1.0-0.6*absf(pitch))
+		torque.y += off.y*(1.0-0.6*absf(turn))
+	# The dihedral, and the stick's lean into a turn against it.
+	var up := body.inverse()*Vector3.UP
+	torque.z += (-up.x-turn*TURN_LEAN)*LEVEL*(1.0-absf(lean))
+	var drag := AIR_DRAG
+	if _righting > 0.0:
+		# Knocked over: it comes back wheels down whatever the stick says.
+		_righting = maxf(0.0,_righting-delta)
+		var axis := Vector3.UP.cross(up)
+		axis = axis.normalized() if axis.length() > 0.02 else Vector3.BACK
+		torque += axis*Vector3.UP.angle_to(up)*RIGHTING
+		drag = AIR_DRAG*2.2
+	turning += torque*delta
+	turning += Vector3(look.y,-look.x,0.0)*AIR_LOOK
+	# The flick waits for room to swing a wing under it, then full aileron
+	# takes it round once and catches it level.
+	if float(input.get("roll",0.0)) != 0.0 and _flick == 0.0: _flick = signf(float(input.roll))*TAU
+	if _flick != 0.0 and _righting <= 0.0 and (absf(_flick) < TAU or _clear_under > WorldScale.span*0.5):
+		var fast := minf(ROLL_FLICK,sqrt(2.0*FLICK_STOP*absf(_flick)))
+		turning.z = move_toward(turning.z,-signf(_flick)*fast,FLICK_BITE*delta)
+		_flick = move_toward(_flick,0.0,maxf(0.0,-turning.z*signf(_flick))*delta)
+		if absf(_flick) < 0.06: _flick = 0.0
+	turning *= Vector3(exp(-drag.x*delta),exp(-drag.y*delta),exp(-drag.z*delta))
+	var rate := turning.length()
+	if rate < 0.0001: return body
+	return (body*Basis(turning/rate,rate*delta)).orthonormalized()
+
+## Whether some part of the plane other than its wheels has met the land
+## (`land` high under it, sloping by `grade_xy`): then the hit there stops
+## the fall, scrubs the speed and turns the body about its middle.
+func _strike(body: Basis, normal: Vector3, land: float, grade_xy: Vector2, out: Dictionary) -> bool:
+	var origin: Vector3 = plane.position+Vector3.DOWN*PlaneStrip.FIGURE_DROP
+	var deep := 0.0
+	var arm := Vector3.ZERO
+	for p: Vector3 in HULL:
+		var r := body*(AXLE+(p-AXLE)*WorldScale.plane)
+		var under := land+grade_xy.dot(Vector2(r.x,r.z))-origin.y-r.y
+		if under > deep:
+			deep = under
+			arm = r
+	if deep <= 0.0: return false
+	arm -= body*_middle()
+	plane.position.y += deep
+	var v := Vector3(_v.x,jump_y,_v.y)
+	var spin := body*turning
+	var hit := v+spin.cross(arm)
+	var into := -hit.dot(normal)
+	if into > 0.0:
+		var lever := arm.cross(normal)
+		var push := (1.0+STRIKE_GIVE)*into/(1.0+lever.length_squared()/INERTIA)
+		var along := hit.slide(normal)
+		var kick := normal*push-along.limit_length(minf(STRIKE_RUB*push,along.length()*0.5))
+		v += kick
+		spin += arm.cross(kick)/INERTIA
+	# Always enough of a hop to come round in.
+	v += normal*maxf(0.0,STRIKE_HOP-v.dot(normal))
+	turning = (body.inverse()*spin).limit_length(STRIKE_SPIN)
+	var flat := Vector2(v.x,v.z)
+	# It never bounces back the way it came.
+	_v = flat*STRIKE_KEEP if flat.dot(_v) > 0.0 else Vector2.ZERO
+	if _v.length() > 0.1: _way = _v.normalized()
+	jump_y = v.y
+	_flick = 0.0
+	_righting = RIGHTING_TIME
+	strikes += 1
+	sliding = false
+	power = false
+	drift_load = 0.0
+	plane.carry(plane.position,Vector3(_v.x,jump_y,_v.y),Vector3(_v.x,jump_y,_v.y).length())
+	out["thump"] = {"k":clampf(into/THUMP_SINK,0.3,1.0)}
+	return true
+
+## The plane's attitude as a basis, as it is drawn (PlaneFigure `pose`).
+func _attitude() -> Basis:
+	return Basis.from_euler(Vector3(float(plane.pitch),float(plane.heading),-float(plane.bank)))
+
+## Sets the plane's angles from `body`. One attitude can be written two ways
+## (over the top: pitched past vertical, or turned about and upside down):
+## the one nearer the angles now, so a flip runs through smoothly.
+func _pose(body: Basis) -> void:
+	var e := body.get_euler()
+	var was := Vector3(float(plane.pitch),float(plane.heading),-float(plane.bank))
+	var other := Vector3(PI-e.x,e.y+PI,e.z+PI)
+	if _angles_off(other,was) < _angles_off(e,was): e = other
+	plane.pitch = wrapf(e.x,-PI,PI)
+	plane.heading = was.y+angle_difference(was.y,e.y)
+	plane.bank = -wrapf(e.z,-PI,PI)
+
+static func _angles_off(a: Vector3, b: Vector3) -> float:
+	return absf(angle_difference(a.x,b.x))+absf(angle_difference(a.y,b.y))+absf(angle_difference(a.z,b.z))
+
+## The same attitude with the pitch between straight down and straight up,
+## for the wheels and the wings to take over from.
+func _upright_angles(body: Basis) -> void:
+	var e := body.get_euler()
+	plane.pitch = e.x
+	plane.heading = float(plane.heading)+angle_difference(float(plane.heading),e.y)
+	plane.bank = -e.z
+
+## The middle of the plane as drawn, from the figure's origin in its frame.
+static func _middle() -> Vector3:
+	return AXLE*(1.0-WorldScale.plane)
+
+## How far a jump's turning has carried the plane's middle off the point the
+## camera follows, eased in and out with the wheels leaving and landing.
+func middle_swing(delta: float) -> Vector3:
+	var want := Vector3.ZERO
+	if jumping(): want = _attitude()*_middle()-Basis(Vector3.UP,atan2(-_way.x,-_way.y))*_middle()
+	_swing = _swing.lerp(want,1.0-exp(-delta/0.1))
+	return _swing
 
 ## Lose the velocity into the obstacle. Keep the tangential motion on a
 ## glancing hit and leave the heading alone when stopped head-on.

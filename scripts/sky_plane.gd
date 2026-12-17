@@ -456,6 +456,18 @@ func take_path(moving: Vector3) -> void:
 	_path_p = atan2(moving.y,flat.length())
 	_left = moving
 
+## The attitude and the turning (rad/s about the body's own axes: x nose up,
+## y nose left, z left wing down) it comes out of a jump with: the flight's
+## own pitch, turn and bank go on from there.
+func take_turn(nose: float, lean: float, turning: Vector3) -> void:
+	pitch = nose
+	bank = lean
+	_lean = lean
+	_free_bank = lean
+	_pitch_rate = turning.x
+	_turn = turning.y
+	_roll_v = -turning.z
+
 ## Flies with the weight preset `preset` (FlightWeight NAMES; off the
 ## flight as it was). Mid-flight the path starts again along the nose and
 ## the turn goes on at the rate it had.
@@ -598,16 +610,17 @@ func step(delta: float, input: Dictionary, ground: Callable, air := Callable()) 
 	# and pitch, and the plane's own easing brings it back.
 	var shove: Vector3 = here.get("shove",Vector3.ZERO)
 	var look: Vector2 = input.get("look",Vector2.ZERO)
-	# Let the elevator bite with the wings. Building full pitch rate
-	# during free fall would leave a sharp pull-up waiting at the catch.
+	# The elevator comes in with the wings, from the share of it the jump
+	# already had, so the nose doesn't go dead at the catch.
 	var wing_share := float(input.get("wing_share",1.0))
-	look.y *= wing_share
+	var elevator := lerpf(0.6,1.0,wing_share)
+	look.y *= elevator
 	var deep := clampf((floor_y-position.y)/CATCH_DEPTH,0.0,1.0)
 	var boost := clampf(float(input.get("boost",0.0)),0.0,1.0)*power
 	var brake := clampf(float(input.get("brake",0.0)),0.0,1.0)
 	throttle = boost-brake
 	var turn := clampf(float(input.get("turn",0.0)),-1.0,1.0)
-	var steer := clampf(float(input.get("pitch",0.0)),-1.0,1.0)*wing_share
+	var steer := clampf(float(input.get("pitch",0.0)),-1.0,1.0)*elevator
 	var wing_speed := float(input.get("wing_speed",0.0))
 	var glide := bool(input.get("glide",false))
 	var asked := signf(float(input.get("roll",0.0)))
