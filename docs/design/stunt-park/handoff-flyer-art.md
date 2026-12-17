@@ -5,3 +5,17 @@ Launch `run-double-flight.command` or `run-double-flight.cmd`. Press 1 for weath
 The five flyers share the same bodies and poses. Only one look is visible. Side walls and landscape stay unchanged. The study holds the alternate visuals in memory. Distant growth uses cards. Frame cost and Windows are unverified.
 
 Headless import and 400-frame study smoke passed. Local `scratch/compare.gd` passed five checks headless and rendered. `scratch/compare.html` uses nine local matched captures. Existing shader shutdown warning persists. No known test breakage. Full suite not run.
+
+## Blender comparison
+
+The study now opens on 4. Compare 3 (original) and 4 (fine stone) on the entry pair. The four singles use their original assets in both. The pair keeps its original ivy, collision, placement and far stone at 220 m. The close stone has 97,083 exported triangles versus 8,085. Frame cost is unknown. The local comparison at `scratch/stone-study.html` uses the eight `scratch/bake-*.png` stills from `scratch/bake_view.gd`.
+
+To rebuild, run the flyer_pair_a command in handoff-double-flight.md first if the original scratch stone.bin is missing. The script assumes the paired flyer's source order and dimensions.
+
+```sh
+python3 tools/blender.py run art/blender/isle_kit/flyer_fine.py
+python3 tools/blender.py run art/blender/ruin_stone/ruin_stone_build.py -- --seed=3 --tex=2048 --fine=1
+python3 tools/godot.py --headless --import --only
+```
+
+The final import, 400-frame smoke, seven comparison checks during the rendered captures and 18 headless flight checks passed. The existing shutdown shader warning remains. No known test breakage.

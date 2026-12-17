@@ -360,4 +360,5 @@ def main():
     print(f"ISLE_KIT {a.id}: stone {near_tris} near, {far_tris} far (code {meta['stone_tris']}) -> {glb}")
 
 
-main()
+if __name__ == "__main__":
+    main()

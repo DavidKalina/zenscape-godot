@@ -9,7 +9,7 @@ const Person = preload("res://scripts/endless/park_person.gd")
 const FRONT := Basis(Vector3.BACK,Vector3.UP,Vector3.LEFT)
 const REVERSE := Basis(Vector3.FORWARD,Vector3.UP,Vector3.RIGHT)
 
-const ART_NAMES := ["A  ·  Weathered", "B  ·  Gouache", "Original"]
+const ART_NAMES := ["A  ·  Weathered", "B  ·  Gouache", "Original", "Blender  ·  Fine stone"]
 const ART := [preload("res://scripts/endless/flyer_a.gd"), preload("res://scripts/endless/flyer_b.gd")]
 var _flyers: Array[Array] = []
 
@@ -46,7 +46,7 @@ func setup(game: Node3D) -> void:
 func show_art(index: int) -> void:
 	for variants in _flyers:
 		for i in variants.size():
-			variants[i].visible = i == index
+			variants[i].visible = i == mini(index,variants.size()-1)
 	if _game.flight_hud != null:
 		_game.flight_hud.call("say",ART_NAMES[index])
 
@@ -89,7 +89,7 @@ func _stone(id: StringName, along: int, across: int, size: float, facing: Basis,
 	add_child(root)
 	var model := Kit.piece(id)
 	model.basis = facing.scaled(Vector3.ONE*size)
-	# Share one body and one set of flight queries across all three looks.
+	# Share one body and one set of flight queries across all looks.
 	if id in [&"flyer_pair_a",&"flyer_single_a"]:
 		var variants: Array[Node3D] = []
 		for style in ART:
@@ -97,11 +97,16 @@ func _stone(id: StringName, along: int, across: int, size: float, facing: Basis,
 			style.dress(copy,id)
 			copy.basis = model.basis
 			copy.name = "%s_%d" % [id,variants.size()]
-			copy.visible = variants.is_empty()
+			copy.visible = false
 			root.add_child(copy)
 			variants.append(copy)
-		model.visible = false
 		variants.append(model)
+		if id == &"flyer_pair_a":
+			model.visible = false
+			var fine := _fine_pair()
+			fine.basis = model.basis
+			root.add_child(fine)
+			variants.append(fine)
 		_flyers.append(variants)
 	root.add_child(model)
 	# Both the flight solid and the wing rays use the kit's reduced stone
@@ -121,3 +126,26 @@ func _stone(id: StringName, along: int, across: int, size: float, facing: Basis,
 	_game.arches.loose.append({"name":"flyer/%d"%along,"kind":"way","node":root,
 		"pos":root.position,"cos":1.0,"sin":0.0,"solid":Boxes.build(boxes),
 		"reach":reach+Boxes.grow_most(),"spec":{},"no_break":true})
+
+
+# Keep the original near and far ivy, far stone and switch distance.
+func _fine_pair() -> Node3D:
+	var fine := Kit.piece(&"flyer_pair_a")
+	fine.name = "FineStone"
+	var near := fine.get_node("Mesh") as MeshInstance3D
+	var stone := near.material_override.duplicate() as ShaderMaterial
+	stone.shader = preload("res://shaders/ruin_stone.gdshader")
+	stone.set_shader_parameter("stone_tile_normal",preload("res://assets/textures/flyer_fine/ruin_stone_normal.png"))
+	stone.set_shader_parameter("stone_tile_mask",preload("res://assets/textures/flyer_fine/ruin_stone_mask.png"))
+	var source := preload("res://assets/models/isle_kit/flyer_pair_fine.glb").instantiate()
+	near.mesh = source.get_node("Supports").mesh
+	near.material_override = stone
+	var courses := source.get_node("Courses") as MeshInstance3D
+	courses.reparent(fine,false)
+	courses.visibility_range_end = near.visibility_range_end
+	# The ribs have modelled joints. A second grid would cut across them.
+	var cut := stone.duplicate() as ShaderMaterial
+	cut.set_shader_parameter("stone_tile",0.0)
+	courses.material_override = cut
+	source.free()
+	return fine
