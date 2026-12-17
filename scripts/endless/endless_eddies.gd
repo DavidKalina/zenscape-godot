@@ -14,13 +14,10 @@ extends Node3D
 ## zs_ribbon_N, which the near tufts' own sway reads too.
 ##
 ## With a wind field (`wind`, scripts/endless/wind_field.gd) they follow the
-## local wind: fronts come as often as RATE says for the wind ahead of the
-## eye (none in a calm hollow or a still hour, about twice as often on a
-## windy ridge as on open land on a breezy afternoon), more of them and
-## quicker where it blows, along the wind's heading there; the lone ribbons
-## between fronts too. Without one (other worlds, --wind=off) as before.
+## local wind. Even on a still morning a pair comes through occasionally.
+## Windy ridges get more, faster ribbons along the wind's heading there.
 ##
-## Flags: --gusts=off|eddies|rings|both (default off), --eddy-reach=M,
+## Flags: --gusts=off|eddies|rings|both (default eddies), --eddy-reach=M,
 ## --eddy-push=X, --eddy-scale=X (the strokes' width, 1 = the isle's),
 ## --eddy-every=S (seconds between fronts at rate 1), --eddy-radius=M.
 
@@ -28,13 +25,13 @@ const LaunchArgs = preload("res://scripts/launch_args.gd")
 const Ribbons = preload("res://scripts/breeze_ribbons.gd")
 
 ## Seconds between fronts (+-JITTER), and the plate the ribbons live on.
-var every := 6.0
-const JITTER := 3.0
+var every := 3.5
+const JITTER := 1.0
 var radius := 150.0
 ## How far ahead of the eye (along its facing) the plate sits, as a share of radius.
 const AHEAD := 0.55
 ## Where a front comes in, metres ahead of the eye.
-const AHEAD_NEAR := 40.0
+const AHEAD_NEAR := 70.0
 const AHEAD_FAR := 130.0
 ## A band's reach (m) and push.
 var reach := 7.0
@@ -50,14 +47,21 @@ const TRAIL_GAIN := 0.2
 ## How fronts come with the local wind (wind_field.gd's scale): none under
 ## RATE.x, rate 1 by RATE.y, RATE.w by RATE.z (a windy ridge).
 const RATE := Vector4(0.12, 0.55, 1.2, 1.9)
+const CALM_RATE := 0.9
 ## How many a front brings and how fast they go, light wind to strong.
 const SPEED := Vector2(4.5, 8.0)
 ## The wind field (EndlessLook.wind), or null: then fronts every `every` s.
 var wind: RefCounted
-## The strokes' width (x the isle's): the isle's thin ones.
-var stroke := 1.0
+## Wider and longer so there's time to line up at flight speed.
+var stroke := 3.2
 ## Their tails (x the isle's).
-var tail_scale := 1.0
+var tail_scale := 1.4
+
+## A pass through the core carries the plane along and up (m/s).
+## The rising curl lifts harder. Flying with the wind gives the most speed.
+const CATCH_RADIUS := 7.0
+const BOOST := Vector2(12.0,9.0)
+var _spent := 0.0
 
 var ribbons: Node3D
 var react: Node
@@ -74,7 +78,7 @@ var stats := {"flows": 0, "rate": 1.0, "fronts": 0, "skipped": 0}
 static func mode() -> String:
 	for a: String in LaunchArgs.user_args():
 		if a.begins_with("--gusts="): return a.get_slice("=", 1)
-	return "off"
+	return "eddies"
 
 func setup(land_seed: int, height: Callable, react_node: Node) -> void:
 	name = "EndlessEddies"
@@ -94,6 +98,39 @@ func setup(land_seed: int, height: Callable, react_node: Node) -> void:
 	ribbons.capacity = 14
 	ribbons.width_scale = stroke
 	ribbons.set_bounds(Vector2.ZERO, radius)
+
+## Sample the same curved stroke that was drawn last frame. Only the
+## strongest ribbon counts, even when several cross in the same front.
+func catch_wind(p: Vector3, velocity: Vector3, delta: float) -> Vector2:
+	if not ribbons.enabled or ribbons.opacity_scale <= 0.0 or stroke <= 0.0: return Vector2.ZERO
+	var best := 0.0
+	var flow := Vector3.ZERO
+	for r: Dictionary in ribbons.ribbons:
+		var path: PackedVector3Array = r.path
+		if path.size() < 3: continue
+		var strength := float(r.weight)*float(r.fade)*smoothstep(0.0,0.7,float(r.age))
+		if strength <= best: continue
+		# At 30 samples/s every fourth point is about a metre apart.
+		for i in range(path.size()-1,0,-4):
+			var a := path[maxi(0,i-4)]
+			var b := path[i]
+			var near := Geometry3D.get_closest_point_to_segment(p,a,b)
+			var d2 := p.distance_squared_to(near)
+			if d2 >= CATCH_RADIUS*CATCH_RADIUS: continue
+			var k := strength*(1.0-smoothstep(2.5,CATCH_RADIUS,sqrt(d2)))
+			k *= smoothstep(0.0,0.4,float(i)/path.size())
+			if k > best:
+				best = k
+				flow = (b-a).normalized()
+	# Integrate by distance through the stroke so fast passes still catch.
+	# Limit the total impulse while inside overlapping ribbons.
+	if best <= 0.0:
+		_spent = 0.0
+		return Vector2.ZERO
+	var dose := minf(1.0-_spent,best*velocity.length()*delta/10.0)
+	_spent += dose
+	var along := Vector2(velocity.x,velocity.z).normalized().dot(Vector2(flow.x,flow.z))
+	return BOOST*Vector2(0.8+0.3*along,1.0+0.6*flow.y)*dose
 
 ## The ground a ribbon rides over; the sea's level over water.
 func _ground(p: Vector2) -> Variant:
@@ -118,7 +155,7 @@ func _rate_at(p: Vector2) -> float:
 static func band(back: float) -> float:
 	return exp(-back*1.1)*cos(back*1.25)
 
-func step(delta: float, eye: Vector3, facing: Vector2, way_now: Vector2, strength: float, land: Callable) -> void:
+func step(delta: float, eye: Vector3, facing: Vector2, way_now: Vector2, strength: float, land: Callable, plane_y := NAN) -> void:
 	_clock += delta
 	if facing.length() < 0.05: facing = Vector2(0, -1)
 	facing = facing.normalized()
@@ -131,29 +168,38 @@ func step(delta: float, eye: Vector3, facing: Vector2, way_now: Vector2, strengt
 	if wind != null and wind.has_method("direction_at"):
 		var d: Vector2 = wind.direction_at(ahead.x, ahead.y)
 		way_now = way_now.lerp(d, _wind_here(ahead).y).normalized() if d.length() > 0.01 else way_now
-	_until -= delta * rate
+	_until -= delta * maxf(CALM_RATE,rate)
 	if _until <= 0.0:
 		_until = every + _rng.randf_range(-JITTER, JITTER)
 		# A front comes into the view: a line of ribbons across the wind,
 		# a little upwind of a spot ahead of the eye, one of them given a sweep.
 		var way := way_now.normalized()
 		var side := Vector2(-way.y, way.x)
-		var spot := Vector2(eye.x, eye.z) + facing * _rng.randf_range(AHEAD_NEAR, AHEAD_FAR) + side * _rng.randf_range(-45.0, 45.0)
-		# The spot's own wind: a calm hollow ahead of a windy ridge stays still.
+		var spot := Vector2(eye.x, eye.z) + facing * _rng.randf_range(AHEAD_NEAR, AHEAD_FAR) + Vector2(-facing.y,facing.x) * _rng.randf_range(-22.0, 22.0)
+		# Sheltered spots get slower, smaller fronts.
 		var w := _wind_here(spot)
 		var gust := lerpf(0.6, clampf(w.x, 0.0, 1.5), w.y) if wind != null else 0.6
-		var here := lerpf(1.0, rate_of(w.x), w.y) if wind != null else 1.0
-		if _rng.randf() < here:
-			stats.fronts = int(stats.fronts) + 1
-			var count := _rng.randi_range(1, 2) + (1 if _rng.randf() < smoothstep(0.7, 1.3, gust) else 0)
-			var swept := _rng.randi_range(0, count - 1)
-			var speed := lerpf(SPEED.x, SPEED.y, smoothstep(0.2, 1.3, gust)) * _rng.randf_range(0.9, 1.1)
-			for i in count:
-				var at := spot - way * 14.0 + side * (float(i) - float(count - 1) * 0.5) * _rng.randf_range(5.0, 9.0) - way * _rng.randf_range(0.0, 6.0)
-				ribbons._birth(at, way, speed, _rng.randf_range(0.8, 1.1), 0.6 if i == swept else -1.0)
-				if not ribbons.ribbons.is_empty(): ribbons.ribbons.back().tail = float(ribbons.ribbons.back().tail) * tail_scale
-		else:
-			stats.skipped = int(stats.skipped) + 1
+		stats.fronts = int(stats.fronts) + 1
+		var count := 2 + (1 if _rng.randf() < smoothstep(0.7, 1.3, gust) else 0)
+		var swept := _rng.randi_range(0, count - 1)
+		var speed := lerpf(SPEED.x, SPEED.y, smoothstep(0.2, 1.3, gust)) * _rng.randf_range(0.9, 1.1)
+		for i in count:
+			var at := spot - way * 14.0 + side * (float(i) - float(count - 1) * 0.5) * _rng.randf_range(5.0, 9.0) - way * _rng.randf_range(0.0, 6.0)
+			if ribbons.ribbons.size() >= ribbons.capacity:
+				stats.skipped = int(stats.skipped)+1
+				break
+			ribbons._birth(at, way, speed, _rng.randf_range(0.8, 1.1), 0.6 if i == swept else -1.0)
+			var r: Dictionary = ribbons.ribbons.back()
+			r.tail = float(r.tail)*tail_scale
+			# One stroke swoops down and curls back up. Over a deep
+			# drop its partner stays at the height of the pass.
+			if i == swept:
+				r.ride = 9.0
+				r.pos.y = float(r.ground)+float(r.ride)
+			elif plane_y > float(r.ground)+12.0:
+				r.altitude = plane_y
+				r.pos.y = plane_y+5.0
+			r.path[0] = r.pos
 	ribbons.advance(delta, strength, atan2(way_now.y, way_now.x))
 	if react == null: return
 	_roll(land, delta)

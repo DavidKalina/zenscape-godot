@@ -348,7 +348,7 @@ var _isles_rocks := 0
 ## The grass reacting to the wash and the gusts (scripts/endless/
 ## grass_react.gd), or null under --no-grass-react or --plain-look.
 var react: Node
-## The gusts as sweeping breeze ribbons (scripts/endless/endless_eddies.gd), only under --gusts=eddies or both.
+## Sweeping breeze ribbons (scripts/endless/endless_eddies.gd), off with --gusts=off or rings.
 var eddies: Node3D
 ## The pollen and the grass the wash kicks up (scripts/endless/endless_motes.gd).
 var motes: Node3D
@@ -1719,6 +1719,8 @@ func tick(delta: float) -> void:
 	var held: bool = beats != null and beats.holding()
 	# A replay sets the plane and the landing from its tape in the step's place.
 	var before_move: Vector3 = plane.position
+	if bush_plane and eddies != null and replay == null and not held and stage == null and not plane.roofed:
+		input["eddy"] = eddies.catch_wind(before_move,plane.velocity,delta)
 	var events: Dictionary = replay.step(delta,self) if replay != null else ({} if held else hand_landing.step(delta,input,Callable(self,"plane_ground"),Callable(self,"floor_at"),air,Callable(self,"_blocked")))
 	FrameLog.mark(&"landing")
 	if events.has("lifted"): book.new_flight()
@@ -1944,7 +1946,7 @@ func _near_misses(delta: float, events: Dictionary, impact := {}) -> void:
 		var normal: Vector3 = hit.crash.normal
 		hand_landing.jump_y = NAN
 		plane.position = hit.crash.at+normal*0.2
-		plane.scrape(normal,0.7,7.0,0.45)
+		plane.deflect(normal)
 		hit = {}
 	if hit.has("crash"):
 		var c: Dictionary = hit.crash
@@ -2104,7 +2106,7 @@ func _react(delta: float, h: float) -> void:
 	var facing := -camera.global_basis.z
 	if eddies != null:
 		eddies.wind = look.wind
-		eddies.step(delta,camera.global_position,Vector2(facing.x,facing.z),look.wind_direction,1.0,Callable(self,"_grass_at"))
+		eddies.step(delta,camera.global_position,Vector2(facing.x,facing.z),look.wind_direction,1.0,Callable(self,"_grass_at"),p.y)
 	FrameLog.mark(&"r_eddies")
 	react.step(delta,camera.global_position,
 		{"position": p, "forward": plane.forward(), "over": over, "thrust": thrust, "size": ground_scale.size()},

@@ -279,6 +279,7 @@ func flow(r: Dictionary, way: Vector2) -> Vector3:
 	r.ground = ground
 	var swell := SWELL.x * sin(TAU * t / SWELL.y + seed)
 	var target := ground + float(r.ride) + swell
+	if r.has("altitude"): target = maxf(target,float(r.altitude)+swell)
 	if not sweep.is_empty(): target = lerpf(target, ground + float(sweep.height), low)
 	var eddy: Dictionary = r.eddy
 	# In an eddy the air lets go of its height for the loop.
@@ -349,7 +350,7 @@ func _move(r: Dictionary, way: Vector2) -> void:
 ## sweeping, nor with trees' shade on the ground it would cross. Returns
 ## whether it began.
 func start_sweep(r: Dictionary) -> bool:
-	if sweep_gain <= 0.0 or bool(r.dying) or not (r.eddy as Dictionary).is_empty() or not (r.sweep as Dictionary).is_empty(): return false
+	if r.has("altitude") or sweep_gain <= 0.0 or bool(r.dying) or not (r.eddy as Dictionary).is_empty() or not (r.sweep as Dictionary).is_empty(): return false
 	var pos: Vector3 = r.pos
 	var span := SWEEP_DESCEND.y + SWEEP_SKIM.y
 	var heading := Vector2((r.vel as Vector3).x, (r.vel as Vector3).z)

@@ -143,11 +143,11 @@ func step(delta: float, game: Node3D, touching: Dictionary) -> Dictionary:
 		# The wheels handle ride contacts, including the first few
 		# frames while springing clear. Deflect off obstacles and water.
 		if str(hit.what) == "land" and n.y > 0.6: return {}
-		if _grace > 0.0 or into <= 0.0: return {}
+		# A wingtip graze mustn't mask a real impact an instant later.
+		if into <= 0.0 or (touched and (_grace > 0.0 or into < 0.1)): return {}
 		_grace = GRACE
-		var incidence := clampf(into/speed,0.0,1.0)
 		landing.jump_y = NAN
-		plane.scrape(n,1.0-0.35*incidence,minf(10.0,2.0+into*0.4),0.55*incidence)
+		plane.deflect(n)
 		return {}
 	if into > CRASH_INTO and angle > CRASH_ANGLE:
 		crashes += 1

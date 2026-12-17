@@ -444,14 +444,16 @@ var _support := NAN
 var _travel := 0.0
 var jump_y := NAN
 var _edge := false
-var _wing_time := INF
+var _wing_share := 1.0
+var _wing_load := 0.0
 const TRAVEL_DOWN := 0.085
 const TRAVEL_UP := 0.055
 const SPRING := 22.0
 const DAMPING := 0.48
 const WING_CLEAR := 3.5
 const WING_DELAY := 0.38
-const WING_LOAD := 0.32
+## Seconds to load the wings after a drop, or a fast/rising launch.
+const WING_LOAD := Vector2(1.35,0.45)
 var gliding := false
 var roll_metres := 0.0
 var room := MARGIN_REACH
@@ -488,7 +490,7 @@ const FLICK_STOP := 45.0
 ## The tail's pull into the wind, how much of the path's slope the nose
 ## takes, the dihedral's levelling and the lean a held turn settles at.
 const VANE := 4.5
-const PATH_NOSE := 0.55
+const PATH_NOSE := 0.95
 const LEVEL := 6.0
 const TURN_LEAN := 0.42
 ## More than WHEELS_TILT off the land (radians) it isn't landing on its
@@ -531,7 +533,7 @@ func begin(on_plane: RefCounted, on_ground := false) -> void:
 	room = MARGIN_REACH
 	_support = NAN
 	_travel = 0.0
-	_wing_time = INF
+	_wing_share = 1.0
 	jump_y = NAN
 	cruise_latched = false
 	gliding = false
@@ -658,6 +660,14 @@ func step(delta: float, input: Dictionary, ground: Callable, floor_at: Callable,
 	if bool(input.get("exit",false)) and phase in [AIR,ROLL,JUMP]:
 		out["not_yet"] = true
 		stats.early_exits += 1
+	# The tyres take the upward push until the ground lets go. The
+	# forward impulse carries over the lip even with the motor cut.
+	if bush and phase in [ROLL,JUMP] and not reversing and not too_heavy:
+		var gust: Vector2 = input.get("eddy",Vector2.ZERO)
+		if gust.x > 0.0 and _v.length() > 2.0:
+			var room_left := maxf(0.0,minf(load_top,BUSH_TOP+12.0)-_v.length())
+			_v += _v.normalized()*minf(room_left,gust.x)*(1.0-float(input.get("brake",0.0)))
+		if jumping(): jump_y += gust.y
 	match phase:
 		AIR: _fly(delta,input,ground,floor_at,air,out)
 		ROLL: _roll(delta,input,floor_at,blocked,out)
@@ -742,8 +752,8 @@ func _fly(delta: float, input: Dictionary, ground: Callable, floor_at: Callable,
 		input["glide"] = gliding
 		input["wing_speed"] = SkyPlane.WING_SPEED+load_dip
 		input["clearance"] = PlaneStrip.contact(clampf(float(plane.pitch),-0.1,0.35))
-		input["wing_share"] = smoothstep(0.0,WING_LOAD,_wing_time)
-		_wing_time += delta
+		input["wing_share"] = smoothstep(0.0,1.0,_wing_share)
+		if _wing_share < 1.0: _wing_share = minf(1.0,_wing_share+delta/_wing_load)
 	engine = 0.0 if gliding else 1.0
 	grit = 0.0
 	var calm := air
@@ -764,6 +774,13 @@ func _fly(delta: float, input: Dictionary, ground: Callable, floor_at: Callable,
 	if not is_nan(land): _land_y = land
 	_watch_go_around(land,out)
 	var on_land: bool = not is_nan(land) and plane.skimming and plane.position.y <= land+SkyPlane.SKIM+0.05
+	# The first step into a cliff can overlap it by only centimetres.
+	# Leave the contact for FlightContact instead of planting the wheels
+	# on a wall and launching off the suspension on the following frame.
+	if bush and on_land and plane.weighted:
+		var slope := _wall_normal(floor_at,at)
+		if slope.length() > 1.4 and slope.dot(Vector2(plane.velocity.x,plane.velocity.z)) < 0.0:
+			on_land = false
 	if on_land and _grace <= 0.0:
 		var pace := Vector2(_air_velocity.x,_air_velocity.z).length()
 		if bush or pace <= land_most:
@@ -1106,7 +1123,7 @@ func _roll(delta: float, input: Dictionary, floor_at: Callable, blocked: Callabl
 	var next_at := at+_v*delta
 	if blocked.is_valid() and speed > 0.0 and _blocks(blocked,at,next_at):
 		if bush and not reversing and speed > 8.0:
-			_slide_hit(speed,out,blocked)
+			_slide_hit(speed,out,_obstacle_normal(blocked))
 			return
 		# Into something: stopped short with a thump, never through it.
 		if speed >= HIT_FELT: out["hit"] = {"speed":speed}
@@ -1153,7 +1170,7 @@ func _roll(delta: float, input: Dictionary, floor_at: Callable, blocked: Callabl
 			else: land = NAN
 		elif land-here > maxf(0.1,run*DROP_GRADE):
 			if not reversing and speed > 8.0:
-				_slide_hit(speed,out)
+				_slide_hit(speed,out,_wall_normal(floor_at,next_at))
 				return
 			out["hit"] = {"speed":speed}
 			next_at = at
@@ -1282,8 +1299,8 @@ func _leave_wheels(edge: bool) -> void:
 	_clear_under = 0.0
 	_enter(JUMP)
 
-## A jump is part of the drive. The prop can build speed but nothing bends
-## the vertical arc. The body turns freely through it (`_tumble`), keeping
+## A jump is part of the drive. The prop can build speed, and a gust
+## can lift it. The body turns freely through it (`_tumble`), keeping
 ## the turn it left the wheels with.
 func _jump(delta: float, input: Dictionary, floor_at: Callable, blocked: Callable, out: Dictionary) -> void:
 	var boost := clampf(float(input.get("boost",0.0)),0.0,1.0)
@@ -1301,7 +1318,8 @@ func _jump(delta: float, input: Dictionary, floor_at: Callable, blocked: Callabl
 	var land := float(floor_at.call(to))
 	var wall := is_finite(land) and land > y+speed*delta*DROP_GRADE
 	if speed > 0.0 and (wall or (blocked.is_valid() and _blocks(blocked,at,to))):
-		_slide_hit(speed,out,Callable() if wall else blocked)
+		if wall: _slide_hit(speed,out,_wall_normal(floor_at,to))
+		else: _slide_hit(speed,out,_obstacle_normal(blocked))
 		to = at
 		land = float(floor_at.call(to))
 		speed = _v.length()
@@ -1366,7 +1384,11 @@ func _jump(delta: float, input: Dictionary, floor_at: Callable, blocked: Callabl
 	plane.take_path(moving)
 	plane.take_turn(nose,lean,rates)
 	_grace = 0.0
-	_wing_time = 0.0
+	# A launch up a slope carries through the crest. Over a drop it
+	# takes longer to break the fall, especially off a short run.
+	var ready := maxf(smoothstep(23.0,38.0,speed),smoothstep(-2.0,4.0,moving.y))
+	_wing_load = lerpf(WING_LOAD.x,WING_LOAD.y,ready)
+	_wing_share = 1.0 if skim else 0.0
 	jump_y = NAN
 	if _edge or water:
 		stats.off_edge += 1
@@ -1510,14 +1532,27 @@ func middle_swing(delta: float) -> Vector3:
 	_swing = _swing.lerp(want,1.0-exp(-delta/0.1))
 	return _swing
 
+## Read both sides of a steep step, even when the wheels are still on
+## flat ground. A glancing hit can then slide along a cliff like a wall.
+func _wall_normal(floor_at: Callable, at: Vector2) -> Vector2:
+	const REACH := 0.8
+	var n := Vector2.ZERO
+	for axis: Vector2 in [Vector2.RIGHT,Vector2.DOWN]:
+		var a := float(floor_at.call(at-axis*REACH))
+		var b := float(floor_at.call(at+axis*REACH))
+		if is_finite(a) and is_finite(b): n += axis*((a-b)/(2.0*REACH))
+	return n
+
+func _obstacle_normal(blocked: Callable) -> Vector2:
+	var normal := Vector2.ZERO
+	for i in 12:
+		var d := Vector2.from_angle(TAU*i/12.0)
+		if blocked.call(plane.position+Vector3(d.x,0.0,d.y)*1.2): normal -= d
+	return normal
+
 ## Lose the velocity into the obstacle. Keep the tangential motion on a
 ## glancing hit and leave the heading alone when stopped head-on.
-func _slide_hit(speed: float, out: Dictionary, blocked := Callable()) -> void:
-	var normal := Vector2.ZERO
-	if blocked.is_valid():
-		for i in 12:
-			var d := Vector2.from_angle(TAU*i/12.0)
-			if blocked.call(plane.position+Vector3(d.x,0.0,d.y)*1.2): normal -= d
+func _slide_hit(speed: float, out: Dictionary, normal: Vector2) -> void:
 	if normal.length() > 0.1 and normal.dot(_way) < 0.0:
 		_v = _v.slide(normal.normalized())*0.85
 	else: _v = Vector2.ZERO

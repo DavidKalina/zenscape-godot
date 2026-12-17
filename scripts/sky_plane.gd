@@ -91,11 +91,13 @@ const FLAP_SINK := 0.5
 const SWING := 6.0
 const THROTTLE := 0.8
 ## Bush plane. At WING_SPEED (m/s) full lift just supports level flight.
-## The prop pulls a little harder than it does on the grass, blending into
-## the normal flight controls by FULL_CONTROL.
+## The prop pulls a little harder than on grass. FULL_CONTROL is where
+## the elevator has its full throw.
 const WING_SPEED := 16.0
 const PROP_PUSH := 8.0
 const FULL_CONTROL := 32.0
+## Extra time for the bush plane's velocity to follow its attitude at cruise.
+const BUSH_LAG := Vector2(0.12,0.14) # yaw, pitch (s)
 ## The bank: the most a held turn leans it (radians), the most it ever
 ## leans in a turn, and how fast it rolls in and out (seconds). The turn,
 ## radians a second at a full held bank, follows the bank.
@@ -590,6 +592,7 @@ func travel() -> Vector3:
 ##   flaps: 0 up to 1 down (absent: up).
 ##   wing_speed: the bush plane's minimum speed to hold level (m/s).
 ##   wing_share: lift building from zero to full after a jump.
+##   eddy: this frame's gust impulse (forward and up, m/s).
 ##   clearance: height over land when the wheels touch (m).
 ## `ground` and `air` are as for the glide.
 func step(delta: float, input: Dictionary, ground: Callable, air := Callable()) -> void:
@@ -622,6 +625,19 @@ func step(delta: float, input: Dictionary, ground: Callable, air := Callable()) 
 	var turn := clampf(float(input.get("turn",0.0)),-1.0,1.0)
 	var steer := clampf(float(input.get("pitch",0.0)),-1.0,1.0)*elevator
 	var wing_speed := float(input.get("wing_speed",0.0))
+	var eddy: Vector2 = input.get("eddy",Vector2.ZERO)
+	if wing_speed > 0.0 and eddy != Vector2.ZERO:
+		# Add to the flight path, so the climb and airspeed survive
+		# leaving the ribbon. The airframe tips up behind the path.
+		if is_nan(_path_h):
+			_path_h = heading+slip
+			_path_p = pitch
+		var motion := Vector2.from_angle(_path_p)*(speed+eddy.x)
+		motion.y += eddy.y
+		var bend := angle_difference(_path_p,motion.angle())
+		_path_p += bend
+		pitch += bend*0.4
+		speed = motion.length()
 	var glide := bool(input.get("glide",false))
 	var asked := signf(float(input.get("roll",0.0)))
 	if approach and (boost > 0.0 or asked != 0.0 or float(input.get("lean",0.0)) != 0.0): approach = false
@@ -707,7 +723,11 @@ func step(delta: float, input: Dictionary, ground: Callable, air := Callable()) 
 			# Ease only shallow attitudes toward the nearest upright
 			# horizon. A released stick never forces a roll or a pull.
 			var level := smoothstep(0.35,0.85,cos(pitch))
-			pitch += angle_difference(pitch,rest)*level*_ease(EASE_LEVEL,delta)
+			# With the wheels gone and little lift yet, the tail still
+			# swings the nose down after the falling path.
+			if wing_share < 1.0 and not is_nan(_path_h):
+				pitch += angle_difference(pitch,_path_p)*level*(1.0-wing_share)*_ease(0.35,delta)
+			pitch += angle_difference(pitch,rest)*level*wing_share*_ease(EASE_LEVEL,delta)
 		else: pitch = lerpf(pitch,rest,_ease(EASE_LEVEL,delta))
 	pitch += shove.x*delta
 	if deep > 0.0 and not free_pitch and loop_mode == LOOP_NONE: pitch = lerpf(pitch,CUSHION_PITCH,_ease(0.5,delta)*deep)
@@ -771,7 +791,7 @@ func step(delta: float, input: Dictionary, ground: Callable, air := Callable()) 
 		# Falling out of a loop it climbs no more (nor pays for it).
 		if loop_mode == LOOP_FALL: climb = minf(climb,0.0)
 		# Pulling and turning bleed it: a g past one costs `bleed` m/s².
-		bleed = float(weight.bleed)*(g_load-1.0)
+		bleed = float(weight.bleed)*maxf(0.0,g_load-1.0)
 		var swing := SWING*_thin_swing() if climb > 0.0 else SWING
 		if loop_mode != LOOP_NONE:
 			swing = LOOP_SWING
@@ -780,9 +800,11 @@ func step(delta: float, input: Dictionary, ground: Callable, air := Callable()) 
 		if not glide:
 			var thrust := pull*(1.0+SURGE_PULL*surge)*(target-speed)
 			if wing_speed > 0.0:
-				var fast := smoothstep(wing_speed+5.0,FULL_CONTROL,speed)
-				thrust = lerpf(minf(thrust,PROP_PUSH),thrust,fast)
-				swing = lerpf(FlightWeight.G,swing,fast)
+				# A running prop can't instantly make up a climb or
+				# brake away the extra speed from a dive or gust.
+				if surge <= 0.0: thrust = minf(thrust,PROP_PUSH)
+				if speed > target and brake == 0.0 and flap == 0.0: thrust *= 0.25
+				swing = FlightWeight.G+maxf(0.0,swing-SWING)
 			speed += (thrust-swing*climb-DRIFT_BLEED*drift_strength*drift-bleed)*delta+boost_out
 	else:
 		path = _heavy_path(delta) if heavy > 0.0 else travel()
@@ -891,13 +913,22 @@ func path_now() -> Vector3:
 	if weighted and not is_nan(_path_h): return Vector3(-sin(_path_h)*cos(_path_p),sin(_path_p),-cos(_path_h)*cos(_path_p))
 	return travel()
 
+## A bush plane slides along the face, losing most of the velocity
+## into it. One small rebound, with no second kick on top of it.
+func deflect(normal: Vector3) -> void:
+	var into := clampf(-path_now().dot(normal),0.0,1.0)
+	if into <= 0.0: return
+	var rebound := into*0.16
+	var keep := sqrt(1.0-into*into+rebound*rebound)
+	scrape(normal,keep,0.0,rebound)
+
 ## Scraped along a surface (`normal` out of it; scripts/endless/
 ## flight_contact.gd): `keep` of the speed kept, the path turned off the
 ## surface (SCRAPE_OUT of the way out), the nose with it where it pointed in,
 ## and a shove of `kick` m/s out of it dying away (`bump`). `out` in place of
 ## SCRAPE_OUT: a knife slot's glance (KnifeGlance) turns it only along.
 func scrape(normal: Vector3, keep: float, kick: float, out := SCRAPE_OUT) -> void:
-	speed = maxf(SLOW,speed*keep)
+	speed = maxf(0.0 if free_pitch else SLOW,speed*keep)
 	var path := path_now()
 	var into := path.dot(normal)
 	if into < out: path = (path+normal*(out-into)).normalized()
@@ -1037,21 +1068,27 @@ func _weight_path(delta: float, wing_speed: float, glide: bool, wing_share: floa
 		_path_p = pitch
 	var was := Vector3(-sin(_path_h)*cos(_path_p),sin(_path_p),-cos(_path_h)*cos(_path_p))
 	var scale := clampf(cruise()/maxf(speed,SLOW),FlightWeight.LAG_SCALE.x,FlightWeight.LAG_SCALE.y)
-	_path_h += angle_difference(_path_h,nose_h)*_ease(maxf(float(weight.yaw_lag)*scale,0.0001),delta)
+	var lag := BUSH_LAG if weighted and wing_speed > 0.0 else Vector2.ZERO
+	_path_h += angle_difference(_path_h,nose_h)*_ease(maxf((float(weight.yaw_lag)+lag.x)*scale,0.0001),delta)*wing_share
 	var target := pitch
 	if glide and wing_speed > 0.0:
 		# Ease into the glide along the same path when the prop stops.
 		target -= 0.8*cos(pitch)/maxf(speed,SLOW)
-	var next := lerpf(_path_p,target,_ease(maxf(float(weight.pitch_lag)*scale,0.0001),delta))
-	if wing_speed > 0.0 and speed < FULL_CONTROL: next = _wing_path(next,delta,wing_speed)
+	var next := lerpf(_path_p,target,_ease(maxf((float(weight.pitch_lag)+lag.y)*scale,0.0001),delta))
+	if wing_speed > 0.0: next = _wing_path(next,delta,wing_speed)
 	if wing_share < 1.0:
 		# Blend the bend, keeping the velocity inherited from the jump.
 		var falling := _path_p-cos(_path_p)*FlightWeight.G*delta/maxf(speed,0.1)
 		next = lerpf(falling,next,wing_share)
 	_path_p = next
 	var path := Vector3(-sin(_path_h)*cos(_path_p),sin(_path_p),-cos(_path_h)*cos(_path_p))
-	var bend := was.angle_to(path)/delta if delta > 0.0 else 0.0
-	g_load = 1.0+speed*bend/FlightWeight.G
+	if wing_speed > 0.0 and delta > 0.0:
+		# The wings supply the bend across the path less gravity's
+		# contribution. Free fall is zero load, a pullout costs speed.
+		g_load = ((path-was)*(speed/(delta*FlightWeight.G))+Vector3.UP).slide(was).length()
+	else:
+		var bend := was.angle_to(path)/delta if delta > 0.0 else 0.0
+		g_load = 1.0+speed*bend/FlightWeight.G
 	aoa = pitch-_path_p
 	return path
 
@@ -1068,7 +1105,7 @@ func _wing_path(want: float, delta: float, wing_speed: float) -> float:
 	var down := -PI*0.5-asin(sin(_path_p))
 	var most := maxf(down,normal*delta/maxf(speed,0.1))
 	var excess := maxf(0.0,up*(want-_path_p)-most)
-	return want-up*excess*(1.0-smoothstep(wing_speed+6.0,FULL_CONTROL,speed))
+	return want-up*excess
 
 ## The heavy path: swung after the nose (`travel`) over HEAVY_LAG s at
 ## cruise, longer the slower it goes; started again along the nose.
