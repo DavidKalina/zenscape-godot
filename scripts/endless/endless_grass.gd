@@ -434,6 +434,7 @@ var _cull_native: Object = null
 var _cull_native_looked := false
 
 var seed := 0
+var _walk_masks := {}
 var enabled := true
 ## The lead's share (--grass-lead=, --no-grass-lead), the height the rings
 ## stay flat to (--grass-flat-up=), round 5's 3D rings (--grass-ring=3d).
@@ -2209,6 +2210,30 @@ static func flower_drift(p: Vector2) -> float:
 	var n := Patch.noise(p.x/DRIFT_SCALE+17.3,p.y/DRIFT_SCALE-5.1)
 	return 1.0+(DRIFT.z-1.0)*smoothstep(DRIFT.x,DRIFT.y,n)
 
+## Reserve a short boarded walk before prime(). Cache just the affected
+## grid indices, including the shared padding between neighbouring cells.
+func clear_walk(a: Vector2, b: Vector2, half_width: float) -> void:
+	var way := a.direction_to(b)
+	var side := Vector2(-way.y,way.x)
+	var bounds := Rect2(a,b-a).abs().grow(half_width+1.0)
+	var first := Vector2i(((bounds.position-Vector2.ONE*PAD)/CELL).floor())
+	var last := Vector2i(((bounds.end+Vector2.ONE*PAD)/CELL).floor())
+	var n := int(CELL)+1+PAD*2
+	var length := a.distance_to(b)
+	for z in range(first.y,last.y+1):
+		for x in range(first.x,last.x+1):
+			var key := Vector2i(x,z)
+			var origin := Vector2(key)*CELL-Vector2.ONE*PAD
+			var mask: Array = _walk_masks.get_or_add(key,[])
+			var lo := Vector2i((bounds.position-origin).ceil()).max(Vector2i.ZERO)
+			var hi := Vector2i((bounds.end-origin).floor()).min(Vector2i.ONE*(n-1))
+			for j in range(lo.y,hi.y+1):
+				for i in range(lo.x,hi.x+1):
+					var d := origin+Vector2(i,j)-a
+					var t := d.dot(way)
+					if t >= -1.0 and t <= length+1.0 and absf(d.dot(side)) <= half_width:
+						mask.append(j*n+i)
+
 ## One cell grown on a worker: `mix` (_cell_mix) its groups' carpets, one
 ## grown whole, or in the band each grown and dithered per tuft by the
 ## groups' weights (a group that grows no grass keeps its share bare).
@@ -2220,6 +2245,7 @@ func _grow(layer: Layer, key: Vector2i, land_seed: int, mix: Dictionary, rings: 
 	# The cell's grid between its groups' grows, and the seed clocks grown
 	# (`clocks`, _grow_native).
 	var got: Dictionary = mix.get("grid",{})
+	if _walk_masks.has(key): got.walk_mask = _walk_masks[key]
 	if groups.size() == 1:
 		if groups[0][2]: parts = grow_cell(land_seed,key,groups[0][0],rings,layer.share,groups[0][1],got)
 	else:
@@ -2286,6 +2312,10 @@ static func grow_cell(land_seed: int, key: Vector2i, site_values: Dictionary, ri
 	# The agora's paving (agora_site.gd): no grass through its slabs.
 	if not got.has("agora"):
 		got.agora = true
+		if got.has("walk_mask"):
+			var grid: PackedFloat32Array = got.river
+			for k: int in got.walk_mask: grid[k] = -1.0
+			got.river = grid
 		if f.world.id == "stunt_park":
 			preload("res://scripts/endless/world/stunt_park/low_tide.gd").grass_off(got,x0,z0,n,PAD)
 			preload("res://scripts/endless/world/stunt_park/strand.gd").grass_off(got,x0,z0,n,PAD)

@@ -1,13 +1,13 @@
 extends RefCounted
 ## Extra photographers on the existing islands. Altitudes in world metres.
 const ITEMS := [
-	{"who":"Ferryman", "where":"West Bridge", "at":Vector2(1770,4440),
+	{"who":"Ferryman", "where":"West Bridge", "at":Vector2(1690,4440),
 		"from":Vector2(1500,4440), "to":Vector2(2350,4440),
 		"stamp":"arch", "ask":"Fly east under my bridge, roll,\nthen slip through the Weave arch.",
 		"paint":"paint/harbour", "keeper":"west", "photo":Vector3(2290,-40,4498),
 		"moves":[
-			{"kind":"bridge","id":"west","at":Vector3(1770,-40,4440),"way":90,"hint":"Head east under West Bridge."},
-			{"kind":"roll","at":Vector3(1770,-20,4440),"hint":"Roll before the arch."},
+			{"kind":"bridge","id":"west","at":Vector3(1690,-40,4440),"way":90,"hint":"Head east under West Bridge."},
+			{"kind":"roll","at":Vector3(1690,-20,4440),"hint":"Roll before the arch."},
 			{"kind":"arch","at":Vector3(2350,-40,4440),"way":90,"tall":true,"hint":"Through the tall arch ahead."},
 		]},
 	{"who":"Kite maker", "where":"Koi Festival", "at":Vector2(4050,4445),
@@ -19,12 +19,12 @@ const ITEMS := [
 			{"kind":"koi","at":Vector3(4067,71,4190),"way":0,"hint":"A little right into the blue koi."},
 			{"kind":"koi","at":Vector3(4044,66,3925),"way":0,"hint":"Ease left through the gold koi."},
 		]},
-	{"who":"Lamplighter", "where":"The Fold Strait", "at":Vector2(2040,2086),
+	{"who":"Lamplighter", "where":"The Fold Strait", "at":Vector2(2040,2133),
 		"from":Vector2(2040,1930), "to":Vector2(2040,2590),
 		"stamp":"climb", "ask":"Head south under the bridge and\narch. Pull up over my flags!",
 		"paint":"paint/filament", "keeper":"fold", "photo":Vector3(2100,-40,2580),
 		"moves":[
-			{"kind":"bridge","id":"fold","at":Vector3(2040,-40,2086),"way":180,"hint":"Go south under the Fold bridge."},
+			{"kind":"bridge","id":"fold","at":Vector3(2040,-40,2133),"way":180,"hint":"Go south under the Fold bridge."},
 			{"kind":"arch","at":Vector3(2040,-40,2250),"way":180,"tall":true,"hint":"Keep low through the arch."},
 			{"kind":"over","at":Vector3(2040,-40,2590),"way":180,"height":34,"hint":"Pull up over the line of flags."},
 		]},

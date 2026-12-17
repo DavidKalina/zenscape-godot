@@ -6,49 +6,55 @@ const Person = preload("res://scripts/endless/park_person.gd")
 const Boxes = preload("res://scripts/endless/box_solid.gd")
 const Ground = preload("res://scripts/endless/ground_native.gd")
 const Signals = preload("res://scripts/endless/flight_flags.gd")
-const Flags = preload("res://scripts/endless/peak_flags.gd")
-const Timber = preload("res://scripts/footbridge.gd")
+const Timber = preload("res://scripts/endless/timber_bridge.gd")
+const Landing = preload("res://scripts/endless/bridge_landing.gd")
+const Field = preload("res://scripts/endless/land_field.gd")
 
-# The tops of the cliffs, surveyed across the full width of the walk.
-# XZ is the inland end of each ramp, Y is its rise to the tower.
-# Last three numbers are the two ramp lengths and the suspended span's sag.
+# Two points inland of the facing rims, sag and the flight route below.
 const LINKS := {
-	"saddle": [Vector3(2962,1.7,1744),Vector3(2962,1.5,1983),9.0,7.0,14.0],
-	"fold": [Vector3(1779,2.2,2086),Vector3(2245,2.0,2086),5.0,9.0,36.0],
-	"split": [Vector3(1791,3.8,4234),Vector3(2288,8.5,4234),9.0,21.0,37.0],
-	"west": [Vector3(1770,2.0,4242),Vector3(1770,2.9,4625),9.0,22.0,30.0]
+	"saddle": [Vector2(2832,1678),Vector2(2832,2114),14.0,Vector2(2832,1870)],
+	"fold": [Vector2(1734,2064),Vector2(2224,2174.5),36.0,Vector2(2040,2133)],
+	"split": [Vector2(1790,4184),Vector2(2218,4184),30.0,Vector2(2070,4184)],
+	"west": [Vector2(1690,4170),Vector2(1690,4768),30.0,Vector2(1690,4440)]
 }
-const STONE := Color("a49a86")
+const STONE := Color("766e60")
 const COATS := [Color("ee5528"),Color("f1b533"),Color("3ca4cd"),Color("6fad58")]
-const HEMP := Color("ac8252")
-const OAK := Color("744524")
-const HALF := 1.65
-const DEPTH := 0.54
+const HALF := Timber.HALF
+const DEPTH := Timber.DEPTH
 var spans := {}
 var _rng := RandomNumberGenerator.new()
-var _flags := Flags.new()
 
 func setup(game: Node3D) -> void:
-	add_child(_flags)
 	for id: String in LINKS:
 		var q: Array = LINKS[id]
-		var start: Vector3 = q[0]
-		var end: Vector3 = q[1]
-		var along := (end-start).slide(Vector3.UP).normalized()
-		var across := along.cross(Vector3.UP)
-		var shore_a := _landing(game.field,start,across)
-		var shore_b := _landing(game.field,end,across)
-		var a: Vector3 = shore_a+along*q[2]+Vector3.UP*start.y
-		var b: Vector3 = shore_b-along*q[3]+Vector3.UP*end.y
-		var span := {"a":a, "b":b, "sag":q[4], "shore_a":shore_a, "shore_b":shore_b}
-		span.center = _deck(span,0.5)
-		span.airspace = Rect2(Vector2(start.x,start.z),Vector2(end.x-start.x,end.z-start.z)).grow(40.0)
-		spans[id] = span
-		_rng.seed = hash(id)
-		_hang(game,id,span)
-		_gather(id,span)
-	_flags.commit()
+		var span := attach(game,id,q[0],q[1],q[2],q[3])
+		if span.is_empty():
+			push_error("No bridge landing for "+id)
+
+## Install a timber crossing between two island tops. The optional route
+## places the spectators above a fly-through. An unsafe line builds nothing.
+func attach(game: Node3D, id: String, start: Vector2, end: Vector2, sag: float,
+		route := Vector2.INF) -> Dictionary:
+	if spans.has(id): return {}
+	var span := Landing.fit(game.field.height,start,end,HALF,sag,Field.SEA_Y)
+	if span.is_empty(): return {}
+	span.center = _deck(span,0.5)
+	var a := Vector2(span.a.x,span.a.z)
+	var b := Vector2(span.b.x,span.b.z)
+	var axis := b-a
+	span.crowd_t = clampf((route-a).dot(axis)/axis.length_squared(),0.1,0.9) if route.is_finite() else 0.5
+	var shore := Vector2(span.shore_a.x,span.shore_a.z)
+	var far := Vector2(span.shore_b.x,span.shore_b.z)
+	if game.grass != null:
+		game.grass.clear_walk(shore,a,HALF+0.75)
+		game.grass.clear_walk(far,b,HALF+0.75)
+	span.airspace = Rect2(shore,far-shore).abs().grow(40.0)
+	spans[id] = span
+	_rng.seed = hash(id)
+	_hang(game,id,span)
 	Ground.bump_loose()
+	_gather(id,span)
+	return span
 
 # Balloon crews need time to climb before the envelope clips the cables.
 # Allow for wind drift and the flags above the masts.
@@ -59,22 +65,13 @@ func balloon_floor(p: Vector3) -> float:
 			high = maxf(high,maxf(span.a.y,span.b.y)+14.0)
 	return high
 
-# Sink the last plank into the low edge of the bank. Several shelves
-# fall away sharply on one side even where the centre looks level.
-static func _landing(field: RefCounted, site: Vector3, across: Vector3) -> Vector3:
-	var y := INF
-	for i in range(-4,5):
-		var p := site+across*(HALF*i/4.0)
-		y = minf(y,field.height(p.x,p.z))
-	return Vector3(site.x,y-0.18,site.z)
-
 static func _deck(span: Dictionary, t: float) -> Vector3:
-	return span.a.lerp(span.b,t) - Vector3.UP*(float(span.sag)*4.0*t*(1.0-t))
+	return span.a.lerp(span.b,t) - Vector3.UP*Landing.dip(span.sag,t)
 
 ## A crossing in either direction below the planks. Reject respawns and
 ## the short approaches over rock on both shores.
 func passed(id: String, was: Vector3, now: Vector3) -> bool:
-	if was.distance_squared_to(now)>40.0*40.0: return false
+	if not spans.has(id) or was.distance_squared_to(now)>40.0*40.0: return false
 	var span: Dictionary = spans[id]
 	var length: Vector3 = span.b-span.a
 	length.y = 0.0
@@ -84,23 +81,29 @@ func passed(id: String, was: Vector3, now: Vector3) -> bool:
 	if (before<0.0)==(after<0.0): return false
 	var at := was.lerp(now,before/(before-after))
 	var t := (at-span.a as Vector3).dot(length)/length.length_squared()
-	return t>0.15 and t<0.85 and at.y > -40.0 and at.y < _deck(span,t).y-DEPTH
+	return t>0.15 and t<0.85 and at.y > Field.SEA_Y and at.y < _deck(span,t).y-DEPTH
 
 func _gather(id: String, span: Dictionary) -> void:
 	var keeper := Person.new()
 	add_child(keeper)
-	keeper.setup_person("the "+id+" keeper",span.center,[])
+	var way: Vector3 = span.b-span.a
+	var edge := way.cross(Vector3.UP).normalized()*(HALF-0.82)
+	var run := way.slide(Vector3.UP).length()
+	keeper.setup_person("the "+id+" keeper",_deck(span,span.crowd_t)-edge,[])
 	if id == "split": keeper.ask.assign(["bridge","arch"])
 	keeper.hide()
 	span.keeper = keeper
 	var friends: Array[Visitor] = []
-	for offset: float in [-32.0,-29.0,-6.0,-3.5,4.0,18.0,20.5]:
+	for offset: float in [-68.0,-65.5,-32.0,-29.0,-6.0,-3.5,4.0,18.0,20.5,59.0,62.0]:
+		var t: float = span.crowd_t+offset/run
+		if minf(t,1.0-t)*run < 2.5: continue
 		var runner := Visitor.new()
 		runner.shell_color = COATS[_rng.randi_range(0,COATS.size()-1)]
 		runner.trim_color = runner.shell_color.darkened(0.35)
 		runner.time = _rng.randf_range(0.0,4.0)
 		runner.scale = Vector3.ONE*_rng.randf_range(0.0085,0.0105)
-		runner.position = _deck(span,0.5+offset/span.a.distance_to(span.b))
+		var side := -1.0 if friends.size() in [2,3,6,9,10] else 1.0
+		runner.position = _deck(span,t)+edge*side
 		add_child(runner)
 		runner.build()
 		runner.hide()
@@ -129,167 +132,144 @@ func _hang(game: Node3D,id: String,span: Dictionary) -> void:
 	var origin: Vector3 = span.center
 	var root := Node3D.new()
 	root.name = id.capitalize()+"Bridge"
-	root.position = origin
+	# Build along local X, including both collision representations.
+	var axis: Vector3 = (span.b-span.a).slide(Vector3.UP)
+	var length := axis.length()
+	var along := axis/length
+	root.transform = Transform3D(Basis(along,Vector3.UP,along.cross(Vector3.UP)),origin)
 	add_child(root)
-	var along: Vector3 = span.b-span.a
-	along.y = 0.0
-	var length := along.length()
-	along /= length
-	var across := along.cross(Vector3.UP)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var across := Vector3.BACK
+	var kit := Timber.new(hash(id),length)
 	var body := StaticBody3D.new()
 	body.collision_layer = game.arches.LAYER
 	body.collision_mask = 0
 	root.add_child(body)
 	var boxes: Array[AABB] = []
-	var runs := ceili(length/5.0)
+	var runs := ceili(length/4.0)
 	for i in runs:
 		var t := float(i)/runs
 		var u := float(i+1)/runs
-		var p := _deck(span,t)-origin
-		var q := _deck(span,u)-origin
-		_walk(st,body,boxes,p,q,across)
+		var p := root.to_local(_deck(span,t))
+		var q := root.to_local(_deck(span,u))
+		_walk(kit,body,boxes,p,q,across)
 		for side: float in [-1.0,1.0]:
 			var a := p+across*side*HALF
 			var b := q+across*side*HALF
-			_tie(st,a+Vector3.UP*1.12,b+Vector3.UP*1.12,0.065,HEMP)
-			# The load-bearing cable rises above the hand rope and
-			# wraps around the tall posts at both ends.
-			var top := a+Vector3.UP*(1.5+7.0*pow(2*t-1,2))
-			var next := b+Vector3.UP*(1.5+7.0*pow(2*u-1,2))
-			_tie(st,top,next,0.12,HEMP)
-			if i>0: _tie(st,a-Vector3.UP*0.5,top,0.07,OAK)
-	_approach(st,body,boxes,game.field,span.a-origin,span.shore_a-origin)
-	_approach(st,body,boxes,game.field,span.b-origin,span.shore_b-origin)
-	# Strings hang from the load cables, leaving the viewing party clear.
-	for t: float in [0.0,0.78]:
-		var p := _deck(span,t)+Vector3.UP*(1.5+7.0*pow(2*t-1,2))
-		var q := _deck(span,t+0.22)+Vector3.UP*(1.5+7.0*pow(2*(t+0.22)-1,2))
-		_flags.add_string(p+across*HALF,q+across*HALF,0.22*0.22*(span.sag+7.0),
-			{"width":2.8,"length":3.2,"gap":2.3,"ends":1.0,"missing":0.04,"wear":0.08,"tails":false})
-	# The same red swallows as the flight gates pick out the keeper
+			var top := a+Vector3.UP*lerpf(2.0,Timber.CABLE,pow(2*t-1,2))
+			var next := b+Vector3.UP*lerpf(2.0,Timber.CABLE,pow(2*u-1,2))
+			kit.rail(a,b,top,next,i>0)
+	var wind: Vector2 = game.look.wind_direction if game.look != null else Vector2.RIGHT
+	if wind.is_zero_approx(): wind = Vector2.RIGHT
+	var breeze := root.basis.inverse()*Vector3(wind.x,0,wind.y).normalized()
+	var local_wind := Vector2(breeze.x,breeze.z)
+	_approach(kit,body,boxes,game.field,root.to_local(span.a),root.to_local(span.shore_a),local_wind)
+	_approach(kit,body,boxes,game.field,root.to_local(span.b),root.to_local(span.shore_b),local_wind)
+	# The same red pennants as the flight gates pick out the keeper
 	# against the dark cliffs. Tie them at the edge of the walkway.
 	var signals := Signals.new()
 	root.add_child(signals)
-	signals.transform = Transform3D(Basis(along,Vector3.UP,across).scaled(Vector3.ONE*0.55),
-		across*HALF+Vector3.UP*1.94)
-	var wind: Vector2 = game.look.wind_direction if game.look != null else Vector2.RIGHT
-	var local_wind := signals.basis.inverse()*Vector3(wind.x,0,wind.y)
-	signals.setup("posts",Vector2(local_wind.x,local_wind.z))
-	var planks := MeshInstance3D.new()
-	planks.mesh = st.commit()
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 0.95
-	planks.material_override = mat
-	planks.visibility_range_end = 2400.0
-	root.add_child(planks)
+	signals.position = root.to_local(_deck(span,span.crowd_t))+across*HALF+Vector3.UP*0.52
+	signals.scale = Vector3.ONE*0.32
+	signals.setup("posts",local_wind)
+	kit.finish(root)
 	var reach := maxf(origin.distance_to(span.shore_a),origin.distance_to(span.shore_b))
 	game.arches.loose.append({"name":"isles/"+id,"kind":"way","node":root,"pos":origin,
-		"cos":1.0,"sin":0.0,"solid":Boxes.build(boxes),"reach":reach+Boxes.grow_most()+5.0,
+		"cos":along.x,"sin":-along.z,"solid":Boxes.build(boxes),"reach":reach+Boxes.grow_most()+12.0,
 		"spec":{},"no_break":true})
 
 # Planking, stringers and collision share the same joints from one
 # bank to the other, including the straight runs behind the towers.
-func _walk(st: SurfaceTool, body: StaticBody3D, boxes: Array[AABB], p: Vector3, q: Vector3, across: Vector3) -> void:
+func _walk(kit: Timber, body: StaticBody3D, boxes: Array[AABB], p: Vector3, q: Vector3, across: Vector3) -> void:
 	var way := p.direction_to(q)
 	var up := across.cross(way)
 	var length := p.distance_to(q)
-	var boards := ceili(length/0.68)
-	for i in boards:
-		var at := p.lerp(q,(i+0.5)/boards)
-		var half := Vector3(length*0.465/boards,0.125,HALF+_rng.randf_range(0.0,0.26))
-		Timber._box(st,at-up*half.y,way,up,across,half,
-			Timber.DECK.darkened(_rng.randf_range(0.0,0.24)),_rng)
-	for side: float in [-1.0,1.0]:
-		var beam := across*side*HALF-Vector3.UP*0.39
-		_tie(st,p+beam,q+beam,0.15,OAK)
+	kit.deck(p,q,across)
 	_boxes(boxes,p,q,across.abs()*HALF)
 	# Cover the join even where the grade changes at the towers.
 	var size := Vector3(length+DEPTH*absf(way.y)/up.y+0.04,DEPTH,HALF*2)
 	_shape(body,(p+q)*0.5-Vector3.UP*(DEPTH*0.5/up.y),size,Basis(way,up,across))
 
-# Below each timber portal is a bonded stone pier. Find the lowest
-# corner of its footprint, not just the rock height under the path.
-func _pier(st: SurfaceTool, body: StaticBody3D, boxes: Array[AABB], field: RefCounted,
-		seat: Vector3, inland: Vector3, across: Vector3) -> float:
-	var cap := seat+inland*0.55
-	var bottom := INF
-	for x: float in [-1.35,0.0,1.35]:
-		for z: float in [-2.75,0.0,2.75]:
-			var p: Vector3 = cap+inland*x+across*z+body.global_position
-			bottom = minf(bottom,field.height(p.x,p.z)-seat.y-body.global_position.y)
-	var top := clampf(bottom*0.36,-5.5,-1.12)
-	var h := 0.76
-	var courses := maxi(2,ceili((top-bottom+1.5)/h))
-	for i in courses:
-		var row := cap+Vector3.UP*(top-(i+0.5)*h)
-		var width := 5.5 if i==0 else 5.1
-		var thickness := 1.35 if i==0 else 1.22
-		var count := 3+i%2
-		for j in count:
-			var stone := row+across*width*((j+0.5)/count-0.5)
-			var half := Vector3(thickness+_rng.randf_range(-0.04,0.04),h*0.5,width*0.5/count)
-			Timber._box(st,stone,inland,Vector3.UP,across,half,STONE.darkened(_rng.randf_range(0.0,0.25)),_rng)
-	var half := inland.abs()*1.22+across.abs()*2.55+Vector3.UP*((courses-1)*h*0.5)
-	_block(body,boxes,cap+Vector3.UP*(top-h-half.y),half)
-	_block(body,boxes,cap+Vector3.UP*(top-h*0.5),inland.abs()*1.35+across.abs()*2.75+Vector3.UP*(h*0.5))
+# The two gate feet share a cap. Step the footing down to the rock
+# under each section, so a sloping bank needn't support a floating end.
+func _pier(kit: Timber,body: StaticBody3D,boxes: Array[AABB],field: RefCounted,
+		seat: Vector3,inland: Vector3,across: Vector3) -> float:
+	var cap := seat+inland*0.65
+	var top := -1.46
+	var width := (HALF+1.4)*2.0
+	var course := 0.8
+	for i in 7:
+		var at := cap+across*width*((i+0.5)/7.0-0.5)
+		var floor_y := INF
+		var back := body.to_global(at+inland*1.96)
+		var rock: float = field.height(back.x,back.z)-back.y
+		for x: float in [-1.96,0.0,1.96]:
+			for z: float in [-0.9,0.0,0.9]:
+				var p := body.to_global(at+inland*x+across*z)
+				floor_y = minf(floor_y,field.height(p.x,p.z)-p.y)
+		# At a sheer drop the outer sample can be the seabed. Key the
+		# masonry into the cliff behind it, with a short exposed face.
+		floor_y = maxf(floor_y,rock-7.0)
+		var rows := maxi(2,ceili((top-floor_y+1.5)/course))
+		for j in rows:
+			var stone := at+Vector3.UP*(top-(j+0.5)*course)
+			var thickness := 1.96 if j==0 else _rng.randf_range(1.79,1.88)
+			kit.beam(stone-inland*thickness,stone+inland*thickness,width/7-0.018,course-0.015,
+				STONE.darkened(_rng.randf_range(0.0,0.32)),Vector3.UP,Timber.STONE)
+		var depth := rows*course
+		_block(body,boxes,at+Vector3.UP*(top-depth*0.5),
+			inland.abs()*1.9+across.abs()*width/14.0+Vector3.UP*depth*0.5)
 	return top
 
-func _approach(st: SurfaceTool, body: StaticBody3D, boxes: Array[AABB], field: RefCounted,
-		seat: Vector3, shore: Vector3) -> void:
+func _approach(kit: Timber,body: StaticBody3D,boxes: Array[AABB],field: RefCounted,
+		seat: Vector3,shore: Vector3,wind: Vector2) -> void:
 	var inland := (shore-seat).slide(Vector3.UP).normalized()
 	var across := inland.cross(Vector3.UP)
 	var origin := body.global_position
-	_walk(st,body,boxes,seat,shore,across)
-	var foot := _pier(st,body,boxes,field,seat,inland,across)
-	var sill := seat-Vector3.UP*0.62
-	_tie(st,sill-across*2.3,sill+across*2.3,0.5,OAK)
-	_block(body,boxes,sill,across.abs()*1.8+Vector3.ONE*0.50)
-	var rail := seat+Vector3.UP*7.0
-	_tie(st,rail-across*2.2,rail+across*2.2,0.3,OAK)
-	_block(body,boxes,rail,across.abs()*1.9+Vector3.ONE*0.30)
-	# The stays continue past the tower to stone anchors on dry ground.
-	var anchor := shore.lerp(seat,0.55/seat.distance_to(shore))
-	var bays := ceili(seat.distance_to(anchor)/4.5)
+	_walk(kit,body,boxes,seat,shore,across)
+	var foot := _pier(kit,body,boxes,field,seat,inland,across)
+	var pennant := Signals.new()
+	body.add_child(pennant)
+	pennant.position = kit.gate(seat,inland,foot)
+	pennant.scale = Vector3(0.59,0.43,0.59)
+	pennant.pennant(wind)
+	var up := Vector3.UP
+	_block(body,boxes,seat-up*0.79,across.abs()*(HALF+1.25)+inland.abs()*0.925+up*0.46)
+	_block(body,boxes,seat+up*Timber.LINTEL,across.abs()*(HALF+2.05)+inland.abs()*1.22+up*0.56)
+	var bays := ceili(seat.distance_to(shore)/4.5)
 	for side: float in [-1.0,1.0]:
-		var edge := across*side*HALF
+		var out := across*side
+		var edge := out*HALF
 		var mast := seat+edge
-		_tie(st,mast+Vector3.UP*foot,mast+Vector3.UP*9,0.46,OAK)
-		_block(body,boxes,mast+Vector3.UP*((foot+9.0)*0.5),Vector3(0.46,(9.0-foot)*0.5,0.46))
-		for h: float in [0.0,7.4,8.1]:
-			_tie(st,mast+Vector3.UP*h,mast+Vector3.UP*(h+0.34),0.57,HEMP)
-		if foot < -2.8:
-			_tie(st,mast+Vector3.UP*(foot+0.35),sill-edge,0.19,OAK)
-		_flags.add_pole(mast+origin+Vector3.UP*8.2,{"height":5.0,"hoist":2.9,"fly":9.0,
-			"lean":1.0,"cairn":false,"wear":0.12})
-		var peg := anchor+across*side*2.45
-		var ground: float = field.height(peg.x+origin.x,peg.z+origin.z)-origin.y
-		peg.y = maxf(peg.y,ground)
-		var half := Vector3(0.64,(peg.y-ground+2.7)*0.5,0.64)
-		var block := peg+Vector3.UP*(1.2-half.y)
-		Timber._box(st,block,inland,Vector3.UP,across,half,STONE,_rng)
-		_block(body,boxes,block,half)
-		_tie(st,mast+Vector3.UP*8.5,peg+Vector3.UP,0.15,HEMP)
-		# Brace the longer trestles along the path as well as across it.
-		# Carry the hand line from post to post before flaring to the anchor.
+		var high := Timber.LINTEL+1.18
+		_block(body,boxes,mast+up*((foot+high)*0.5),Vector3(0.59,(high-foot)*0.5,0.59))
+		_block(body,boxes,mast+up*0.61,across.abs()*0.53+inland.abs()*1.8+up*1.48)
+		# Step the inner diagonal in the plane's axis-aligned box grid.
+		for k in 5:
+			var joint := mast+up*6.58+(up*2.64-out*2.16)*((k+0.5)/5.0)
+			_block(body,boxes,joint,across.abs()*0.49+inland.abs()*0.38+up*0.53)
+		var peg := shore+out*(HALF+Landing.ANCHOR_OUTSET)
+		var bank := body.to_global(peg)
+		var ground: float = field.height(bank.x,bank.z)-origin.y
+		peg.y = ground
+		var base := Vector3(peg.x,ground-1.5,peg.z)
+		kit.beam(base,peg+up*1.33,1.12,1.12,Timber.END,inland)
+		kit.rope(mast+up*Timber.CABLE,peg+up,0.16)
+		_block(body,boxes,(base+peg+up*1.33)*0.5,Vector3(0.56,2.83*0.5,0.56))
 		var last := mast
 		for i in range(1,bays):
-			var post := seat.lerp(anchor,float(i)/bays)+edge
-			var floor_y: float = field.height(post.x+origin.x,post.z+origin.z)-origin.y-1.5
-			var height := maxf(1.6,post.y+1.2-floor_y)
-			var bottom := post+Vector3.UP*(1.2-height)
-			_tie(st,bottom,post+Vector3.UP*1.2,0.21,OAK)
-			_block(body,boxes,bottom+Vector3.UP*(height*0.5),Vector3(0.21,height*0.5,0.21))
+			var post := seat.lerp(shore,float(i)/bays)+edge
+			var at := body.to_global(post)
+			var floor_y: float = field.height(at.x,at.z)-origin.y-1.5
+			post.y = maxf(post.y,floor_y+1.5)
+			var height := post.y+1.35-floor_y
+			var bottom := post+up*(1.35-height)
+			kit.beam(bottom,post+up*1.35,0.46,0.46,Timber.BEAM,inland)
+			_block(body,boxes,bottom+up*(height*0.5),Vector3(0.23,height*0.5,0.23))
 			if height > 4.0:
-				_tie(st,bottom+Vector3.UP,post-edge*2.0-Vector3.UP*0.5,0.18,OAK)
-			if height > 6.0:
-				_tie(st,post-Vector3.UP*4.5,last-Vector3.UP*0.5,0.18,OAK)
-				_tie(st,post-Vector3.UP*4.5,last-Vector3.UP*4.5,0.16,OAK)
-			_tie(st,last+Vector3.UP*1.12,post+Vector3.UP*1.12,0.075,HEMP)
+				kit.beam(bottom+up,post-edge*2.0-up*0.5,0.36,0.36,Timber.BEAM)
+			kit.rope(last+up*1.16,post+up*1.16,0.075,Timber.HEMP)
 			last = post
-		_tie(st,last+Vector3.UP*1.12,peg+Vector3.UP*0.88,0.075,HEMP)
+		kit.rope(last+up*1.16,peg+up*0.88,0.075,Timber.HEMP)
 
 static func _block(body: StaticBody3D, boxes: Array[AABB], at: Vector3, half: Vector3) -> void:
 	boxes.append(AABB(at-half,half*2))
@@ -302,11 +282,6 @@ static func _shape(body: StaticBody3D, at: Vector3, size: Vector3, axes: Basis) 
 	solid.shape = shape
 	solid.transform = Transform3D(axes,at)
 	body.add_child(solid)
-
-func _tie(st: SurfaceTool,a: Vector3,b: Vector3,r: float,color: Color) -> void:
-	var way := a.direction_to(b)
-	var across := way.cross(Vector3.RIGHT if absf(way.y)>0.95 else Vector3.UP).normalized()
-	Timber._box(st,(a+b)*0.5,way,across.cross(way),across,Vector3(a.distance_to(b)*0.5+0.02,r,r),color,_rng)
 
 static func _boxes(boxes: Array[AABB],a: Vector3,b: Vector3,edge: Vector3) -> void:
 	var pieces := maxi(1,ceili(absf(a.y-b.y)/0.22))
