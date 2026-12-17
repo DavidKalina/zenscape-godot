@@ -35,6 +35,7 @@ SEED = int(ARGS.get("seed", "3"))
 TEX = int(ARGS.get("tex", "1024"))
 PREVIEW = ARGS.get("preview", "")
 
+FINE = ARGS.get("fine") == "1"
 TILE = 2.4                 # m, the tile's side
 COURSES = [0.62, 0.54, 0.66, 0.58]   # course heights (sum TILE)
 LENGTH = (0.6, 1.3)        # a block's length
@@ -42,11 +43,13 @@ JOINT = 0.022              # the gap between blocks (m)
 DEPTH = 0.32               # how deep a block runs back
 BED = -0.045               # the mortar's face (m, behind the blocks' faces at 0)
 H_LO, H_HI = -0.06, 0.025  # the height bake's range (m)
-VOXEL = 0.011              # remesh size (m)
+VOXEL = 0.0055 if FINE else 0.011              # remesh size (m)
 
 rng = random.Random(SEED)
 ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / "assets" / "textures"
+if FINE:
+    OUT /= "flyer_fine"
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -128,7 +131,7 @@ def block(name, x0, x1, y0, y1):
     # Bevel: the worn arris, wider on some blocks.
     bv = ob.modifiers.new("bevel", "BEVEL")
     bv.width = rng.uniform(0.02, 0.07)
-    bv.segments = 3
+    bv.segments = 6 if FINE else 3
     bv.limit_method = "NONE"
     apply_all(ob)
     # Chips: bites out of the front arrises and corners.

@@ -306,6 +306,7 @@ var touch_log: RefCounted
 var bush_plane := true
 var _stunt_crossing := false
 var crossing: Node3D
+var double_flight: Node3D
 var isle_bridges: Node3D
 ## Western Isles photographers and their invitations. --park-people=0 opts out.
 var park_people: Node3D
@@ -651,6 +652,11 @@ func _ready() -> void:
 	_start = world.spawn.get("at",_start)
 	_alt = float(world.spawn.get("alt",_alt))
 	var spawn_heading := float(world.spawn.get("heading",0.0))
+	if world.id == "stunt_park" and "--double-flight" in preload("res://scripts/launch_args.gd").user_args():
+		double_flight = preload("res://scripts/endless/double_flight.gd").new()
+		_start = double_flight.Headland.START
+		_alt = 16.0
+		spawn_heading = 90.0
 	if spawn_heading != 0.0:
 		_heading = -deg_to_rad(spawn_heading)
 		_heading_given = true
@@ -1017,6 +1023,9 @@ func _ready() -> void:
 		crossing = preload("res://scripts/endless/stunt_crossing.gd").new()
 		add_child(crossing)
 		crossing.setup(self)
+	if double_flight != null:
+		add_child(double_flight)
+		double_flight.setup(self)
 	var spectators := "--park-people=0" not in preload("res://scripts/launch_args.gd").user_args()
 	if world.id == "stunt_park" and seed == 1 and field.isles() != null and spectators:
 		isle_bridges = preload("res://scripts/endless/isle_bridges.gd").new()
@@ -2328,6 +2337,16 @@ func _menu_done() -> void:
 
 ## Back up into the air over where it is, on the heading it had.
 func respawn() -> void:
+	if double_flight != null:
+		tallies.moved_parked()
+		_fly_look = Vector2.ZERO
+		_roll_asked = 0.0
+		_fade_left = 0.0
+		_shake = 0.0
+		_punch = 0.0
+		_punch_want = 0.0
+		_launch(Vector3(_start.x,_start_height(),_start.y),_heading)
+		return
 	var at: Vector3 = plane.position
 	_start = Vector2(at.x,at.z)
 	_launch(Vector3(at.x,_start_height(),at.z),float(plane.heading))
@@ -2373,6 +2392,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					crossing.island.restart(event.keycode-KEY_1)
 				elif crossing != null and crossing.spectator != null:
 					crossing.spectator.restart(event.keycode-KEY_1)
+				elif double_flight != null:
+					double_flight.show_art(event.keycode-KEY_1)
 			KEY_F: _land_key()
 			KEY_F1: _hud.visible = not _hud.visible
 			KEY_F2: _next_scale()

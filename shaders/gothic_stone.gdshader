@@ -8,6 +8,7 @@ render_mode diffuse_lambert, specular_schlick_ggx;
 #define ZS_SHELTER_BOUNCE
 #define ZS_NIGHT_STONE
 #define ZS_STONE_WEATHER
+#define ZS_AGED_STONE
 // The cut stone baked in Blender (shaders/stone_tile.gdshaderinc).
 #define ZS_STONE_TILE
 #define ZS_STONE_MOSS

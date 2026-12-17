@@ -16,6 +16,7 @@ render_mode diffuse_lambert, specular_schlick_ggx;
 // The weathered basalt, the Olmec's (shaders/kit_weather.gdshaderinc; off
 // at `stone_weather` 0, the kit's old smooth stone: --kit-stone=smooth).
 #define ZS_STONE_WEATHER
+#define ZS_AGED_STONE
 // The cut stone baked in Blender (shaders/stone_tile.gdshaderinc).
 #define ZS_STONE_TILE
 uniform float shelter_fill = 4.5;
