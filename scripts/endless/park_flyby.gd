@@ -4,7 +4,10 @@ extends "res://scripts/endless/flyby_camera.gd"
 var avoid := Vector3.INF
 
 const MIN_SHOT := 3.5
-const REACTION := 2.6
+## How long the take runs on after the crossing: settled on the person after
+## a close one, following the plane out after a wide one.
+const REACTION := 3.6
+const FOLLOW := 2.4
 var placed := false
 var hold_until := 0.0
 var close_pass := false
@@ -31,7 +34,7 @@ func step(dt: float, p: Vector3, velocity: Vector3, who, floor_at: Callable, app
 		# At a distance the two subjects won't fit together. Finish
 		# following the plane, then return to the live portrait.
 		close_pass = offset.length() < 16.0 or who.reacting()
-		hold_until = maxf(hold_until,clock+(REACTION if close_pass else 1.0))
+		hold_until = maxf(hold_until,clock+(REACTION if close_pass else FOLLOW))
 	var elapsed := clock-event if event>=0.0 else 0.0
 	var delay := 0.36+(minf(0.46,elapsed*0.5) if close_pass else 0.0)
 	if event>=0.0:

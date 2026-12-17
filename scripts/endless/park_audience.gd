@@ -46,7 +46,8 @@ func step(dt: float, plane, move: Dictionary, people: Array[Person]) -> void:
 	elif excitement >= 0.55: level = 1
 	else: level = 0
 	for who in people:
-		var reach := 195.0 if who.excitement > 0 else Person.GREET_RANGE
+		# Let applause finish after a fast pass has flown on.
+		var reach := 400.0 if who.excitement > 0 else Person.GREET_RANGE
 		who.respond(level if p.distance_squared_to(who.home) < reach*reach else 0)
 
 func _add(gain: float) -> void:
