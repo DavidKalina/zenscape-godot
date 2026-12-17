@@ -628,6 +628,16 @@ varying vec4 river_frame;
 varying vec4 land_shape;
 
 void vertex() {
+	// Local origin of each instance is a point on the intact wall. Collapse
+	// the whole cluster there before the camera can come alongside it.
+	if (isles_outcrop) {
+		float range_m = distance(MODEL_MATRIX[3].xyz, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
+		VERTEX *= smoothstep(155.0, 315.0, range_m) * (1.0 - smoothstep(920.0, 1250.0, range_m));
+		// Compensate for each rib's different width, height and depth before
+		// applying the model basis below.
+		mat3 axes = mat3(MODEL_MATRIX);
+		NORMAL /= vec3(dot(axes[0], axes[0]), dot(axes[1], axes[1]), dot(axes[2], axes[2]));
+	}
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	// The vertex colour is sRGB; its alpha the meadow.
@@ -2216,6 +2226,11 @@ void fragment() {
 		rock = mix(rock, crag_basalt_color(rock, n, lit_n, zs_sun_direction, over, mid), west);
 		// Small recesses baked on the original template, before the bank is assembled.
 		if (crag_vertex_ao) rock *= mix(0.72, 1.0, land_colour.r);
+	}
+	if (zs_painted_cliffs && cliff > 0.0 && rocky > 0.002 && p.x < 4800.0 && !drums_bake) {
+		float paint = cliff * smoothstep(155.0, 315.0, distance(p, CAMERA_POSITION_WORLD))
+			* (1.0 - smoothstep(4300.0, 4800.0, p.x)) * smoothstep(0.0, 6.0, over);
+		if (paint > 0.0) isles_paint_cliff(p, n, fp3, over, mid, zs_sun_direction, paint, rock, lit_n);
 	}
 	vec3 albedo = mix(grass, rock, rocky);
 	// High ground above the grass: scree, lichened stone and short turf in

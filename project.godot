@@ -121,6 +121,10 @@ zs_painted_turf={
 "type": "bool",
 "value": false
 }
+zs_painted_cliffs={
+"type": "bool",
+"value": false
+}
 zs_gust_speed={
 "type": "float",
 "value": 2.36

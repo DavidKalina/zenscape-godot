@@ -4,6 +4,35 @@ uniform bool crag_weathering = false;
 uniform bool crag_basalt = false;
 uniform sampler2D crag_tex : filter_linear_mipmap, repeat_enable;
 
+global uniform bool zs_painted_cliffs;
+uniform sampler2D isles_cliffs : filter_linear_mipmap, repeat_enable;
+uniform bool isles_outcrop = false;
+
+// The same world-space marks cross mesh and chunk boundaries. Use the
+// footprint from before the rock branch so their edges filter in flight.
+void isles_paint_cliff(vec3 p, vec3 n, float fp, float over, float drift, vec3 sun,
+		float weight, inout vec3 rock, inout vec3 detail) {
+	const float span = 182.0;
+	vec3 q = p;
+	q.y += dot(p.xz, vec2(0.14, -0.09)) + drift * 2.0;
+	q.xz += p.y * vec2(0.15, -0.10);
+	float lod = max(0.0, log2(max(fp, 0.001) * float(textureSize(isles_cliffs, 0).x) / span));
+	vec4 front = textureLod(isles_cliffs, q.xy / span, lod);
+	vec4 side = textureLod(isles_cliffs, q.zy / span + vec2(0.37, 0.19), lod);
+	float blend = smoothstep(-0.48, 0.48, abs(n.x) - abs(n.z));
+	vec4 dab = mix(front, side, blend);
+	vec3 tilt = vec3((front.r - 0.5) * (1.0 - blend), dab.g - 0.5, (side.r - 0.5) * blend);
+	vec3 plane = normalize(n + (tilt - n * dot(n, tilt)) * 0.88);
+	float lit = smoothstep(-0.13, 0.56, dot(plane, sun));
+	float cap = smoothstep(0.61, 0.90, dab.g + n.y * 0.27);
+	vec3 ink = mix(vec3(0.81, 0.97, 1.39), vec3(1.19, 1.02, 0.88), lit);
+	ink = mix(ink, vec3(1.94, 1.44, 0.88), lit * cap);
+	ink = mix(ink, vec3(0.81, 1.22, 0.58), dab.a * smoothstep(5.0, 15.0, over));
+	vec3 base = mix(rock, vec3(dot(rock, vec3(0.24, 0.65, 0.11))), 0.62);
+	rock = mix(rock, (base + vec3(0.014, 0.016, 0.025)) * ink * (0.08 + 2.04 * dab.b), weight);
+	detail = normalize(mix(detail, plane, weight * 0.82));
+}
+
 // Use the footprint measured before the cliff branch for both mips.
 // Project the height gradient onto the face rather than assuming UV tangents.
 vec2 crag_tile(vec3 p, vec3 w, float fp, float span, out vec3 gradient) {

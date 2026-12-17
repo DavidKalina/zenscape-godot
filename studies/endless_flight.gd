@@ -339,6 +339,9 @@ var dynamic_res := preload("res://scripts/endless/dynamic_resolution.gd").new()
 var grass: Node3D
 ## 7 compares the two turf treatments in the Western Isles.
 var _painted_turf := false
+const IslesOutcrops = preload("res://scripts/endless/rocks/isles_outcrops.gd")
+const ISLES_ROCKS := ["original","painted","outcrops"]
+var _isles_rocks := 0
 ## The grass reacting to the wash and the gusts (scripts/endless/
 ## grass_react.gd), or null under --no-grass-react or --plain-look.
 var react: Node
@@ -842,6 +845,15 @@ func _ready() -> void:
 	arches.carve_rock = rocks.bare
 	# The rocks' bare copy of the ground takes the haze each frame as it does.
 	if look != null and rocks.bare is ShaderMaterial and rocks.bare != look.ground: look.ground_copies.append(rocks.bare)
+	if world.id == "stunt_park" and look != null and rocks.bare is ShaderMaterial:
+		var stone := rocks.bare.duplicate() as ShaderMaterial
+		stone.set_shader_parameter("isles_outcrop",true)
+		look.ground_copies.append(stone)
+		rocks.outcrops = IslesOutcrops.new(stone)
+		land.outcrops = rocks.outcrops
+		for arg in preload("res://scripts/launch_args.gd").user_args():
+			if arg.begins_with("--isles-rocks="):
+				_set_isles_rocks(maxi(0,ISLES_ROCKS.find(arg.get_slice("=",1))))
 	if peak != null and PeakTowers.wanted():
 		towers = PeakTowers.new()
 		towers.name = "Towers"
@@ -2430,6 +2442,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					var on := not _painted_turf or not bool(look.ground.get_shader_parameter("isles_breeze_on"))
 					_set_painted_turf(true)
 					look.ground.set_shader_parameter("isles_breeze_on",on)
+			KEY_9:
+				if rocks != null and rocks.outcrops != null:
+					_set_isles_rocks((_isles_rocks+1)%ISLES_ROCKS.size())
 			KEY_H: _next_near_layout()
 			KEY_J: logbook.open_book()
 			KEY_M: map_page.open_map()
@@ -2442,8 +2457,16 @@ func _set_painted_turf(enabled: bool) -> void:
 	_painted_turf = enabled
 	RenderingServer.global_shader_parameter_set(&"zs_painted_turf",enabled)
 
+func _set_isles_rocks(mode: int) -> void:
+	_isles_rocks = mode
+	RenderingServer.global_shader_parameter_set(&"zs_painted_cliffs",ISLES_ROCKS[mode] == "painted")
+	rocks.outcrops.enabled = ISLES_ROCKS[mode] == "outcrops"
+	get_tree().set_group(IslesOutcrops.GROUP,"visible",rocks.outcrops.enabled)
+	print("Western Isles rocks • ",ISLES_ROCKS[mode])
+
 func _exit_tree() -> void:
 	if _painted_turf: _set_painted_turf(false)
+	if _isles_rocks != 0: RenderingServer.global_shader_parameter_set(&"zs_painted_cliffs",false)
 	FlightTape.flush()
 	tallies.finish()
 	if book != null: book.save()

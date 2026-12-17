@@ -60,6 +60,8 @@ var material: Material
 ## The ground material with no turf (a spec's `bare`: the hoodoos' caps are
 ## stone, not lawn): rock_up past 1, so every face is the land's rock.
 var bare: Material
+const IslesOutcrops = preload("res://scripts/endless/rocks/isles_outcrops.gd")
+var outcrops: IslesOutcrops
 ## The seracs' ground material (a spec's `ice`): all glacier ice, wherever it stands.
 var ice: Material
 ## Levels of detail (off: --no-rock-lod, to compare).
@@ -306,6 +308,8 @@ func _build_cell(key: Vector2i, field: RefCounted) -> Dictionary:
 			specs.append_array(banks)
 	for spec: Dictionary in specs:
 		var b := Build.build(spec)
+		if outcrops != null and String(spec.name).begins_with("coast/") and not spec.get("drums_bake",false):
+			b["outcrops"] = IslesOutcrops.bank(b.arrays,spec.pos)
 		var shapes: Array = []
 		for f: PackedVector3Array in b.faces:
 			var shape := ConcavePolygonShape3D.new()
@@ -374,6 +378,7 @@ func _commit_one(done: Dictionary) -> void:
 		mi.name = "Mesh"
 		mi.mesh = mesh
 		node.add_child(mi)
+		if b.has("outcrops"): outcrops.attach(node,b.outcrops)
 		node.name = name.replace("/","_")
 		node.transform = xf
 		add_child(node)

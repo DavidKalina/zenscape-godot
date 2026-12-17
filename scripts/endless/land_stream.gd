@@ -113,6 +113,8 @@ var material: Material
 ## ground without the river's water, whose mere presence in the shader cost
 ## every land pixel), when given to `setup`.
 var material_dry: Material
+const IslesOutcrops = preload("res://scripts/endless/rocks/isles_outcrops.gd")
+var outcrops: IslesOutcrops
 
 ## ROOT_REACH, or more under --view (view()).
 var root_reach := ROOT_REACH
@@ -403,6 +405,9 @@ func _build(key: Vector3i, land_seed: int) -> void:
 	# A placed curtain's cave mouths: its faces' triangles over them dropped
 	# (LandField.curtain_cut).
 	if f.has_method("curtain_cut"): f.curtain_cut(made,x0,z0,step,CELLS,made.indices if made.has("indices") else _indices,key.x == 0)
+	# Skip chunks cut for caves and portals. Crest cuts only flip diagonals.
+	if outcrops != null and step <= 8.0 and x0 < 4500.0 and not made.has("indices"):
+		made.outcrops = IslesOutcrops.terrain(made,Vector3(x0,0.0,z0),CELLS,step)
 	_crest_cut(f,made,key,x0,z0,s)
 	made.tops =_tops_of(key,made.get("heights",PackedFloat32Array()))
 	made.key = key
@@ -811,6 +816,7 @@ func _commit() -> bool:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if key.x <= 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var s := size_of(key.x)
 		node.position = Vector3(key.y*s,0.0,key.z*s)
+		if r.has("outcrops"): outcrops.attach(node,r.outcrops)
 		add_child(node)
 		_chunks[key] = {"node":node,"heights":r.heights if key.x == 0 else PackedFloat32Array(),"faces":r.get("faces",PackedVector3Array()),"tops":tops,"dry":dry}
 		stats.committed += 1
