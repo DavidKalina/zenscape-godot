@@ -2153,7 +2153,10 @@ func _stop_note() -> void:
 	elif bush_plane and hand_landing.phase == ManualLanding.ROLL:
 		words = "drifting" if hand_landing.sliding else "rolling"
 		words += "  ·  %.0f km/h" % (hand_landing.roll_speed()*3.6)
-		words += "  ·  RT + pull to lift  ·  LT drift" if Pad.using_pad() else "  ·  Space + pull to lift  ·  Shift + turn to drift"
+		if hand_landing.roll_speed() < ManualLanding.BUSH_ROTATE:
+			words += "  ·  RT to build speed" if Pad.using_pad() else "  ·  Space to build speed"
+		elif not hand_landing.sliding: words += "  ·  pull back to lift"
+		words += "  ·  LT drift" if Pad.using_pad() else "  ·  Shift + turn to drift"
 	if race != null and race.phase == "count": words = ""
 	_stop_cue.text = words
 	_stop_cue.visible = words != "" and _hint.visible and stage == null

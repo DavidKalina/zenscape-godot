@@ -416,18 +416,17 @@ func _aim(delta: float) -> float:
 ## aside, so it can skim a ledge or a col but never climbs a cliff; stone
 ## with an underside it can reach (a forested isle's crown, scripts/
 ## sky_forest_isles.gd) is a ceiling it slides along from below.
-func _skim(delta: float, ground: Callable, was: Vector3) -> void:
+func _skim(delta: float, ground: Callable, was: Vector3, clearance := SKIM) -> void:
 	skimming = false
 	under_rock = false
 	brushing = false
 	var body := _solid(ground,position)
-	if body == Vector2.INF or position.y >= body.x+SKIM or position.y <= body.y-CLEAR: return
+	if body == Vector2.INF or position.y >= body.x+clearance or position.y <= body.y-CLEAR: return
 	if stone.is_valid() and bool(stone.call(position)):
 		var give := RIDE+Vector2(position.x-was.x,position.z-was.z).length()*STEEP
-		var up := Vector3(position.x,body.x+SKIM,position.z)
-		# The rise is the land's since the last step: a step begun under SKIM
-		# (held low from outside, a takeoff's unstick) counts from there.
-		if _lifted(ground,was).y >= body.x+SKIM-give:
+		var up := Vector3(position.x,body.x+clearance,position.z)
+		# Measure the rise from the same clearance on both steps.
+		if _lifted(ground,was,clearance).y >= up.y-give:
 			_ride(delta,up)
 		elif was.y <= body.y-CLEAR+0.01:
 			_under(delta,body)
@@ -440,7 +439,7 @@ func _skim(delta: float, ground: Callable, was: Vector3) -> void:
 	elif before != Vector2.INF and was.y <= before.y-CLEAR+0.01:
 		_under(delta,body)
 	else:
-		_ride(delta,Vector3(position.x,body.x+SKIM,position.z))
+		_ride(delta,Vector3(position.x,body.x+clearance,position.z))
 
 ## The guard (`guide`) this step: the heading eased along the place when
 ## it points at a near wall, a climb or dive levelled by a near roof or
@@ -495,10 +494,10 @@ func _solid(ground: Callable, point: Vector3) -> Vector2:
 ## Where it was, raised to SKIM over the land there if under it, unless it
 ## was under that solid's underside: the height a step from `was` starts
 ## from on giant stone, never inside it.
-func _lifted(ground: Callable, was: Vector3) -> Vector3:
+func _lifted(ground: Callable, was: Vector3, clearance := SKIM) -> Vector3:
 	var s := _solid(ground,was)
 	if s == Vector2.INF or was.y <= s.y-CLEAR+0.01: return was
-	return Vector3(was.x,maxf(was.y,s.x+SKIM),was.z)
+	return Vector3(was.x,maxf(was.y,s.x+clearance),was.z)
 
 ## At an island's side: back out along whichever way it crossed in, and the
 ## heading turns along the face. Against giant stone, whose solid stands
