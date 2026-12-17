@@ -1,5 +1,6 @@
 // Wind-combed fans, baked by tools/bake_isles_sward.py. Each mip averages
 // towards neutral grey. Reuse the ground's gradients at grazing angles.
+global uniform bool zs_painted_turf;
 uniform bool isles_sward = false;
 uniform sampler2D isles_strokes : filter_linear_mipmap_anisotropic, repeat_enable;
 
@@ -11,7 +12,7 @@ vec3 isles_grass(vec3 g, vec2 p, vec2 dx, vec2 dy, float dist, float gust, float
 	// Fixed roots. The changing lean only catches more light on the tips.
 	// Bend the grain around the existing patches to break up repeated fans.
 	vec2 q = p + vec2(wide * 8.0 + mid * 2.0, mid * 3.0 - wide * 5.0);
-	if (zs_painted_isles) {
+	if (zs_painted_turf) {
 		// Load a broad stroke with the colour of the patch. Keep scattered
 		// bright ends in the gusts. Both scales stay planted in world space.
 		mat2 rake = mat2(vec2(0.41, 0.0), vec2(0.0, 1.0)) * zs_lawn_turn(-0.46);

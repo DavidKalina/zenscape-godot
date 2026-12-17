@@ -117,7 +117,7 @@ zs_surface_post={
 "type": "bool",
 "value": false
 }
-zs_painted_isles={
+zs_painted_turf={
 "type": "bool",
 "value": false
 }

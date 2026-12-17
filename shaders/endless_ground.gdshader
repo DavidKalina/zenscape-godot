@@ -29,7 +29,6 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 #include "res://shaders/endless_patch.gdshaderinc"
 #include "res://shaders/endless_rock.gdshaderinc"
 #include "res://shaders/split_cliff.gdshaderinc"
-global uniform bool zs_painted_isles;
 #include "res://shaders/crag.gdshaderinc"
 
 // zs_noise's paint twin from a baked lattice (tools/bake_land_noise.py,
@@ -1572,15 +1571,15 @@ void fragment() {
 	vec3 grass = vec3(0.0);
 	// The grass as the rock's ledges and moss take it (before the near grain).
 	vec3 moss_grass = vec3(0.0);
-	float west_isles = 1.0 - smoothstep(4300.0, 4800.0, p.x);
-	float isles = isles_sward ? west_isles : 0.0;
 	float painted_turf = 0.0;
 	if (!skip_grass) {
 		// Keep the tufts' root colour underfoot. Thin out the fine noise as
 		// the painted strokes take over, including at low flight altitude.
+		float isles = isles_sward ? 1.0 - smoothstep(4300.0, 4800.0, p.x) : 0.0;
 		float dist = distance(p, CAMERA_POSITION_WORLD);
 		float sward = isles * smoothstep(21.0, 62.0, dist);
-		painted_turf = zs_painted_isles ? sward : 0.0;
+		// The rock shader also samples the grass colour for moss on ledges.
+		painted_turf = zs_painted_turf && rocky < 1.0 ? sward : 0.0;
 		float detail = 1.0 - 0.86 * painted_turf;
 		float vast = ep_fade(gxz + vec2(311.0, 97.0), 900.0, fp);
 		float tuft = zs_fade(gxz + vec2(9.0, 29.0), 1.4, fp);
@@ -1893,9 +1892,6 @@ void fragment() {
 	vec3 rock_glow = vec3(0.0);
 	float cliff = cliff_material && !old_rock ? 1.0 - smoothstep(0.45, 0.72, n.y) : 0.0;
 	if (drums_bake) cliff = 1.0;
-	// Carry the cliff paint over low shelves and loose stone as well.
-	float painted_rock = zs_painted_isles && crag_basalt && !drums_bake && !old_rock ? west_isles : 0.0;
-	cliff = max(cliff, painted_rock);
 	if (!old_rock && rocky > 0.002) {
 		// (The Peak's beds: the same paint on a coordinate stretched up and folded,
 		// so a smooth face wears big tilted bands, not a stack of even plates.)
@@ -1927,27 +1923,22 @@ void fragment() {
 		float fill_level = clamp(luma(zs_hemi_sky) * zs_hemi_energy / ER_REF_FILL, 0.25, 2.0);
 		rock_glow *= mix(1.0, fill_level, clamp(rock_follow * zs_light_follow, 0.0, 1.0));
 		if (cliff > 0.0) {
-			vec3 cliff_n = n;
-			vec3 stone = rock;
+			vec3 cliff_n;
+			vec3 stone;
 			if (drums_bake) {
 				stone = drums_stone(p, n, fp3, rock_shape_in, zs_sun_direction, cliff_n);
-			} else if (painted_rock < 1.0) {
+			} else {
 				stone = split_cliff(p, n, fp3, zs_sun_direction, cliff_n);
 			}
 			if (crag_weathering && p.x < 4800.0) {
-				if (!drums_bake && painted_rock < 1.0) crag_weather(p, n, fp3, rock_shape_in, over, west_isles, stone, cliff_n);
+				float coast = 1.0 - smoothstep(4300.0, 4800.0, p.x);
+				if (!drums_bake) crag_weather(p, n, fp3, rock_shape_in, over, coast, stone, cliff_n);
 				// Extend the Meadow wet rock response to steep coastal faces.
 				// The Drums already have their own spray and brine wash.
 				if (!sod_mask && over < 7.0) {
 					float splash = 1.0 - smoothstep(0.7, 4.5, over + mid * 2.4);
-					tidal_wet = max(tidal_wet, splash * smoothstep(-0.5, 0.2, over) * cliff * west_isles * rocky);
+					tidal_wet = max(tidal_wet, splash * smoothstep(-0.5, 0.2, over) * cliff * coast * rocky);
 				}
-			}
-			if (painted_rock > 0.0) {
-				vec3 painted_n;
-				vec3 basalt = painted_basalt(p, n, fp3, rock_shape_in, zs_sun_direction, over, painted_n);
-				stone = mix(stone, basalt, painted_rock);
-				cliff_n = normalize(mix(cliff_n, painted_n, painted_rock));
 			}
 			float limestone = 0.0;
 			if (upland_from_x > 0.0 && !drums_bake && abs(p.x - 7680.0) < 1080.0) {
@@ -2218,7 +2209,8 @@ void fragment() {
 		sand = mix(sand, gravel, amount * 0.8 * (1.0 - smoothstep(1.1,2.8,over)));
 	}
 	if (crag_basalt && !drums_bake && rocky > 0.002 && p.x < 4800.0) {
-		if (painted_rock == 0.0) rock = mix(rock, crag_basalt_color(rock, n, lit_n, zs_sun_direction, over, mid), west_isles);
+		float west = 1.0 - smoothstep(4300.0, 4800.0, p.x);
+		rock = mix(rock, crag_basalt_color(rock, n, lit_n, zs_sun_direction, over, mid), west);
 		// Small recesses baked on the original template, before the bank is assembled.
 		if (crag_vertex_ao) rock *= mix(0.72, 1.0, land_colour.r);
 	}
