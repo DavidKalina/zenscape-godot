@@ -6,6 +6,7 @@ extends Node
 const SignalView = preload("res://scripts/endless/spectator_view.gd")
 const Flyby = preload("res://scripts/endless/park_flyby.gd")
 const Person = preload("res://scripts/endless/park_person.gd")
+const Visit = preload("res://scripts/endless/park_visit.gd")
 const Cue = preload("res://scripts/endless/park_people_cue.gd")
 const Hud = preload("res://scripts/endless/ui/flight_hud.gd")
 ## Past this the window drops whatever it is showing (nobody is posed there).
@@ -37,6 +38,7 @@ var _age := 0.0
 var _hold := 0.0
 var _reacting := false
 var _pickup := false
+var _visiting := false
 
 func _ready() -> void:
 	add_child(flyby)
@@ -49,6 +51,7 @@ func _ready() -> void:
 	view.lens.near = 3.6
 
 func clear() -> void:
+	_visiting = false
 	flyby.clear()
 	view.dismiss()
 	hearts.step(0.0,view,0)
@@ -119,7 +122,7 @@ func _in_sight(game: Node3D, eye: Vector3, p: Vector3) -> bool:
 		if game.field.height(q.x,q.z) > q.y+0.4: return false
 	return true
 
-func step(dt: float, game: Node3D, people: Array[Person]) -> void:
+func step(dt: float, game: Node3D, people: Array[Person], visit: Visit) -> void:
 	if view.get_parent() == self and game.get("pause_menu") != null:
 		var menu: Control = game.pause_menu
 		view.reparent(menu.get_parent(),false)
@@ -127,6 +130,26 @@ func step(dt: float, game: Node3D, people: Array[Person]) -> void:
 		view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if game.get("overlay") != null or game.get("stage") != null or game.binoculars_active():
 		clear()
+		return
+	if visit.showing() or _visiting:
+		if not _visiting:
+			clear()
+			_visiting = true
+			subject = visit.person
+			_age = 0.0
+		if subject != visit.person:
+			clear()
+			return
+		_age += dt
+		view.compose_pass(dt,true,0)
+		view.follow(dt,subject.position,subject.facing,0.0,visit.showing(),0.0,true,subject.visitor.head,_age,false)
+		visit.frame(view.lens)
+		# Project their greeting and double take through the visit lens.
+		var head := view.lens.unproject_position(subject.visitor.head.global_position)
+		var point := view.circle.position+head*(view.circle.size.y/view.view.size.y)
+		var accent := visit.surprise_age()
+		view.joy.shout(point,view.circle.size.y*0.085,accent if accent>=0.0 else _age-0.36)
+		if not view.visible: clear()
 		return
 	var p: Vector3 = game.plane.position
 	if subject == null:
@@ -161,14 +184,20 @@ func step(dt: float, game: Node3D, people: Array[Person]) -> void:
 	var film: Texture2D
 	if not _reacting or flyby.placed:
 		var lead := _lead(game,who)
+		if lead >= 0.0 and lead < 3.5 and (_age > who.wave_length or lead < FILM_LEAD) and not who.reacting():
+			who.ready_camera().aim()
 		if lead >= 0.0 and lead < MEET_LEAD: _hold = maxf(_hold,_age+0.4)
 		var approach := lead >= 0.0 and lead < FILM_LEAD and who.ovation < 0.0 and (_age >= MIN_WAVE or lead < LATE_LEAD)
 		var ahead := flyby.event < 0.0
 		var contact := flyby.contact
 		var rolling := flyby.placed
 		film = flyby.step(dt,p,game.plane.velocity,who,game.field.height,approach)
-		# They wave the plane off as it goes by.
-		if flyby.placed and ahead and flyby.event >= 0.0: who.wave_back()
+		# Even a pass without a scored stunt gets a souvenir gesture.
+		if flyby.placed and ahead and flyby.event >= 0.0:
+			if not who.reacting() and distance < MISS:
+				who.ready_camera().snap()
+			else:
+				who.wave_back()
 		if rolling and not flyby.placed and not contact and not _reacting:
 			_hold = maxf(_hold,_age+GOODBYE)
 			who.wave_back()

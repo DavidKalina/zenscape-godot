@@ -92,6 +92,7 @@ var _tail_exit := -1
 var _tail_time := 0.0
 var camp := Camp.new()
 var window := preload("res://scripts/endless/park_portrait.gd").new()
+var visit := preload("res://scripts/endless/park_visit.gd").new()
 var photographer: Object = null
 var on_handover: Callable
 var _gates: Array[Transform3D] = []
@@ -236,6 +237,9 @@ func reset_flight() -> void:
 		_take_in = -1.0
 	_watch(null)
 	window.reset_flight()
+	visit.reset()
+	for who in photographers:
+		if who.camera != null: who.camera.reset()
 	audience.reset(photographers)
 
 func step(dt: float, events: Dictionary) -> void:
@@ -295,6 +299,7 @@ func step(dt: float, events: Dictionary) -> void:
 	var nearest: Person = null
 	var nearest_d := INF
 	var menu: bool = game.get("overlay") != null or game.get("stage") != null or game.binoculars_active()
+	visit.step(dt,game,people)
 	for who in people:
 		var d := p.distance_to(who.home)
 		if (who == camper or who == watcher or who == crowd) and d < nearest_d:
@@ -309,12 +314,18 @@ func step(dt: float, events: Dictionary) -> void:
 			if flying or who.spring > 0.0: who.check_contact(dt,game)
 			else: who.fresh = true
 			who.pose(dt,eye,p,bool(plane.rolling))
+			if who == visit.person: visit.touch_wing(game.plane_figure)
 			if who.cheer > 4.95 and who.cheer < who.finish and d < 400.0: game.sound.hear_applause()
 		elif who.visible:
 			who.calm()
 			who.hide()
-		if who.photo and not flying and game.hand_landing.on_ground() and float(plane.speed) < STOPPED \
-				and Vector2(p.x-who.home.x,p.z-who.home.z).length() < REACH and who.cheer < 0.0:
+		if who.photo and game.hand_landing.on_ground() and float(plane.speed) < STOPPED and who.cheer < 0.0:
+			var range_to_home := Vector2(p.x-who.home.x,p.z-who.home.z).length()
+			if range_to_home >= REACH: continue
+			# A slow rollout precedes the visit. Keep the old pickup for a
+			# distant or obstructed stop, and if the pilot gets out early.
+			if range_to_home < visit.RANGE and game.hand_landing.phase == game.hand_landing.ROLL: continue
+			if who == visit.person and visit.showing() and visit.arrived < 0.6: continue
 			_hand_over(who)
 	if _tail_exit >= 0:
 		_watch(Runs.actor(game,_tail_exit))
@@ -325,7 +336,7 @@ func step(dt: float, events: Dictionary) -> void:
 	if _print != null: _print.visible = not menu and _print.showing()
 	if card != null: card.step(dt,self,menu)
 	elif progress != null: progress.step(dt,air,menu)
-	window.step(dt,game,photographers)
+	window.step(dt,game,photographers,visit)
 	prepare_grass()
 
 ## The roll button's roll, finished, counts as a barrel roll for the people
@@ -475,6 +486,7 @@ func _answered(who: Person, stunt: String, p: Vector3) -> void:
 	_snap(who,p)
 
 func _snap(who: Person, p: Vector3, route := -1) -> void:
+	who.ready_camera().snap()
 	if photographer == null: return
 	photographer.call("snap",p)
 	_take_in = 1.0 if route < 0 else 0.4

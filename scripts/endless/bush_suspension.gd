@@ -13,6 +13,12 @@ var _last_height := NAN
 var _last_rise := 0.0
 var _last_speed := 0.0
 var _loaded := false
+var _rock := 0.0
+
+## A push down at one upper tip rocks the parked body across the axle.
+func nudge_wing(side: float) -> void:
+	_rate += Vector4(-0.45,-3.15*side,-0.85,-4.0)
+	_rock = 1.25
 
 func step(dt: float, plane: RefCounted, wheels: RefCounted, input: Dictionary, events: Dictionary) -> void:
 	if dt <= 0.0: return
@@ -57,12 +63,18 @@ func step(dt: float, plane: RefCounted, wheels: RefCounted, input: Dictionary, e
 	if events.has("lifted") or events.has("off_edge"): _rate += Vector4(1.1,0.0,0.55,12.0)
 	# Pitch, roll, axle travel and wing bend settle at different rates.
 	var pose := Vector4(pitch,roll,heave,tips)
-	const OMEGA := Vector4(17.0,19.0,23.0,26.0)
-	const DAMP := Vector4(0.70,0.60,0.70,0.40)
+	var omega := Vector4(17.0,19.0,23.0,26.0)
+	var damp := Vector4(0.70,0.60,0.70,0.40)
+	# Let the far wheel come back down and rock once more before settling.
+	if _rock > 0.0:
+		_rock = maxf(0.0,_rock-dt) if wheels.can_exit() else 0.0
+		var free := smoothstep(0.0,0.4,_rock)
+		omega.y = lerpf(omega.y,11.0,free)
+		damp.y = lerpf(damp.y,0.24,free)
 	var left := minf(dt,0.1)
 	while left > 0.0:
 		var h := minf(left,1.0/120.0)
-		_rate += (OMEGA*OMEGA*(aim-pose)-2.0*DAMP*OMEGA*_rate)*h
+		_rate += (omega*omega*(aim-pose)-2.0*damp*omega*_rate)*h
 		pose += _rate*h
 		left -= h
 	pitch = clampf(pose.x,-0.16,0.16)
