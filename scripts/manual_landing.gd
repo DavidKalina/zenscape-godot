@@ -9,10 +9,9 @@ extends RefCounted
 ## docs/design/manual-landing.md (round 2: the drift; round 3: the slam,
 ## backing up and steering the slide).
 ##
-## Endless Flight uses `bush`. It rolls up to BUSH_TOP, can rotate while
-## coasting and leaves crests on the tangent of the run. SkyPlane carries the
-## path through liftoff, a drop and a glide. The assisted takeoff and timed
-## dip described below belong to the other studies.
+## Endless Flight uses `bush`. Only a crest or a drop releases the wheels.
+## Pitch takes effect in the air, starting from the tangent of the run.
+## The assisted takeoff and timed dip below belong to the other studies.
 ##
 ## Its phases:
 ##   AIR      flying as ever (SkyPlane `step`). Each step the wheels are
@@ -436,7 +435,7 @@ var land_most := INF
 ## Endless Flight's default handling. The wheels own turf impacts at any speed.
 var bush := false
 var cruise_latched := false
-# Vertical speed of a gear or obstacle rebound. Normal departures use the
+# Vertical speed of a hard landing's rebound. Normal departures use the
 # plane's flight path from the moment the wheels leave the surface.
 var jump_y := NAN
 const JUMP_GRACE := 0.12
@@ -445,11 +444,7 @@ var gliding := false
 var roll_metres := 0.0
 var room := MARGIN_REACH
 const BUSH_TOP := 26.0
-## On flat grass, about 32 m at full throttle. Start raising the nose
-## during the last part of the run. A fast coast can lift off too.
 const BUSH_PUSH := 6.25
-const BUSH_LIFT := 20.0
-const BUSH_ROTATE := SkyPlane.WING_SPEED
 const BUSH_STEER := 1.18
 var carve := 0.0
 ## Traction recovered by straightening a powered slide. Seconds of
@@ -1064,9 +1059,8 @@ func _roll(delta: float, input: Dictionary, floor_at: Callable, blocked: Callabl
 			along = minf(along+boost*(BUSH_PUSH if bush else ROLL_PUSH)*(1.0-load_roll)*(1.0+SURGE*_surge)*(1.0-brake)*delta,road_top)
 		_v = fwd*along
 		beta = 0.0
-		# The bush plane can rotate on speed carried out of a turn or downhill.
-		var can_rotate := along >= BUSH_ROTATE if bush else boost > 0.0 and along >= ROTATE_FROM
-		rotate = brake <= 0.3 and pull and can_rotate
+		# Only the assisted studies let the elevator rotate the plane on its wheels.
+		rotate = not bush and boost > 0.0 and brake <= 0.3 and along >= ROTATE_FROM and pull
 	plane.heading = heading
 	slip = beta
 	speed = _v.length()
@@ -1172,8 +1166,7 @@ func _roll(delta: float, input: Dictionary, floor_at: Callable, blocked: Callabl
 	if bush and not last_touch.is_empty(): roll_metres += next_at.distance_to(at)
 	plane.carry(Vector3(next_at.x,plane.position.y,next_at.y),Vector3(_v.x,climb,_v.y),speed)
 	var ground_pitch := _place_on(land,floor_at,smoothstep(0.0,TAIL_DOWN,_since_touch))
-	# The tail comes up as it rolls on its mains. Pull back to raise the
-	# nose relative to the ground, including on a slope.
+	# The tail comes up as it rolls on its mains, following the slope.
 	var tail_up := (boost > 0.0 or bush) and brake <= 0.3 and not sliding and not reversing
 	var tail_target := smoothstep(TAIL_FROM,TAIL_FULL,speed) if tail_up else 0.0
 	if bush and sliding and boost > 0.3:
@@ -1182,20 +1175,17 @@ func _roll(delta: float, input: Dictionary, floor_at: Callable, blocked: Callabl
 	if not rotate: _rot = move_toward(_rot,0.0,2.0*ROTATE_RATE/ROTATE_NOSE*delta)
 	if _tail > 0.0 or _rot > 0.0:
 		var was := float(plane.pitch)
-		var slope := ground_pitch if bush else 0.0
-		var level := lerpf(was,slope+TAIL_NOSE,_tail)
-		var raised := slope+ROTATE_NOSE
-		if rotate: _rot = minf(1.0,_rot+ROTATE_RATE/maxf(raised-level,0.05)*delta)
-		var nose := lerpf(level,maxf(raised,level),_rot)
+		var level := lerpf(was,TAIL_NOSE+ground_pitch if bush else TAIL_NOSE,_tail)
+		if rotate: _rot = minf(1.0,_rot+ROTATE_RATE/maxf(ROTATE_NOSE-level,0.05)*delta)
+		var nose := lerpf(level,maxf(ROTATE_NOSE,level),_rot)
 		plane.pitch = nose
 		plane.position.y += PlaneStrip.contact(nose)-PlaneStrip.contact(was)
-	var lift_speed := (BUSH_LIFT if bush else LIFT_SPEED)+load_lift
-	if crest or (rotate and _rot >= 1.0 and speed >= lift_speed and not too_heavy):
+	if crest or (rotate and _rot >= 1.0 and speed >= LIFT_SPEED+load_lift and not too_heavy):
 		stats.lift_offs += 1
 		out["lifted"] = {"speed":speed}
 		_surge = 0.0
-		if bush:
-			if crest: out.lifted["crest"] = true
+		if crest:
+			out.lifted["crest"] = true
 			_depart(climb)
 			return
 		var nose := float(plane.pitch)
@@ -1231,7 +1221,7 @@ func _roll(delta: float, input: Dictionary, floor_at: Callable, blocked: Callabl
 		_enter(STOPPED)
 		out["stopped"] = {"margin":margin}
 
-## Spring back from a blocked wheel run.
+## Deflect on the wheels. Hitting a rock can't substitute for a crest.
 func _rebound(speed: float, out: Dictionary, blocked := Callable()) -> void:
 	var away := -_way
 	if blocked.is_valid():
@@ -1243,11 +1233,17 @@ func _rebound(speed: float, out: Dictionary, blocked := Callable()) -> void:
 			if blocked.call(plane.position+Vector3(d.x,0.0,d.y)*1.2): normal -= d
 		if normal.length() > 0.1 and normal.dot(_way) < 0.0:
 			away = _way.bounce(normal.normalized())
+	var pace := speed*lerpf(0.58,0.92,0.5+0.5*away.dot(_way))
+	_way = away
+	_v = away*pace
 	plane.heading = atan2(-away.x,-away.y)
-	_lift(speed*lerpf(0.58,0.92,0.5+0.5*away.dot(_way)),0.08,false)
-	jump_y = minf(8.0,speed*0.32)
-	plane.velocity.y = jump_y
-	_grace = JUMP_GRACE
+	plane.carry(plane.position,Vector3(_v.x,0.0,_v.y),pace)
+	sliding = false
+	power = false
+	_in_power = false
+	slip = 0.0
+	drift_load = 0.0
+	carve = 0.0
 	out["hit"] = {"speed":speed}
 
 ## Whether the move from `at` to `to` (global XZ) runs into what `blocked`
@@ -1355,12 +1351,11 @@ func _heavy(delta: float, nose_was: float, floor_at: Callable) -> void:
 	_grace = maxf(_grace,0.1)
 	if u >= 1.0: _unstick = -1.0
 
-## Flat takeoff, crest and cliff all begin along the wheel track. The
-## elevator changes the nose first. Only lift can bend the path upward.
+## A crest or a cliff releases the plane along its wheel track.
 func _depart(climb: float) -> void:
 	var pace := _v.length()
 	var sideways := slip
-	var nose := atan2(climb,pace)+lerpf(TAIL_NOSE,ROTATE_NOSE,_rot)
+	var nose := atan2(climb,pace)+TAIL_NOSE
 	_lift(pace,nose,false)
 	plane.slip = -sideways
 	plane.take_path(Vector3(_v.x,climb,_v.y))
