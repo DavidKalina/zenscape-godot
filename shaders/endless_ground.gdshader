@@ -1570,11 +1570,14 @@ void fragment() {
 	// Bare rock lying flat on the Peak is scree: the walls' beds over a floor lie
 	// as rings round every bump, like wood grain.
 	float pk_scree = pk.x * rocky * smoothstep(0.64, 0.82, n.y + rock_edge);
-	// None of the grass shows where sand, a bank or snow covers the ground
-	// whole and no rock (whose ledges and moss take its colour), so its paint
-	// is skipped there: the same pixels (grass_skip; --land-skip=0 paints it).
+	float cliff = cliff_material && !old_rock ? 1.0 - smoothstep(0.45, 0.72, n.y) : 0.0;
+	if (drums_bake) cliff = 1.0;
+	// Partial rock still uses turf for moss. A solid cliff replaces both
+	// the underlying rock and the grass, including the tracks below.
+	bool solid_cliff = !old_rock && cliff == 1.0 && rocky == 1.0;
 	float simple = far_simple.z * smoothstep(far_simple.x, far_simple.y, CAMERA_POSITION_WORLD.y - p.y);
-	bool skip_grass = grass_skip > 0 && (snowy >= 1.0 || pk.y >= 1.0 || (rocky <= 0.0 && (sandy >= 1.0 || banked >= 1.0)));
+	bool skip_grass = grass_skip > 0 && (solid_cliff || snowy >= 1.0 || pk.y >= 1.0 ||
+		(rocky <= 0.0 && (sandy >= 1.0 || banked >= 1.0)));
 	vec3 grass = vec3(0.0);
 	// The grass as the rock's ledges and moss take it (before the near grain).
 	vec3 moss_grass = vec3(0.0);
@@ -1894,19 +1897,21 @@ void fragment() {
 	}
 
 	// --- Rock, sand, snow -----------------------------------------------------
-	// Its beds: bands by height, waved, hard pale ones among dark.
-	float bed_y = p.y + sin(p.x * 0.013 + p.z * 0.008) * 6.0 + (zs_tnoise(gxz / 40.0) - 0.5) * 8.0;
-	float bed = zs_tnoise(vec2(bed_y / 3.5, 0.5));
-	float grain = zs_fade(gxz + p.y, 2.2, fp) + zs_fade(p.zx + p.y * 0.7, 11.0, fp);
-	vec3 rock = mix(ROCK, ROCK_PALE, smoothstep(0.35, 0.75, bed) * 0.8) * (1.0 + grain * 0.5);
-	rock *= mix(vec3(1.0), zs_warm(vec3(1.10, 1.0, 0.86), paint_follow), clamp(broad * 2.0 + 0.5, 0.0, 1.0) * 0.6);
-	// Ledges lying back hold a little turf.
-	rock = mix(rock, moss_grass * 0.8, smoothstep(0.62, 0.74, n.y) * 0.35);
+	vec3 rock = vec3(0.0);
+	bool shaped_rock = !old_rock && rocky > 0.002;
+	if (!shaped_rock) {
+		// Its beds: bands by height, waved, hard pale ones among dark.
+		float bed_y = p.y + sin(p.x * 0.013 + p.z * 0.008) * 6.0 + (zs_tnoise(gxz / 40.0) - 0.5) * 8.0;
+		float bed = zs_tnoise(vec2(bed_y / 3.5, 0.5));
+		float grain = zs_fade(gxz + p.y, 2.2, fp) + zs_fade(p.zx + p.y * 0.7, 11.0, fp);
+		rock = mix(ROCK, ROCK_PALE, smoothstep(0.35, 0.75, bed) * 0.8) * (1.0 + grain * 0.5);
+		rock *= mix(vec3(1.0), zs_warm(vec3(1.10, 1.0, 0.86), paint_follow), clamp(broad * 2.0 + 0.5, 0.0, 1.0) * 0.6);
+		// Ledges lying back hold a little turf.
+		rock = mix(rock, moss_grass * 0.8, smoothstep(0.62, 0.74, n.y) * 0.35);
+	}
 	vec3 lit_n = n;
 	vec3 rock_glow = vec3(0.0);
-	float cliff = cliff_material && !old_rock ? 1.0 - smoothstep(0.45, 0.72, n.y) : 0.0;
-	if (drums_bake) cliff = 1.0;
-	if (!old_rock && rocky > 0.002) {
+	if (shaped_rock) {
 		// (The Peak's beds: the same paint on a coordinate stretched up and folded,
 		// so a smooth face wears big tilted bands, not a stack of even plates.)
 		// Near the eye the paint's snapped terms ease to smooth (ROCK_EASE): a
@@ -2150,7 +2155,7 @@ void fragment() {
 		snow *= mix(vec3(1.0), vec3(0.94, 0.955, 0.985) * (1.0 + sm_tone * 0.30 * summit_tone), sm_use);
 	}
 
-	if (terrain_trial) {
+	if (terrain_trial && !skip_grass) {
 		grass *= trial_turf(p.xz, painted_turf);
 		// Parallel worn strips through the gate, with grass in the middle.
 		// Same bend as western_isles.gd. Weather the edges in world space.
@@ -2173,6 +2178,8 @@ void fragment() {
 			track *= smoothstep(-203.0,-163.0,lane.x)*(1.0-smoothstep(36.0,82.0,lane.x));
 			grass = mix(grass,vec3(0.52,0.36,0.19)*(0.84+0.22*mid+0.17*wide),track*0.83);
 		}
+	}
+	if (terrain_trial) {
 		// Cross-cut the vertical erosion with tilted beds. Break the seams
 		// into runs and let their shadow and pale lip fade below a pixel.
 		if (rocky > 0.01 && fp3 < 4.0 && cliff < 1.0) {

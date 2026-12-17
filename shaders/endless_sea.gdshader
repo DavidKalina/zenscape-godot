@@ -1908,7 +1908,8 @@ void fragment() {
 	sky *= zs_wx_mirror(); // weather lane rain
 	float mirrored = 0.0;
 	vec3 mirror = vec3(0.0);
-	if (mirror_steps > 0 && fresnel > 0.05) {
+	// At the roughness cap the hit weight below is exactly zero.
+	if (mirror_steps > 0 && fresnel > 0.05 && roughness < 0.5) {
 			// The march's ray bends off the calmer normal, and straightens with range: the
 			// full chop's slope made rays hit and miss pixel by pixel, which cut the far
 			// shore and the cliffs' mirror into dark dashes and jagged blobs.

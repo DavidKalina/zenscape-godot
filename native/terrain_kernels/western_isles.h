@@ -1,0 +1,803 @@
+// Mirrors the Western Isles surface for the plane and the streaming workers.
+// Bump version() and the CoastIsles check when the formulas change. The
+// script supplies the section tables, sites, reef locations and noise seeds.
+#pragma once
+#include "land_field.h"
+#include <godot_cpp/classes/ref_counted.hpp>
+#include <godot_cpp/core/class_db.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
+#include <godot_cpp/variant/packed_vector3_array.hpp>
+#include <godot_cpp/variant/rect2.hpp>
+
+namespace zswestern {
+using zsland::absf;
+using zsland::clampf;
+using zsland::FNL;
+using zsland::INF;
+using zsland::lerpf;
+using zsland::maxf;
+using zsland::minf;
+using zsland::smoothstep;
+using zsland::TAU;
+using zsland::V2;
+
+struct Site {
+	double x, z, c, s, radius;
+	bool meadow;
+};
+
+struct Surface {
+	godot::PackedVector3Array shore;
+	std::vector<std::vector<godot::Vector4>> bands;
+	std::vector<godot::Vector4> skerries, reefs, coast_rocks, meadow_reefs, north_rocks, south_rocks;
+	std::vector<godot::Vector3> crofts;
+	std::vector<Site> sites;
+	godot::Rect2 box;
+	V2 CENTRE, HEAD, RUN, CREST;
+	double LANDING = 0, FALL_S = 0, FALL_U = 0, FALL_HEIGHT = 0, sea_y = 0;
+	bool terraces = false;
+	FNL ridge_noise, strand_noise;
+	double noise(double x, double z) const { return ridge_noise.GetNoise(float(x), float(z)); }
+	double wind(double x, double z) const { return strand_noise.GetNoise(float(x), float(z)); }
+	// Same low 32 bits as CoastIsles._n, including negative cells.
+	static double hash(uint32_t k) {
+		k = (k ^ (k >> 13)) * 1274126177u;
+		return (k ^ (k >> 16)) & 65535u;
+	}
+	static double _n(double x, double z) {
+		const double ix = std::floor(x), iz = std::floor(z);
+		const double fx = x - ix, fz = z - iz;
+		const double ux = fx * fx * (3.0 - 2.0 * fx), uz = fz * fz * (3.0 - 2.0 * fz);
+		constexpr uint32_t dx = 374761393u, dz = 668265263u;
+		const uint32_t k = uint32_t(int64_t(ix)) * dx + uint32_t(int64_t(iz)) * dz;
+		return lerpf(lerpf(hash(k), hash(k + dx), ux), lerpf(hash(k + dz), hash(k + dz + dx), ux), uz) / 65535.0;
+	}
+
+	// western_isles.gd
+
+	double _chain(double x, double z, double broad, double fold, double fine) const {
+		double shore = -120.0;
+		for (const auto &head : bands[int(z * 0.01)]) {
+			double v = z - head.y;
+			double u = x - head.x + 0.32 * v + 48.0 * broad;
+			double r = V2(u / head.z, v / head.w).length();
+			shore = maxf(shore, (1.0 - r) * minf(head.z, head.w));
+		}
+		return shore + 26.0 * broad + 23.0 * fold + 5.0 * fine;
+	}
+
+	V2 ridge(double x, double z) const {
+		if (x < 650.0 || x > 3890.0 || z < 390.0 || z > 7320.0) return V2(-INF, 0);
+		double at = clampf((z - 480.0) * 0.25, 0.0, shore.size() - 1.001);
+		auto edges = shore[int(at)].lerp(shore[int(at) + 1], at - std::floor(at));
+		double west = x - edges.x;
+		double east = edges.y - x;
+		double raw = minf(minf(west, east), minf(z - 500.0, 6180.0 - z));
+		if (z > 6070.0 && z < 7310.0 && x > 1800.0 && x < 3110.0) {
+			auto tide = this->tide(x, z);
+			if (raw < -180.0) return tide;
+			auto land = _spine(x, z, west, east, raw, edges.z);
+			return tide.x > land.x ? tide : land;
+		}
+		if (raw < -180.0) return _outliers(x, z);
+		return _spine(x, z, west, east, raw, edges.z);
+	}
+
+	V2 _spine(double x, double z, double west, double east, double raw, double altitude) const {
+		// The larger ravines turn obliquely across the coast. Small fractures
+		// wander independently, leaving short vertical faces between shelves.
+		double broad = noise(x * 0.0028 + (z - 3000.0) * 0.0014, z * 0.0036);
+		double fold = noise(x * 0.007 + z * 0.004, z * 0.009);
+		double fine = noise(x * 0.043, z * 0.043);
+		double edge = broad * 48.0 + fold * 23.0 + fine * 5.0;
+		// Keep a continuous seam on the inshore flank of the Split and
+		// leave room for the other side of the Strand to descend to sand.
+		double split = 1.0 - smoothstep(95.0, 290.0, absf(z - 3860.0));
+		double strand = smoothstep(3230.0, 3550.0, z) * (1.0 - smoothstep(4930.0, 5280.0, z));
+		double d = raw + edge * (1.0 - 0.77 * (west < east ? split : strand));
+		// Keep the seabed continuous through all three mouths. The placed
+		// rock shell supplies the daylight opening and the overhanging land.
+		double cleft = 0.0;
+		if (x < 1740.0 && z > 1010.0 && z < 1710.0) {
+			double v = z - 1400.0;
+			double u = x - 1500.0;
+			double pool = V2(u + 0.17 * v, v * 1.16).length() - 124.0;
+			double through = absf(u + 60.0 + 5.0 * sin(v * 0.046)) - lerpf(53.0, 42.0, smoothstep(-136, 60, v));
+			double west_gate = maxf(u, absf(v - 26.0 + 4.0 * sin(u * 0.05)) - 43.0);
+			double cut = minf(pool, minf(through, west_gate)) + fold * 6.0 + fine * 2.0;
+			cleft = (1.0 - smoothstep(18.0, 60.0, cut)) * smoothstep(-390.0, -339.0, v) * (1.0 - smoothstep(250.0, 307.0, v));
+			d = lerpf(d, minf(d, cut), cleft);
+		}
+		// A short sound exposes the end of the eastern shelf. Two skewed
+		// ribs break the water off its foot.
+		if (x > 2700.0 && z > 1810.0 && z < 2920.0) {
+			double inlet = smoothstep(1810, 2310, z) * (1.0 - smoothstep(2620, 2920, z));
+			double front = 3000.0 - 126.0 * smoothstep(2310, 2600, z) + 33.0 * sin(z * 0.023);
+			double coast = front - x + 42.0 * broad + 17.0 * fold + 4.0 * fine;
+			d = lerpf(d, minf(d, coast), inlet);
+			double u = x - 3090.0 + (z - 2410.0) * 0.49;
+			double rib = 55.0 - V2(u, (z - 2410.0) * 0.63).length();
+			double tip = 32.0 - V2(u - 62.0, (z - 2230.0) * 0.78).length();
+			double islet = maxf(rib, tip) + 5.0 * fold + 3.0 * fine;
+			if (islet > 0.0 && d < 0.0) {
+				double cap = clampf(islet * 0.046, 0, 1);
+				return V2((24.0 + 0.18 * islet + 6.0 * broad + 1.1 * fine) * cap * smoothstep(0.0, 18.0, -d), 0.9 * cap);
+			}
+			d = maxf(d, minf(0.0, islet));
+		}
+		d = minf(d, _chain(x, z, broad, fold, fine));
+		double hollow = 0.0;
+		if (z > 2650.0 && z < 3650.0 && x > 2050.0) {
+			// A brackish basin in the saddle immediately north of the Strand.
+			auto c = V2(x - 2650.0, z - 3120.0);
+			double inlet = V2(c.x + 0.42 * c.y, c.y * 1.56).length() - 296.0 + edge * 0.85;
+			double throat = absf(c.y - 9.0 * sin(c.x * 0.013)) - 100.0 + fold * 13.0;
+			inlet = minf(inlet, maxf(throat, 30.0 - c.x));
+			double stack = 27.0 - V2(c.x - 38.0, (c.y - 27.0) * 1.45).length() + fine * 4.5;
+			if (stack > 0.0) return V2(14.0 * smoothstep(0.0, 23.0, stack), 0.4);
+			inlet = maxf(inlet, stack * 1.7);
+			hollow = (1.0 - smoothstep(0.0, 216.0, inlet)) * (1.0 - smoothstep(3150.0, 3290.0, x));
+			d = minf(d, inlet);
+		}
+		// The west cleft opens into the tidal basin. Flare both approaches,
+		// leaving two opposing noses of rock in the middle of the turn.
+		double gorge = INF;
+		if (z > 2730.0 && z < 3510.0 && x < 2630.0) {
+			double bend = 82.0 * sin((x - 1300.0) * TAU / 1080.0);
+			double mouth = 1.0 - smoothstep(1260.0, 1570.0, x);
+			double pool = smoothstep(2140.0, 2540.0, x);
+			double axis = 3120.0 + bend * (1.0 - pool);
+			double width = 61.0 + 64.0 * mouth + 45.0 * pool + 9.0 * cos((x - 1810.0) * 0.012);
+			gorge = absf(z - axis) - width + fold * 10.0 + fine * 4.5;
+			d = minf(d, gorge);
+		}
+		// A broad sound at the southern saddle. Unequal capes shelter the
+		// meadow, with a low notch beyond the freestanding arch.
+		double sound = INF;
+		if (z > 5100.0 && z < 6070.0) {
+			double cape = sin((x - 1800.0) * 0.009);
+			double north = 5410.0 + 57.0 * cape + edge * 0.7 - 80.0 * smoothstep(2390.0, 2810.0, x);
+			double south = 5910.0 + 42.0 * sin(x * 0.013) + edge * 0.5;
+			sound = maxf(north - z, z - south);
+			d = minf(d, sound);
+		}
+		if (d <= 0.0) {
+			return V2(0.19 * d + 0.43 * minf(0.0, d + 30.0), 0.0);
+		}
+		double across = smoothstep(0.0, 1.0, west / maxf(1.0, west + east));
+		double low = lerpf(25.0, 39.0, strand);
+		double base = lerpf(altitude, low, across);
+		double furrow = absf(broad + fold * 0.27);
+		double h = base + 21.0 * broad + 7.5 * fold + 0.87 * fine + furrow * 11.0;
+		double along = x + 0.43 * z + 37.0 * fold;
+		if (z < 3080.0) {
+			// Broken Crown on the sea rim, stepping down to a grassy pass.
+			double crown = V2(x - 1650.0, (z - 1230.0) * 1.08).length();
+			double rim_noise = fold * 15.0 + broad * 18.0 + fine * 3.0;
+			double shoulder = 1.0 - smoothstep(110.0, 369.0, crown + rim_noise);
+			h += 24.0 * shoulder;
+			// An almost level landing lawn inside the ring, rolling out
+			// into the windward slope beyond its collapsed eastern gate.
+			double rough = smoothstep(24.0, 80.0, absf(z - 1230.0));
+			double lawn = 164.0 + rough * (0.30 * broad + 0.21 * fold + 0.10 * fine);
+			h = lerpf(lawn, h, smoothstep(114.0, 258.0, crown + rim_noise * 0.4));
+			if (x > 1750.0) {
+				double run = smoothstep(1750.0, 1880.0, x) * (1.0 - smoothstep(1930.0, 2160.0, x));
+				double lane = 1.0 - smoothstep(25.0, 112.0, absf(z - 1230.0));
+				h = lerpf(h, 150.0 + 3.0 * broad + 1.5 * fold, run * lane);
+			}
+			if (z > 1400.0) {
+				h = _fold(x, z, h, broad, fold, fine);
+			}
+			// A tilted ridge south of the collapsed roof. The approach is
+			// sheltered on one side and open to the Atlantic on the other.
+			auto bank = V2(x - 1860.0 + 0.53 * (z - 1490.0), (z - 1490.0) * 1.32);
+			double outcrop = 1.0 - smoothstep(0.0, 214.0, bank.length());
+			h = lerpf(h, 187.0 + 8.0 * broad + 4.0 * fold + fine, outcrop);
+		} else {
+			// Three offset scarps, their ends lowered into rolling saddles.
+			double prom = 1.0 - smoothstep(100.0, 540.0, absf(z - 3990.0));
+			double spur = 1.0 - smoothstep(0.0, 380.0, absf(along - 3840.0));
+			h += prom * spur * (62.0 + 26.0 * smoothstep(0.65, 0.77, spur));
+			double crest = 1.0 - smoothstep(25.0, 384.0, absf(along - 4140.0));
+			h += crest * (48.0 + 45.0 * smoothstep(0.69, 0.88, crest)) * (1.0 - smoothstep(160.0, 650.0, absf(z - 4810.0)));
+			double south = 1.0 - smoothstep(22.0, 300.0, absf(x - 2250.0 - (z - 5630.0) * 0.57 + fold * 32.0));
+			h += 51.0 * south * (1.0 - smoothstep(140.0, 490.0, absf(z - 5440.0)));
+			// A low grassy shoulder disappears into the existing takeoff lawn.
+			h = lerpf(h, 39.0 + 7.0 * broad + 2.0 * fold, smoothstep(5860.0, 6060.0, z));
+			h = lerpf(h, 29.0 + 0.018 * (3250.0 - x) + 6.0 * fold + 2.0 * broad, strand * smoothstep(2820.0, 3210.0, x));
+		}
+		h = lerpf(h, 6.0 + fold * 3.0, hollow);
+		// Tuck the remaining land on the western gate shoulders under the
+		// vault so narrow slivers of the old cliff cannot pierce its turf.
+		double toe = V2((x - 1360.0) * 1.52, z - 1380.0).length();
+		if (toe < 152.0) {
+			h = lerpf(minf(h, 87.0 + fold * 7.0), h, smoothstep(85.0, 152.0, toe));
+		}
+		double wall = lerpf(31.0, 98.0, across) + 15.0 * broad + 10.0 * fold;
+		wall = lerpf(wall, 46.0 + fold * 8.0, split * (1.0 - across));
+		wall = lerpf(wall, 31.0, strand * across);
+		wall = lerpf(wall, 28.0 + 4.0 * fold, cleft);
+		if (gorge < 165.0) {
+			double bluff = (1.0 - smoothstep(32.0, 165.0, gorge)) * (1.0 - smoothstep(2080.0, 2410.0, x));
+			h += bluff * (25.0 + 14.0 * broad + 9.0 * fold);
+			wall = lerpf(wall, 16.0 + 4.0 * fold, bluff);
+		}
+		if (sound < 250.0) {
+			double notch = (1.0 - smoothstep(20.0, 150.0, absf(x - 2130.0 + 18.0 * fold)));
+			notch *= 1.0 - smoothstep(55.0, 250.0, sound);
+			h = lerpf(h, 9.0 + fold * 3.0 + 0.15 * sound, notch);
+			wall = lerpf(wall, 82.0, notch);
+		}
+		double rim = clampf(d / wall, 0.0, 1.0);
+		double meadow = smoothstep(0.58, 1.0, rim);
+		// Successive slips expose shelves under the western cliff. Their
+		// inshore scarps run out gradually before the cut through the Split.
+		if (west < 196.0 && z < 5990.0 && west < east) {
+			double reach = smoothstep(0.1, 0.68, sin(z * 0.0107 + x * 0.0041) + 0.62 * broad);
+			reach *= smoothstep(290.0, 640.0, absf(z - 3860.0)) * (1.0 - smoothstep(5800.0, 5990.0, z));
+			reach *= smoothstep(80.0, 220.0, east - west) * (1.0 - cleft);
+			double ledge = maxf(28.0, 65.0 + fold * 19.0 + broad * 27.0);
+			double slip = 0.44 + 0.08 * broad;
+			// A second set of staggered terraces catches the light on the
+			// long south-facing sweep. Leave coves between the shelves.
+			if (z > 4490.0 && z < 5780.0) {
+				double band = smoothstep(4490.0, 4630.0, z) * (1.0 - smoothstep(5620.0, 5780.0, z));
+				double bench = smoothstep(-0.45, 0.48, cos(z * 0.031 + 2.1 * broad) + fold);
+				reach = maxf(reach, band * bench);
+				ledge += band * (23.0 * bench + 12.0 * fine);
+				slip += band * (0.13 * sin(z * 0.043) + 0.09 * fold);
+			}
+			double lower = clampf(d / 20.0, 0.0, 1.0);
+			double high = clampf((d - ledge) / 22.0, 0.0, 1.0);
+			rim = lerpf(rim, slip * lower + (1.0 - slip) * high, reach);
+			meadow = lerpf(meadow, smoothstep(0.75, 1.0, lower), reach);
+		}
+		double height = maxf(h, 5.0) * rim;
+		if (rim < 1.0) {
+			height += 1.5 * sin(height * 0.58 + x * 0.023 + z * 0.015) * sin((TAU * 0.5) * rim);
+		}
+		return V2(height, meadow * 0.96);
+	}
+
+	double _fold(double x, double z, double h, double broad, double fold, double fine) const {
+		double envelope = smoothstep(1400.0, 1900.0, z) * (1.0 - smoothstep(2620.0, 3030.0, z));
+		double axis = 2460.0 + 66.0 * sin((z - 1990.0) * 0.007) + 35.0 * sin((z - 2410.0) * 0.014);
+		double bank = absf(x - axis + 15.0 * fold);
+		double slope = 1.0 - smoothstep(10.0, 340.0, bank);
+		double floor_y = 46.0 + (2550.0 - z) * 0.019 + 5.0 * broad + 1.6 * fold + 0.42 * fine;
+		double y = lerpf(h, floor_y, slope);
+		y += 13.0 * smoothstep(34.0, 142.0, bank) * slope;
+		// Tilted beds step down from the western ridge into the valley.
+		double slip = absf(x - 1910.0 + (z - 2180.0) * 0.21 + 31.0 * fold + 22.0 * broad);
+		double shoulder = 1.0 - smoothstep(0.0, 410.0, slip);
+		y += shoulder * 86.0;
+		y += 56.0 * (1.0 - smoothstep(131.0, 160.0, slip + fine * 5.3));
+		y += 34.0 * (1.0 - smoothstep(227.0, 251.0, slip + fine * 6.3 - broad * 27.0));
+		// Low promontories turn the eye into the run. Leave the centre clear.
+		double knoll = V2(x - 2120.0 + (z - 2690.0) * 0.26, (z - 2690.0) * 1.27).length() + 31.0 * fold;
+		y += 51.0 * (1.0 - smoothstep(52.0, 320.0, knoll));
+		y += 23.0 * (1.0 - smoothstep(156.0, 181.0, knoll + fine * 4.0));
+		double spur = V2(x - 2290.0, (z - 2080.0) * 0.74).length();
+		if (spur < 230.0) {
+			y += 23.0 * (1.0 - smoothstep(30.0, 224.0, spur));
+			// The talus is one ridge. The narrow exposed blades above it
+			// rise in steps, with a saddle between them.
+			double u = x - 2270.0 + (z - 2100.0) * 0.37 + fine * 2.0 + fold * 4.0;
+			double v = z - 2100.0 + fine * 1.8;
+			double bed = V2(u - 22.0, v * 0.39).length();
+			y += 28.0 * (1.0 - smoothstep(7.0, 97.0, bed));
+			double stone = _fin(u, v, 15.0, 23.0, 131.0);
+			stone = maxf(stone, _fin(u + 11.0, v - 15.0, 14.0, 22.0, 79.0));
+			stone = maxf(stone, _fin(u - 42.0, v + 56.0, 12.0, 20.0, 101.0));
+			stone = maxf(stone, _fin(u - 9.0, v - 26.0, 13.0, 21.0, 50.0));
+			// Broken wedges against the feet leave both silhouettes visible
+			// on the approach and carry their bedding down to the scree.
+			stone = maxf(stone, _fin(u + 16.0, v + 21.0, 12.0, 19.0, 54.0));
+			stone = maxf(stone, _fin(u - 58.0, v + 37.0, 10.0, 17.0, 49.0));
+			stone = maxf(stone, _fin(u - 24.0, v - 14.0, 11.0, 17.0, 39.0));
+			y += stone;
+		}
+		// The southern rim breaks along several short steps, with grass
+		// between the cliff bands. Keep a level strip on the crest.
+		auto cap = V2(x - 2850.0 + 0.31 * (z - 2190.0), (z - 2190.0) * 0.63);
+		double rim = 0.56 * cap.length() + 0.44 * maxf(absf(cap.x), absf(cap.y));
+		double r = rim + fold * 15.0 + fine * 4.0 + broad * 24.0 + 0.11 * cap.y;
+		double turf = 191.0 + 0.007 * (z - 2190.0) + 1.85 * fold + 0.55 * fine;
+		turf = lerpf(191.0, turf, smoothstep(70.0, 141.0, cap.length()));
+		y += 29.0 * (1.0 - smoothstep(175.0, 334.0, r));
+		y += (28.0 + 14.0 * broad) * (1.0 - smoothstep(239.0, 262.0, r + fold * 16.0));
+		y += 24.0 * (1.0 - smoothstep(198.0, 217.0, r + 7.2 * fine - 17.0 * broad));
+		y = lerpf(y, turf, 1.0 - smoothstep(166.0, 190.0, r));
+		return lerpf(h, y, envelope);
+	}
+
+	double _fin(double u, double v, double w, double l, double height) const {
+		double d = maxf(absf(u) / w, absf(v + u * 0.41) / l);
+		if (d >= 1.0) return 0.0;
+		double face = 0.44 * (1.0 - d) + 0.56 * (1.0 - smoothstep(0.48, 1.0, d));
+		return height * face * (1.0 + 0.29 * u / w + 0.15 * v / l);
+	}
+
+	V2 _outliers(double x, double z) const {
+		if (x > 1600.0 && x < 3100.0 && z > 600.0 && z < 6550.0) return V2(-INF, 0);
+		for (const auto &rock : skerries) {
+			double dx = x - rock.x;
+			double dz = z - rock.y;
+			if (absf(dz) > rock.z + 38.0 || absf(dx) > rock.z * 1.5 + 38.0) continue;
+			auto p = V2((dx + dz * 0.39) * 0.87, dz * 1.34);
+			double facet = noise(x * 0.038, z * 0.042);
+			double d = double(rock.z) - p.length() + facet * 9.0;
+			if (d < -26.0) continue;
+			double rim = clampf(d * 1.7 / rock.z, 0.0, 1.0);
+			double top = rock.w * (1.0 + 0.27 * dx / rock.z) + facet * 2.3;
+			return V2(rim * top + minf(0.0, d) * 0.34, rim * 0.67);
+		}
+		return V2(-INF, 0);
+	}
+
+	// low_tide.gd
+
+	double bend(double t) const { return 130.0 * sin(t * TAU) - 17.0 * sin(t * TAU * 2.0); }
+
+	V2 walk(double t) const { return HEAD + RUN * t + V2(RUN.y, -RUN.x).normalized() * bend(t); }
+
+	V2 tide(double x, double z) const {
+		auto p = V2(x, z);
+		double broad = noise(x * 0.008, z * 0.007);
+		double fold = noise(x * 0.027 + z * 0.013, z * 0.041);
+		double fine = noise(x * 0.088, z * 0.105);
+		auto q = p - CENTRE;
+		double t = clampf(double((p.x - HEAD.x) * RUN.x + (p.y - HEAD.y) * RUN.y) / double(RUN.x * RUN.x + RUN.y * RUN.y), 0, 1);
+		double across = (p - walk(t)).length();
+		double width = 18.0 + 8.0 * sin(22 * t + 0.2) + 6.0 * cos(13 * t) + broad * 10.0;
+		width += 9.0 * smoothstep(0.60, 0.77, t) * (1.0 - smoothstep(0.77, 0.91, t));
+		width += 31.0 * (1.0 - smoothstep(0.07, 0.32, t));
+		double sand = maxf(width, 10.8) - across + fold * 2.8 + fine * 0.87;
+		// Shallow aprons at both ends. A darker channel loops between the
+		// central spit and the broken sandbanks closer to the meadow.
+		double shoal = V2((x - 2350) * 0.87, z - 6710).length();
+		double deep = maxf(0.0, shoal - 340.0 + broad * 68.0);
+		double shelf = broad * 3.9 + fold * 0.93 + 0.25 * fine;
+		double bed = -11.5 + shelf - 0.086 * deep;
+		// Tidal scour between the banks. Keep the blue channels deep
+		// beyond the pale fans at the mouths of the tide pools.
+		double channel = absf(x - 2450.0 - 79.0 * sin((z - 6340) * 0.016) + broad * 36.0);
+		bed -= (11.0 + 4.0 * fold) * (1.0 - smoothstep(18.0, 151.0, channel));
+		bed -= 7.0 * smoothstep(6740, 7080, z);
+		double h = minf(1.55 + fold * 0.22 + fine * 0.08, 0.156 * sand);
+		h = maxf(h, bed);
+		// Keep the open pool beneath the meadow. Only the broken tip of
+		// the sandbank clears the water, farther out towards the walk.
+		auto back = V2(x - 2161.0 - 0.24 * (z - 6490), z - 6490);
+		double bar = 25.0 - V2(back.x + 20.0 * sin(back.y * 0.028), back.y * 0.22).length() + broad * 15.0 + fold * 3.2;
+		h = maxf(h, minf(1.17 + 0.32 * broad, bar * 0.088));
+		double gut = absf(back.x - 74.0 - 29.0 * sin(back.y * 0.026));
+		h -= 2.25 * (1.0 - smoothstep(0, 42, gut)) * (1.0 - smoothstep(97, 230, absf(back.y))) * smoothstep(25, 80, across);
+		// Taper the shelf down to deep water before the edge of the stamp.
+		double limit = minf(minf(x - 1800.0, 3110.0 - x), minf(z - 6070.0, 7310.0 - z));
+		h -= 0.018 * pow(maxf(0.0, 134.0 - limit + 25.0 * broad), 2.0);
+		double grass = 0.0;
+		for (const auto &reef : reefs) {
+			double dx = x - reef.x;
+			double dz = z - reef.y;
+			if (absf(dx) > reef.z * 1.7 + 24.0 || absf(dz) > reef.z + 16.0) continue;
+			double edge = double(reef.z) - V2(dx * 0.76, (dz + 0.33 * dx) * 1.27).length() + fold * 3.3 + fine * 1.8;
+			double crown = clampf(edge / (reef.z * 0.59), 0, 1);
+			double rock = minf(edge * 0.50, 0) + reef.w * crown * (1.0 + 0.23 * broad + 0.09 * fine);
+			if (rock > h) {
+				h = rock;
+				grass = smoothstep(0.78, 1.0, crown) * 0.76;
+			}
+		}
+		if (absf(q.x) > 252 || absf(q.y) > 198) return V2(h, grass);
+		// A steep seaward scarp, cut with rough ledges. A lower grass ramp
+		// runs up the west side. Keep the high court level under all four walls.
+		double r = V2(q.x, q.y * 1.25).length();
+		double out = smoothstep(90, 134, r);
+		double wind = smoothstep(-102.0, 30.0, q.x + 0.4 * q.y);
+		double edge = 152.0 - V2(q.x + 0.18 * q.y, q.y * 1.27).length();
+		edge += 16.0 * broad + 6.0 * fold + 3.2 * fine + 7.0 * sin(q.y * 0.091);
+		double bench = 0.42 * smoothstep(-1, 17, edge) + 0.58 * smoothstep(26, 55, edge);
+		double bank = lerpf(smoothstep(0, 58, edge), bench, wind);
+		double height = 39.0 + out * (3.8 * broad + 1.3 * fold + 0.45 * fine);
+		height = lerpf(39.0, height * bank + minf(edge * 0.45, 0), smoothstep(90, 116, r));
+		double track_z = absf(q.y + 6.0 * sin((q.x + 90.0) * 0.066));
+		double ramp = 1.0 - smoothstep(8.0, 57.0, track_z);
+		if (q.x < -90.0) {
+			double grade = 1.47 + 37.53 * smoothstep(-188.0, -90.0, q.x);
+			height = lerpf(height, grade, ramp * smoothstep(-221, -172, q.x));
+		}
+		if (height > h) {
+			h = height;
+			grass = smoothstep(3.4, 7.0, h) * (1.0 - 0.42 * out * (1.0 - bank));
+		}
+		return V2(h, grass);
+	}
+
+	// strand.gd
+
+	V2 strand(double x, double z) const {
+		if (x < 2940.0 || z < 3120.0 || z > 5390.0) return V2(-INF, 0);
+		double broad = wind(x * 0.005, z * 0.005);
+		double fold = wind(x * 0.018, z * 0.018);
+		double rough = wind(x * 0.079, z * 0.079);
+		auto strand = _coast(x, z, broad, fold, rough);
+		return headland(strand, x, z, broad, fold, rough);
+	}
+
+	V2 _coast(double x, double z, double broad, double fold, double rough) const {
+		double s = z - 4230.0;
+		// Cut a bay through the flank. Two unequal scoops leave a little
+		// tongue of pale sand near the middle of the landing run.
+		double bay = V2(x - 4420.0, s * 1.08).length() - 821.0;
+		bay += 41.0 * exp(-s * s / 5400.0) + broad * 24.0 + fold * 7.0 + rough * 1.5;
+		double edge = 918.0 - V2(x - 3270.0, s * 0.97).length();
+		edge += broad * 85.0 + fold * 18.0 + rough * 5.0;
+		double west = (x - 2990.0) * 1.8 + broad * 52.0 + fold * 18.0;
+		// Leave the sand strip and crofts together, with detached headlands
+		// beyond both ends of the beach.
+		double bend = clampf((3500.0 - x) / 500.0, 0.0, 1.0);
+		double channel = absf(absf(s + 82.0 * bend) - 481.0 + 167.0 * bend * bend + 53.0 * broad + 15.0 * fold) - 77.0;
+		double d = minf(channel, minf(bay, minf(edge, west)));
+		// Low machair on the sheltered side, rising to broken bluffs on the
+		// exposed coast. The west shoulder overlaps the neighbouring ridge.
+		double bluff = smoothstep(382.0, 612.0, absf(s) + broad * 36.0);
+		bluff *= 1.0 - smoothstep(-10.0, 109.0, edge - bay);
+		if (d <= 0.0) {
+			return _shallows(x, z, d, bluff, broad, fold, rough);
+		}
+		double north = 1.0 - smoothstep(44.0, 416.0, V2(x - 3630.0, (z - 3525.0) * 1.37).length() + fold * 19.0);
+		double south = 1.0 - smoothstep(34.0, 340.0, V2(x - 3420.0, (z - 4950.0) * 1.32).length() + fold * 26.0);
+		double rise = smoothstep(0.0, 396.0, 3540.0 - x);
+		double turf = 10.0 + rise * 35.0 + maxf(north * 82.0, south * 44.0);
+		turf += (broad * 12.0 + fold * 3.1 + rough * 0.52) * (0.44 + rise + bluff * 0.42);
+		double cliff = smoothstep(0.0, 29.0 + fold * 11.0, d);
+		double lip = turf * cliff;
+		lip += 1.4 * sin(lip * 0.57 + broad * 4.0) * (1.0 - cliff);
+		// Oblique swales interrupt the dune crest and open small sandy paths.
+		double wave = sin(d * 0.15 + s * 0.036 + broad * 3.0);
+		double dune = d + fold * 13.0 + broad * 17.0 + wave * 4.5;
+		double lawn = smoothstep(94.0, 164.0, dune);
+		double sand = minf(3.1, d * (0.024 + fold * 0.003));
+		double crest = (1.0 - smoothstep(0.0, 43.0, absf(dune - 126.0)));
+		double y = lerpf(sand, turf, lawn) + crest * (1.7 + wave * 1.2 + fold);
+		y = lerpf(y, lip, bluff);
+		double grass = lerpf(lawn, cliff, bluff);
+		// The hard sand has a shallow fall towards the water. Ease into the
+		// adjoining dune rather than cutting a straight edge along the beach.
+		double strip = maxf(absf(x - 3550.0) - 24.0, absf(s) - 262.0);
+		double free = smoothstep(0.0, 34.0, strip);
+		y = lerpf(2.12 - 0.009 * (x - 3550.0), y, free);
+		// Shallow tongues of water reach inland between the runway and
+		// the surf. Taper to zero depth where the land meets the sea.
+		if (x > 3574.0 && absf(s) < 440.0) {
+			double tongue = absf(d - 14.0 - broad * 9.0 - 5.0 * sin(s * 0.047));
+			double wet = smoothstep(3574.0, 3596.0, x) * smoothstep(0.0, 8.0, d);
+			wet *= 1.0 - smoothstep(300.0, 440.0, absf(s));
+			y -= wet * (0.47 + 0.28 * fold) * (1.0 - smoothstep(0.0, 18.0, tongue));
+		}
+		grass *= free;
+		// Ease the entire hillside down to a single pasture. Individual
+		// foundations follow the grade instead of cutting holes in the dune.
+		auto home = V2(x - 3420.0, (z - 4192.0) * 0.64);
+		double pasture = 1.0 - smoothstep(47.0, 100.0, home.length());
+		if (pasture > 0.0) {
+			double grade = 12.1 - 0.093 * home.x + 0.37 * fold + 0.11 * rough;
+			y = lerpf(y, grade, pasture);
+			grass = lerpf(grass, 1.0, pasture);
+			for (const auto &c : crofts) {
+				double pad = 1.0 - smoothstep(9.0, 24.0, V2(x - c.x, z - c.z).length());
+				y = lerpf(y, c.y, pad);
+				grass = maxf(grass, pad);
+			}
+		}
+		return V2(y, grass);
+	}
+
+	V2 _shallows(double x, double z, double d, double bluff, double broad, double fold, double rough) const {
+		double deep = -d;
+		double y = -deep * (0.020 + bluff * 0.46);
+		double grass = 0.0;
+		if (x > 3510.0 && z > 3640.0 && z < 4900.0) {
+			// Work in metres along the bay. Distance to the nearest shore
+			// folds over in the middle of the sound and would fork the bars.
+			double s = z - 4280.0;
+			double runnel = absf(deep - 87.0 - fold * 10.0 - broad * 19.0);
+			y -= (2.8 + 1.9 * broad) * (1.0 - smoothstep(0.0, 65.0, runnel)) * smoothstep(0.0, 35.0, deep);
+			double u = x - 3770.0 - 57.0 * sin((s + 105.0) * 0.012) - 0.18 * s;
+			double v = x - 4050.0 + 66.0 * sin((s - 64.0) * 0.009) + 0.14 * s;
+			double inner = V2(u + broad * 17.0 + fold * 5.0, s * 0.16).length();
+			double outer = V2(v + broad * 24.0 + fold * 8.0, (s - 30.0) * 0.21).length();
+			double bar = minf(inner, outer + 9.0);
+			if (bar < 102.0) {
+				double top = 1.27 + fold * 0.26 - 6.4 * smoothstep(10.0, 102.0, bar);
+				double taper = smoothstep(0.0, 39.0, deep) * (1.0 - smoothstep(74.0, 102.0, bar));
+				y = lerpf(y, maxf(y, top), taper);
+			}
+			// Long axes all follow the bedding of each rib. The shallower,
+			// sloping ends of the rocks turn into separate topographic reefs.
+			const auto &rocks = z < 4300.0 ? north_rocks : south_rocks;
+			double rake = z < 4300.0 ? -0.45 : 0.35;
+			for (const auto &p : rocks) {
+				double dx = x - p.x;
+				if (absf(dx) > p.z * 1.5 + 75.0) continue;
+				double ledge = double(p.z) - V2(dx * 0.86, (z - p.y - dx * rake) * 1.18).length();
+				ledge += broad * 7.0 + fold * 6.4 + rough * 2.7;
+				if (ledge <= 0.0) {
+					y = maxf(y, ledge * 0.23);
+					continue;
+				}
+				double cap = smoothstep(0.0, p.z * 0.58, ledge);
+				double h = p.w * (0.86 + 0.14 * broad + 0.09 * fold - 0.15 * dx / p.z);
+				if (h * cap > y) {
+					y = h * cap;
+					grass = smoothstep(0.52, 1.0, cap);
+				}
+			}
+		}
+		// Deepen beyond the skerries along the scalloped shelf break.
+		double drop = minf(minf(x - 2940.0, 4530.0 - x), minf(z - 3120.0, 5390.0 - z));
+		double reach = broad * 105.0 + fold * 28.0 - 0.00026 * (z - 4230.0) * (z - 4230.0);
+		drop += reach * smoothstep(4130.0, 4480.0, x);
+		y -= 115.0 * (1.0 - smoothstep(0.0, 150.0, drop));
+		return V2(y, grass);
+	}
+
+	// flight_headland.gd
+
+	V2 headland(V2 bay, double x, double z, double broad, double fold, double rough) const {
+		double v = x - CREST.x;
+		double u = z - CREST.y;
+		if (v < -370 || v > 755 || u < -220 || u > 380) return bay;
+		// The outer cliff hugs the crest. The inner hillside opens out into
+		// low dunes past the last pair of piers.
+		double inland = smoothstep(-25.0, 70.0, u);
+		double coast = 73.0 + 17.0 * sin(v * 0.031) + 13.0 * broad + 7.0 * fold;
+		double wide = smoothstep(85.0, 245.0, v) * (1.0 - smoothstep(330.0, 475.0, v));
+		double width = coast + 37.0 * wide + inland * 92.0;
+		double edge = absf(u) - width + 1.6 * rough;
+		double toe = v - 646.0 + 0.006 * u * u + 22.0 * broad + 10.0 * fold;
+		double back = -v - 216.0 + 0.002 * u * u;
+		double blend = smoothstep(-6.0, 53.0 + inland * 46.0, edge);
+		blend = maxf(blend, smoothstep(-8.0, 71.0, toe));
+		blend = maxf(blend, smoothstep(0.0, 128.0, back));
+		if (blend >= 1.0) return bay;
+		// A rounded brow leads into a steady descent, easing to a flat
+		// landing meadow for the last 150 metres.
+		double grade = 72.0 - 0.12 * maxf(v, 0.0);
+		grade -= 0.00021 * pow(minf(v, 0.0), 2.0);
+		double side = smoothstep(22.0, 95.0, absf(u));
+		double rolls = 4.2 * broad + 2.0 * fold + 0.31 * rough;
+		grade += rolls * (0.23 + side) + side * (inland * 18.0 - 3.5);
+		double strip = maxf(absf(v - 519.0) - 74.0, absf(u) - 19.0);
+		double flat = 1.0 - smoothstep(0.0, 49.0, strip);
+		double y = lerpf(maxf(grade, LANDING + rolls - 0.035 * maxf(0.0, v - 480)), LANDING, flat);
+		// Pale sand wraps the end of the spit.
+		double beach = smoothstep(-25.0, 7.0, toe + fold * 6.0);
+		y = lerpf(y, 1.75 + 0.28 * fold, beach);
+		return V2(y, 1.0 - beach).lerp(bay, blend);
+	}
+
+	// coast_isles.gd
+
+	double _shelf(double d) const { return d > -30.0 ? d * 0.2 : -6.0 + (d + 30.0) * 0.65; }
+
+	double _strata(double y, double bed, double k, double x, double z) const {
+		double t = y + (x * 0.018 + z * 0.011) + (_n(x * 0.008, z * 0.008) - 0.5) * 5.0;
+		double f = t / bed;
+		double flat = (std::floor(f) + smoothstep(0.65, 1.0, f - std::floor(f))) * bed;
+		return lerpf(y, flat - (t - y), k);
+	}
+
+	V2 _last_meadow(double u, double s, double x, double z) const {
+		double base = 1.0 - V2((u - 8.0) / 240.0, (s + 76.0) / 164.0).length();
+		double beach = V2(u + 107.0, (s - 285.0) * 0.88).length() - 230.0;
+		double roll = _n(x * 0.013, z * 0.013) - 0.5;
+		double grit = _n(x * 0.052, z * 0.052) - 0.5;
+		double inside = beach + roll * 5.0 + grit * 1.4;
+		// A narrow spine with two grassy shoulders. The outer wall follows
+		// its bends, leaving a broad foot on the sheltered side.
+		double axis = 226.0 + 38.0 * sin((s - 154.0) * 0.026);
+		double offset = absf(u - axis);
+		double outer = lerpf(296.0 + 17.0 * sin(s * 0.035), axis + 58.0, smoothstep(86.0, 201.0, s)) - u;
+		double point = (1.0 - V2((u - 229.0) / 82.0, (s - 505.0) / 108.0).length()) * 82.0;
+		double end = 464.0 - s + 0.31 * (u - 98.0) + 17.0 * sin(u * 0.057);
+		// Clip the far side of the beach ellipse so it opens out to sea.
+		double hook = minf(minf(inside, outer), minf(minf(end, s + 12.0), u - 21.0));
+		double weather = (roll * 32.0 + grit * 12.0) * smoothstep(8.0, 58.0, inside);
+		double d = maxf(maxf(base * 164.0, hook), point) + weather;
+		double cut = absf(s - FALL_S) - 17.0 - maxf(0.0, FALL_U - u) * 0.19;
+		double alcove = maxf(u - FALL_U + 5.0, cut + grit * 4.0);
+		d = minf(d, alcove);
+		double sheltered = (1.0 - smoothstep(95.0, 186.0, u)) * smoothstep(78.0, 164.0, s) * (1.0 - smoothstep(422.0, 519.0, s));
+		// Low detached skerries around the outer lip of the cove.
+		// Include the outlying pair south of the cape and the 130 m
+		// falloff of the surrounding shelf.
+		if (u < 200.0 && s > 90.0 && s < 800.0 && u > -315.0) {
+			for (const auto &r : meadow_reefs) {
+				double rock_edge = double(r.z) - V2(u - r.x, (s - r.y) * 1.34).length() + roll * 8.0 + grit * 3.0;
+				if (rock_edge > 0.0 && d <= 0.0) {
+					return V2(r.w * smoothstep(0.0, r.z * 0.84, rock_edge), 0.6 * smoothstep(6.0, r.z, rock_edge));
+				}
+				d = lerpf(d, maxf(d, rock_edge), smoothstep(-130.0, -68.0, rock_edge));
+			}
+		}
+		if (d <= 0.0) {
+			double lagoon = smoothstep(-195.0, -90.0, d) * sheltered;
+			// Sweep a deeper tongue into the sandy shelf, keeping the
+			// shoreline at zero depth around every reef.
+			double channel = smoothstep(0.0, 70.0, -d) * (1.0 - smoothstep(22.0, 94.0, absf(s - 268.0 - 0.4 * u + roll * 34.0)));
+			return V2(_shelf(d * lerpf(1.65, 0.34 + roll * 0.16 + grit * 0.07, lagoon)) - channel * 3.4, 0);
+		}
+		double crown = 59.0 - 0.09 * u + roll * 14.0 + grit * 2.0;
+		double lip = smoothstep(-7.0, 59.0, s);
+		double slope = 10.0 + 0.036 * s + roll * 5.0 + grit * 0.85;
+		double climb = smoothstep(143.0, 512.0, s);
+		slope += 49.0 * climb * smoothstep(95.0, 210.0, u);
+		double crest = 1.0 - smoothstep(12.0, 65.0, offset);
+		slope += crest * (19.0 + 13.0 * climb) * smoothstep(74.0, 172.0, s);
+		double top = lerpf(crown, slope, lip);
+		double pad = 1.0 - smoothstep(23.0, 104.0, V2(u - 229.0, s - 505.0).length());
+		top = lerpf(top, 111.0, pad);
+		// A tilted lawn falling away after the takeoff run.
+		double strip = 1.0 - smoothstep(0.0, 15.0, maxf(absf(s - u * 0.27) - 4.5, absf(u) - 37.0));
+		top = lerpf(top, 60.0 - 0.008 * u - 0.115 * s, strip);
+		double wall = 17.0 + 9.0 * roll + 8.0 * grit;
+		double throat = (1.0 - smoothstep(7.0, 26.0, absf(s - FALL_S))) * (1.0 - smoothstep(5.0, 30.0, absf(u - FALL_U)));
+		top = lerpf(top, FALL_HEIGHT - 0.6 + 0.11 * (u - FALL_U), throat);
+		wall = lerpf(wall, 5.0, throat);
+		double cap = smoothstep(wall * 0.61, wall, d);
+		double rock = lerpf(_strata(top * clampf(d / wall, 0.0, 1.0), 9.0, 0.58, x, z), top, cap);
+		double sand = minf(d * 0.061, 3.2);
+		double dunes = smoothstep(28.0, 128.0, d);
+		double bay = smoothstep(39.0, 125.0, s) * (1.0 - smoothstep(385.0, 485.0, s)) * (1.0 - smoothstep(182.0, 259.0, u));
+		bay *= smoothstep(0.0, 22.0, cut);
+		// Lower the inside shoulder towards the beach on the near bend.
+		double fold = 1.0 - smoothstep(0.0, 57.0, absf(s - 308.0 + grit * 24.0));
+		bay *= smoothstep(11.0, 49.0, offset + roll * 18.0 + fold * 11.0);
+		return V2(lerpf(rock, lerpf(sand, top, dunes), bay), lerpf(cap, smoothstep(20.0, 55.0, d), bay));
+	}
+
+	V2 _sound(double u, double s, double x, double z) const {
+		double d;
+		double top;
+		double wall;
+		if (u < 5.0) {
+			double cape = 1.0 - V2((u + 168.0) / 215.0, (s - 105.0) / 317.0).length();
+			double recess = 13.0 * smoothstep(16.0, 97.0, s) + 10.0 * smoothstep(97.0, 134.0, s);
+			recess *= 1.0 - smoothstep(155.0, 316.0, s);
+			d = minf(cape * 215.0, -u - 6.0 - 3.2 * sin(s * 0.038) - recess);
+			top = 81.0 + 0.046 * s - 0.054 * u + 9.0 * smoothstep(216.0, 353.0, s);
+			top += 23.0 * smoothstep(49.0, 154.0, -u) * (1.0 - smoothstep(119.0, 249.0, s));
+			wall = 12.0;
+			{
+				// The outer face runs along the fault, breaking west in a
+				// pair of stepped points. Retain the arch and slit to the east.
+				double seaward = smoothstep(140.0, 284.0, -u);
+				double rake = s - 0.47 * u;
+				double joint = sin(rake * 0.033) + 0.43 * sin(rake * 0.068 + 1.3);
+				d += seaward * (joint * 29.0 + (_n(x * 0.021, z * 0.021) - 0.5) * 29.0);
+				top += seaward * (9.0 * joint + 15.0 * sin(rake * 0.014));
+				wall += seaward * (14.0 + 8.0 * joint);
+			}
+		} else {
+			double outer = 129.0 - 0.12 * (s - 224.0) - 0.0017 * (s - 275.0) * (s - 275.0);
+			double fault = 14.0 + 2.0 * sin(s * 0.072) + 14.0 * (1.0 - smoothstep(217.0, 312.0, s));
+			double point = 212.0 - 0.47 * (u - 60.0) + 0.18 * absf(u - 68.0);
+			d = minf(minf(u - fault, outer - u), minf(s - point, 398.0 - s));
+			top = 84.0 + 0.18 * (s - 220.0) - 0.21 * (u - 24.0);
+			wall = 14.0 + 17.0 * smoothstep(34.0, 88.0, u) + 34.0 * (1.0 - smoothstep(200.0, 279.0, s));
+			if (u > 100.0) {
+				for (const auto &rock : coast_rocks) {
+					if (absf(u - rock.x) > rock.z + 42.0 || absf(s - rock.y) > rock.z + 42.0) continue;
+					double r = double(rock.z) - V2(u - rock.x, (s - rock.y) * 0.80).length();
+					if (r <= d) continue;
+					d = r;
+					top = rock.w;
+					wall = rock.z * 0.94;
+				}
+			}
+		}
+		if (d < -62.0) return V2(-INF, 0);
+		double warp = (_n(x * 0.049, z * 0.049) - 0.5) * 9.0 + (_n(x * 0.14, z * 0.14) - 0.5) * 4.0;
+		d += warp + (_n(x * 0.014, z * 0.014) - 0.5) * minf(23.0, absf(u) * 0.24);
+		if (d <= 0.0) return V2(_shelf(d * 3.6), 0);
+		top += (_n(x * 0.013, z * 0.013) - 0.5) * 9.0 + (_n(x * 0.036, z * 0.036) - 0.5) * 2.3;
+		if (u > 5.0 && u < 117.0 && s < 325.0) {
+			double ridge = 1.0 - absf(2.0 * _n(x * 0.052, z * 0.028) - 1.0);
+			d += (ridge - 0.5) * minf(d * 0.85, 13.0) * (1.0 - smoothstep(90.0, 117.0, u)) * (1.0 - smoothstep(290.0, 325.0, s));
+		}
+		double lip = smoothstep(wall * 0.78, wall + 3.0, d);
+		double y = _strata(top * pow(clampf(d / wall, 0.0, 1.0), 1.18), 10.0, 0.64, x, z);
+		if (u > 5.0 && u < 116.0 && s < 285.0) {
+			double apron = (1.0 - smoothstep(203.0, 285.0, s)) * smoothstep(5.0, 28.0, u) * (1.0 - smoothstep(90.0, 116.0, u));
+			y = lerpf(y, _strata(y, 22.0, 0.78, x, z), apron);
+		}
+		auto result = V2(lerpf(y, top, lip), lip * 0.97);
+		if (u < -185.0) {
+			double shelf = smoothstep(185.0, 294.0, -u) * (0.5 + 0.5 * sin(s * 0.037 + u * 0.014));
+			double shoulder = 0.47 * clampf(d / 17.0, 0.0, 1.0) + 0.53 * smoothstep(43.0, 68.0, d);
+			double cut = _strata(top * shoulder, 8.0, 0.62, x, z);
+			double flat = smoothstep(15.0, 21.0, d) * (1.0 - smoothstep(39.0, 47.0, d));
+			result = result.lerp(V2(cut, maxf(flat, smoothstep(60.0, 72.0, d)) * 0.97), shelf);
+		}
+		return result;
+	}
+
+	V2 _bench(V2 land, double depth, double cap, double wall, double x, double z) const {
+		if (depth <= -12.0) return land;
+		if (depth <= 0.0) {
+			double bed = _shelf(depth * 3.6);
+			if (bed <= land.x) return land;
+			return V2(lerpf(maxf(land.x, -100.0), bed, smoothstep(-12.0, -7.0, depth)), 0.0);
+		}
+		if (land.x >= cap) return land;
+		double rise = cap * clampf(depth / wall, 0.0, 1.0);
+		// Roll the lip over several terrain samples so individual triangles
+		// do not carry points of grass down an otherwise sheer wall.
+		double turf = smoothstep(wall - 7.0, wall, depth);
+		double h = lerpf(_strata(rise, 8.0, 0.50, x, z), cap, turf);
+		return h > land.x ? V2(h, turf) : land;
+	}
+
+	V2 _benches(V2 land, double u, double s, double x, double z) const {
+		double fold = _n(x * 0.024, z * 0.034) - 0.5;
+		double edge = 9.0 * fold + 2.3 * (_n(x * 0.098, z * 0.098) - 0.5);
+		// The low spur falls away to the skerries. Cut two bays out of its toe.
+		auto toe = V2(u - clampf(u, 79.0, 111.0), s - 196.0 + 0.44 * (u - 90.0));
+		double low = 25.0 - toe.length() + edge;
+		low -= 9.0 * (1.0 - smoothstep(0.0, 14.0, absf(u - 97.0)));
+		low -= 13.0 * smoothstep(110.0, 134.0, u);
+		land = _bench(land, low, 23.0 - 0.32 * (u - 90.0) + 0.20 * (s - 177.0) + 5.0 * fold, 10.0, x, z);
+		// The middle bed has a shallow crossfall. Steepen its two shoulders
+		// outside the wheel track and taper the west tip back into the fault.
+		double front = 174.0 + 0.39 * maxf(65.0 - u, 0.0) + 0.36 * maxf(u - 102.0, 0.0);
+		front += 8.0 * (1.0 - smoothstep(0.0, 17.0, absf(u - 80.0)));
+		double west = 29.0 + 0.74 * maxf(211.0 - s, 0.0);
+		double east = 131.0 - 0.39 * absf(215.0 - s);
+		double mid = minf(minf(u - west, east - u), minf(s - front, 249.0 - s)) + edge;
+		double shoulder = smoothstep(4.0, 18.0, absf(s - 201.0));
+		double crown = 48.0 - 0.036 * (u - 76.0) + 0.025 * (s - 201.0);
+		crown += shoulder * (4.0 * fold + 0.19 * (s - 201.0) - 0.13 * (u - 75.0));
+		land = _bench(land, mid, crown, 11.0, x, z);
+		// High tongue tapers toward the channel and exposes the eastern wall.
+		auto tongue = V2(u - clampf(u, 49.0, 73.0), s - 237.0 + 0.24 * (u - 62.0));
+		double high = 23.0 - tongue.length() + edge - 0.30 * maxf(60.0 - u, 0.0);
+		return _bench(land, high, 66.0 - 0.23 * (u - 47.0) + 0.10 * (s - 222.0) + 3.7 * fold, 10.0, x, z);
+	}
+
+	// The open-sea base is raised by the ridge, the Strand, then the local
+	// islands in layout order. Round each winning height through Vector2.
+	V2 apply(V2 base, double x, double z, double &lift) const {
+		lift = 0;
+		if (box.has_point(godot::Vector2(x, z))) {
+			V2 h = ridge(x, z);
+			if (x > 2890.0 && z > 3000.0 && z < 5600.0) {
+				V2 beach = strand(x, z);
+				if (beach.x > h.x) h = beach;
+			}
+			if (h.x + sea_y > base.x) {
+				lift = h.x + sea_y - base.x;
+				base = V2(h.x + sea_y, h.y);
+			}
+		}
+		for (const Site &site : sites) {
+			const double dx = x - site.x, dz = z - site.z;
+			if (dx * dx + dz * dz >= site.radius * site.radius) continue;
+			const double u = dx * site.c + dz * site.s, v = dz * site.c - dx * site.s;
+			V2 p;
+			if (site.meadow) p = _last_meadow(-u, v + 285.0, x, z);
+			else {
+				p = _sound(u, -v, x, z);
+				if (terraces && u > 8.0 && u < 170.0 && v < -130.0 && v > -288.0) p = _benches(p, u, -v, x, z);
+			}
+			if (p.x + sea_y > base.x) {
+				lift = p.x + sea_y - base.x;
+				base = V2(p.x + sea_y, p.y);
+			}
+		}
+		return base;
+	}
+};
+} // namespace zswestern

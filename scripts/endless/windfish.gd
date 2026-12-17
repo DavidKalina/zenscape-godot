@@ -12,6 +12,12 @@ const ROWS := 104
 # Keep the original turning room after the longest streamer.
 const ROUTE := [Vector3(0,0,-155),Vector3(17,3,-410),Vector3(-6,-2,-675)]
 
+# All gates use the same pattern. Keep the geometry when a site streams out.
+# Each fish still has its own materials, supports and animated transform.
+static var _body_mesh: ArrayMesh
+static var _ribbon_mesh: ArrayMesh
+static var _binding_mesh: ArrayMesh
+
 var _canvas := ShaderMaterial.new()
 var _gear := ShaderMaterial.new()
 var _model: Node
@@ -99,7 +105,7 @@ func _lip(a: float) -> Vector3:
 	var y := cos(a)
 	return Vector3(MOUTH*x*(1.0-0.11*y), 16.0*y+3.8*x*x-1.6, 2.8*y*y+1.2*y)
 
-func _binding(fish: Node3D) -> void:
+func _make_binding() -> ArrayMesh:
 	var tube := SurfaceTool.new()
 	tube.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for j in 13:
@@ -113,19 +119,9 @@ func _binding(fish: Node3D) -> void:
 			tube.add_vertex(lip+offset*(0.73+0.16*cos(a)))
 	_grid_indices(tube,SIDES,12,0)
 	tube.generate_normals()
-	var binding := StandardMaterial3D.new()
-	binding.albedo_color = Color("ffdea0")
-	binding.emission_enabled = true
-	binding.emission = Color("916238")
-	_mesh(fish,tube.commit(),binding)
+	return tube.commit()
 
-func _build(fish: Node3D, species: int) -> void:
-	var mat := ShaderMaterial.new()
-	mat.shader = CLOTH
-	mat.set_shader_parameter("species",species)
-	mat.set_shader_parameter("body_length",LENGTH)
-	mat.set_shader_parameter("dye",Color(DYES[species][0]))
-	mat.set_shader_parameter("trim",Color(DYES[species][1]))
+func _make_body() -> ArrayMesh:
 	var body := SurfaceTool.new()
 	body.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for j in ROWS+1:
@@ -149,10 +145,9 @@ func _build(fish: Node3D, species: int) -> void:
 			body.add_vertex(point)
 	_grid_indices(body,SIDES,ROWS,0)
 	body.generate_normals()
-	_mesh(fish,body.commit(),mat).extra_cull_margin = 8.0
+	return body.commit()
 
-	var silk := mat.duplicate() as ShaderMaterial
-	silk.set_shader_parameter("ribbon",true)
+func _make_ribbons() -> ArrayMesh:
 	var strips := SurfaceTool.new()
 	strips.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for side in [-1,1]:
@@ -163,9 +158,29 @@ func _build(fish: Node3D, species: int) -> void:
 		_strip(strips,_lip(side*1.92),Vector3(23*side,-18,-23),Vector3.UP*1.25)
 	for i in 10: _grid_indices(strips,8,32,i*33*9)
 	strips.generate_normals()
-	_mesh(fish,strips.commit(),silk).extra_cull_margin = 22.0
+	return strips.commit()
 
-	_binding(fish)
+func _build(fish: Node3D, species: int) -> void:
+	if _body_mesh == null:
+		_body_mesh = _make_body()
+		_ribbon_mesh = _make_ribbons()
+		_binding_mesh = _make_binding()
+	var mat := ShaderMaterial.new()
+	mat.shader = CLOTH
+	mat.set_shader_parameter("species",species)
+	mat.set_shader_parameter("body_length",LENGTH)
+	mat.set_shader_parameter("dye",Color(DYES[species][0]))
+	mat.set_shader_parameter("trim",Color(DYES[species][1]))
+	_mesh(fish,_body_mesh,mat).extra_cull_margin = 8.0
+	var silk := mat.duplicate() as ShaderMaterial
+	silk.set_shader_parameter("ribbon",true)
+	_mesh(fish,_ribbon_mesh,silk).extra_cull_margin = 22.0
+
+	var binding := StandardMaterial3D.new()
+	binding.albedo_color = Color("ffdea0")
+	binding.emission_enabled = true
+	binding.emission = Color("916238")
+	_mesh(fish,_binding_mesh,binding)
 	for side in [-1,1]:
 		var at := Vector3(36*side,24,0)
 		_balloon(fish,at,2*species+(1 if side>0 else 0))

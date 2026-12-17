@@ -26,6 +26,7 @@
 #include "serac_mesh.h"
 #include "bore_sight_bind.h"
 #include "chunk_pass_bind.h"
+#include "western_isles_bind.h"
 
 using namespace godot;
 
@@ -346,6 +347,7 @@ static void initialize(ModuleInitializationLevel level) {
     ClassDB::register_class<ZenScapeBurrowerSteer>();
     ClassDB::register_class<ZenScapeTunnelCarve>();
     ClassDB::register_class<ZenScapeChunkPass>();
+    ClassDB::register_class<ZenScapeWesternIsles>();
 }
 extern "C" GDExtensionBool GDE_EXPORT zenscape_kernels_init(GDExtensionInterfaceGetProcAddress get_proc,
         GDExtensionClassLibraryPtr library, GDExtensionInitialization *initialization) {

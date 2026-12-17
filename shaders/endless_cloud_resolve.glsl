@@ -68,45 +68,47 @@ void main() {
 		t_solid = z / max(-view_dir.z, 1e-4);
 	}
 
-	// This frame's march round this pixel: the four nearest samples (march
-	// pixel p stands at render pixel 2p + offset), weighted by distance and
-	// by how near their solid stands to this pixel's.
-	vec2 lp = (vec2(pixel - offset)) / float(scale);
-	ivec2 base = ivec2(floor(lp));
-	vec2 f = lp - vec2(base);
+	// Use one reconstruction per frame. Both produce the colour and
+	// the bounds for the same history clamp below.
+	vec2 lp = vec2(pixel - offset) / float(scale);
 	bool smooth_on = P.prev_lens.z > 0.5;
 	vec4 a = vec4(0.0), b = vec4(0.0);
-	vec4 m1_a = vec4(0.0), m2_a = vec4(0.0), m1_b = vec4(0.0), m2_b = vec4(0.0); float wn = 0.0;
-	vec4 lo_a = vec4(1e9), hi_a = vec4(-1e9), lo_b = vec4(1e9), hi_b = vec4(-1e9);
+	vec4 lo_a, hi_a, lo_b, hi_b;
 	float wsum = 0.0;
-	for (int k = 0; k < 4; k++) {
-		ivec2 o = ivec2(k & 1, k >> 1);
-		ivec2 q = clamp(base + o, ivec2(0), low - 1);
-		float bil = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
-		float ld = texelFetch(march_depth, q, 0).r;
-		float rel = abs(ld - t_solid) / max(min(ld, t_solid), 1.0);
-		float near = exp(-rel * 8.0);
-		float w = (bil + 0.02) * near + 1e-6;
-		vec4 na = safe(texelFetch(march_a, q, 0), MOST_A);
-		vec4 nb = safe(texelFetch(march_b, q, 0), MOST_B);
-		a += na * w;
-		b += nb * w;
-		wsum += w;
-		if (near > 0.3) {
-			lo_a = min(lo_a, na); hi_a = max(hi_a, na);
-			lo_b = min(lo_b, nb); hi_b = max(hi_b, nb);
+	if (!smooth_on) {
+		// Four nearest samples, weighted by distance and scene depth.
+		ivec2 base = ivec2(floor(lp));
+		vec2 f = lp - vec2(base);
+		lo_a = lo_b = vec4(1e9);
+		hi_a = hi_b = vec4(-1e9);
+		for (int k = 0; k < 4; k++) {
+			ivec2 o = ivec2(k & 1, k >> 1);
+			ivec2 q = clamp(base + o, ivec2(0), low - 1);
+			float bil = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
+			float ld = texelFetch(march_depth, q, 0).r;
+			float rel = abs(ld - t_solid) / max(min(ld, t_solid), 1.0);
+			float near = exp(-rel * 8.0);
+			float w = (bil + 0.02) * near + 1e-6;
+			vec4 na = safe(texelFetch(march_a, q, 0), MOST_A);
+			vec4 nb = safe(texelFetch(march_b, q, 0), MOST_B);
+			a += na * w;
+			b += nb * w;
+			wsum += w;
+			if (near > 0.3) {
+				lo_a = min(lo_a, na); hi_a = max(hi_a, na);
+				lo_b = min(lo_b, nb); hi_b = max(hi_b, nb);
+			}
 		}
-	}
-	a /= wsum;
-	b /= wsum;
-	if (lo_b.x > hi_b.x) {
-		lo_a = a; hi_a = a; lo_b = b; hi_b = b;
-	}
-	if (smooth_on) {
+		a /= wsum;
+		b /= wsum;
+		if (lo_b.x > hi_b.x) {
+			lo_a = a; hi_a = a; lo_b = b; hi_b = b;
+		}
+	} else {
 		// 3x3 of the march round the pixel's own spot, gaussian by distance
 		// (sigma ~0.9 march pixel), kept off other solids by the depth match.
 		ivec2 mid = ivec2(floor(lp + 0.5));
-		a = vec4(0.0); b = vec4(0.0); wsum = 0.0;
+		vec4 m2_a = vec4(0.0), m2_b = vec4(0.0);
 		for (int k = 0; k < 9; k++) {
 			ivec2 o = ivec2(k % 3 - 1, k / 3 - 1);
 			ivec2 q = clamp(mid + o, ivec2(0), low - 1);
@@ -118,16 +120,14 @@ void main() {
 			vec4 na = safe(texelFetch(march_a, q, 0), MOST_A);
 			vec4 nb = safe(texelFetch(march_b, q, 0), MOST_B);
 			a += na * w; b += nb * w; wsum += w;
-			m1_a += na * w; m2_a += na * na * w;
-			m1_b += nb * w; m2_b += nb * nb * w;
-			wn += w;
+			m2_a += na * na * w;
+			m2_b += nb * nb * w;
 		}
 		a /= wsum; b /= wsum;
-		m1_a /= wn; m1_b /= wn;
-		vec4 sa = sqrt(max(m2_a / wn - m1_a * m1_a, vec4(0.0)));
-		vec4 sb = sqrt(max(m2_b / wn - m1_b * m1_b, vec4(0.0)));
-		lo_a = m1_a - 1.5 * sa; hi_a = m1_a + 1.5 * sa;
-		lo_b = m1_b - 1.5 * sb; hi_b = m1_b + 1.5 * sb;
+		vec4 sa = sqrt(max(m2_a / wsum - a * a, vec4(0.0)));
+		vec4 sb = sqrt(max(m2_b / wsum - b * b, vec4(0.0)));
+		lo_a = a - 1.5 * sa; hi_a = a + 1.5 * sa;
+		lo_b = b - 1.5 * sb; hi_b = b + 1.5 * sb;
 	}
 	// Marched this frame: its own sample, exactly.
 	vec4 a_f = a, b_f = b;

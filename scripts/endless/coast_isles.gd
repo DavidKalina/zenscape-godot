@@ -7,9 +7,9 @@ extends RefCounted
 ## (where the isle stands above the sea bed), so all land outside the
 ## footprints is the field's own.
 ##
-## The GDScript is the only copy: the C++ kernels never see the isles
-## (LandField `native_impl_in` is null where they meet a box, as for the Peak),
-## and a chunk pays this pass only inside the three circles.
+## In Stunt Park, ZenScapeWesternIsles samples the same surface in bulk.
+## LandField.native_impl_in still excludes overlapping boxes because the
+## underlying land kernel alone does not include this overlay.
 ##
 ##   coast/long    Long Isle: turf, beach, a bluff at its east end, the strip.
 ##   coast/light   Light Rock: a cliffed table, the lighthouse, a dare of a flat.
@@ -31,6 +31,15 @@ const MEADOW := 4
 const DRUMS := 5
 const PARK_DRUMS := ["coast/drums",DRUMS,950.0,1300.0,0.0,192.0]
 const PARK_BOX := Rect2(480,300,4050,7110)
+const Ridge = preload("res://scripts/endless/world/stunt_park/western_isles.gd")
+const Strand = preload("res://scripts/endless/world/stunt_park/strand.gd")
+const Tide = preload("res://scripts/endless/world/stunt_park/low_tide.gd")
+const Headland = preload("res://scripts/endless/world/stunt_park/flight_headland.gd")
+# Keep the park formulas here and in the four scripts above in sync with
+# native/terrain_kernels/western_isles.h. Bump both versions after edits
+# so older extensions fall back to the script surface.
+const NATIVE_VERSION := 1
+var _native: RefCounted
 var _ridge: RefCounted
 var _strand: RefCounted
 const DRUMS_SITE := ["coast/drums",DRUMS,2450.0,7350.0,0.0,192.0]
@@ -101,8 +110,8 @@ func _init(sound := false, park := false) -> void:
 	if sound and "--drums" in LaunchArgs.user_args(): spots.append(DRUMS_SITE)
 	if park:
 		spots = [SOUND_SITE,MEADOW_SITE,PARK_DRUMS]
-		_ridge = preload("res://scripts/endless/world/stunt_park/western_isles.gd").new()
-		_strand = preload("res://scripts/endless/world/stunt_park/strand.gd").new()
+		_ridge = Ridge.new()
+		_strand = Strand.new()
 	for s: Array in spots:
 		var a := deg_to_rad(float(s[4]))
 		var coded := Transform3D(Basis(Vector3.UP,a),Vector3(float(s[2]),0.0,float(s[3])))
@@ -116,6 +125,30 @@ func _init(sound := false, park := false) -> void:
 		_ca.append(u.x)
 		_sa.append(u.z)
 		_r.append(float(s[5]))
+	if park: _native = _native_surface()
+
+# Each worker gets its own field, including the layout's moved or deleted sites.
+# Older builds and --native-isles=0 use the script calculations below.
+func _native_surface() -> RefCounted:
+	var args := LaunchArgs.user_args()
+	if "--gdscript-kernels" in args or "--land-native=0" in args or "--native-isles=0" in args: return null
+	if not ClassDB.class_exists(&"ZenScapeWesternIsles"): return null
+	var kernel: RefCounted = ClassDB.instantiate(&"ZenScapeWesternIsles")
+	if kernel.version() != NATIVE_VERSION: return null
+	var sites := []
+	for i in _kind.size():
+		if _kind[i] == DRUMS: continue
+		if _kind[i] != SOUND and _kind[i] != MEADOW: return null
+		sites.append({"x":_cx[i], "z":_cz[i], "c":_ca[i], "s":_sa[i], "radius":_r[i], "meadow":_kind[i] == MEADOW})
+	var data := {
+		"sites":sites, "terraces":_terraces, "box":PARK_BOX, "sea_y":SEA_Y,
+		"shore":Ridge._shore, "bands":Ridge._bands, "skerries":Ridge.SKERRIES, "ridge_seed":Ridge._noise.seed,
+		"coast_rocks":SKERRIES, "meadow_reefs":MEADOW_REEFS, "fall_s":FALL_S, "fall_u":FALL_U, "fall_height":FALL_HEIGHT,
+		"reefs":Tide.REEFS, "centre":Tide.CENTRE, "head":Tide.HEAD, "run":Tide.RUN,
+		"north":Strand.NORTH, "south":Strand.SOUTH, "crofts":Strand.CROFTS, "strand_seed":_strand._wind.seed,
+		"crest":Headland.CREST, "landing":Headland.LANDING,
+	}
+	return kernel if kernel.setup(data) else null
 
 ## An isle's centre by handle, Vector2.INF if deleted.
 func centre(handle: String) -> Vector2:
@@ -163,6 +196,10 @@ func meets(x0: float, z0: float, x1: float, z1: float) -> bool:
 
 ## Vector2(world height, meadow) `got` with the isles on it at (x, z).
 func apply(got: Vector2, x: float, z: float) -> Vector2:
+	if _native != null:
+		var result: Vector2 = _native.apply(got,x,z)
+		last_lift = _native.last_lift()
+		return result
 	last_lift = 0.0
 	if _ridge != null and PARK_BOX.has_point(Vector2(x,z)):
 		var h: Vector2 = _ridge.surface(x,z)
@@ -497,12 +534,9 @@ static func _h(ix: int, iz: int) -> float:
 
 # --- The land's arrays ------------------------------------------------------------
 
-## The isles' pass over a chunk's arrays (LandField.build_chunk's): heights,
-## then the normals and colours round what moved, the skirt's copies.
-func apply_chunk(field: Object, impl: Object, made: Dictionary, x0: float, z0: float, step: float, cells: int, skirt_drop: float) -> void:
-	var n := cells+1
+# Include a one-sample border for normals across chunk seams.
+func _halo(impl: Object, heights: PackedFloat32Array, x0: float, z0: float, step: float, n: int) -> Dictionary:
 	var w := n+2
-	var heights: PackedFloat32Array = made.heights
 	var hs := PackedFloat32Array()
 	var ms := PackedFloat32Array()
 	var mv := PackedByteArray()
@@ -526,7 +560,20 @@ func apply_chunk(field: Object, impl: Object, made: Dictionary, x0: float, z0: f
 			if last_lift > 0.0:
 				mv[k] = 1
 				any = any or inner
-	if not any: return
+	if not any: return {}
+	return {"heights":hs,"meadows":ms,"moved":mv}
+
+## The isles' pass over a chunk's arrays (LandField.build_chunk's): heights,
+## then the normals and colours round what moved, the skirt's copies.
+func apply_chunk(field: Object, impl: Object, made: Dictionary, x0: float, z0: float, step: float, cells: int, skirt_drop: float) -> void:
+	var n := cells+1
+	var w := n+2
+	var heights: PackedFloat32Array = made.heights
+	var halo: Dictionary = _native.halo(impl,heights,x0,z0,step,n) if _native != null else _halo(impl,heights,x0,z0,step,n)
+	if halo.is_empty(): return
+	var hs: PackedFloat32Array = halo.heights
+	var ms: PackedFloat32Array = halo.meadows
+	var mv: PackedByteArray = halo.moved
 	var verts: PackedVector3Array = made.verts
 	var normals: PackedVector3Array = made.normals
 	var colours: PackedColorArray = made.colours
@@ -605,6 +652,7 @@ func _weather(c: Color, up: float, x: float, y: float, z: float) -> Color:
 
 ## The isles' pass over LandField.grid's arrays (the grass's, the horizon's).
 func apply_grid(got: Dictionary, x0: float, z0: float, step: float, nx: int, nz: int, pad: int) -> void:
+	if _native != null and _native.apply_grid(got,x0,z0,step,nx,nz,pad): return
 	var hs: PackedFloat32Array = got.heights
 	var ms: PackedFloat32Array = got.get("meadows",PackedFloat32Array())
 	var rs: PackedFloat32Array = got.get("river",PackedFloat32Array())
