@@ -107,5 +107,9 @@ void light() {
 	vec3 f0 = mix(vec3(0.04), ALBEDO, metalness_value);
 	vec3 fresnel = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0);
 	// Three.js has no per-light specular scale; SPECULAR_AMOUNT would halve the sheen.
-	SPECULAR_LIGHT += energy * nl * distribution * visibility * fresnel;
+	vec3 reflection = energy * nl * distribution * visibility * fresnel;
+#ifdef ZS_GRASS_HIGHLIGHTS
+	if (ZS_GRASS_HIGHLIGHTS && LIGHT_IS_DIRECTIONAL) reflection = zs_grass_glint(reflection, ZS_GRASS_ALONG);
+#endif
+	SPECULAR_LIGHT += reflection;
 }

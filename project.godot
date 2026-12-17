@@ -121,6 +121,10 @@ zs_painted_turf={
 "type": "bool",
 "value": false
 }
+zs_soft_grass_highlights={
+"type": "bool",
+"value": false
+}
 zs_painted_cliffs={
 "type": "bool",
 "value": false

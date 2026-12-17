@@ -8,4 +8,8 @@ Grass loads up to three seconds ahead, capped at 192 m. Regular blades get one o
 
 Local captures are `scratch/isles-grass-layers.mp4` (approach to the Fold) and `scratch/isles-turf-wind.mp4` (fixed view at 760 m). Changing the gust phase moved the highlights at 760 m and left the same hillside still at 1,940 m.
 
+In the title or pause menu, **Settings → Graphics → Grass highlights** switches between **Original** (default) and **Soft** immediately. The choice is saved independently of grass quality. Pause over the Fold’s right slope at 8:15 am to compare the same view. The local capture `scratch/grass-highlight-options.png` shows both settings.
+
+Soft uses `zs_grass_glint` on near and far blades to limit bright directional reflections. It leaves diffuse lighting and root shading alone. Compare the slope and the foreground at 11 am in `scratch/isles-grass-highlights.png` or `scratch/isles-grass-highlights-full.png`. Also checked both camera angles at noon, 4:30 pm and midnight.
+
 Headless import, 400-frame smoke, flight controls and Last Meadow approaches at both 230 m and 150 m grass range passed. No known broken tests. Full suite and frame rate profiling skipped.

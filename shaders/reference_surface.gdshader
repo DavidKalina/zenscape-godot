@@ -1389,6 +1389,7 @@ void fragment() {
 }
 
 #define ZS_GRASS_TRANSLUCENCY
+#define ZS_GRASS_HIGHLIGHTS grass_blades
 #define ZS_GRASS_ALONG grass_along
 #define ZS_GRASS_GLOW (grass_blades ? grass_tip_glow : 0.0)
 #define ZS_FLOWER_TRANSLUCENCY

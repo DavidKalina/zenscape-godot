@@ -16,6 +16,7 @@ extends RefCounted
 ## |---|---|---|
 ## | graphics preset | look.cfg [graphics] preset | scripts/graphics_preset.gd at the flight's start: `restart` opens the flight again on it (the grass and trees read its flags when they are made) |
 ## | grass | look.cfg [graphics] grass_level | scripts/graphics_preset.gd's GRASS flags over the preset's, at the flight's start as the preset is; until one is picked, the preset's own (`grass_default`) |
+## | grass highlights | look.cfg [graphics] soft_grass_highlights | `zs_soft_grass_highlights` on all visible blades, applied immediately |
 ## | 3D resolution | look.cfg [display] scale_3d | RenderResolution.scale_override, as F2 |
 ## | dynamic resolution | look.cfg [display] dynamic_3d (on until chosen) | scripts/endless/dynamic_resolution.gd: the 3D's scale stepped down while the GPU can't hold 60 frames a second and up again when it can, never over the 3D resolution chosen (`ceiling`) |
 ## | full screen | look.cfg [display] fullscreen | DisplayServer.window_set_mode |
@@ -64,7 +65,7 @@ const VOLUME_STEP := 0.05
 ## The window a start in full screen falls back to when the player picks Windowed.
 const WINDOW := Vector2i(1440,900)
 
-## `changed(key)` after a setter: "preset", "grass", "scale", "dynamic", "display", "vsync",
+## `changed(key)` after a setter: "preset", "grass", "grass_highlights", "scale", "dynamic", "display", "vsync", "lock60",
 ## "master", "effects", "ambience", "music", "mouse", "invert", "hints".
 class Hub:
 	signal changed(key: String)
@@ -77,6 +78,7 @@ static var _reads := true
 static var _preset := ""
 static var _grass := ""
 static var _grass_kept := false
+static var _soft_grass_highlights := false
 static var _scale := -1.0
 static var _dynamic := true
 static var _fullscreen := true
@@ -102,6 +104,7 @@ static func begin() -> void:
 	_ensure()
 	if GraphicsPreset.current in GraphicsPreset.PRESETS: _preset = GraphicsPreset.current
 	if GraphicsPreset.grass in GraphicsPreset.GRASS: _grass = GraphicsPreset.grass
+	_apply_grass_highlights()
 	if _scale > 0.0 and not _flag("--render-scale="): _apply_scale()
 	if first and DisplayServer.get_name() != "headless":
 		if _fullscreen_kept and not _window_flag(): _apply_window(_fullscreen)
@@ -143,6 +146,7 @@ static func _ensure() -> void:
 	var look := ConfigFile.new()
 	if look.load(_dir.path_join(LOOK)) == OK:
 		_grass_kept = str(look.get_value("graphics","grass_level","")) in GraphicsPreset.GRASS
+		_soft_grass_highlights = bool(look.get_value("graphics","soft_grass_highlights",false))
 		if look.has_section_key("display","scale_3d"): _scale = _near_scale(float(look.get_value("display","scale_3d")))
 		_dynamic = bool(look.get_value("display","dynamic_3d",true))
 		_fullscreen_kept = look.has_section_key("display","fullscreen")
@@ -221,6 +225,16 @@ static func set_grass(id: String) -> void:
 	_grass_kept = true
 	_put(LOOK,"graphics","grass_level",id)
 	hub.changed.emit("grass")
+
+static func _apply_grass_highlights() -> void:
+	RenderingServer.global_shader_parameter_set(&"zs_soft_grass_highlights",_soft_grass_highlights)
+
+static func set_soft_grass_highlights(on: bool) -> void:
+	_ensure()
+	_soft_grass_highlights = on
+	_apply_grass_highlights()
+	_put(LOOK,"graphics","soft_grass_highlights",on)
+	hub.changed.emit("grass_highlights")
 
 ## Opens `scene` again on the chosen preset, with the run's own flags (the
 ## preset named among them, so a run that reads no settings file takes it
@@ -437,6 +451,7 @@ static func index(id: String) -> int:
 	match id:
 		"preset": return maxi(GraphicsPreset.NAMES.find(_preset),0)
 		"grass": return maxi(GraphicsPreset.GRASS_NAMES.find(_grass),0)
+		"grass_highlights": return 1 if _soft_grass_highlights else 0
 		"scale": return SCALES.find(_near_scale(ceiling()))
 		"dynamic": return 0 if _dynamic else 1
 		"display": return 0 if fullscreen() else 1
@@ -451,6 +466,7 @@ static func pick(id: String, i: int) -> void:
 	match id:
 		"preset": set_preset(GraphicsPreset.NAMES[clampi(i,0,GraphicsPreset.NAMES.size()-1)])
 		"grass": set_grass(GraphicsPreset.GRASS_NAMES[clampi(i,0,GraphicsPreset.GRASS_NAMES.size()-1)])
+		"grass_highlights": set_soft_grass_highlights(i == 1)
 		"scale": set_scale(SCALES[clampi(i,0,SCALES.size()-1)])
 		"dynamic": set_dynamic_resolution(i == 0)
 		"display": set_fullscreen(i == 0)
