@@ -80,7 +80,8 @@ static func _wall(b: Build, x: float, pair: bool) -> void:
 			Gothic._wall(b,pose,at-5.5,at+5.5,top,1.28,hole,1.1,sill)
 			Gothic._jambs(b,pose,at,6.5,sill,spring,1.48,1.05)
 			Gothic._head(b,pose,at,6.5,spring,1.05,1.65,10)
-		_block(b,x,spring+7.96,3.1,0.35,21.9)
+		# The string course separates tiers. Leave the exposed crown broken.
+		if not last: _block(b,x,spring+7.96,3.1,0.35,21.9)
 	Gothic._buttress(b,pose,[[4.7,2.1],[10.4,1.5],[23.0 if pair else 12.4,0.95]],3.3,false,false)
 	for side: float in [-1.0,1.0]:
 		for i in 12:

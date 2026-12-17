@@ -1,15 +1,15 @@
 {
  "id": "flyer_single_a",
- "near_tris": 5593,
+ "near_tris": 5594,
  "far_tris": 2400,
  "tex": 1024,
  "code_near": {
-  "ivy": 60795,
-  "stone": 5447
+  "ivy": 60729,
+  "stone": 5467
  },
  "code_coarse": {
-  "ivy": 60795,
-  "stone": 5447
+  "ivy": 60729,
+  "stone": 5467
  },
  "ivy_cards": {
   "far": 780,
