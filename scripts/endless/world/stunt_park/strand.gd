@@ -19,7 +19,6 @@ const CROFTS := [
 	Vector3(3414,13,4148), Vector3(3455,9,4228)]
 
 const Headland = preload("res://scripts/endless/world/stunt_park/flight_headland.gd")
-var _flight := "--double-flight" in preload("res://scripts/launch_args.gd").user_args()
 var _wind := FastNoiseLite.new()
 
 func _init() -> void:
@@ -33,8 +32,7 @@ func surface(x: float, z: float) -> Vector2:
 	var fold := _wind.get_noise_2d(x*0.018,z*0.018)
 	var rough := _wind.get_noise_2d(x*0.079,z*0.079)
 	var strand := _coast(x,z,broad,fold,rough)
-	if _flight: return Headland.surface(strand,x,z,broad,fold,rough)
-	return strand
+	return Headland.surface(strand,x,z,broad,fold,rough)
 
 func _coast(x: float,z: float,broad: float,fold: float,rough: float) -> Vector2:
 	var s := z-4230.0
@@ -108,7 +106,7 @@ func _coast(x: float,z: float,broad: float,fold: float,rough: float) -> Vector2:
 static func grass_off(grid: Dictionary, x0: float, z0: float, n: int, pad: int) -> void:
 	if x0+n < 3200 or x0 > 4400 or z0+n < 3300 or z0 > 5200: return
 	var camp := Headland.CAMP + Vector2(10,-1)
-	var clearing := Rect2(x0-pad,z0-pad,n,n).grow(9.0).has_point(camp) and "--double-flight" in preload("res://scripts/launch_args.gd").user_args()
+	var clearing := Rect2(x0-pad,z0-pad,n,n).grow(9.0).has_point(camp)
 	var bare: PackedFloat32Array = grid.river
 	var h: PackedFloat32Array = grid.heights
 	for j in n:

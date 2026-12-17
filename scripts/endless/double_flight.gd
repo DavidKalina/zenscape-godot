@@ -17,7 +17,10 @@ var _camp := preload("res://scripts/endless/lake_camp.gd").new()
 var _game: Node3D
 var _walkers: Array[Person] = []
 
-func setup(game: Node3D) -> void:
+var _compare: bool
+
+func setup(game: Node3D, compare := true) -> void:
+	_compare = compare
 	_game = game
 	name = "DoubleFlight"
 	_stone(&"flyer_pair_a",0,0,2.0,FRONT)
@@ -87,10 +90,10 @@ func _stone(id: StringName, along: int, across: int, size: float, facing: Basis,
 	root.collision_layer = _game.arches.LAYER
 	root.collision_mask = 0
 	add_child(root)
-	var model := Kit.piece(id)
+	var model := _fine_pair(true) if not _compare and id == &"flyer_pair_a" else Kit.piece(id)
 	model.basis = facing.scaled(Vector3.ONE*size)
 	# Share one body and one set of flight queries across all looks.
-	if id in [&"flyer_pair_a",&"flyer_single_a"]:
+	if _compare and id in [&"flyer_pair_a",&"flyer_single_a"]:
 		var variants: Array[Node3D] = []
 		for style in ART:
 			var copy := Kit.piece(id)

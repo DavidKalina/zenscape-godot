@@ -1,8 +1,8 @@
 extends RefCounted
 ## Double Flight. Distances are east along the shoulder and south across it.
 ## Heights here are relative to the Strand's sea, not world Y.
-const CREST := Vector2(3800,4700)
-const START := Vector2(3650,4700)
+const CREST := Vector2(3800,5040)
+const START := CREST - Vector2(150,0)
 const CAMP := CREST+Vector2(490,-23)
 const LANDING := 16.0
 
