@@ -112,8 +112,7 @@ const TINT_MID := Color(0.10,0.58,0.66)
 const TINT_DEEP := Color(0.05,0.32,0.48)
 const TINT_ABYSS := Color(0.04,0.20,0.36)
 const TINT_DEPTHS := Vector3(2.5,9.0,26.0)
-## The sea draws first of the see-through things, so the clouds' sheet
-## (EndlessClouds RENDER_PRIORITY) lays the cloud over it.
+## Draw the stars behind the sea and the clouds' sheet over it.
 const SEA_PRIORITY := -8
 ## The share of the land's haze the cloud takes (shaders/
 ## endless_cloud_composite.gdshader `haze`.w).
@@ -146,8 +145,6 @@ var water: EndlessSea
 var plane_at := Vector3(0.0,1.0e4,0.0)
 var _land_seed := 0
 var ground: ShaderMaterial
-## Copies of `ground` (the rocks' bare one) that take its haze each frame too.
-var ground_copies: Array[ShaderMaterial] = []
 ## `ground` without the river's water (land_shader dry), for the land chunks
 ## no river reaches (LandStream); kept in step by `_sync_dry`. Null with --dry-land=0.
 var ground_dry: ShaderMaterial
@@ -440,6 +437,7 @@ func setup(land_seed: int) -> void:
 		if lighting.sky_objects != null:
 			var stars := lighting.sky_objects.stars.material_override as ShaderMaterial
 			stars.set_shader_parameter("flight_night",true)
+			stars.render_priority = SEA_PRIORITY-1
 	environment.fog_enabled = true
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
 	# Depth fog's density scales its curve: 1 runs it to all sky.
@@ -864,7 +862,6 @@ func step(delta: float, eye: Vector3, facing := Vector3.FORWARD, view: Camera3D 
 	_publish(delta)
 	_haze(facing)
 	if post != null: post.step(view,self,facing)
-	ground.set_shader_parameter("night_grade",celestial.night_grade)
 	RenderingServer.global_shader_parameter_set("zs_camera_position",eye)
 	sea.position = Vector3(snappedf(eye.x,64.0),Field.SEA_Y,snappedf(eye.z,64.0))
 	if water != null: water.step(delta,eye,plane_at,facing,_time,view)
@@ -1049,17 +1046,20 @@ func _haze(facing: Vector3) -> void:
 	environment.fog_sun_scatter = lerpf(SUN_SCATTER,SUN_SCATTER_SUN,k)
 	_haze_ground(c,k,air)
 
-## The haze the ground lays itself (so its height term can thin it): the
-## engine's own numbers, colour and sun, for shaders/endless_height_haze.gdshaderinc.
+## Streamed rocks, arches and plant patches duplicate their own materials.
+## They all see this frame's atmosphere, even when built before sunset.
+const FLIGHT_LIGHT := [&"zs_flight_grade",&"zs_land_haze_depth",&"zs_land_haze_light",
+	&"zs_land_haze_mix",&"zs_land_haze_sun",&"zs_land_haze_air"]
+
 func _haze_ground(c: Color, k: float, air := 0.0) -> void:
 	if ground == null: return
 	var lc := sun.light_color.srgb_to_linear()*sun.light_energy
-	for g: ShaderMaterial in [ground]+ground_copies:
-		g.set_shader_parameter("haze_depth",Vector4(environment.fog_depth_begin,environment.fog_depth_end,environment.fog_depth_curve,environment.fog_density))
-		g.set_shader_parameter("haze_light",Vector3(c.r,c.g,c.b))
-		g.set_shader_parameter("haze_mix",Vector2(environment.fog_aerial_perspective,environment.fog_sun_scatter))
-		g.set_shader_parameter("haze_sun",Vector3(lc.r,lc.g,lc.b))
-		g.set_shader_parameter("haze_air",air)
+	RenderingServer.global_shader_parameter_set(&"zs_flight_grade",celestial.night_grade)
+	RenderingServer.global_shader_parameter_set(&"zs_land_haze_depth",Vector4(environment.fog_depth_begin,environment.fog_depth_end,environment.fog_depth_curve,environment.fog_density))
+	RenderingServer.global_shader_parameter_set(&"zs_land_haze_light",Vector3(c.r,c.g,c.b))
+	RenderingServer.global_shader_parameter_set(&"zs_land_haze_mix",Vector2(environment.fog_aerial_perspective,environment.fog_sun_scatter))
+	RenderingServer.global_shader_parameter_set(&"zs_land_haze_sun",Vector3(lc.r,lc.g,lc.b))
+	RenderingServer.global_shader_parameter_set(&"zs_land_haze_air",air)
 
 ## The sky's colour (scene linear) at the horizon toward `facing`.
 func horizon(facing: Vector3) -> Color:
@@ -1129,6 +1129,8 @@ func hour() -> float:
 	return fposmod(land_phase(),1.0)*24.0
 
 func _exit_tree() -> void:
+	for key in FLIGHT_LIGHT:
+		RenderingServer.global_shader_parameter_set(key,ProjectSettings.get_setting("shader_globals/%s" % key).value)
 	if RenderingServer.frame_pre_draw.is_connected(_sync_dry): RenderingServer.frame_pre_draw.disconnect(_sync_dry)
 	if post != null: post.free_buffers()
 	if water != null: water.finish()

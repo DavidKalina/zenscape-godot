@@ -626,6 +626,9 @@ func _ready() -> void:
 		Args.defaults.append_array(PackedStringArray([
 			"--split-coast","--cliff-geometry","--cliff-material","--coast-shelves",
 			"--coast-kit","--last-meadow","--drums","--no-ship","--bridge=0"]))
+		# Default to the sparse outer ring. Keep the texture-only comparison.
+		if "--animated-turf" not in Args.own_args() and "--old-isles-grass" not in Args.own_args():
+			Args.defaults.append("--mini-grass")
 		# The reduced basalt kit is the island default. Preserve the original
 		# geometry and lighting studies when an explicit comparison is requested.
 		var rock_args := Args.own_args()
@@ -843,12 +846,9 @@ func _ready() -> void:
 	add_child(rocks)
 	rocks.setup(seed,look.ground if look != null else null,field.peak())
 	arches.carve_rock = rocks.bare
-	# The rocks' bare copy of the ground takes the haze each frame as it does.
-	if look != null and rocks.bare is ShaderMaterial and rocks.bare != look.ground: look.ground_copies.append(rocks.bare)
 	if world.id == "stunt_park" and look != null and rocks.bare is ShaderMaterial:
 		var stone := rocks.bare.duplicate() as ShaderMaterial
 		stone.set_shader_parameter("isles_outcrop",true)
-		look.ground_copies.append(stone)
 		rocks.outcrops = IslesOutcrops.new(stone)
 		land.outcrops = rocks.outcrops
 		for arg in preload("res://scripts/launch_args.gd").user_args():
@@ -860,8 +860,6 @@ func _ready() -> void:
 		add_child(towers)
 		towers.setup(peak.crown(Callable(field,"height"),PeakTowers.entry),seed,rocks.bare,Field.new(seed,world),peak.centre)
 		rocks.extra = towers
-		if look != null: look.ground_copies.append(towers.far_material)
-		if look != null and towers.rock_material is ShaderMaterial: look.ground_copies.append(towers.rock_material)
 	halls = LandHalls.new()
 	halls.name = "Halls"
 	add_child(halls)

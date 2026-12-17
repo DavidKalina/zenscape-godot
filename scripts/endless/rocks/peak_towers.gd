@@ -17,7 +17,6 @@ extends Node3D
 ##     seed   its shape
 ##   towers.setup(table, land_seed, bare_material, field)
 ##   towers.prime(eye), towers.step(eye)
-##   look.ground_copies gets towers.far_material and towers.rock_material
 ##   rocks.extra = towers      the flight, camera and rivals' solid goes
 ##                             through LandRocks from then on
 ##   `axes()` gives each tower's base, tip and radius for the spirals.
@@ -73,7 +72,7 @@ const HAZE_RISE := 260.0
 ## {name, built, ...}: entries, moved by the layout file, in table order.
 var table: Array = []
 var far_material: ShaderMaterial
-## The towers' rock paint: join the look's ground_copies.
+## The towers' rock paint.
 var rock_material: Material
 var stats := {"towers":0,"tris":0,"build_ms":0.0,"body_ms":0.0,"commit_ms":0.0}
 

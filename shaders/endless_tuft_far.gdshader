@@ -82,7 +82,7 @@ uniform float cloud_shade : hint_range(0.0, 1.0) = 0.5;
 // full light from `graze_angles.y`).
 uniform float graze_tone : hint_range(0.0, 1.0) = 0.72;
 uniform vec2 graze_angles = vec2(0.04, 0.4);
-uniform vec4 night_grade = vec4(0.0);
+#include "res://shaders/flight_grade.gdshaderinc"
 
 varying float along;
 varying float shade;
@@ -210,7 +210,7 @@ void fragment() {
 	if (grass_silver.x > 0.0) c = zs_silver_paint_hue(c, silver, smoothstep(0.15, 0.85, along), 0.8, rp_silver);
 	c *= sheen;
 	c = zs_react_tone(c, react * along * (grass_silver.x > 0.0 ? ZS_SILVER_REACT_PALE : 1.0));
-	c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))) * night_grade.yzw, night_grade.x);
+	c = zs_flight_tint(c);
 	c = zs_soak_turf(zs_meadow_tone(c));
 	ALBEDO = c * (1.0 - shade * cloud_shade);
 	ROUGHNESS = 0.85;

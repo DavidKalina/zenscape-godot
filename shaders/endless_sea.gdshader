@@ -25,6 +25,8 @@ render_mode blend_mix, depth_draw_always, cull_back, unshaded, shadows_disabled;
 //   waves 5..10, the noise layers and the wavelets.
 #include "res://shaders/reference_wind.gdshaderinc"
 #include "res://shaders/reference_sky_common.gdshaderinc"
+#include "res://shaders/night_sky.gdshaderinc"
+#include "res://shaders/flight_grade.gdshaderinc"
 #include "res://shaders/reference_display.gdshaderinc"
 #include "res://shaders/weather_bow.gdshaderinc"
 #include "res://shaders/reference_tonemap.gdshaderinc"
@@ -1729,6 +1731,9 @@ void fragment() {
 		vec3 up_tint = mix(column, sss_color * zs_palette_water * 0.55, 0.07);
 		column = mix(column * body_value.x, up_tint * body_value.y, lift) * mix(1.0, 0.85, rough_here);
 	}
+	// The water loses colour with the coast under moonlight. The moon
+	// path, shore foam and reflected lights keep their own colours.
+	column = zs_flight_tint(column);
 	vec3 water = column * light * (vec3(1.0) - seen) + bed * seen;
 	// (Without the surge's own slope, which would pin this at its clamp and take
 	// the chop's shading off the great faces.)
@@ -1869,7 +1874,11 @@ void fragment() {
 	// Held under 0.98 by its brightest channel, not each channel: a low sun's
 	// hot orange band clipped channel by channel went yellow, and pale yellow
 	// over the dark water read lime at dawn and dusk.
-	vec3 sky = max(zsSkyGradient(reflected), vec3(0.0));
+	// Match the dome's darkening before adding the aurora and moonbow.
+	vec3 sky = zsApplyBow(zsSkyBase(reflected), reflected);
+	float deep = zs_night * zs_celestial_clear;
+	if (deep > 0.001) sky = zs_night_dome(sky, reflected.y, deep);
+	sky = max(sky + zsNightLights(reflected), vec3(0.0));
 	sky *= min(1.0, 0.98 / max(max(sky.r, sky.g), max(sky.b, 1e-4)));
 	vec4 shade_at = zs_sea_shade_at();
 	if (cloud_mirror > 0.0 && shade_at.w > 0.0 && reflected.y > 0.02) {

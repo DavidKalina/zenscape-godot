@@ -20,6 +20,7 @@ shader_type spatial;
 #include "res://shaders/reference_alpenglow.gdshaderinc"
 // The endless grass's rings, along the ground and led ahead (off: 3D).
 #include "res://shaders/endless_ring.gdshaderinc"
+#include "res://shaders/flight_grade.gdshaderinc"
 #include "res://shaders/reference_display.gdshaderinc"
 #include "res://shaders/reference_inversion.gdshaderinc"
 #include "res://shaders/sky_season.gdshaderinc"
@@ -1302,7 +1303,12 @@ void fragment() {
 	// their season's hue through the night grade, easing back to the full
 	// moonlit tone by NIGHT_NEAR.y m, so the isle still reads from the air.
 	float night_near = 0.0;
-	if (zs_night > 0.0 && (terrain_growth || grass_blades || flower_heads)) {
+	// Flight shades the grass itself at every distance. The plate's warm
+	// near correction assumes a separate screen grade and makes a moving
+	// patch of different colour at the edge of the near blade ring.
+	if (zs_flight_grade.w > 0.0 && (grass_blades || flower_heads)) {
+		tint = zs_flight_tint(tint);
+	} else if (zs_night > 0.0 && (terrain_growth || grass_blades || flower_heads)) {
 		float seen = length(zs_camera_position - world_position);
 		night_near = (1.0 - smoothstep(NIGHT_NEAR.x, NIGHT_NEAR.y, seen)) * zs_night;
 		float warm = clamp((tint.r - tint.b) / max(tint.r, 1e-3) * 2.0, 0.0, 1.0) * step(tint.g, tint.r);

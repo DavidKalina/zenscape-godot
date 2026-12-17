@@ -329,10 +329,7 @@ uniform float wc_edge : hint_range(0.0, 1.0) = 0.5;
 uniform float wc_paper : hint_range(0.0, 1.0) = 0.5;
 // The share of the velvet sheen the carpet's turf gives up.
 uniform float carpet_velvet_cut : hint_range(0.0, 1.0) = 0.6;
-// The night's grade (scripts/shared/celestial.gd `night_grade`, which the isles'
-// look pass lays on the screen): x how far the colour gives way to a cool
-// rod-lit grey, yzw that grey's hue.
-uniform vec4 night_grade = vec4(0.0);
+#include "res://shaders/flight_grade.gdshaderinc"
 // Look round 5 (shaders/endless_patch.gdshaderinc, scripts/endless/
 // endless_patch.gd): the grass's colour regions, how strongly (0: off), and
 // the flower drifts, how many (0: none), their wash under the drawn
@@ -2354,7 +2351,7 @@ void fragment() {
 	vec2 pt_rw = vec2(0.0);
 	if (peak_tarn.w > 0.5) albedo = peak_tarn_shore(albedo, p, fp, pt_rw);
 	if (grass_skip == 2 && skip_grass) albedo = vec3(1.0, 0.0, 1.0);
-	albedo = mix(albedo, vec3(luma(albedo)) * night_grade.yzw, night_grade.x);
+	albedo = zs_flight_tint(albedo);
 	// The land wet (weather lane rain; nothing when dry).
 	// (Not the bed under the sea: glossed there, it shone through shallow
 	// water as a pale cyan-white sheet.)
@@ -2435,7 +2432,7 @@ void fragment() {
 		// the snow's extra fill, and near less of it than the Peak's, so a cap in
 		// shade isn't a white sheet on a dark slope. The Peak's edge is crisp, so
 		// it scales the whole.)
-		vec3 sm_fill = mix(snow, vec3(luma(snow)) * night_grade.yzw, night_grade.x) * hemi * hollow * horizon.y * (1.0 - 0.2 * shade) * (PSNOW_FILL * mix(0.62, 1.0, sm_far) - 1.0) * snowy * ps_on;
+		vec3 sm_fill = zs_flight_tint(snow) * hemi * hollow * horizon.y * (1.0 - 0.2 * shade) * (PSNOW_FILL * mix(0.62, 1.0, sm_far) - 1.0) * snowy * ps_on;
 		EMISSION = mix(psnow_emission(EMISSION, snowy * ps_on), EMISSION + sm_fill, sm_use);
 	}
 #ifndef ZS_DRY_LAND

@@ -45,7 +45,7 @@ void fragment() {
 	ROUGHNESS = 1.0;
 	vec4 haze = zs_land_haze(VERTEX, world_y, INV_VIEW_MATRIX);
 	float d = length(VERTEX);
-	float past = 1.0 - exp(-max(d - haze_depth.y, 0.0) / far_fade.y);
+	float past = 1.0 - exp(-max(d - zs_land_haze_depth.y, 0.0) / far_fade.y);
 	haze.a = mix(haze.a, max(haze.a, far_fade.x), past);
 	FOG = haze;
 	ALPHA = COLOR.a;

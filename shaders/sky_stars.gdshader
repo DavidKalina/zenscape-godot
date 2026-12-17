@@ -92,6 +92,9 @@ void vertex() {
     offset = VERTEX.xy * reach;
     vec4 clip = PROJECTION_MATRIX * (VIEW_MATRIX * vec4(CAMERA_POSITION_WORLD + dir * sky_distance, 1.0));
     clip.xy += offset * 2.0 / VIEWPORT_SIZE * clip.w;
+    // The flight camera can see many kilometres beyond the star shell.
+    // Put stars at the far depth (reverse Z) so islands always occlude them.
+    if (flight_night) clip.z = 0.0;
     POSITION = clip;
   }
 }

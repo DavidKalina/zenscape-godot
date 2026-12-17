@@ -717,6 +717,30 @@ zs_night={
 "type": "float",
 "value": 0.0
 }
+zs_flight_grade={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+zs_land_haze_depth={
+"type": "vec4",
+"value": Vector4(120, 7600, 0.75, 1)
+}
+zs_land_haze_light={
+"type": "vec3",
+"value": Vector3(0.5, 0.6, 0.8)
+}
+zs_land_haze_sun={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+zs_land_haze_mix={
+"type": "vec2",
+"value": Vector2(0.35, 0.18)
+}
+zs_land_haze_air={
+"type": "float",
+"value": 0.0
+}
 zs_night_style={
 "type": "int",
 "value": 2

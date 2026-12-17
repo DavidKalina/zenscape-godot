@@ -1341,9 +1341,6 @@ func step(eye: Vector3, forward := Vector3.ZERO) -> void:
 	if not enabled:
 		_forget_done()
 		return
-	if ground != null and not _fars.is_empty():
-		var night: Variant = ground.get_shader_parameter("night_grade")
-		for id: Variant in _fars: (_fars[id] as ShaderMaterial).set_shader_parameter("night_grade",night)
 	FrameLog.mark(&"g_lead")
 	# Replanned as the eye moves, and now and then anyway, so a cell that
 	# finished while it wasn't wanted is asked for again once it is.

@@ -9,27 +9,27 @@
 // own look again, only drawn here.
 // Needs reference_sky_common and reference_display included, and `sea_y`.
 #include "res://shaders/weather_bow.gdshaderinc"
-uniform vec4 haze_depth = vec4(120.0, 7600.0, 0.75, 1.0);
+global uniform vec4 zs_land_haze_depth;
 uniform vec4 haze_height = vec4(350.0, 300.0, 0.6, 0.0);
-uniform vec3 haze_light = vec3(0.5, 0.6, 0.8);
-uniform vec3 haze_sun = vec3(0.0);
-uniform vec2 haze_mix = vec2(0.35, 0.18);
+global uniform vec3 zs_land_haze_light;
+global uniform vec3 zs_land_haze_sun;
+global uniform vec2 zs_land_haze_mix;
 // How far the sky's share goes toward the air's pale blue-grey (scripts/
 // endless/distance_read.gd `air`, AIR_HUE): the same pull as `haze_light` had.
-uniform float haze_air = 0.0;
+global uniform float zs_land_haze_air;
 
 vec4 zs_land_haze(vec3 view_pos, float ground_y, mat4 inv_view) {
-	float t = smoothstep(haze_depth.x, haze_depth.y, length(view_pos));
-	float amount = pow(t, haze_depth.z) * haze_depth.w;
+	float t = smoothstep(zs_land_haze_depth.x, zs_land_haze_depth.y, length(view_pos));
+	float amount = pow(t, zs_land_haze_depth.z) * zs_land_haze_depth.w;
 	float up = smoothstep(haze_height.x, haze_height.x + haze_height.y, ground_y - sea_y + haze_height.w);
 	amount *= 1.0 - up * haze_height.z;
 	vec3 rd = normalize((inv_view * vec4(view_pos, 0.0)).xyz);
 	vec3 dome = zsSkyBase(rd);
 	dome *= 0.98 / max(max(max(dome.r, dome.g), dome.b), 0.98);
 	vec3 behind = scene_linear_for_display(dome);
-	behind = mix(behind, vec3(0.886, 1.013, 1.203) * dot(behind, vec3(0.2126, 0.7152, 0.0722)), haze_air);
-	vec3 col = mix(haze_light, behind, haze_mix.x);
-	col += haze_sun * pow(max(dot(rd, zs_sun_direction), 0.0), 8.0) * haze_mix.y;
+	behind = mix(behind, vec3(0.886, 1.013, 1.203) * dot(behind, vec3(0.2126, 0.7152, 0.0722)), zs_land_haze_air);
+	vec3 col = mix(zs_land_haze_light, behind, zs_land_haze_mix.x);
+	col += zs_land_haze_sun * pow(max(dot(rd, zs_sun_direction), 0.0), 8.0) * zs_land_haze_mix.y;
 	// The rainbow in the air before far land (shaders/weather_bow.gdshaderinc):
 	// laid in the haze's colour so the fog's blend leaves it whole on top.
 	col += zs_bow_far(rd, length(view_pos), dome) / max(amount, 0.1);
