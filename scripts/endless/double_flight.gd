@@ -145,12 +145,17 @@ func _fine_pair(aged: bool) -> Node3D:
 	stone.set_shader_parameter("aged_stone",aged)
 	stone.set_shader_parameter("stone_tile_normal",preload("res://assets/textures/flyer_fine/ruin_stone_normal.png"))
 	stone.set_shader_parameter("stone_tile_mask",preload("res://assets/textures/flyer_fine/ruin_stone_mask.png"))
-	var source := preload("res://assets/models/isle_kit/flyer_pair_fine.glb").instantiate()
+	var source := preload("res://assets/models/double_flight/flyer_pair_fine.glb").instantiate()
 	near.mesh = source.get_node("Supports").mesh
 	near.material_override = stone
 	var courses := MeshInstance3D.new()
 	courses.name = "Courses"
-	courses.mesh = Kit.meshes(&"flyer_pair_aged").near if aged else source.get_node("Courses").mesh
+	if aged:
+		var broken := preload("res://assets/models/double_flight/flyer_pair_aged.glb").instantiate()
+		courses.mesh = broken.get_node("Courses").mesh
+		broken.free()
+	else:
+		courses.mesh = source.get_node("Courses").mesh
 	fine.add_child(courses)
 	courses.visibility_range_end = near.visibility_range_end
 	# The ribs have modelled joints. A second grid would cut across them.

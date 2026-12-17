@@ -231,6 +231,9 @@ ribs = make_arch(np.median(colours[~keep,:3], axis=0), aged)
 print("FINE course triangles",len(ribs.polygons))
 bake_contact(ribs)
 output = "flyer_pair_aged.glb" if aged else "flyer_pair_fine.glb"
-bpy.ops.export_scene.gltf(filepath=str(MODELS / output),
+# The kit loader expects a colour and normal atlas for every GLB in MODELS.
+study = MODELS.parent / "double_flight"
+study.mkdir(exist_ok=True)
+bpy.ops.export_scene.gltf(filepath=str(study / output),
                           export_format="GLB", use_selection=True, export_materials="NONE",
                           export_vertex_color="ACTIVE", export_normals=True, export_animations=False)

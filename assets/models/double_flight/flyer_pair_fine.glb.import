@@ -4,12 +4,12 @@ importer="scene"
 importer_version=1
 type="PackedScene"
 uid="uid://diyck3p1gvmp0"
-path="res://.godot/imported/flyer_pair_fine.glb-a95f1d0b214c08a4455d13aed7adbfb1.scn"
+path="res://.godot/imported/flyer_pair_fine.glb-74d7348a83f241c22e6c20198a18cf4d.scn"
 
 [deps]
 
-source_file="res://assets/models/isle_kit/flyer_pair_fine.glb"
-dest_files=["res://.godot/imported/flyer_pair_fine.glb-a95f1d0b214c08a4455d13aed7adbfb1.scn"]
+source_file="res://assets/models/double_flight/flyer_pair_fine.glb"
+dest_files=["res://.godot/imported/flyer_pair_fine.glb-74d7348a83f241c22e6c20198a18cf4d.scn"]
 
 [params]
 
