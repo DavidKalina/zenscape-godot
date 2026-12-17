@@ -173,6 +173,7 @@ void fragment() {
 	float crust = smoothstep(0.66,0.75,patch) * smoothstep(-0.4,0.1,stone_tile_n.y);
 	base = mix(base, vec3(0.113,0.121,0.085) * (0.6 + grain), crust * 0.50);
 	base += vec3(0.017,0.016,0.012) * smoothstep(0.68,0.85,drip) * grain;
+	base *= fracture_shade(UV, grain, patch);
 #endif
 	vec3 face_normal = NORMAL;
 #ifdef ZS_STONE_TILE

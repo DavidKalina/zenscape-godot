@@ -25,3 +25,5 @@ The final import, 400-frame smoke, seven comparison checks during the rendered c
 The study opens on 5. Press 4 for the clean Blender stone or 5 for the aged version. Both share the original ivy and collision. The aged mesh replaces only the courses, with 66,376 triangles versus 47,056. Its shader adds runoff and lichen on both the courses and the supports. Rebuild from the same source export with `python3 tools/blender.py run art/blender/isle_kit/flyer_fine.py -- --aged` and import headless.
 
 Local viewer `scratch/aged-stone.html` uses four pairs from `scratch/age_view.gd`. Import, 400-frame smoke, eight rendered comparison checks and 18 headless flight checks passed. Existing shader shutdown warning remains. No known test breakage. Performance unmeasured.
+
+Key 5 now takes larger corner chips from selected blocks and uses block-local UVs for tapered fractures. Same rebuild command and triangle count. Local comparison with the first aged pass is in `scratch/chips.html`. Smoke and eight rendered comparison checks passed.

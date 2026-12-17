@@ -93,6 +93,8 @@ def make_arch(tint, aged=False):
     bm = bmesh.new()
     erosion = np.random.default_rng(312)
     tone = bm.faces.layers.float.new("tone")
+    cracks = np.random.default_rng(290)
+    fracture = bm.loops.layers.uv.new("Fracture") if aged else None
     def section(t, d):
         c, s = math.cos(t), math.sin(t)
         norm = math.hypot(rise*c, 33*s)
@@ -114,7 +116,18 @@ def make_arch(tint, aged=False):
                 for y in (-width, width):
                     verts.append(bm.verts.new((x, y+erosion.uniform(-.018,.018) if worn else y, z)))
         for indices in ((0,2,3,1),(4,5,7,6),(0,1,5,4),(2,6,7,3),(0,4,6,2),(1,3,7,5)):
-            bm.faces.new([verts[i] for i in indices])[tone] = value
+            face = bm.faces.new([verts[i] for i in indices])
+            face[tone] = value
+            # On selected outward faces encode a fault line in block-local UVs.
+            # Each end can move independently. The shader tapers it into the face.
+            if worn and indices in ((0,4,6,2),(1,3,7,5)) and cracks.random() < .29:
+                start = cracks.uniform(.15, .85)
+                stop = start + cracks.choice([-1,1]) * cracks.uniform(.18,.53)
+                reverse = cracks.random() < .5
+                for loop, index in zip(face.loops, indices):
+                    depth = ((index >> 1) & 1) ^ int(reverse)
+                    offset = (index >> 2) - (stop if depth else start)
+                    loop[fracture].uv = (.5 + offset, 1.0 - depth)
 
     for spring, rise in [(3.2,8.3),(9.5,12.5)]:
         theta = np.linspace(0, math.pi/2, 501)
@@ -142,13 +155,13 @@ def make_arch(tint, aged=False):
                 continue
             chance = erosion.random()
             depth = min(e.calc_length() for e in v.link_edges)
-            if chance < .09 and depth > .4:
+            if chance < .145 and depth > .4:
                 chips[2].append(v)
-            elif chance < .25:
+            elif chance < .30:
                 chips[1].append(v)
             elif chance < .55:
                 chips[0].append(v)
-        for group, size in zip(chips, [.082, .124, .19]):
+        for group, size in zip(chips, [.082, .125, .223]):
             bmesh.ops.bevel(bm, geom=group, offset=size, segments=1, affect="VERTICES")
         # Each disconnected stone carries its own tone through the bevel.
         for low, high, radius in [(.5,.96,.052),(.96,1.09,.025),(1.09,2,.038)]:
