@@ -1027,7 +1027,10 @@ func _ready() -> void:
 		add_child(double_flight)
 		double_flight.setup(self)
 	var spectators := "--park-people=0" not in preload("res://scripts/launch_args.gd").user_args()
-	if world.id == "stunt_park" and seed == 1 and field.isles() != null and spectators:
+	var western_isles: bool = world.id == "stunt_park" and seed == 1 and field.isles() != null
+	if western_isles and double_flight == null and "--no-placed" not in preload("res://scripts/launch_args.gd").user_args():
+		preload("res://scripts/endless/split_crown.gd").place(self)
+	if western_isles and spectators:
 		isle_bridges = preload("res://scripts/endless/isle_bridges.gd").new()
 		add_child(isle_bridges)
 		isle_bridges.setup(self)
