@@ -9,7 +9,7 @@ const Person = preload("res://scripts/endless/park_person.gd")
 const FRONT := Basis(Vector3.BACK,Vector3.UP,Vector3.LEFT)
 const REVERSE := Basis(Vector3.FORWARD,Vector3.UP,Vector3.RIGHT)
 
-const ART_NAMES := ["A  ·  Weathered", "B  ·  Gouache", "Original", "Blender  ·  Fine stone"]
+const ART_NAMES := ["A  ·  Weathered", "B  ·  Gouache", "Original", "Blender  ·  Fine stone", "Blender  ·  Aged stone"]
 const ART := [preload("res://scripts/endless/flyer_a.gd"), preload("res://scripts/endless/flyer_b.gd")]
 var _flyers: Array[Array] = []
 
@@ -103,10 +103,12 @@ func _stone(id: StringName, along: int, across: int, size: float, facing: Basis,
 		variants.append(model)
 		if id == &"flyer_pair_a":
 			model.visible = false
-			var fine := _fine_pair()
-			fine.basis = model.basis
-			root.add_child(fine)
-			variants.append(fine)
+			for aged in [false,true]:
+				var fine := _fine_pair(aged)
+				fine.basis = model.basis
+				fine.visible = aged
+				root.add_child(fine)
+				variants.append(fine)
 		_flyers.append(variants)
 	root.add_child(model)
 	# Both the flight solid and the wing rays use the kit's reduced stone
@@ -129,12 +131,12 @@ func _stone(id: StringName, along: int, across: int, size: float, facing: Basis,
 
 
 # Keep the original near and far ivy, far stone and switch distance.
-func _fine_pair() -> Node3D:
+func _fine_pair(aged: bool) -> Node3D:
 	var fine := Kit.piece(&"flyer_pair_a")
-	fine.name = "FineStone"
+	fine.name = "AgedStone" if aged else "FineStone"
 	var near := fine.get_node("Mesh") as MeshInstance3D
 	var stone := near.material_override.duplicate() as ShaderMaterial
-	stone.shader = preload("res://shaders/ruin_stone.gdshader")
+	stone.shader = preload("res://shaders/flyer_aged.gdshader") if aged else preload("res://shaders/ruin_stone.gdshader")
 	stone.set_shader_parameter("stone_tile_normal",preload("res://assets/textures/flyer_fine/ruin_stone_normal.png"))
 	stone.set_shader_parameter("stone_tile_mask",preload("res://assets/textures/flyer_fine/ruin_stone_mask.png"))
 	var source := preload("res://assets/models/isle_kit/flyer_pair_fine.glb").instantiate()
@@ -142,7 +144,7 @@ func _fine_pair() -> Node3D:
 	near.material_override = stone
 	var courses := MeshInstance3D.new()
 	courses.name = "Courses"
-	courses.mesh = source.get_node("Courses").mesh
+	courses.mesh = Kit.meshes(&"flyer_pair_aged").near if aged else source.get_node("Courses").mesh
 	fine.add_child(courses)
 	courses.visibility_range_end = near.visibility_range_end
 	# The ribs have modelled joints. A second grid would cut across them.

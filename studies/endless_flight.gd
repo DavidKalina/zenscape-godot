@@ -2388,7 +2388,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					crossing.island.restart(event.keycode-KEY_1)
 				elif crossing != null and crossing.spectator != null:
 					crossing.spectator.restart(event.keycode-KEY_1)
-				elif double_flight != null and event.keycode <= KEY_4:
+				elif double_flight != null:
 					double_flight.show_art(event.keycode-KEY_1)
 			KEY_F: _land_key()
 			KEY_F1: _hud.visible = not _hud.visible

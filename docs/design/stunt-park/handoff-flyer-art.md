@@ -8,7 +8,7 @@ Headless import and 400-frame study smoke passed. Local `scratch/compare.gd` pas
 
 ## Blender comparison
 
-The study now opens on 4. Compare 3 (original) and 4 (fine stone) on the entry pair. The four singles use their original assets in both. The pair keeps its original ivy, collision, placement and far stone at 220 m. The close stone has 97,083 exported triangles versus 8,085. Frame cost is unknown. The local comparison at `scratch/stone-study.html` uses the eight `scratch/bake-*.png` stills from `scratch/bake_view.gd`.
+Compare 3 (original) and 4 (fine stone) on the entry pair. The four singles use their original assets in both. The pair keeps its original ivy, collision, placement and far stone at 220 m. The close stone has 97,083 exported triangles versus 8,085. Frame cost is unknown. The local comparison at `scratch/stone-study.html` uses the eight `scratch/bake-*.png` stills from `scratch/bake_view.gd`.
 
 To rebuild, run the flyer_pair_a command in handoff-double-flight.md first if the original scratch stone.bin is missing. The script assumes the paired flyer's source order and dimensions.
 
@@ -19,3 +19,9 @@ python3 tools/godot.py --headless --import --only
 ```
 
 The final import, 400-frame smoke, seven comparison checks during the rendered captures and 18 headless flight checks passed. The existing shutdown shader warning remains. No known test breakage.
+
+## Aged stone
+
+The study opens on 5. Press 4 for the clean Blender stone or 5 for the aged version. Both share the original ivy and collision. The aged mesh replaces only the courses, with 66,376 triangles versus 47,056. Its shader adds runoff and lichen on both the courses and the supports. Rebuild from the same source export with `python3 tools/blender.py run art/blender/isle_kit/flyer_fine.py -- --aged` and import headless.
+
+Local viewer `scratch/aged-stone.html` uses four pairs from `scratch/age_view.gd`. Import, 400-frame smoke, eight rendered comparison checks and 18 headless flight checks passed. Existing shader shutdown warning remains. No known test breakage. Performance unmeasured.

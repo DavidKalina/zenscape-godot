@@ -1,6 +1,6 @@
 """Bake the original Double Flight stone as a close-range, vertex-lit GLB.
 
-Run after exporting flyer_pair_a. Reuse its source faces, colours and shelter.
+Pass -- --aged for the eroded courses only. Run after exporting flyer_pair_a. Reuse its source faces, colours and shelter.
 The far model, collision and vegetation stay with the ordinary kit.
 """
 from pathlib import Path
@@ -86,11 +86,12 @@ def split_arch(points):
     return np.repeat((np.arange(len(tris)) < start) | (np.arange(len(tris)) >= end), 3)
 
 
-def make_arch(tint):
+def make_arch(tint, aged=False):
     # The original spring, rise, radii and moulding profile from _rib.
     # Set each row by arc length so the stones run with the curve.
     rng = np.random.default_rng(87)
     bm = bmesh.new()
+    erosion = np.random.default_rng(312)
     tone = bm.faces.layers.float.new("tone")
     def section(t, d):
         c, s = math.cos(t), math.sin(t)
@@ -99,11 +100,19 @@ def make_arch(tint):
 
     def wedge(t0, t1, inner, outer, width, value):
         verts = []
-        for t in (t0,t1):
+        # Settle individual blocks without moving the bed behind the joints.
+        worn = aged and value > .5
+        if worn:
+            width += erosion.uniform(-.047, .028)
+            dip = erosion.uniform(-.022, .018)
+            lean = erosion.uniform(-.024, .024)
+            value *= erosion.uniform(.84, 1.11)
+        for end, t in enumerate((t0,t1)):
             for d in (inner, outer):
-                x, z = section(t, d)
+                level = d + dip + (2*end-1)*lean if worn else d
+                x, z = section(t, level)
                 for y in (-width, width):
-                    verts.append(bm.verts.new((x, y, z)))
+                    verts.append(bm.verts.new((x, y+erosion.uniform(-.018,.018) if worn else y, z)))
         for indices in ((0,2,3,1),(4,5,7,6),(0,1,5,4),(2,6,7,3),(0,4,6,2),(1,3,7,5)):
             bm.faces.new([verts[i] for i in indices])[tone] = value
 
@@ -118,17 +127,40 @@ def make_arch(tint):
                 cuts[1:-1] += .38
             cuts[1:-1] += rng.uniform(-.13, .13, len(cuts)-2)
             for a,b in zip(cuts, cuts[1:]):
-                t0,t1 = np.interp([a+.007,b-.007],arc,theta)
+                gap = erosion.uniform(.009,.024) if aged else .007
+                t0,t1 = np.interp([a+gap,b-gap],arc,theta)
                 wedge(t0,t1,lo+.006,hi-.006,width+rng.uniform(-.018,.018),rng.uniform(.86,1.27))
             # Continuous recessed bed visible in the joints.
             for a,b in zip(theta[::10],theta[10::10]):
-                wedge(a,b,lo+.035 if lo==0 else lo-.01,hi-.035 if hi==1.64 else hi+.01,width-.045,.46)
+                wedge(a,b,lo+.035 if lo==0 else lo-.01,hi-.035 if hi==1.64 else hi+.01,width-(.102 if aged else .045),.46)
     bm.normal_update()
-    # Clip occasional exposed corners first, then soften the remaining arrises.
-    chips = [v for v in bm.verts if v.link_faces[0][tone] > .5 and rng.random() < .23]
-    bmesh.ops.bevel(bm, geom=chips, offset=.085, segments=1, affect="VERTICES")
-    bmesh.ops.bevel(bm, geom=[e for e in bm.edges if e.link_faces[0][tone] > .5],
-                    offset=.035, segments=2, profile=.5, affect="EDGES")
+    if aged:
+        # Separate sizes of corner loss. Keep large breaks on deep courses.
+        chips = [[], [], []]
+        for v in bm.verts:
+            if v.link_faces[0][tone] <= .5:
+                continue
+            chance = erosion.random()
+            depth = min(e.calc_length() for e in v.link_edges)
+            if chance < .09 and depth > .4:
+                chips[2].append(v)
+            elif chance < .25:
+                chips[1].append(v)
+            elif chance < .55:
+                chips[0].append(v)
+        for group, size in zip(chips, [.082, .124, .19]):
+            bmesh.ops.bevel(bm, geom=group, offset=size, segments=1, affect="VERTICES")
+        # Each disconnected stone carries its own tone through the bevel.
+        for low, high, radius in [(.5,.96,.052),(.96,1.09,.025),(1.09,2,.038)]:
+            edges = [e for e in bm.edges if low < e.link_faces[0][tone] <= high]
+            bmesh.ops.bevel(bm, geom=edges, offset=radius, segments=2, profile=.55,
+                            affect="EDGES", clamp_overlap=True)
+    else:
+        # Clip occasional exposed corners first, then soften the remaining arrises.
+        chips = [v for v in bm.verts if v.link_faces[0][tone] > .5 and rng.random() < .23]
+        bmesh.ops.bevel(bm, geom=chips, offset=.085, segments=1, affect="VERTICES")
+        bmesh.ops.bevel(bm, geom=[e for e in bm.edges if e.link_faces[0][tone] > .5],
+                        offset=.035, segments=2, profile=.5, affect="EDGES")
     bmesh.ops.triangulate(bm, faces=list(bm.faces))
     colors = bm.loops.layers.float_color.new("Col")
     for f in bm.faces:
@@ -148,18 +180,21 @@ def make_arch(tint):
 clear()
 _, points, normals, colours = read_stone(SOURCE / "flyer_pair_a")
 keep = split_arch(points)
-stone = high_mesh("Supports", points[keep], normals[keep], colours[keep])
-mesh = stone.data
-# Recalculate the normals of newly cut faces instead of interpolating the
-# source's custom split normals across a bevel.
-bpy.context.view_layer.objects.active = stone
-stone.select_set(True)
-bpy.ops.mesh.customdata_custom_splitnormals_clear()
-finish_edges(mesh)
-ribs = make_arch(np.median(colours[~keep,:3], axis=0))
+aged = "--aged" in sys.argv
+if not aged:
+    stone = high_mesh("Supports", points[keep], normals[keep], colours[keep])
+    mesh = stone.data
+    # Recalculate the normals of newly cut faces instead of interpolating the
+    # source's custom split normals across a bevel.
+    bpy.context.view_layer.objects.active = stone
+    stone.select_set(True)
+    bpy.ops.mesh.customdata_custom_splitnormals_clear()
+    finish_edges(mesh)
+    bake_contact(mesh)
+ribs = make_arch(np.median(colours[~keep,:3], axis=0), aged)
 print("FINE course triangles",len(ribs.polygons))
-bake_contact(mesh)
 bake_contact(ribs)
-bpy.ops.export_scene.gltf(filepath=str(MODELS / "flyer_pair_fine.glb"),
+output = "flyer_pair_aged.glb" if aged else "flyer_pair_fine.glb"
+bpy.ops.export_scene.gltf(filepath=str(MODELS / output),
                           export_format="GLB", use_selection=True, export_materials="NONE",
                           export_vertex_color="ACTIVE", export_normals=True, export_animations=False)
