@@ -581,6 +581,26 @@ zs_look_fill={
 "type": "float",
 "value": 0.0
 }
+zs_structure_bounce={
+"type": "float",
+"value": 0.0
+}
+zs_plane_bounce={
+"type": "float",
+"value": 0.0
+}
+zs_water_bounce={
+"type": "float",
+"value": 0.0
+}
+zs_bounce_seabed={
+"type": "sampler2D",
+"value": ""
+}
+zs_bounce_rect={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
 zs_grass_offset={
 "type": "vec2",
 "value": Vector2(0, 0)

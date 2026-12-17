@@ -87,10 +87,8 @@ func setup(game: Node) -> void:
 		_breakers.rotation.y = isles.yaw("coast/drums")
 	# The colours, with a fill so the shaded side reads as paint from the coast
 	# (the sun stands behind the sea; a stock material goes black there).
-	var sh := Shader.new()
-	sh.code = "shader_type spatial;\nvoid fragment(){ALBEDO=COLOR.rgb;ROUGHNESS=0.9;EMISSION=COLOR.rgb*0.28;}"
 	var mat := ShaderMaterial.new()
-	mat.shader = sh
+	mat.shader = preload("res://shaders/coast_paint.gdshader")
 	if game.world.id == "stunt_park":
 		_strand(game.field,mat)
 		if game.seed == 1 and "--park-people=0" not in LaunchArgs.user_args():

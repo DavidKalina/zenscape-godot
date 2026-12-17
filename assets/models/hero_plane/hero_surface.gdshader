@@ -7,6 +7,9 @@ shader_type spatial;
 render_mode diffuse_lambert, specular_schlick_ggx;
 global uniform vec3 zs_hemi_sky;
 global uniform vec3 zs_hemi_ground;
+global uniform float zs_plane_bounce;
+// Nearby surface colour times its weight, with the weight in w.
+uniform vec4 surface_light = vec4(0.0);
 global uniform float zs_hemi_energy;
 global uniform vec3 zs_key_direction;
 global uniform float zs_daylight;
@@ -184,14 +187,22 @@ void fragment() {
 	NORMAL_MAP_DEPTH = normal_depth;
 	// What looks down takes the sunlit land's bounce: a thin wing with nothing but
 	// the world's dark ground term under it reads black, where a round body didn't.
-	vec3 hemi = mix(zs_hemi_ground * bounce, zs_hemi_sky, up.y * 0.5 + 0.5) * zs_hemi_energy / PI;
+	float local = zs_plane_bounce * zs_daylight * (1.0 - roof);
+	vec3 ground = (zs_hemi_ground * (1.0 - local * surface_light.w) + surface_light.rgb * local) * bounce;
+	vec3 hemi = mix(ground, zs_hemi_sky, up.y * 0.5 + 0.5) * zs_hemi_energy / PI;
 	float edge = pow(1.0 - facing, 3.0);
 	vec3 diffuse = base * (1.0 - mix(orm.g * 0.3, 0.92, metal));
 	float sunward = clamp(dot(up, zs_key_direction), 0.0, 1.0);
 	vec3 lift = mix(zs_hemi_sky, vec3(dot(zs_hemi_sky, vec3(0.2126, 0.7152, 0.0722))), shade_neutral) * zs_hemi_energy * shade_lift * mix(shade_night, 1.0, zs_daylight) * mix(1.0, shade_lit, sunward);
+	// Give back part of the neutral fill where the land is lighting the paint.
+	lift *= 1.0 - 0.28 * local * surface_light.w * (0.5 - up.y * 0.5);
 	EMISSION = (diffuse * (hemi * fill * mix(fill_night, 1.0, zs_daylight) + lift) + mix(diffuse, vec3(0.5), 0.4) * zs_hemi_sky * zs_hemi_energy * edge * rim * (1.0 - chalk)) * (1.0 - roof * roof_dim);
-	float sheen = finish_sheen * painted * (1.0 - dull) * (1.0 - glowing);
-	if (metal + sheen > 0.0) {
+	float varnish = painted * (1.0 - dull) * (1.0 - glowing);
+	float sheen = finish_sheen * varnish;
+	// The standard finish has a thin coat too. Let it pick up the ground
+	// at glancing angles along the sides. Gloss and metal already do so.
+	float glaze = local * coat * varnish * (1.0 - chalk) * (1.0 - max(finish_sheen, metal));
+	if (metal + sheen + glaze * surface_light.w > 0.0) {
 		// The paint's own sky: what the mirror sees, the sky above and the land
 		// below parted sharply at the horizon, a pale band just over it. A metal
 		// is all mirror, in its own colour: bright over dark down a round body.
@@ -209,17 +220,19 @@ void fragment() {
 		float above = smoothstep(-0.03, 0.03, seen);
 		float band = above * (1.0 - smoothstep(0.05, 0.3, seen));
 		vec3 sky_lum = vec3(dot(zs_hemi_sky, vec3(0.2126, 0.7152, 0.0722)));
-		vec3 env = (mix(zs_hemi_ground * bounce * 0.5, zs_hemi_sky * 2.0, above) + sky_lum * 2.5 * band) * zs_hemi_energy;
+		vec3 env = (mix(ground * 0.5, zs_hemi_sky * 2.0, above) + sky_lum * 2.5 * band) * zs_hemi_energy;
 		float grazing = pow(1.0 - facing, 2.0);
 		float streak = smoothstep(0.32, 0.4, seen) * (1.0 - smoothstep(0.5, 0.58, seen));
 		vec3 lacquer = (env * mix(0.1, 1.0, grazing) + sky_lum * zs_hemi_energy * 3.0 * streak) * sheen;
+		float below = (1.0 - smoothstep(-0.26, -0.01, seen)) * (1.0 - smoothstep(0.2, 0.6, up.y));
+		lacquer += surface_light.rgb * zs_hemi_energy * 1.6 * glaze * grazing * below;
 		// A metal's mirror is harder: the land in it near black, the sky and
 		// the band over the horizon bright, so a round body reads bright over dark.
 		// Its colour is the paint's hue, lifted: a dark paint's metal still mirrors
 		// (less as finish_metal is below 1, so a dark steel stays dark).
 		float peak = max(max(base.r, base.g), max(base.b, 0.001));
 		vec3 alloy = base * max(peak, 0.4 * finish_metal) / peak;
-		vec3 mirror = (mix(zs_hemi_ground * bounce * 0.08, sky_lum * 2.4, above) + sky_lum * 5.0 * band) * zs_hemi_energy;
+		vec3 mirror = (mix(ground * 0.08, sky_lum * 2.4, above) + sky_lum * 5.0 * band) * zs_hemi_energy;
 		EMISSION += (mirror * alloy * metal * mix(1.3, 2.0, grazing) + lacquer) * (1.0 - roof * roof_dim);
 	}
 	// glow_power 1 shows the glow's own colour (its sRGB, up to 0.95 a

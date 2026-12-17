@@ -31,7 +31,7 @@ float zs_cloud_volume_shade(vec3 p) {
 	float over = smoothstep(s.b + 30.0, s.b - 15.0, p.y);
 	float keep = mix(1.0, s.r, over) * mix(s.g, 1.0, smoothstep(ZS_CLOUD_SHADE_SPLIT - 30.0, ZS_CLOUD_SHADE_SPLIT, p.y));
 	// Faded out toward the square's rim, so no edge shows.
-	vec2 rim = min(uv, 1.0 - uv);
-	return (1.0 - keep) * smoothstep(0.0, 0.06, min(rim.x, rim.y)) * zs_cloud_shadow_at.w;
+	vec2 cloud_edge = min(uv, 1.0 - uv);
+	return (1.0 - keep) * smoothstep(0.0, 0.06, min(cloud_edge.x, cloud_edge.y)) * zs_cloud_shadow_at.w;
 }
 #endif

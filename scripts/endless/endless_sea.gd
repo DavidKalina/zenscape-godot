@@ -874,8 +874,13 @@ func _take() -> void:
 	# frame on the GPU (16 ms at any size); a fresh one takes under 1 ms and
 	# keeps the same RID.
 	depth.set_image(_image)
+	# Share this same texture with the banks. Publish the new corner only
+	# when its heights have arrived, not when the worker starts.
+	if depth_at.w == 0.0:
+		RenderingServer.global_shader_parameter_set(&"zs_bounce_seabed",depth)
 	depth_at = _next
 	material.set_shader_parameter("depth_at",depth_at)
+	RenderingServer.global_shader_parameter_set(&"zs_bounce_rect",Vector4(depth_at.x,depth_at.y,depth_at.z,Field.SEA_Y))
 
 ## The land's height (world y) per texel over the square at `corner` (red),
 ## how still the sea lies there (green: 1 up a river's mouth, LandField
@@ -1102,6 +1107,8 @@ func swimmers(at0: Vector4, body0: Vector4, at1: Vector4, body1: Vector4, count:
 
 ## Waits for a worker still baking (before the sea is freed).
 func finish() -> void:
+	RenderingServer.global_shader_parameter_set(&"zs_bounce_rect",Vector4.ZERO)
+	RenderingServer.global_shader_parameter_set(&"zs_bounce_seabed",null)
 	if foam != null: foam.free_buffers()
 	if fft != null: fft.free_buffers()
 	if _task >= 0:

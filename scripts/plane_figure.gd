@@ -254,6 +254,12 @@ var _hero_lit: Array[ShaderMaterial] = []
 var _cover := 0.0
 var _cover_set := 0.0
 var _covered := false
+## Local light on the painted model. RGB is linear, premultiplied by the
+## share of the lower hemisphere that comes from the nearby surface (W).
+var _surface_at := Vector3.INF
+var _surface_colour := Vector3.ZERO
+var _surface_light := Vector4.ZERO
+var _surface_sent := Vector4.ZERO
 ## In a bore (set by the study each frame): the model goes on the bore's own
 ## layer, as the door hall does with the figure, so the sun and the moon leave it
 ## and the torches take it (LandTunnels UNDER_LAYER).
@@ -472,6 +478,9 @@ func _build_toy(paint: Dictionary) -> void:
 func reset(glide: RefCounted) -> void:
 	suspension = null
 	parked = false
+	_surface_at = Vector3.INF
+	_surface_light = Vector4.ZERO
+	_send_surface_light()
 	_mark_bright = 0.0
 	_vapour_clock = 0.0
 	_vapour_points.fill(glide.position)
@@ -743,6 +752,45 @@ func _shut_sky(delta: float, glide: RefCounted) -> void:
 	if absf(_cover-_cover_set) < ROOF_STEP and (_cover != want or _cover == _cover_set): return
 	_cover_set = _cover
 	for m in _hero_lit: m.set_shader_parameter("roof",_cover)
+
+## Share the grass wash's LandField.sample (height, meadow). A metre of
+## travel gives an estimate of the slope along the flight without probing
+## the ground again. Ease across shores and fade back to the world's fill
+## as the plane climbs out of the first 40 m.
+func surface_bounce(delta: float, field: RefCounted, plane_at: Vector3, land: Vector2) -> void:
+	if _hero_paint.is_empty(): return
+	var water: float = field.SEA_Y
+	if field.last_river < 0.0: water = maxf(water,field.river_drawn())
+	var weight := 1.0-smoothstep(3.0,40.0,plane_at.y-maxf(water,land.x))
+	var at := Vector3(plane_at.x,land.x,plane_at.z)
+	var travel := Vector2(at.x-_surface_at.x,at.z-_surface_at.z).length()
+	var fresh := travel > 40.0
+	if weight <= 0.0:
+		_surface_colour = Vector3.ZERO
+		if _surface_light == Vector4.ZERO:
+			_surface_at = at
+			return
+	elif fresh or travel >= 1.0 or _surface_colour == Vector3.ZERO:
+		if land.x < water:
+			# A pale turquoise shelf falls away to blue as the bottom recedes.
+			_surface_colour = Vector3(0.018,0.36,0.40).lerp(Vector3(0.018,0.10,0.27),smoothstep(2.0,18.0,water-land.x))
+		else:
+			var up := 1.0 if fresh or travel < 1.0 else travel/at.distance_to(_surface_at)
+			var c: Color = field.colour(at.x,at.z,at.y,up,land.y)
+			c = c.srgb_to_linear()
+			# Keep snow and pale sand from washing out the painted underside.
+			_surface_colour = Vector3(c.r,c.g,c.b)*(0.56/maxf(0.56,c.v))
+	if travel >= 1.0: _surface_at = at
+	var want := Vector4(_surface_colour.x,_surface_colour.y,_surface_colour.z,1.0)*weight
+	_surface_light = want if fresh else _surface_light.lerp(want,1.0-exp(-delta/0.14))
+	if weight <= 0.0 and _surface_light.w < 0.001: _surface_light = Vector4.ZERO
+	_send_surface_light()
+
+func _send_surface_light() -> void:
+	if _surface_light == _surface_sent: return
+	if _surface_light != Vector4.ZERO and _surface_light.distance_squared_to(_surface_sent) < 0.000004: return
+	_surface_sent = _surface_light
+	for m in _hero_paint: m.set_shader_parameter("surface_light",_surface_light)
 
 ## The model's wheels: turned by the ground while they're on it (at the
 ## plane's drawn size, capped at WHEELS_MOST), coasting down off it. Forward

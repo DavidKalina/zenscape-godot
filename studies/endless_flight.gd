@@ -339,6 +339,9 @@ var dynamic_res := preload("res://scripts/endless/dynamic_resolution.gd").new()
 var grass: Node3D
 ## 7 compares the two turf treatments in the Western Isles.
 var _painted_turf := false
+var _structure_bounce := false
+var _plane_bounce := false
+var _water_bounce := false
 const IslesOutcrops = preload("res://scripts/endless/rocks/isles_outcrops.gd")
 const ISLES_ROCKS := ["original","painted","outcrops"]
 var _isles_rocks := 0
@@ -655,6 +658,7 @@ func _ready() -> void:
 	world = WorldProfile.current()
 	world.apply_globals()
 	_set_painted_turf(world.id == "stunt_park")
+	_set_bounce(true,true,true)
 	_start = world.spawn.get("at",_start)
 	_alt = float(world.spawn.get("alt",_alt))
 	var spawn_heading := float(world.spawn.get("heading",0.0))
@@ -1875,8 +1879,12 @@ func tick(delta: float) -> void:
 	if lightning != null: lightning.step(delta,look.cycle.held)
 	if weather_rain != null: weather_rain.step(delta,self)
 	FrameLog.mark(&"look")
-	if react != null: _react(delta)
-	else: sea.position = Vector3(snappedf(camera.global_position.x,64.0),Field.SEA_Y,snappedf(camera.global_position.z,64.0))
+	# The wash and the plane's reflected light share the same surface sample.
+	if look != null:
+		var surface: Vector2 = field.sample(plane.position.x,plane.position.z)
+		plane_figure.surface_bounce(delta,field,plane.position,surface)
+		if react != null: _react(delta,surface.x)
+	if react == null: sea.position = Vector3(snappedf(camera.global_position.x,64.0),Field.SEA_Y,snappedf(camera.global_position.z,64.0))
 	FrameLog.mark(&"react")
 	_show_hud()
 	FrameLog.mark(&"hud")
@@ -2084,10 +2092,9 @@ func _next_pace() -> void:
 
 ## The grass reacting: the plane's wash (by its height and thrust) and the
 ## look's breeze for the gusts (GrassReact `step`).
-func _react(delta: float) -> void:
+func _react(delta: float, h: float) -> void:
 	FrameLog.mark(&"react_pre")
 	var p: Vector3 = plane.position
-	var h: float = field.height(p.x,p.z)
 	var over := p.y-h if h > Field.SEA_Y+0.2 and not _on_river() else NAN
 	var thrust := 0.0
 	# Parked, the air is the prop's, from the starter's nothing through the catch.
@@ -2457,12 +2464,38 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_9:
 				if rocks != null and rocks.outcrops != null:
 					_set_isles_rocks((_isles_rocks+1)%ISLES_ROCKS.size())
+			KEY_0, KEY_MINUS, KEY_EQUAL, KEY_BACKSLASH:
+				_compare_bounce(event.keycode)
 			KEY_H: _next_near_layout()
 			KEY_J: logbook.open_book()
 			KEY_M: map_page.open_map()
 			KEY_K:
 				if look != null and look.land_shade != null: look.land_shade.toggle()
 			KEY_ESCAPE: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+## 0 compares all the bounce light. Minus, equals and backslash isolate each contribution.
+func _compare_bounce(key: Key) -> void:
+	match key:
+		KEY_MINUS: _set_bounce(not _structure_bounce,_plane_bounce,_water_bounce)
+		KEY_EQUAL: _set_bounce(_structure_bounce,not _plane_bounce,_water_bounce)
+		KEY_BACKSLASH: _set_bounce(_structure_bounce,_plane_bounce,not _water_bounce)
+		KEY_0:
+			var enable := not (_structure_bounce or _plane_bounce or _water_bounce)
+			_set_bounce(enable,enable,enable)
+	var note := "Bounce light  ·  structures %s  ·  plane %s  ·  water %s" % [
+		"on" if _structure_bounce else "off","on" if _plane_bounce else "off","on" if _water_bounce else "off"]
+	if flight_hud != null: flight_hud.call("say",note)
+	else:
+		_weight_note.text = note
+		_weight_shown = Time.get_ticks_msec()
+
+func _set_bounce(structures: bool, aircraft: bool, water_light: bool) -> void:
+	_structure_bounce = structures
+	_plane_bounce = aircraft
+	_water_bounce = water_light
+	RenderingServer.global_shader_parameter_set(&"zs_structure_bounce",float(structures))
+	RenderingServer.global_shader_parameter_set(&"zs_plane_bounce",float(aircraft))
+	RenderingServer.global_shader_parameter_set(&"zs_water_bounce",float(water_light))
 
 # Keep the wet and dry terrain materials in sync.
 func _set_painted_turf(enabled: bool) -> void:
@@ -2477,6 +2510,7 @@ func _set_isles_rocks(mode: int) -> void:
 	print("Western Isles rocks • ",ISLES_ROCKS[mode])
 
 func _exit_tree() -> void:
+	_set_bounce(false,false,false)
 	if _painted_turf: _set_painted_turf(false)
 	if _isles_rocks != 0: RenderingServer.global_shader_parameter_set(&"zs_painted_cliffs",false)
 	FlightTape.flush()

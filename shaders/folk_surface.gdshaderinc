@@ -55,6 +55,7 @@ uniform bool aged_stone = true;
 global uniform vec3 zs_cloud_sun;
 global uniform vec3 zs_key_direction;
 #include "res://shaders/look_fill.gdshaderinc"
+#include "res://shaders/structure_bounce.gdshaderinc"
 // The stone's brightness eased off past `stone_knee` (linear luminance)
 // toward `stone_cap`: a lifted stone (the amberlands' sRGB 3.0, about 13x
 // linear) times the pale wear went past white, and the bare stone between
@@ -254,6 +255,14 @@ void fragment() {
 	// the sky fill, the rest a little of it. Both out underground.
 	float sunward = clamp(dot(normal, zs_key_direction), 0.0, 1.0);
 	EMISSION += diffuse * (zs_look_bounce_light(normal) + zs_look_fill_light(1.0 - 0.75 * sunward)) * (1.0 - zs_under);
+#ifndef ZS_DIM_FILL
+	// The open masonry sees both pale rubble and turf. Keep the baked
+	// occlusion in diffuse and leave roofed stone to its shelter fill.
+	vec3 below = mix(zs_hemi_ground * 2.8, vec3(0.34, 0.27, 0.18), 0.45);
+	float bounce = (2.8 + 1.4 * max(-normal.y, 0.0)) * vcol.a * (1.0 - zs_under);
+	EMISSION += diffuse * zs_structure_light(normal, sunward, below) * bounce;
+	EMISSION += zs_water_light(gleam_world, normal, diffuse, length(VERTEX), -1.0) * (1.0 - zs_under);
+#endif
 #ifdef ZS_STONE_MOSS
 	EMISSION += diffuse * hemi * shade_lift * (1.0 - 0.5 * sunward) * (1.0 - zs_under);
 #endif

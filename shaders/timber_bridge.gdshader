@@ -9,6 +9,16 @@ global uniform float zs_hemi_energy;
 global uniform vec3 zs_cloud_sun;
 global uniform vec3 zs_key_direction;
 #include "res://shaders/look_fill.gdshaderinc"
+#include "res://shaders/structure_bounce.gdshaderinc"
+
+// The deck runs along local X. Inward faces of the posts pick up the
+// planks' warm colour, outward faces the cooler light from the banks.
+varying float deck_view;
+varying vec3 timber_world;
+void vertex() {
+	timber_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	deck_view = clamp(0.4 - 0.13 * VERTEX.z * NORMAL.z - 0.4 * NORMAL.y, 0.0, 1.0);
+}
 
 float hash2(vec2 q) {
 	q = fract(q * vec2(123.34, 456.21));
@@ -76,4 +86,17 @@ void fragment() {
 	vec3 sky = mix(zs_hemi_ground, zs_hemi_sky, n.y * 0.5 + 0.5) * zs_hemi_energy / PI;
 	float sun = clamp(dot(n, zs_key_direction), 0.0, 1.0);
 	EMISSION += base * (sky + zs_look_bounce_light(n) + zs_look_fill_light(1.0 - 0.75 * sun));
+	if (kind < 4.5 || kind > 5.5) {
+		vec3 below = mix(zs_hemi_ground * 2.8, vec3(0.38, 0.21, 0.11), deck_view);
+		// Let blue skylight show through on dark oak. Use the grained,
+		// joint-shaded colour so the lashings keep their contact shadows.
+		float value = dot(base, vec3(0.2126, 0.7152, 0.0722));
+		vec3 diffuse = mix(base, vec3(value), 0.42);
+		// The lintel's underside sees a narrow strip of deck. Keep its
+		// shadow deeper than the open faces, even on a bright afternoon.
+		float strength = kind < 2.5 ? 7.5 : 4.5;
+		strength *= 1.0 - 0.4 * max(-n.y, 0.0);
+		EMISSION += diffuse * strength * zs_structure_light(n, sun, below);
+		EMISSION += zs_water_light(timber_world, n, base, length(VERTEX), -1.0);
+	}
 }

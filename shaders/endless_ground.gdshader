@@ -22,6 +22,7 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 #include "res://shaders/grass_look.gdshaderinc"
 #include "res://shaders/grass_shade.gdshaderinc"
 #include "res://shaders/cloud_volume_shadow.gdshaderinc"
+#include "res://shaders/water_bounce.gdshaderinc"
 #include "res://shaders/land_horizon.gdshaderinc"
 #include "res://shaders/distance_read.gdshaderinc"
 // The placed flower fields in ep_bloom (their uniforms, flower_field_*).
@@ -2409,6 +2410,9 @@ void fragment() {
 	float hollow = 0.85 + 0.15 * fill_y;
 	// A cloud overhead takes a little of the sky's fill too.
 	EMISSION = albedo * hemi * hollow * horizon.y * (1.0 - 0.2 * shade) + rock_glow * rocky * (1.0 - snowy) * (1.0 - pk.y) * (1.0 - pk_rock * 0.6);
+	if (rocky > 0.0 && dry_low < 1.0) {
+		EMISSION += zs_water_light(p, n, albedo, length(VERTEX), shade) * rocky * (1.0 - dry_low);
+	}
 	// Sky bounce from the inversion below the cliffs.
 	if (cirque > 0.0) {
 		float wall = cirque * (1.0-smoothstep(800.0,1290.0,-p.z)) * rocky;
