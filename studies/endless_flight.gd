@@ -626,8 +626,8 @@ func _ready() -> void:
 		Args.defaults.append_array(PackedStringArray([
 			"--split-coast","--cliff-geometry","--cliff-material","--coast-shelves",
 			"--coast-kit","--last-meadow","--drums","--no-ship","--bridge=0"]))
-		# Default to the sparse outer ring. Keep the texture-only comparison.
-		if "--animated-turf" not in Args.own_args() and "--old-isles-grass" not in Args.own_args():
+		# Below Ultra, regular grass fades straight into animated turf.
+		if GraphicsPreset.grass == "ultra" and "--animated-turf" not in Args.own_args() and "--old-isles-grass" not in Args.own_args():
 			Args.defaults.append("--mini-grass")
 		# The reduced basalt kit is the island default. Preserve the original
 		# geometry and lighting studies when an explicit comparison is requested.
