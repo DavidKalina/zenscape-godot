@@ -1758,7 +1758,9 @@ func tick(delta: float) -> void:
 	sound.binoculars = binoculars_active()
 	sound.step(delta,self,events,float(input.get("boost",0.0)))
 	FrameLog.mark(&"sound")
-	ground_scale.step(delta,hand_landing.on_ground(),hand_landing.dipping(),plane)
+	# Keep the driving camera and scale throughout a short jump.
+	var driving := hand_landing.on_ground() or hand_landing.jumping()
+	ground_scale.step(delta,driving,hand_landing.dipping(),plane)
 	ground_scale.apply(plane_figure)
 	ground_scale.hold_spin(plane_figure,plane)
 	if water != null: water.shake_figure(plane_figure)
@@ -1767,10 +1769,10 @@ func tick(delta: float) -> void:
 	# On the wheels the chase stands off to the side, but not on the menu's
 	# takeoff: it comes round behind the plane and stays there.
 	chase.cine = Vector3.ZERO
-	if hand_landing.on_ground() and stage == null:
+	if driving and stage == null:
 		# Look over the grass and down the line of travel when steering.
 		chase.cine = Vector3(-0.28,-0.32,-0.12) if bush_plane else Vector3(-1.25,0.0,0.3)
-	chase.ground = hand_landing.on_ground()
+	chase.ground = driving
 	_stop_note()
 	FrameLog.mark(&"ground_scale")
 	# A door flown into carries the plane to the other side (region_doors.gd).
@@ -1882,7 +1884,7 @@ func _pull_of(delta: float) -> float:
 	var turn := 0.0
 	if delta > 0.0 and _last_way != Vector3.ZERO and v.length() > 1.0: turn = _last_way.angle_to(way)/delta
 	_last_way = way
-	if hand_landing.on_ground(): return 0.0
+	if hand_landing.on_ground() or hand_landing.jumping(): return 0.0
 	var fast := smoothstep(plane.cruise()*0.8,plane.boost_speed(),v.length())
 	return smoothstep(VAPOUR_TURN.x,VAPOUR_TURN.y,turn)*lerpf(0.6,1.0,fast)
 
@@ -2236,7 +2238,7 @@ func _bury(eye: Vector3) -> void:
 ## wingspans of what is under it (the near misses' ground clearance when
 ## weighted, else the land's), from LOW_SPEED.x to .y m/s; none on the wheels.
 func _low_fast() -> float:
-	if hand_landing.on_ground(): return 0.0
+	if hand_landing.on_ground() or hand_landing.jumping(): return 0.0
 	var p: Vector3 = plane.position
 	var clear := p.y-maxf(float(field.height(p.x,p.z)),Field.SEA_Y)
 	if plane.weighted and near.ground_clear < INF: clear = minf(clear,float(near.ground_clear))
@@ -2247,7 +2249,7 @@ func _low_fast() -> float:
 ## eased over WIDE_EASE s).
 func _speed_wide(delta: float) -> float:
 	var v: float = plane.velocity.length()
-	var want := 0.0 if hand_landing.on_ground() else WIDE_FOV*smoothstep(WIDE_SPEED.x,WIDE_SPEED.y,v)+LOW_WIDE*_low_k
+	var want := 0.0 if chase.ground else WIDE_FOV*smoothstep(WIDE_SPEED.x,WIDE_SPEED.y,v)+LOW_WIDE*_low_k
 	_wide = lerpf(_wide,want,1.0-exp(-delta/WIDE_EASE)) if delta > 0.0 else want
 	return _wide
 

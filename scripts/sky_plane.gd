@@ -577,6 +577,7 @@ func travel() -> Vector3:
 ##   roll: -1 or 1 on the frame a barrel roll is asked for, else 0;
 ##   flaps: 0 up to 1 down (absent: up).
 ##   wing_speed: the bush plane's minimum speed to hold level (m/s).
+##   wing_share: lift building from zero to full after a jump.
 ##   clearance: height over land when the wheels touch (m).
 ## `ground` and `air` are as for the glide.
 func step(delta: float, input: Dictionary, ground: Callable, air := Callable()) -> void:
@@ -597,12 +598,16 @@ func step(delta: float, input: Dictionary, ground: Callable, air := Callable()) 
 	# and pitch, and the plane's own easing brings it back.
 	var shove: Vector3 = here.get("shove",Vector3.ZERO)
 	var look: Vector2 = input.get("look",Vector2.ZERO)
+	# Let the elevator bite with the wings. Building full pitch rate
+	# during free fall would leave a sharp pull-up waiting at the catch.
+	var wing_share := float(input.get("wing_share",1.0))
+	look.y *= wing_share
 	var deep := clampf((floor_y-position.y)/CATCH_DEPTH,0.0,1.0)
 	var boost := clampf(float(input.get("boost",0.0)),0.0,1.0)*power
 	var brake := clampf(float(input.get("brake",0.0)),0.0,1.0)
 	throttle = boost-brake
 	var turn := clampf(float(input.get("turn",0.0)),-1.0,1.0)
-	var steer := clampf(float(input.get("pitch",0.0)),-1.0,1.0)
+	var steer := clampf(float(input.get("pitch",0.0)),-1.0,1.0)*wing_share
 	var wing_speed := float(input.get("wing_speed",0.0))
 	var glide := bool(input.get("glide",false))
 	var asked := signf(float(input.get("roll",0.0)))
@@ -731,7 +736,6 @@ func step(delta: float, input: Dictionary, ground: Callable, air := Callable()) 
 	_loop_pitch = pitch
 	# Speed: the engine pulls it to the throttle's speed; the climb and the
 	# dive swing it either side.
-	var jump_speed := speed
 	var target := cruise()+boost*(boost_speed()-cruise())-brake*(cruise()-brake_speed())
 	if power < 1.0: target = lerpf(CRUISE_SPEED*DEAD_GLIDE*speed_scale,target,power)
 	if approach: target = minf(target,LANDING_SPEED)
@@ -749,7 +753,7 @@ func step(delta: float, input: Dictionary, ground: Callable, air := Callable()) 
 	var climb: float
 	var bleed := 0.0
 	if weighted or wing_speed > 0.0:
-		path = _weight_path(delta,wing_speed,glide)
+		path = _weight_path(delta,wing_speed,glide,wing_share)
 		climb = path.y
 		# Falling out of a loop it climbs no more (nor pays for it).
 		if loop_mode == LOOP_FALL: climb = minf(climb,0.0)
@@ -782,10 +786,6 @@ func step(delta: float, input: Dictionary, ground: Callable, air := Callable()) 
 		# is no pull back to cruise. Brake and flaps add drag.
 		var drag := 0.2+0.00034*speed*speed+brake*4.5+flap*1.3
 		speed -= (FlightWeight.G*climb+drag+0.25*maxf(bleed,0.0)+DRIFT_BLEED*drift_strength*drift)*delta
-	if input.has("jump_y"):
-		# During a jump throttle sustains the run-up speed. Pulling
-		# back hands acceleration over to the flight model.
-		speed = jump_speed-(0.6*(1.0-boost)+brake*3.0)*delta
 	if surge > 0.0: _cap = maxf(_cap,boost_speed()*SURGE_OVER)
 	_cap = maxf(top_speed(),_cap-CAP_FALL*delta)
 	speed = clampf(speed-cushion_drag*delta,minimum,_cap)
@@ -831,10 +831,6 @@ func step(delta: float, input: Dictionary, ground: Callable, air := Callable()) 
 		velocity += bump
 		bump *= exp(-delta/BUMP_FADE)
 		if bump.length() < 0.05: bump = Vector3.ZERO
-	# Keep steering through a wheel jump, with gravity handling height
-	# until the pilot catches it. Resolve collisions on the actual arc.
-	if input.has("jump_y"):
-		velocity.y = float(input.jump_y)
 	var was := position
 	var moved := velocity
 	position += velocity*delta
@@ -1021,7 +1017,7 @@ func _end_loop() -> void:
 ## the drift's slip) over `yaw_lag` s and its pitch over `pitch_lag` s, at
 ## cruise, longer slower (FlightWeight LAG_SCALE); started again along the
 ## nose. Sets `g_load` from how fast the path turns, and `aoa`.
-func _weight_path(delta: float, wing_speed: float, glide: bool) -> Vector3:
+func _weight_path(delta: float, wing_speed: float, glide: bool, wing_share: float) -> Vector3:
 	var nose_h := heading+slip
 	if is_nan(_path_h):
 		_path_h = nose_h
@@ -1034,7 +1030,12 @@ func _weight_path(delta: float, wing_speed: float, glide: bool) -> Vector3:
 		# Ease into the glide along the same path when the prop stops.
 		target -= 0.8*cos(pitch)/maxf(speed,SLOW)
 	var next := lerpf(_path_p,target,_ease(maxf(float(weight.pitch_lag)*scale,0.0001),delta))
-	_path_p = _wing_path(next,delta,wing_speed) if wing_speed > 0.0 and speed < FULL_CONTROL else next
+	if wing_speed > 0.0 and speed < FULL_CONTROL: next = _wing_path(next,delta,wing_speed)
+	if wing_share < 1.0:
+		# Blend the bend, keeping the velocity inherited from the jump.
+		var falling := _path_p-cos(_path_p)*FlightWeight.G*delta/maxf(speed,0.1)
+		next = lerpf(falling,next,wing_share)
+	_path_p = next
 	var path := Vector3(-sin(_path_h)*cos(_path_p),sin(_path_p),-cos(_path_h)*cos(_path_p))
 	var bend := was.angle_to(path)/delta if delta > 0.0 else 0.0
 	g_load = 1.0+speed*bend/FlightWeight.G
