@@ -9,6 +9,10 @@ const Person = preload("res://scripts/endless/park_person.gd")
 const FRONT := Basis(Vector3.BACK,Vector3.UP,Vector3.LEFT)
 const REVERSE := Basis(Vector3.FORWARD,Vector3.UP,Vector3.RIGHT)
 
+const ART_NAMES := ["A  ·  Weathered", "B  ·  Gouache", "Original"]
+const ART := [preload("res://scripts/endless/flyer_a.gd"), preload("res://scripts/endless/flyer_b.gd")]
+var _flyers: Array[Array] = []
+
 var _camp := preload("res://scripts/endless/lake_camp.gd").new()
 var _game: Node3D
 var _walkers: Array[Person] = []
@@ -38,6 +42,13 @@ func setup(game: Node3D) -> void:
 	_camp.setup_island(game.field,Headland.CAMP)
 	_walker(500,-20,Color("e44326"))
 	_walker(503,-21,Color("ffb532"))
+
+func show_art(index: int) -> void:
+	for variants in _flyers:
+		for i in variants.size():
+			variants[i].visible = i == index
+	if _game.flight_hud != null:
+		_game.flight_hud.call("say",ART_NAMES[index])
 
 func _site(along: float, across: float) -> Vector3:
 	var xz := Headland.CREST + Vector2(along,across)
@@ -78,6 +89,20 @@ func _stone(id: StringName, along: int, across: int, size: float, facing: Basis,
 	add_child(root)
 	var model := Kit.piece(id)
 	model.basis = facing.scaled(Vector3.ONE*size)
+	# Share one body and one set of flight queries across all three looks.
+	if id in [&"flyer_pair_a",&"flyer_single_a"]:
+		var variants: Array[Node3D] = []
+		for style in ART:
+			var copy := Kit.piece(id)
+			style.dress(copy,id)
+			copy.basis = model.basis
+			copy.name = "%s_%d" % [id,variants.size()]
+			copy.visible = variants.is_empty()
+			root.add_child(copy)
+			variants.append(copy)
+		model.visible = false
+		variants.append(model)
+		_flyers.append(variants)
 	root.add_child(model)
 	# Both the flight solid and the wing rays use the kit's reduced stone
 	# hulls, with no collision on the trailing growth.
