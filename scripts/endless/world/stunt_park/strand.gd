@@ -18,6 +18,8 @@ const CROFTS := [
 	Vector3(3422,12,4220), Vector3(3391,15,4176),
 	Vector3(3414,13,4148), Vector3(3455,9,4228)]
 
+const Headland = preload("res://scripts/endless/world/stunt_park/flight_headland.gd")
+var _flight := "--double-flight" in preload("res://scripts/launch_args.gd").user_args()
 var _wind := FastNoiseLite.new()
 
 func _init() -> void:
@@ -30,6 +32,11 @@ func surface(x: float, z: float) -> Vector2:
 	var broad := _wind.get_noise_2d(x*0.005,z*0.005)
 	var fold := _wind.get_noise_2d(x*0.018,z*0.018)
 	var rough := _wind.get_noise_2d(x*0.079,z*0.079)
+	var strand := _coast(x,z,broad,fold,rough)
+	if _flight: return Headland.surface(strand,x,z,broad,fold,rough)
+	return strand
+
+func _coast(x: float,z: float,broad: float,fold: float,rough: float) -> Vector2:
 	var s := z-4230.0
 	# Cut a bay through the flank. Two unequal scoops leave a little
 	# tongue of pale sand near the middle of the landing run.
@@ -100,6 +107,8 @@ func surface(x: float, z: float) -> Vector2:
 # of tall grass, including where the landing run sits above high tide.
 static func grass_off(grid: Dictionary, x0: float, z0: float, n: int, pad: int) -> void:
 	if x0+n < 3200 or x0 > 4400 or z0+n < 3300 or z0 > 5200: return
+	var camp := Headland.CAMP + Vector2(10,-1)
+	var clearing := Rect2(x0-pad,z0-pad,n,n).grow(9.0).has_point(camp) and "--double-flight" in preload("res://scripts/launch_args.gd").user_args()
 	var bare: PackedFloat32Array = grid.river
 	var h: PackedFloat32Array = grid.heights
 	for j in n:
@@ -108,6 +117,8 @@ static func grass_off(grid: Dictionary, x0: float, z0: float, n: int, pad: int) 
 			var x := x0-pad+i
 			var k := j*n+i
 			if h[k]+40.0 < 3.45:
+				bare[k] = -1.0
+			elif clearing and Vector2(x,z).distance_squared_to(camp) < 81.0:
 				bare[k] = -1.0
 			elif x > 3375.0 and x < 3465.0 and z > 4130.0 and z < 4240.0:
 				for c: Vector3 in CROFTS:
