@@ -142,7 +142,13 @@ float kit_weather(inout vec3 c, inout vec3 n, vec3 wn, vec3 p, vec3 vtx, float s
 	// Cracks: cell borders, only where a slow mask lets them run, kept a
 	// pixel and a half wide, gone once a pixel is a hand across.
 	float cracks = 0.0;
-	float crack_mask = smoothstep(0.62 - 0.12 * (weather_crack - 1.0), 0.8, kw_noise(p * 0.8 + 29.0)) * f_far;
+	float crack_amount = weather_crack;
+#ifdef ZS_AGED_STONE
+#ifndef ZS_FRACTURE_UV
+	if (aged_stone) crack_amount *= 1.6;
+#endif
+#endif
+	float crack_mask = smoothstep(0.62 - 0.12 * (crack_amount - 1.0), 0.8, kw_noise(p * 0.8 + 29.0)) * f_far;
 	if (crack_mask > 0.0) {
 		vec3 cr = kw_cells(p * 1.6 + 17.0);
 		float crack_w = max(0.04, px * 1.6 * 1.5);

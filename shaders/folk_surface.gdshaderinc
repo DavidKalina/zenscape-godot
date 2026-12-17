@@ -45,6 +45,9 @@ uniform float gleam_at = 0.0;
 uniform float gleam_width = 0.12;
 
 varying vec3 local;
+#ifdef ZS_AGED_STONE
+uniform bool aged_stone = true;
+#endif
 #ifdef ZS_STONE_WEATHER
 #include "res://shaders/kit_weather.gdshaderinc"
 // The ruins' stone takes the look pass's cloud bounce and sky fill, as the
@@ -164,16 +167,26 @@ void fragment() {
 	base *= vcol.rgb;
 #endif
 #ifdef ZS_AGED_STONE
-	// A little rain wash under ledges and broken pale lichen on open faces.
-	float grain = wear_noise(local * 19.0);
-	float patch = wear_noise(local * 1.8) * 0.56 + wear_noise(local * 6.0) * 0.25 + grain * 0.19;
-	float drip = wear_noise(local * vec3(5.5,0.63,5.5) + grain * 0.16);
-	float damp = smoothstep(0.48,0.83,drip) * (1.0 - smoothstep(0.03,0.14,vcol.r));
-	base *= mix(vec3(1.0), vec3(0.49,0.62,0.68), damp);
-	float crust = smoothstep(0.63,0.72,patch) * smoothstep(-0.4,0.1,stone_tile_n.y);
-	base = mix(base, vec3(0.113,0.121,0.085) * (0.6 + grain), crust * 0.50);
-	base += vec3(0.017,0.016,0.012) * smoothstep(0.68,0.85,drip) * grain;
-	base *= fracture_shade(UV, grain, patch);
+	// Only the modelled courses carry fracture UVs. Other ruins use
+	// the surface-space cracks in kit_weather.
+	float fine_wear = 1.0 - smoothstep(0.025, 0.11, length(fwidth(local)));
+	if (aged_stone && stone_weather > 0.0) {
+		vec3 clean = base;
+		// A little rain wash under ledges and broken pale lichen on open faces.
+		float up_facing = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y;
+		float grain = mix(0.5, wear_noise(local * 19.0), fine_wear);
+		float patch = wear_noise(local * 1.8) * 0.56 + wear_noise(local * 6.0) * 0.25 + grain * 0.19;
+		float drip = wear_noise(local * vec3(5.5,0.63,5.5) + grain * 0.16);
+		float damp = smoothstep(0.48,0.83,drip) * (1.0 - smoothstep(0.03,0.14,vcol.r));
+		base *= mix(vec3(1.0), vec3(0.49,0.62,0.68), damp);
+		float crust = smoothstep(0.63,0.72,patch) * smoothstep(-0.4,0.1,up_facing);
+		base = mix(base, vec3(0.113,0.121,0.085) * (0.6 + grain), crust * 0.50);
+		base += vec3(0.017,0.016,0.012) * smoothstep(0.68,0.85,drip) * grain;
+#ifdef ZS_FRACTURE_UV
+		base *= fracture_shade(UV, grain, patch);
+#endif
+		base = mix(clean, base, min(stone_weather, 1.0));
+	}
 #endif
 	vec3 face_normal = NORMAL;
 #ifdef ZS_STONE_TILE

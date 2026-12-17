@@ -102,6 +102,11 @@ func _stone(id: StringName, along: int, across: int, size: float, facing: Basis,
 			variants.append(copy)
 		variants.append(model)
 		if id == &"flyer_pair_a":
+			# Preserve the original comparison without changing cached kit materials.
+			var original := Kit.stone_material(id).duplicate() as ShaderMaterial
+			original.set_shader_parameter("aged_stone",false)
+			for part in ["Mesh","Far"]:
+				model.get_node(part).material_override = original
 			model.visible = false
 			for aged in [false,true]:
 				var fine := _fine_pair(aged)
@@ -137,6 +142,7 @@ func _fine_pair(aged: bool) -> Node3D:
 	var near := fine.get_node("Mesh") as MeshInstance3D
 	var stone := near.material_override.duplicate() as ShaderMaterial
 	stone.shader = preload("res://shaders/flyer_aged.gdshader") if aged else preload("res://shaders/ruin_stone.gdshader")
+	stone.set_shader_parameter("aged_stone",aged)
 	stone.set_shader_parameter("stone_tile_normal",preload("res://assets/textures/flyer_fine/ruin_stone_normal.png"))
 	stone.set_shader_parameter("stone_tile_mask",preload("res://assets/textures/flyer_fine/ruin_stone_mask.png"))
 	var source := preload("res://assets/models/isle_kit/flyer_pair_fine.glb").instantiate()

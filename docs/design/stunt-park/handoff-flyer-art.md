@@ -27,3 +27,9 @@ The study opens on 5. Press 4 for the clean Blender stone or 5 for the aged vers
 Local viewer `scratch/aged-stone.html` uses four pairs from `scratch/age_view.gd`. Import, 400-frame smoke, eight rendered comparison checks and 18 headless flight checks passed. Existing shader shutdown warning remains. No known test breakage. Performance unmeasured.
 
 Key 5 now takes larger corner chips from selected blocks and uses block-local UVs for tapered fractures. Same rebuild command and triangle count. Local comparison with the first aged pass is in `scratch/chips.html`. Smoke and eight rendered comparison checks passed.
+
+## Shared weathering
+
+The key 5 courses now have split blocks and deeper edge loss (88,316 Blender triangles). Rain staining and lichen also apply to the kit's procedural, baked, gothic and tunnel stone. These use their existing surface cracks with a stronger mask. Only the paired flyer has the custom fracture UVs and broken courses. Keys 3 and 4 retain the untreated entry pair for comparison. The four singles use the shared finish on 3 through 5.
+
+The integrated study passed headless import, 400-frame smoke and 18 flight checks. Local stills include `scratch/shared-single.png` and `scratch/shared-high.png`. Frame cost remains unmeasured.
