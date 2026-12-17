@@ -102,7 +102,7 @@ void vertex() {
 	rp_tip = tip_colour;
 	rp_silver = grass_silver_colour;
 	vec3 swell = grass_swell;
-	float ring_d = endless_ring_d(CAMERA_POSITION_WORLD, root);
+	float ring_d = endless_ring_d(CAMERA_POSITION_WORLD, root, VIEWPORT_SIZE.y);
 	float ring_rank = fract(sin(dot(root.xz, vec2(19.31, 71.87))) * 43758.5453);
 	float ring_at = mix(grass_ring.x, grass_ring.y, ring_rank);
 	float ring_keep = 1.0 - smoothstep(ring_at - grass_ring.z, ring_at, ring_d);

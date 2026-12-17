@@ -20,6 +20,8 @@ var wave := 0.0
 var _joy := 0.0
 var _hop := 0.0
 var time := 0.0
+# A fresh Shader for each body compiles again as each runner comes into view.
+static var _body_shader: Shader
 var material := ShaderMaterial.new()
 var mesh_builder := SurfaceTool.new()
 
@@ -74,8 +76,9 @@ func _shape(color: Color, sections: Array, sides := 8) -> void:
 		previous = ring
 
 func build() -> void:
-	material.shader = Shader.new()
-	material.shader.code = """
+	if _body_shader == null:
+		_body_shader = Shader.new()
+		_body_shader.code = """
 shader_type spatial;
 render_mode specular_disabled;
 void fragment() {
@@ -84,6 +87,7 @@ void fragment() {
 	EMISSION = COLOR.rgb * 0.52;
 }
 """
+	material.shader = _body_shader
 	mesh_builder.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for s in [-1,1]:
 		var foot: int = 16*s-11

@@ -14,6 +14,8 @@ const PERIOD := 7.0
 var attention := 0.0
 var salute_time := -1.0
 var visitor := Visitor.new()
+# Share the program. Each actor still sets its own pose on its material.
+static var _leg_shader: Shader
 var legs := ShaderMaterial.new()
 var other_elbow: Node3D
 var other_wrist: Node3D
@@ -39,8 +41,9 @@ func build_actor(model_scale: float, in_flight := false) -> void:
 		add_child(applause)
 	# The original visitor's two legs are a single static mesh. Bend its
 	# existing knee rings forward as the hip drops, keeping both soles planted.
-	legs.shader = Shader.new()
-	legs.shader.code = visitor.material.shader.code + """
+	if _leg_shader == null:
+		_leg_shader = Shader.new()
+		_leg_shader.code = visitor.material.shader.code + """
 uniform float dip;
 uniform float kick;
 uniform float stride;
@@ -60,6 +63,7 @@ void vertex() {
 	VERTEX.y += running*max(0.,side*cos(stride))*ankle*25.;
 }
 """
+	legs.shader = _leg_shader
 	visitor.get_child(0).material_override = legs
 
 # Only the lead spectator plays the accent, once when the request is answered.

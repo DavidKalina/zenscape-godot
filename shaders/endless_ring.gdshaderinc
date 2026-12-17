@@ -23,11 +23,19 @@ float saddle_growth(vec2 point) {
 	return grass * mix(0.23,1.0,smoothstep(2.3,7.0,distance(point,vec2(8554.0,-302.0))));
 }
 
-float endless_ring_d(vec3 eye, vec3 p) {
+// Portrait and flyby lenses render at 288 and 256 lines. Hand the small
+// blades over to the far tufts sooner there, keeping the first 4 m intact.
+// Ease back to the ordinary distance by the start of the outer fade so the
+// patch keeps its full reach. The 512-line scrapbook lens uses full detail.
+const float PREVIEW_FULL_HEIGHT = 512.0;
+
+float endless_ring_d(vec3 eye, vec3 p, float view_height) {
 	if (ring_preview.xy != ring_preview.zw && distance(eye.xz,ring_preview.xy) < 12.0 && distance(eye.xz,ring_preview.zw) > 0.01) {
 		float d = distance(p.xz,ring_preview.xy);
+		float scale = clamp(PREVIEW_FULL_HEIGHT / view_height, 1.0, 2.0);
+		float extra = min((scale - 1.0) * max(0.0, d - 4.0), 0.75 * max(0.0, 35.0 - d));
 		// Fade the distant tufts out by PREVIEW_RADIUS.
-		return d + 240.0 * smoothstep(35.0,56.0,d);
+		return d + extra + 240.0 * smoothstep(35.0,56.0,d);
 	}
 	if (ring_lead.w <= 0.0) return distance(eye, p);
 	vec2 q = p.xz - eye.xz;

@@ -1148,7 +1148,14 @@ func _ready() -> void:
 		spindrift = PeakSpindrift.new()
 		add_child(spindrift)
 		spindrift.setup(self,peak,Callable(field,"height"),towers,seed,Field.SEA_Y)
-	if boot != null: await boot.step("the meadow")
+	if boot != null:
+		var warm: Node3D
+		if western_isles and OS.get_name() == "macOS":
+			warm = preload("res://scripts/endless/isles_warmup.gd").new()
+			camera.add_child(warm)
+			warm.prepare(self)
+		await boot.step("the meadow")
+		if warm != null: warm.queue_free()
 	if park_people != null: park_people.prepare_grass()
 	if grass != null and grass.enabled: grass.prime(camera.global_position,-camera.global_basis.z)
 	if boot != null: boot.finish()

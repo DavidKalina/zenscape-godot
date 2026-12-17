@@ -1676,7 +1676,7 @@ void fragment() {
 		grass = mix(grass, sheen_colour, clamp(sheen * 0.42, 0.0, 0.8) * (1.0 - thin * 0.6));
 		// The carpet's tone past its tufts, and wherever none grow.
 		float turf = tuft_turf;
-		float ring_d = endless_ring_d(CAMERA_POSITION_WORLD, p);
+		float ring_d = endless_ring_d(CAMERA_POSITION_WORLD, p, VIEWPORT_SIZE.y);
 		float beyond = carpet_reach.y > 0.0 ? clamp((ring_d - carpet_reach.x) / max(carpet_reach.y - carpet_reach.x, 1.0), 0.0, 1.0) : 1.0;
 		float toned = mix(1.0, beyond, turf);
 		grass *= mix(vec3(1.0), mix(rp_tone_low, rp_tone_top, smoothstep(0.12, 0.6, eye.y)), toned);

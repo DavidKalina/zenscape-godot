@@ -518,7 +518,8 @@ void vertex() {
 	if (flower_heads && (flower_far.z < 1.0 || flower_lod.x > 0.0 || flower_swap.z != 0.0)) {
 		// Match the active viewport, including in shadow passes when the
 		// camera follows something other than the aircraft.
-		float far_d = endless_ring_d(MAIN_CAM_INV_VIEW_MATRIX[3].xyz, MODEL_MATRIX[3].xyz);
+		// Keep flower heads and their shadows on the same full-detail fade.
+		float far_d = endless_ring_d(MAIN_CAM_INV_VIEW_MATRIX[3].xyz, MODEL_MATRIX[3].xyz, PREVIEW_FULL_HEIGHT);
 		float far_t = smoothstep(flower_far.x, flower_far.y, far_d);
 		float keep = mix(1.0, flower_far.z, far_t);
 		float head_keep = keep;
@@ -554,7 +555,7 @@ void vertex() {
 		}
 	}
 	if (grass_blades && grass_ring.y > 0.0) {
-		float ring_d = endless_ring_d(CAMERA_POSITION_WORLD, MODEL_MATRIX[3].xyz);
+		float ring_d = endless_ring_d(CAMERA_POSITION_WORLD, MODEL_MATRIX[3].xyz, VIEWPORT_SIZE.y);
 		float ring_rank = fract(sin(dot(MODEL_MATRIX[3].xz - look_shift.xz, vec2(19.31, 71.87))) * 43758.5453);
 		if (grass_study && UV.x > 1.5) {
 			vec2 field_root = MODEL_MATRIX[3].xz - look_shift.xz;
