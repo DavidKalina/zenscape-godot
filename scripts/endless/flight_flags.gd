@@ -7,6 +7,18 @@ const SAG := 3.0
 const COLORS := ["ce3828","e9ab30","197978","f4dea6","9d3857","355c8d"]
 const ROPE := Color("be8a4d")
 
+## A single swallowtail for an existing mast, with its hoist at the origin.
+func pennant(wind: Vector2) -> void:
+	var flags := SurfaceTool.new()
+	flags.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_panel(flags,0,false,wind)
+	var dye := ShaderMaterial.new()
+	dye.shader = CLOTH
+	dye.set_shader_parameter("wind",wind)
+	var cloth := _add(flags,dye)
+	cloth.position = Vector3(HALF_SPAN,-TIE,0)
+	cloth.extra_cull_margin = 4.0
+
 func setup(kind: String, wind: Vector2) -> void:
 	var sock := kind == "sock"
 	var line := kind in ["line","bunting"]

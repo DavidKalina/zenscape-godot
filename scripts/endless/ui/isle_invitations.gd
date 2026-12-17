@@ -18,7 +18,7 @@ const ITEMS := [
 	{"who":"Balloonist", "count":3, "where":"The Ravine", "at":Vector2(3730,3095),
 		"from":Vector2(3960,3095), "to":Vector2(2950,3095),
 		"stamp":"balloon", "ask":"Bounce off my balloon! Then fly\nwest through the koi and the arch."},
-	{"who":"Bridge keeper", "count":2, "where":"The Split", "at":Vector2(2070,4234),
+	{"who":"Bridge keeper", "count":2, "where":"The Split", "at":Vector2(2070,4184),
 		"from":Vector2(2070,4410), "to":Vector2(2070,4110),
 		"stamp":"arch", "ask":"I’ll wave from the bridge. Fly north\nunder it and through the arch."},
 	{"who":"Beachcomber", "count":2, "where":"The Strand", "at":Vector2(3634,4300),
