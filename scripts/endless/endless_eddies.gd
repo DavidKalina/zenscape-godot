@@ -68,8 +68,8 @@ var react: Node
 var field_height: Callable
 var _rng := RandomNumberGenerator.new()
 var _until := 1.0
-## Each head's recent path: id -> {rows: PackedFloat32Array of (t, x, z,
-## push) rows, v: its last way (xz m/s), pushed: when it last pushed}.
+## Each head's recent path: (time, x, z, push, vx, vz) per sample.
+const TRAIL_STRIDE := 6
 var _trails := {}
 var _clock := 0.0
 ## For drivers: the band stamps this frame, the rate now, fronts so far.
@@ -214,7 +214,7 @@ func _roll(land: Callable, delta: float) -> void:
 	for r: Dictionary in ribbons.ribbons:
 		var id := int(r.id)
 		alive[id] = true
-		var pos: Vector3 = r.pos
+		var pos: Vector3 = ribbons.wake_position(r)
 		var here := Vector2(pos.x, pos.z)
 		var v := Vector2((r.vel as Vector3).x, (r.vel as Vector3).z)
 		var k := 0.0
@@ -224,11 +224,10 @@ func _roll(land: Callable, delta: float) -> void:
 			var low := 1.0 + 0.8 * (1.0 - smoothstep(0.3, 2.0, above))
 			k = clampf(float(r.fade), 0.0, 1.0) * smoothstep(0.0, 0.7, float(r.age)) * float(r.weight) * high * low
 		var trail: Dictionary = _trails.get(id, {"rows": PackedFloat32Array(), "pushed": -INF, "k": k})
-		trail.v = v
 		# Eased, so a head crossing a patch with no grass (a rock, a path)
 		# fades its push rather than cutting it.
 		trail.k = lerpf(float(trail.k), k, 1.0 - exp(-delta / K_EASE))
-		_note(trail, here, push * float(trail.k))
+		_note(trail, here, push * float(trail.k), v)
 		_trails[id] = trail
 	for id: int in _trails.keys():
 		if alive.has(id): continue
@@ -237,40 +236,41 @@ func _roll(land: Callable, delta: float) -> void:
 			_trails.erase(id)
 			continue
 		var rows: PackedFloat32Array = trail.rows
-		var n := rows.size()
-		_note(trail, Vector2(rows[n - 3], rows[n - 2]) + Vector2(trail.v) * delta, 0.0)
+		var n := rows.size() - TRAIL_STRIDE
+		var v := Vector2(rows[n + 4], rows[n + 5])
+		_note(trail, Vector2(rows[n + 1], rows[n + 2]) + v * delta, 0.0, v)
 	for trail: Dictionary in _trails.values(): _lay(trail.rows, flows)
 	stats.flows = flows.size()
 	react.set_flows(flows)
 
-## A head's row now on its trail: where, and its push.
-func _note(trail: Dictionary, here: Vector2, k: float) -> void:
+## Keep the simulated velocity. Two draws can share a simulation tick,
+## so differencing their positions can drop the whole directional push.
+func _note(trail: Dictionary, here: Vector2, k: float, v: Vector2) -> void:
 	var t: PackedFloat32Array = trail.rows
-	t.append_array(PackedFloat32Array([_clock, here.x, here.y, k]))
+	t.append_array(PackedFloat32Array([_clock, here.x, here.y, k, v.x, v.y]))
 	if k > 0.0: trail.pushed = _clock
 	# Keep one row past the span, for the last stamp's in-between.
 	var drop := 0
-	while t.size() - drop >= 8 and _clock - t[drop + 4] > TRAIL_SPAN: drop += 4
+	while t.size() - drop >= 2 * TRAIL_STRIDE and _clock - t[drop + TRAIL_STRIDE] > TRAIL_SPAN:
+		drop += TRAIL_STRIDE
 	if drop > 0: t = t.slice(drop)
 	trail.rows = t
 
 ## The band's stamps along one head's path `t` (its rows newest last).
 func _lay(t: PackedFloat32Array, flows: Array) -> void:
-	var rows := t.size() / 4
-	if rows < 2: return
-	var j := rows - 1
+	var b := t.size() - TRAIL_STRIDE
 	var back := 0.0
 	while back <= TRAIL_SPAN:
 		var when := _clock - back
-		while j > 0 and t[(j - 1) * 4] > when: j -= 1
-		if j == 0: break
-		var a := (j - 1) * 4
-		var b := j * 4
+		while b > 0 and t[b - TRAIL_STRIDE] > when: b -= TRAIL_STRIDE
+		if b <= 0: break
+		var a := b - TRAIL_STRIDE
 		var f := clampf((when - t[a]) / maxf(t[b] - t[a], 1e-4), 0.0, 1.0)
 		var at := Vector2(lerpf(t[a + 1], t[b + 1], f), lerpf(t[a + 2], t[b + 2], f))
 		var k := lerpf(t[a + 3], t[b + 3], f) * band(back) * TRAIL_GAIN
 		if absf(k) > 0.004:
-			var way := Vector2(t[b + 1] - t[a + 1], t[b + 2] - t[a + 2])
-			way = way.normalized() if way.length() > 1e-4 else Vector2.ZERO
+			var v := Vector2(lerpf(t[a + 4], t[b + 4], f), lerpf(t[a + 5], t[b + 5], f))
+			# Ease through a reversal as a curl turns upright.
+			var way := v.limit_length(1.0)
 			flows.append({"at": at, "way": way, "strength": k, "reach": reach})
 		back += TRAIL_GAP

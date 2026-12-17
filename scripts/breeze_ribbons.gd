@@ -479,6 +479,11 @@ func _canopy_lift(p: Vector2) -> float:
 	if not canopy.is_valid(): return 0.0
 	return CANOPY * smoothstep(0.05, 0.4, float(canopy.call(p)))
 
+## Carry the wake through the fraction of a fixed step left over at draw
+## time, so plants see a moving head even between simulation ticks.
+func wake_position(r: Dictionary) -> Vector3:
+	return (r.pos as Vector3) + (r.vel as Vector3) * _carry
+
 ## Publish each ribbon's head for the plants it passes over: x, z and its
 ## way scaled by how strongly it bows them (0 for a free slot), and its
 ## height above the ground in a fifth float per slot (zs_ribbon_lift).
@@ -490,7 +495,7 @@ func publish() -> void:
 		var head := Vector4.ZERO
 		if i < ribbons.size():
 			var r: Dictionary = ribbons[i]
-			var pos: Vector3 = r.pos
+			var pos := wake_position(r)
 			var v := Vector2((r.vel as Vector3).x, (r.vel as Vector3).z)
 			var strength := WAKE * wake_gain * float(r.weight) * smoothstep(0.0, 0.7, float(r.age)) * clampf(float(r.fade), 0.0, 1.0)
 			if enabled and v.length_squared() > 0.01:
