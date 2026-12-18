@@ -65,6 +65,10 @@ uniform float stone_cap = 0.48;
 #endif
 #ifdef ZS_STONE_TILE
 #include "res://shaders/stone_tile.gdshaderinc"
+#ifndef ZS_DIM_FILL
+#define ZS_ISLES_STONE
+#include "res://shaders/ruin_wash.gdshaderinc"
+#endif
 #endif
 #ifdef ZS_STONE_MOSS
 // The gothic set pieces' moss (shaders/stone_moss.gdshaderinc).
@@ -137,6 +141,11 @@ float wear_noise(vec3 p) {
 }
 
 void fragment() {
+#ifdef ZS_ISLES_STONE
+	vec3 block_normal = NORMAL;
+	float reach = length(VERTEX);
+	float paint = zs_ruin_wash.w * smoothstep(78.0, 360.0, reach);
+#endif
 #ifdef ZS_BAKED_MAPS
 	vec4 vcol = texture(baked_colour, UV);
 	vec3 baked_n = normalize(texture(baked_normal, UV).xyz * 2.0 - 1.0);
@@ -168,8 +177,7 @@ void fragment() {
 	base *= vcol.rgb;
 #endif
 #ifdef ZS_AGED_STONE
-	// Only the modelled courses carry fracture UVs. Other ruins use
-	// the surface-space cracks in kit_weather.
+	// The modelled flying buttress carries its own fracture coordinates.
 	float fine_wear = 1.0 - smoothstep(0.025, 0.11, length(fwidth(local)));
 	if (aged_stone && stone_weather > 0.0) {
 		vec3 clean = base;
@@ -185,6 +193,12 @@ void fragment() {
 		base += vec3(0.017,0.016,0.012) * smoothstep(0.68,0.85,drip) * grain;
 #ifdef ZS_FRACTURE_UV
 		base *= fracture_shade(UV, grain, patch);
+#else
+#ifdef ZS_STONE_TILE
+		if (stone_tile > 0.0 && fine_wear > 0.0) {
+			base *= mix(1.0, course_fracture(local, stone_tile_n, grain, patch), stone_tile * fine_wear);
+		}
+#endif
 #endif
 		base = mix(clean, base, min(stone_weather, 1.0));
 	}
@@ -233,6 +247,16 @@ void fragment() {
 			float room = stone_cap - stone_knee;
 			base *= (stone_knee + over / (1.0 + over / room)) / lum;
 		}
+	}
+#endif
+#ifdef ZS_ISLES_STONE
+	// As joints go subpixel, carry one broken wash across neighbouring
+	// blocks. Anchor it in the world across the baked mesh swap at 220 m.
+	if (paint > 0.0) {
+		float stroke = wear_noise(gleam_world * vec3(0.21, 0.095, 0.21));
+		vec3 stone = mix(vec3(0.075, 0.072, 0.071), vec3(0.16, 0.13, 0.092), stroke);
+		base = mix(base, stone, 0.64 * paint);
+		NORMAL = normalize(mix(NORMAL, block_normal, 0.86 * paint));
 	}
 #endif
 	ALBEDO = base;
@@ -303,6 +327,9 @@ void fragment() {
 		}
 		EMISSION += diffuse * night_bounce_colour * night_bounce * warm;
 	}
+#endif
+#ifdef ZS_ISLES_STONE
+	ruin_air(reach, ALBEDO, EMISSION);
 #endif
 #ifdef ZS_DIM_FILL
 	// Under rock (shaders/tunnel_stone.gdshader): the sky's fill and the

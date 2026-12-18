@@ -4,8 +4,8 @@ uniform bool cliff_material = false;
 uniform bool cliff_slate = false;
 
 vec3 split_cliff(vec3 p, vec3 n, float fp, vec3 sun, out vec3 bumped) {
-	// Two families of fractures. Tall pillars break along short slanted
-	// shelves. Keep the bedding close to planar even at the small scales.
+	// Shorter, wider joints on the slate coast let the bedding run
+	// across adjacent blocks without tracing each upright again.
 	float fine = er_keep(1.2, fp);
 	float chip = fine * (er_tnoise(p / 1.2) - 0.5);
 	float breakage = er_tnoise(p / 6.0) - 0.5;
@@ -14,7 +14,8 @@ vec3 split_cliff(vec3 p, vec3 n, float fp, vec3 sun, out vec3 bumped) {
 	q.y += dot(p.xz, vec2(0.19, -0.09)) + 3.5 * er_tnoise(p / 26.0)
 		+ 0.75 * breakage + 0.18 * chip;
 	vec3 pillar, shelf, flake;
-	float joint = er_cells(q / vec3(14.0, 39.0, 14.0), pillar).y;
+	vec3 joint_size = cliff_slate ? vec3(23.0, 16.0, 23.0) : vec3(14.0, 39.0, 14.0);
+	float joint = er_cells(q / joint_size, pillar).y;
 	float seam = er_cells(q / vec3(16.0, 4.6, 16.0) + 8.0, shelf).y;
 	flake = vec3(0.5);
 	if (fine > 0.0) {
@@ -29,7 +30,7 @@ vec3 split_cliff(vec3 p, vec3 n, float fp, vec3 sun, out vec3 bumped) {
 	float crack = (1.0 - smoothstep(0.008, 0.057, seam)) * open_seam;
 	float rim = (1.0 - smoothstep(0.0, 0.029, abs(seam - 0.064))) * open_seam;
 	float medium = er_keep(4.0, fp);
-	vec3 face = er_tilt(n, pillar, 0.38);
+	vec3 face = er_tilt(n, pillar, cliff_slate ? 0.23 : 0.38);
 	face = er_tilt(face, shelf, 0.21 * medium);
 	face = er_tilt(face, flake, 0.105 * fine);
 	bumped = normalize(face + vec3(0.0, (rim - crack) * 0.21 * medium, 0.0));
@@ -51,9 +52,9 @@ vec3 split_cliff(vec3 p, vec3 n, float fp, vec3 sun, out vec3 bumped) {
 		// centres first so the distant breaks still read at flight height.
 		float recess = (1.0 - smoothstep(0.02, 0.17, joint)) * open_joint;
 		float under = (1.0 - smoothstep(0.01, 0.13, seam)) * open_seam * medium;
-		float occlusion = max(recess, under) * er_keep(10.0, fp);
+		float occlusion = max(0.5 * recess, under) * er_keep(10.0, fp);
 		stone *= mix(vec3(1.0), vec3(0.56, 0.65, 0.77), occlusion);
-		stone *= 1.0 - 0.52 * max(groove, crack) * medium + 0.18 * catch_light * rim * medium;
+		stone *= 1.0 - 0.52 * max(0.54 * groove, crack) * medium + 0.18 * catch_light * rim * medium;
 	} else {
 		stone *= 1.0 - 0.45 * groove + medium * (0.18 * rim - 0.32 * crack);
 	}

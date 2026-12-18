@@ -5,6 +5,9 @@ cd "${0:A:h}"
 case "${1:-}" in
     crossing) shift; exec ./run-endless-flight.command --no-title --world=three_regions --seed=1 --bush-plane --at=-537,7800 --heading=0 --alt=48 "$@" ;;
     buttresses) shift; set -- --at=3650,5040 --alt=16 --heading=90 "$@" ;;
+    elbow) shift; set -- --at=2530,5520 --alt=64 --heading=0 "$@" ;;
+    open) shift; set -- --open-isles --at=800,2900 --alt=186 --heading=39 --hour=11.5 "$@" ;;
+    grass) shift; set -- --open-isles --grass-reel --grass-level=ultra --render-scale=1 --no-pollen --no-flower-pollen --hour=17.5 "$@" ;;
     balloon) shift; set -- --park-people --at=3960,3095 --alt=42 --heading=270 "$@" ;;
     bridge) shift; set -- --park-people --at=2070,4410 --alt=19 --heading=0 "$@" ;;
     pier) shift; set -- --park-people --at=3634,4560 --alt=15 --heading=0 "$@" ;;

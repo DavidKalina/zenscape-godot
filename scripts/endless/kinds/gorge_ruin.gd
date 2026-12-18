@@ -25,6 +25,7 @@ extends Node3D
 const BoxSolid = preload("res://scripts/endless/box_solid.gd")
 const LandArches = preload("res://scripts/endless/land_arches.gd")
 const IsleKit = preload("res://scripts/isle_kit.gd")
+const IsleBoxes = preload("res://scripts/endless/eruptions/isle_boxes.gd")
 const RuinKit = preload("res://scripts/ruin_kit.gd")
 
 ## The span kit's grow (isle_ruin GROW): a piece is grown this x its scale.
@@ -124,7 +125,18 @@ static func _make(job: Dictionary) -> void:
 		node.transform = Transform3D(local.basis*Basis.from_scale(Vector3.ONE*g),local.origin)
 		var to_site := Transform3D(local.basis*Basis.from_scale(Vector3.ONE*g),local.origin)
 		# The piece's hulls and its extensions' (its frame, kit units).
-		var hulls := IsleKit.hulls_under(node)
+		var hulls: Array
+		if p.get("compact",false) and it.size() <= 7:
+			# A cluster at the launch needs to be solid on the first pass.
+			# Slice the same reduced masonry used by the wing rays. Extended
+			# piers still need the hulls of the assembled piece.
+			hulls = []
+			for box in IsleBoxes.boxes(id):
+				var corners := PackedVector3Array()
+				for i in 8: corners.append(box.get_endpoint(i))
+				hulls.append(corners)
+		else:
+			hulls = IsleKit.hulls_under(node)
 		for hull: PackedVector3Array in hulls:
 			_slices(hull,axis_of(str(id)),g,to_site,boxes)
 		var c := IsleKit.counts(id)

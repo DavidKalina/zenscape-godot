@@ -296,6 +296,7 @@ var world: RefCounted
 var land: Node3D
 var field: RefCounted
 var camera: Camera3D
+var _flight_lens: CameraAttributesPractical
 var _binoculars := preload("res://scripts/endless/flight_binoculars.gd").new()
 var plane: RefCounted
 var plane_figure: Node3D
@@ -581,6 +582,8 @@ var photo: PhotoMode
 ## state and the camera, in the flying's place. `--record=FILE` tapes one
 ## (scripts/endless/flight_tape.gd).
 var replay: FlightReplay
+const GrassReel = preload("res://scripts/endless/grass_reel.gd")
+var grass_reel: GrassReel
 ## The book's counting hooks (scripts/endless/pilot_tallies.gd), stepped in
 ## `tick`; the landing summary and the logbook (J) over the HUD.
 var tallies := PilotTallies.new()
@@ -725,6 +728,10 @@ func _ready() -> void:
 		_start = Vector2(first.x,first.z)
 		_heading = replay.start_heading()
 		_heading_given = true
+		_no_title = true
+	elif world.id == "stunt_park" and _has_arg("--grass-reel"):
+		grass_reel = GrassReel.new()
+		_start = grass_reel.start()
 		_no_title = true
 	else: FlightTape.begin(preload("res://scripts/launch_args.gd").user_args())
 	FrameLog.begin(preload("res://scripts/launch_args.gd").user_args())
@@ -1161,6 +1168,7 @@ func _ready() -> void:
 		await boot.step("the meadow")
 		if warm != null: warm.queue_free()
 	if park_people != null: park_people.prepare_grass()
+	if grass_reel != null: grass_reel.begin(self)
 	if grass != null and grass.enabled: grass.prime(camera.global_position,-camera.global_basis.z)
 	if boot != null: boot.finish()
 	walk_ready = true
@@ -1277,6 +1285,14 @@ func _build_camera() -> void:
 	# and the aerial perspective reads the sharp sky there (Godot picks the
 	# radiance's blur by depth over the far plane).
 	camera.far = EndlessLook.FOG_END*LandStream.view()*1.04 if look != null else FOG_END*2.2
+	if world.id == "stunt_park" and grass_reel == null and not _has_arg("--isles-dof=0"):
+		# Keep achievable gaps sharp. Only the far shore goes soft.
+		_flight_lens = CameraAttributesPractical.new()
+		_flight_lens.dof_blur_far_enabled = true
+		_flight_lens.dof_blur_far_distance = 425.0
+		_flight_lens.dof_blur_far_transition = 900.0
+		_flight_lens.dof_blur_amount = 0.019
+		camera.attributes = _flight_lens
 	add_child(camera)
 	camera.current = true
 
@@ -1668,8 +1684,12 @@ func _sight(from: Vector3, to: Vector3) -> float:
 
 func _process(delta: float) -> void:
 	# (A photo is taken at the 3D resolution chosen.)
-	dynamic_res.tick(delta,photo != null and photo.active)
+	dynamic_res.tick(delta,grass_reel != null or (photo != null and photo.active))
 	if not walk_ready: return
+	if grass_reel != null:
+		grass_reel.step(self,minf(delta,0.05))
+		_stream_world(minf(delta,0.05))
+		return
 	if photo.active:
 		photo.step(minf(delta,1.0/20.0))
 		return
@@ -1812,7 +1832,17 @@ func tick(delta: float) -> void:
 	FrameLog.mark(&"lines")
 	if burrower != null: burrower.step(delta,self)
 	FrameLog.mark(&"burrower")
-	land.lead_with(plane.velocity)
+	_stream_world(delta)
+	_show_hud()
+	FrameLog.mark(&"hud")
+	if FrameLog.on and GroundTally.on: _tally_row()
+	if FrameLog.on: FrameLog.end((Time.get_ticks_usec()-tick_from)/1000.0,plane.position,float(plane.speed))
+	if FlightTape.on and stage == null: FlightTape.frame(self,delta,input,events)
+	if touch_log != null and stage == null: touch_log.frame(self,delta,input,events)
+
+func _stream_world(delta: float) -> void:
+	var lead: Vector3 = plane.velocity if grass_reel == null else Vector3.ZERO
+	land.lead_with(lead)
 	land.step(camera.global_position)
 	FrameLog.mark(&"land")
 	arches.step(camera.global_position)
@@ -1864,7 +1894,7 @@ func tick(delta: float) -> void:
 	if grass != null:
 		var view := get_viewport().get_camera_3d()
 		var eye: Camera3D = view if view != null else camera
-		grass.lead_with(plane.velocity)
+		grass.lead_with(lead)
 		grass.step(eye.global_position,-eye.global_basis.z)
 		FrameLog.mark(&"grass")
 	if look != null: look.plane_at = plane.position
@@ -1888,12 +1918,6 @@ func tick(delta: float) -> void:
 		if react != null: _react(delta,surface.x)
 	if react == null: sea.position = Vector3(snappedf(camera.global_position.x,64.0),Field.SEA_Y,snappedf(camera.global_position.z,64.0))
 	FrameLog.mark(&"react")
-	_show_hud()
-	FrameLog.mark(&"hud")
-	if FrameLog.on and GroundTally.on: _tally_row()
-	if FrameLog.on: FrameLog.end((Time.get_ticks_usec()-tick_from)/1000.0,plane.position,float(plane.speed))
-	if FlightTape.on and stage == null: FlightTape.frame(self,delta,input,events)
-	if touch_log != null and stage == null: touch_log.frame(self,delta,input,events)
 
 ## How hard the vapour pulls off the wingtips (0 to 1): the flight path's
 ## turn rate over VAPOUR_TURN, more past cruise.
@@ -2373,7 +2397,7 @@ func roll_side() -> float:
 func _menu_done() -> void:
 	if stage != null and stage.running(): stage.finish(plane_figure)
 	stage = null
-	if camera.attributes != null: camera.attributes = null
+	camera.attributes = _flight_lens
 	_hint.visible = GameSettings.hud_hints()
 	if get_tree().current_scene == self and DisplayServer.get_name() != "headless": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -2395,6 +2419,9 @@ func respawn() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not walk_ready: return
+	if grass_reel != null:
+		grass_reel.handle(self,event)
+		return
 	# The menu holds the flight: none of its keys while it is up.
 	if stage != null and stage.holding(): return
 	# A replay takes no keys but Esc, which ends it.

@@ -6,6 +6,9 @@ if /I "%~1"=="crossing" (
 )
 set "start="
 if /I "%~1"=="buttresses" set "start=--at=3650,5040 --alt=16 --heading=90"
+if /I "%~1"=="elbow" set "start=--at=2530,5520 --alt=64 --heading=0"
+if /I "%~1"=="open" set "start=--open-isles --at=800,2900 --alt=186 --heading=39 --hour=11.5"
+if /I "%~1"=="grass" set "start=--open-isles --grass-reel --grass-level=ultra --render-scale=1 --no-pollen --no-flower-pollen --hour=17.5"
 if /I "%~1"=="balloon" set "start=--park-people --at=3960,3095 --alt=42 --heading=270"
 if /I "%~1"=="bridge" set "start=--park-people --at=2070,4410 --alt=19 --heading=0"
 if /I "%~1"=="pier" set "start=--park-people --at=3634,4560 --alt=15 --heading=0"

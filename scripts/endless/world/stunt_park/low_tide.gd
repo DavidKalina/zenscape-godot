@@ -76,7 +76,7 @@ static func surface(x: float,z: float,noise: FastNoiseLite) -> Vector2:
 			grass = smoothstep(0.78,1.0,crown)*0.76
 	if absf(q.x)>252 or absf(q.y)>198: return Vector2(h,grass)
 	# A steep seaward scarp, cut with rough ledges. A lower grass ramp
-	# runs up the west side. Keep the high court level under all four walls.
+	# runs up the west side. Keep the inland turf level under the ruins.
 	var r := Vector2(q.x,q.y*1.25).length()
 	var out := smoothstep(90,134,r)
 	var wind := smoothstep(-102.0,30.0,q.x+0.4*q.y)
@@ -96,16 +96,14 @@ static func surface(x: float,z: float,noise: FastNoiseLite) -> Vector2:
 		grass = smoothstep(3.4,7.0,h)*(1.0-0.42*out*(1.0-bank))
 	return Vector2(h,grass)
 
-# Let the wet strand and worn track show through the grass.
+# Let the wet strand show through the grass.
 static func grass_off(grid: Dictionary,x0: float,z0: float,n: int,pad: int) -> void:
 	if z0+n<6280 or z0>7220 or x0+n<1980 or x0>2920: return
 	var bare: PackedFloat32Array = grid.river
 	var heights: PackedFloat32Array = grid.heights
 	for i in n:
-		var dx := x0-pad+i-CENTRE.x
-		var line := 6.0*sin(minf(dx+90.0,0.0)*0.066)
 		for j in n:
 			var k := j*n+i
-			if heights[k]<-36.55 or (dx>-202 and dx<67 and absf(z0-pad+j-CENTRE.y+line)<2.4):
+			if heights[k]<-36.55:
 				bare[k] = -1.0
 	grid.river = bare

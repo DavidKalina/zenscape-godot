@@ -24,42 +24,73 @@ const PROFILES := [
 
 # Surviving heads of the ridge, as centre X/Z and half-width/length.
 # Overlap lobes at the Crown and Fold to keep their approaches intact.
-const HEADS := [
+const FIXED_HEADS := [
 	# Crown, high pass and the outer northern islands.
 	Vector4(2010,647,310,172),
 	Vector4(1640,1310,365,323), Vector4(1900,1250,185,130),
-	Vector4(1960,1650,180,180), Vector4(2680,1160,343,177),
+	Vector4(1960,1650,180,180),
 	Vector4(2950,1670,267,151),
 
 	# Keep both banks of the Fold close to the spires and gate run.
 	Vector4(1570,2180,235,238), Vector4(1830,2350,143,161),
 	Vector4(2310,2150,177,237), Vector4(2500,2520,181,330),
 	Vector4(2540,2730,128,123), Vector4(2860,2170,171,207),
-	Vector4(1540,2870,214,220),
 
 	# The basin, Split and southern approaches.
-	Vector4(1990,3450,285,190),
 	Vector4(1750,4040,232,281), Vector4(2400,4160,219,208),
-	Vector4(1810,4800,233,285), Vector4(3150,4900,169,164),
+	Vector4(3150,4900,169,164),
 	Vector4(2480,5250,308,197), Vector4(2110,6070,355,224)
 ]
 
-# Index by latitude once so a grass sample only visits nearby heads.
-static var _bands := _head_bands()
+const HEADS := FIXED_HEADS + [
+	Vector4(2680,1160,343,177), Vector4(1540,2870,214,220),
+	Vector4(1990,3450,285,190), Vector4(1810,4800,233,285)
+]
 
-static func _head_bands() -> Array:
-	var bands := []
+# Open Isles. The near shoulder east of Crown breaks off short of the
+# outer bluff. West Ridge runs out to a narrow cape below the Fold.
+const OPEN_HEADS := FIXED_HEADS + [
+	Vector4(2450,1255,123,92),
+	Vector4(1030,2500,171,136), Vector4(1080,2320,100,145),
+	Vector4(835,2595,76,66),
+	# Outer ledge of the Ravine and a long shoulder pointing into the basin.
+	Vector4(1475,2965,158,112),
+	Vector4(2315,3410,206,126), Vector4(2130,3470,116,82),
+
+	Vector4(1810,4800,213,236)
+]
+
+# Index by latitude once so a grass sample only visits nearby heads.
+static var _original := _head_bands(HEADS)
+static var _open := _head_bands(OPEN_HEADS)
+# X, Z and yaw of the sea cave across the Split. The roof and the
+# channel through the height field share this transform.
+const CAVE := Vector3(2046,3465,15)
+var cave := Vector3.ZERO
+var bands: Array
+var skerries: Array
+var sections: PackedVector3Array
+
+func _init() -> void:
+	var spread := "--open-isles" in preload("res://scripts/launch_args.gd").user_args()
+	if spread: cave = CAVE
+	bands = _open if spread else _original
+	skerries = OPEN_SKERRIES if spread else SKERRIES
+	sections = _open_shore if spread else _shore
+
+static func _head_bands(heads: Array) -> Array:
+	var rows := []
 	for i in 64:
 		var band: Array[Vector4] = []
-		for head: Vector4 in HEADS:
+		for head: Vector4 in heads:
 			if absf(head.y-(i*100+50)) < head.w+200.0:
 				band.append(head)
-		bands.append(band)
-	return bands
+		rows.append(band)
+	return rows
 
-static func _chain(x: float,z: float,broad: float,fold: float,fine: float) -> float:
+func _chain(x: float,z: float,broad: float,fold: float,fine: float) -> float:
 	var shore := -120.0
-	for head: Vector4 in _bands[int(z*0.01)]:
+	for head: Vector4 in bands[int(z*0.01)]:
 		var v := z-head.y
 		var u := x-head.x+0.32*v+48.0*broad
 		var r := Vector2(u/head.z,v/head.w).length()
@@ -69,6 +100,7 @@ static func _chain(x: float,z: float,broad: float,fold: float,fine: float) -> fl
 # Shared immutable samples at four-metre intervals let chunks, grass and
 # flight resolve the same edge without searching the sections per vertex.
 static var _shore := _sections()
+static var _open_shore := _sections(true)
 static var _noise := _make_noise()
 
 # Worn turf across the meadow and out the breach. Keep the blades
@@ -85,7 +117,7 @@ static func clear_track(grid: Dictionary,x0: float,z0: float,n: int,pad: int) ->
 			if absf(absf(j-middle)-1.18) < 0.83: bare[j*n+i] = -1.0
 	grid.river = bare
 
-static func _sections() -> PackedVector3Array:
+static func _sections(spread := false) -> PackedVector3Array:
 	var rows := PackedVector3Array()
 	var i := 0
 	for z in range(480,6231,4):
@@ -95,6 +127,12 @@ static func _sections() -> PackedVector3Array:
 		var pre: Vector4 = PROFILES[maxi(0,i-1)]
 		var post: Vector4 = PROFILES[mini(PROFILES.size()-1,i+2)]
 		var q := a.cubic_interpolate(b,pre,post,(z-a.x)/(b.x-a.x))
+		if spread and z > 2050 and z < 2870:
+			# The western shelf must reach the detached ridge, then draw
+			# back in before the Ravine. Both samplers read these sections.
+			var shelf := smoothstep(2050,2260,z)*(1.0-smoothstep(2620,2870,z))
+			q.y = lerpf(q.y,788.0,shelf)
+			q.w += 39.0*shelf
 		rows.append(Vector3(q.y,q.z,q.w))
 	return rows
 
@@ -107,8 +145,8 @@ static func _make_noise() -> FastNoiseLite:
 
 func surface(x: float, z: float) -> Vector2:
 	if x < 650.0 or x > 3890.0 or z < 390.0 or z > 7320.0: return Vector2(-INF,0)
-	var at := clampf((z-480.0)*0.25,0.0,_shore.size()-1.001)
-	var edges := _shore[int(at)].lerp(_shore[int(at)+1],at-floorf(at))
+	var at := clampf((z-480.0)*0.25,0.0,sections.size()-1.001)
+	var edges := sections[int(at)].lerp(sections[int(at)+1],at-floorf(at))
 	var west := x-edges.x
 	var east := edges.y-x
 	var raw := minf(minf(west,east),minf(z-500.0,6180.0-z))
@@ -160,6 +198,24 @@ func _spine(x: float,z: float,west: float,east: float,raw: float,altitude: float
 			return Vector2((24.0+0.18*islet+6.0*broad+1.1*fine)*cap*smoothstep(0.0,18.0,-d),0.9*cap)
 		d = maxf(d,minf(0.0,islet))
 	d = minf(d,_chain(x,z,broad,fold,fine))
+	# Flare both mouths into the sound. The basalt shell carries the
+	# overhang and its collision, including the turf above the cut.
+	var channel := INF
+	if absf(z-cave.y) < 155.0 and absf(x-cave.x) < 155.0:
+		var p := Vector2(x-cave.x,z-cave.y).rotated(deg_to_rad(cave.z))
+		channel = absf(p.x+fold*3.0+fine*1.5)-41.0-5.0*smoothstep(26.0,79.0,absf(p.y))
+		channel += 90.0*smoothstep(85.0,122.0,absf(p.y))
+		# A scoured bed below the vault keeps the surf at the mouths.
+		d = minf(d,channel+clampf(channel,-11.0,0.0)*2.4)
+	# The south approach to the Fold. The tide cuts behind the west
+	# spur, leaving the double span on the gentler, eastern lip.
+	var cove := INF
+	if z > 2710.0 and z < 3080.0 and x > 2110.0 and x < 2790.0:
+		var v := z-2856.0
+		var u := x-2464.0-0.31*v+fold*12.0
+		cove = Vector2(u,v*0.62).length()-70.0+fine*3.0
+		cove += 104.0*(1.0-smoothstep(2710.0,2740.0,z))
+		d = minf(d,cove)
 	var hollow := 0.0
 	if z > 2650.0 and z < 3650.0 and x > 2050.0:
 		# A brackish basin in the saddle immediately north of the Strand.
@@ -246,6 +302,18 @@ func _spine(x: float,z: float,west: float,east: float,raw: float,altitude: float
 	wall = lerpf(wall,46.0+fold*8.0,split*(1.0-across))
 	wall = lerpf(wall,31.0,strand*across)
 	wall = lerpf(wall,28.0+4.0*fold,cleft)
+	if channel < 48.0:
+		var bank := 1.0-smoothstep(8.0,48.0,channel)
+		wall = lerpf(wall,15.0+3.0*fold,bank)
+		h = lerpf(h,minf(h,57.0+7.0*fold+2.0*fine),bank)
+	if cove < 102.0:
+		var lip := 1.0-smoothstep(16.0,102.0,cove)
+		var west_bank := 1.0-smoothstep(2360.0,2440.0,x+fold*17.0)
+		h = lerpf(h,11.0+fold*4.0,lip*(1.0-west_bank))
+		wall = lerpf(wall,lerpf(40.0,13.0,west_bank),lip)
+		var u := x-2362.0+0.21*(z-2760.0)+6.0*fold+2.0*fine
+		var v := z-2760.0+5.0*fold
+		h += (1.0-smoothstep(75.0,102.0,cove))*maxf(_fin(u,v,27.0,54.0,42.0),_fin(u+17.0,v-46.0,25.0,40.0,37.0))
 	if gorge < 165.0:
 		var bluff := (1.0-smoothstep(32.0,165.0,gorge))*(1.0-smoothstep(2080.0,2410.0,x))
 		h += bluff*(25.0+14.0*broad+9.0*fold)
@@ -347,14 +415,35 @@ const SKERRIES := [
 	Vector4(1310,6950,97,26),
 ]
 
-static func _outliers(x: float,z: float) -> Vector2:
+const OPEN_SKERRIES := [
+	# East Bluff and the broken ridge off its north end.
+	Vector4(3430,1100,203,94), Vector4(3246,850,81,28), Vector4(3376,752,42,19),
+	Vector4(1130,1850,52,34),
+	# A low pair beyond the western crossing. Leave South Sound open.
+	Vector4(1090,4970,105,58), Vector4(1270,4880,42,29),
+	Vector4(1310,6950,97,26)
+]
+
+func _outliers(x: float,z: float) -> Vector2:
 	if x > 1600.0 and x < 3100.0 and z > 600.0 and z < 6550.0: return Vector2(-INF,0)
-	for rock: Vector4 in SKERRIES:
+	for rock: Vector4 in skerries:
 		var dx := x-rock.x
 		var dz := z-rock.y
 		if absf(dz) > rock.z+38.0 or absf(dx) > rock.z*1.5+38.0: continue
 		var p := Vector2((dx+dz*0.39)*0.87,dz*1.34)
 		var facet := _noise.get_noise_2d(x*0.038,z*0.042)
+		if rock.x > 3100.0 and rock.y < 900.0:
+			# A sheared pair of stacks and a low turf shelf across the gap.
+			var u := dx+0.52*dz+facet*3.0
+			var v := dz+facet*2.0
+			var shelf := rock.z-Vector2(u,v*1.52).length()+facet*7.0
+			if shelf < -26.0: continue
+			var cap := clampf(shelf/16.0,0.0,1.0)
+			var ridge := rock.w+0.14*u+facet*3.0
+			if rock.z > 60.0:
+				ridge += maxf(_fin(u-29.0,v+3.0,17.0,30.0,74.0),_fin(u+20.0,v-9.0,19.0,30.0,39.0))
+				ridge += _fin(u+1.0,v+12.0,19.0,29.0,28.0)
+			return Vector2(cap*ridge+minf(0.0,shelf)*0.34,cap*0.86)
 		var d := rock.z-p.length()+facet*9.0
 		if d < -26.0: continue
 		var rim := clampf(d*1.7/rock.z,0.0,1.0)

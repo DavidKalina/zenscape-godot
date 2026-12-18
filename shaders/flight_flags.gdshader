@@ -35,17 +35,6 @@ void vertex() {
 	view_position = (MODELVIEW_MATRIX*vec4(VERTEX,1.0)).xyz;
 }
 
-// The swallow is printed through both faces, independent of the forked cut.
-float wedge(vec2 p, vec2 a, vec2 b, vec2 c) {
-	vec2 ab = b-a;
-	vec2 bc = c-b;
-	vec2 ca = a-c;
-	float x = dot(p-a,vec2(-ab.y,ab.x));
-	float y = dot(p-b,vec2(-bc.y,bc.x));
-	float z = dot(p-c,vec2(-ca.y,ca.x));
-	return max(min(min(x,y),z),-max(max(x,y),z));
-}
-
 void fragment() {
 	vec3 cloth = COLOR.rgb;
 	vec3 flax = vec3(1.0,0.86,0.56);
@@ -53,17 +42,20 @@ void fragment() {
 		float stripe = smoothstep(-0.04,0.04,-sin(UV.x*7.0*PI));
 		cloth = mix(cloth,flax,stripe);
 		cloth *= 0.90+0.10*cos(UV.y*TAU*12.0);
-	} else if (!line) {
-		vec2 p = (UV-vec2(0.294,0.51))*vec2(3.33,1.0);
-		float bird = 0.12-length(p*vec2(0.38,1.0));
-		bird = max(bird,0.092-length(p-vec2(0.21,-0.06)));
-		bird = max(bird,wedge(p,vec2(0.21,-0.12),vec2(0.41,-0.06),vec2(0.22,0.0)));
-		vec2 q = vec2(p.x,abs(p.y));
-		bird = max(bird,wedge(q,vec2(-0.14,0.03),vec2(-0.30,0.42),vec2(0.13,0.06)));
-		bird = max(bird,wedge(q,vec2(-0.04,0.045),vec2(-0.57,0.24),vec2(-0.23,0.0)));
-		float aa = max(fwidth(bird),0.001);
-		cloth = mix(cloth,flax,smoothstep(-aa,aa,bird));
-		cloth = mix(cloth,flax,1.0-smoothstep(0.024,0.027,UV.x));
+	} else if (line) {
+		// A cream wave on alternate cloths.
+		float y = UV.y - 0.1*sin(TAU*UV.x);
+		float aa = max(fwidth(y),0.001);
+		float wave = smoothstep(0.36-aa,0.36+aa,y) - smoothstep(0.52-aa,0.52+aa,y);
+		cloth = mix(cloth,flax,mod(round(UV2.x),2.0)*wave);
+	} else {
+		// Keep the wave inside the fork (UV.x = 0.58 at mid-height).
+		float x = UV.x - 0.30*smoothstep(0.06,0.98,1.0-UV.y);
+		float aa = max(fwidth(x),0.001);
+		cloth = mix(cloth,vec3(1.0,0.58,0.015),smoothstep(0.075-aa,0.075+aa,x));
+		cloth = mix(cloth,flax,smoothstep(0.19-aa,0.19+aa,x));
+		cloth = mix(cloth,vec3(0.01,0.75,0.64),smoothstep(0.24-aa,0.24+aa,x));
+		cloth = mix(cloth,COLOR.rgb,smoothstep(0.36-aa,0.36+aa,x));
 	}
 	float edge = line ? min(UV.x,1.0-UV.x) : min(UV.y,1.0-UV.y);
 	cloth *= 0.88+0.12*smoothstep(0.018,0.025,edge)+0.095*fold;

@@ -28,6 +28,7 @@ struct Site {
 
 struct Surface {
 	godot::PackedVector3Array shore;
+	godot::Vector3 cave;
 	std::vector<std::vector<godot::Vector4>> bands;
 	std::vector<godot::Vector4> skerries, reefs, coast_rocks, meadow_reefs, north_rocks, south_rocks;
 	std::vector<godot::Vector3> crofts;
@@ -126,6 +127,24 @@ struct Surface {
 			d = maxf(d, minf(0.0, islet));
 		}
 		d = minf(d, _chain(x, z, broad, fold, fine));
+		double channel = INF;
+		if (absf(z - cave.y) < 155.0 && absf(x - cave.x) < 155.0) {
+			auto p = godot::Vector2(x - cave.x, z - cave.y).rotated(cave.z * TAU / 360.0);
+			channel = absf(p.x + fold * 3.0 + fine * 1.5) - 41.0 - 5.0 * smoothstep(26.0, 79.0, absf(p.y));
+			channel += 90.0 * smoothstep(85.0, 122.0, absf(p.y));
+			// A scoured bed below the vault keeps the surf at the mouths.
+			d = minf(d, channel + clampf(channel, -11.0, 0.0) * 2.4);
+		}
+		// The south approach to the Fold. The tide cuts behind the west
+		// spur, leaving the double span on the gentler, eastern lip.
+		double cove = INF;
+		if (z > 2710.0 && z < 3080.0 && x > 2110.0 && x < 2790.0) {
+			double v = z - 2856.0;
+			double u = x - 2464.0 - 0.31 * v + fold * 12.0;
+			cove = V2(u, v * 0.62).length() - 70.0 + fine * 3.0;
+			cove += 104.0 * (1.0 - smoothstep(2710.0, 2740.0, z));
+			d = minf(d, cove);
+		}
 		double hollow = 0.0;
 		if (z > 2650.0 && z < 3650.0 && x > 2050.0) {
 			// A brackish basin in the saddle immediately north of the Strand.
@@ -218,6 +237,20 @@ struct Surface {
 		wall = lerpf(wall, 46.0 + fold * 8.0, split * (1.0 - across));
 		wall = lerpf(wall, 31.0, strand * across);
 		wall = lerpf(wall, 28.0 + 4.0 * fold, cleft);
+		if (channel < 48.0) {
+			double bank = 1.0 - smoothstep(8.0, 48.0, channel);
+			wall = lerpf(wall, 15.0 + 3.0 * fold, bank);
+			h = lerpf(h, minf(h, 57.0 + 7.0 * fold + 2.0 * fine), bank);
+		}
+		if (cove < 102.0) {
+			double lip = 1.0 - smoothstep(16.0, 102.0, cove);
+			double west_bank = 1.0 - smoothstep(2360.0, 2440.0, x + fold * 17.0);
+			h = lerpf(h, 11.0 + fold * 4.0, lip * (1.0 - west_bank));
+			wall = lerpf(wall, lerpf(40.0, 13.0, west_bank), lip);
+			double u = x - 2362.0 + 0.21 * (z - 2760.0) + 6.0 * fold + 2.0 * fine;
+			double v = z - 2760.0 + 5.0 * fold;
+			h += (1.0 - smoothstep(75.0, 102.0, cove)) * maxf(_fin(u, v, 27.0, 54.0, 42.0), _fin(u + 17.0, v - 46.0, 25.0, 40.0, 37.0));
+		}
 		if (gorge < 165.0) {
 			double bluff = (1.0 - smoothstep(32.0, 165.0, gorge)) * (1.0 - smoothstep(2080.0, 2410.0, x));
 			h += bluff * (25.0 + 14.0 * broad + 9.0 * fold);
@@ -327,6 +360,20 @@ struct Surface {
 			if (absf(dz) > rock.z + 38.0 || absf(dx) > rock.z * 1.5 + 38.0) continue;
 			auto p = V2((dx + dz * 0.39) * 0.87, dz * 1.34);
 			double facet = noise(x * 0.038, z * 0.042);
+			if (rock.x > 3100.0 && rock.y < 900.0) {
+				// A sheared pair of stacks and a low turf shelf across the gap.
+				double u = dx + 0.52 * dz + facet * 3.0;
+				double v = dz + facet * 2.0;
+				double shelf = rock.z - V2(u, v * 1.52).length() + facet * 7.0;
+				if (shelf < -26.0) continue;
+				double cap = clampf(shelf / 16.0, 0.0, 1.0);
+				double ridge = rock.w + 0.14 * u + facet * 3.0;
+				if (rock.z > 60.0) {
+					ridge += maxf(_fin(u - 29.0, v + 3.0, 17.0, 30.0, 74.0), _fin(u + 20.0, v - 9.0, 19.0, 30.0, 39.0));
+					ridge += _fin(u + 1.0, v + 12.0, 19.0, 29.0, 28.0);
+				}
+				return V2(cap * ridge + minf(0.0, shelf) * 0.34, cap * 0.86);
+			}
 			double d = double(rock.z) - p.length() + facet * 9.0;
 			if (d < -26.0) continue;
 			double rim = clampf(d * 1.7 / rock.z, 0.0, 1.0);
@@ -638,6 +685,16 @@ struct Surface {
 		double crest = 1.0 - smoothstep(12.0, 65.0, offset);
 		slope += crest * (19.0 + 13.0 * climb) * smoothstep(74.0, 172.0, s);
 		double top = lerpf(crown, slope, lip);
+		// Two descending benches face the abbey across the tidal flats.
+		// A gully between them opens towards the sand.
+		if (u < -54.0 && s > -125.0) {
+			double reach = smoothstep(54.0, 128.0, -u) * smoothstep(-125.0, -46.0, s);
+			double gully = absf(u + 143.0 - 0.51 * s + roll * 31.0 + grit * 7.0);
+			double bed = d + roll * 29.0 + grit * 14.0 + 16.0 * sin(u * 0.082 + s * 0.02) - 66.0 * (1.0 - smoothstep(5.0, 65.0, gully));
+			double ledge = 14.0 + 0.09 * d + roll * 9.0 + grit * 2.0;
+			ledge += 24.0 * smoothstep(3.0, 39.0, bed + 14.0 * sin(s * 0.087));
+			top = lerpf(top, minf(top, ledge), reach * (1.0 - smoothstep(44.0, 63.0, bed)));
+		}
 		double pad = 1.0 - smoothstep(23.0, 104.0, V2(u - 229.0, s - 505.0).length());
 		top = lerpf(top, 111.0, pad);
 		// A tilted lawn falling away after the takeoff run.

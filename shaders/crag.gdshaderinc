@@ -137,7 +137,7 @@ vec3 crag_basalt_color(vec3 rock, vec3 n, vec3 detail, vec3 sun, float over, flo
 	float tilted = mix(n.y, detail.y, 0.32);
 	float worn = smoothstep(0.27, 0.75, tilted + drift * 0.32);
 	float edge = smoothstep(0.86, 1.03, facing + (detail.y - n.y) * 0.14 + 0.11 * drift);
-	float ochre = max(0.72 * worn, edge) * light * smoothstep(1.0, 22.0, over);
+	float ochre = max(0.42 * worn, 0.62 * edge) * light * smoothstep(1.0, 22.0, over);
 
 	// Compress the contrast of the shale grain. Keep the existing sky
 	// bounce separate so shaded planes stay readable under an arch.

@@ -38,7 +38,7 @@ const Headland = preload("res://scripts/endless/world/stunt_park/flight_headland
 # Keep the park formulas here and in the four scripts above in sync with
 # native/terrain_kernels/western_isles.h. Bump both versions after edits
 # so older extensions fall back to the script surface.
-const NATIVE_VERSION := 1
+const NATIVE_VERSION := 3
 var _native: RefCounted
 var _ridge: RefCounted
 var _strand: RefCounted
@@ -142,10 +142,11 @@ func _native_surface() -> RefCounted:
 		sites.append({"x":_cx[i], "z":_cz[i], "c":_ca[i], "s":_sa[i], "radius":_r[i], "meadow":_kind[i] == MEADOW})
 	var data := {
 		"sites":sites, "terraces":_terraces, "box":PARK_BOX, "sea_y":SEA_Y,
-		"shore":Ridge._shore, "bands":Ridge._bands, "skerries":Ridge.SKERRIES, "ridge_seed":Ridge._noise.seed,
+		"shore":_ridge.sections, "bands":_ridge.bands, "skerries":_ridge.skerries, "ridge_seed":Ridge._noise.seed,
+		"cave":_ridge.cave,
 		"coast_rocks":SKERRIES, "meadow_reefs":MEADOW_REEFS, "fall_s":FALL_S, "fall_u":FALL_U, "fall_height":FALL_HEIGHT,
 		"reefs":Tide.REEFS, "centre":Tide.CENTRE, "head":Tide.HEAD, "run":Tide.RUN,
-		"north":Strand.NORTH, "south":Strand.SOUTH, "crofts":Strand.CROFTS, "strand_seed":_strand._wind.seed,
+		"north":_strand.north_reefs, "south":_strand.south_reefs, "crofts":Strand.PADS, "strand_seed":_strand._wind.seed,
 		"crest":Headland.CREST, "landing":Headland.LANDING,
 	}
 	return kernel if kernel.setup(data) else null
@@ -299,6 +300,15 @@ func _last_meadow(u: float, s: float, x: float, z: float) -> Vector2:
 	var crest := 1.0-smoothstep(12.0,65.0,offset)
 	slope += crest*(19.0+13.0*climb)*smoothstep(74.0,172.0,s)
 	var top := lerpf(crown,slope,lip)
+	# Two descending benches face the abbey across the tidal flats.
+	# A gully between them opens towards the sand.
+	if u < -54.0 and s > -125.0:
+		var reach := smoothstep(54.0,128.0,-u)*smoothstep(-125.0,-46.0,s)
+		var gully := absf(u+143.0-0.51*s+roll*31.0+grit*7.0)
+		var bed := d+roll*29.0+grit*14.0+16.0*sin(u*0.082+s*0.02)-66.0*(1.0-smoothstep(5.0,65.0,gully))
+		var ledge := 14.0+0.09*d+roll*9.0+grit*2.0
+		ledge += 24.0*smoothstep(3.0,39.0,bed+14.0*sin(s*0.087))
+		top = lerpf(top,minf(top,ledge),reach*(1.0-smoothstep(44.0,63.0,bed)))
 	var pad := 1.0-smoothstep(23.0,104.0,Vector2(u-229.0,s-505.0).length())
 	top = lerpf(top,111.0,pad)
 	# A tilted lawn falling away after the takeoff run.

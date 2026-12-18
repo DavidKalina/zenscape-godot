@@ -753,6 +753,10 @@ zs_land_haze_light={
 "type": "vec3",
 "value": Vector3(0.5, 0.6, 0.8)
 }
+zs_ruin_wash={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
 zs_land_haze_sun={
 "type": "vec3",
 "value": Vector3(0, 0, 0)

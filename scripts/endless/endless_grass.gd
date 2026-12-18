@@ -562,7 +562,7 @@ func setup(land_seed: int, ground_material: ShaderMaterial = null, land: Node3D 
 	# The world's flora first (its tufts' share, its flowers), the flags over it.
 	world = field.world
 	_land = land
-	_isles_stream = world.id == "stunt_park" and not "--old-isles-stream" in LaunchArgs.user_args()
+	_isles_stream = world.flora.get("isles_stream",world.id == "stunt_park") and not "--old-isles-stream" in LaunchArgs.user_args()
 	if _isles_stream:
 		prefetch = ISLES_PREFETCH
 		_prefetch_limit = ISLES_MOST
@@ -580,6 +580,7 @@ func setup(land_seed: int, ground_material: ShaderMaterial = null, land: Node3D 
 	_sets.grass["terrain_trial"] = terrain_materials
 	_sets.far["terrain_trial"] = terrain_materials
 	silver = float(world.flora_value("grass_silver",silver))
+	slope = world.flora_value("grass_slope",SLOPE)
 	var washes: Dictionary = world.flora_value("turf_washes",{})
 	if not washes.is_empty():
 		for tier in [_sets.grass, _sets.far, _sets.ground]:

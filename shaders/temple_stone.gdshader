@@ -17,6 +17,7 @@ global uniform float zs_hemi_energy;
 global uniform vec3 zs_cloud_sun;
 global uniform vec3 zs_key_direction;
 #include "res://shaders/look_fill.gdshaderinc"
+#include "res://shaders/stone_tile.gdshaderinc"
 
 uniform float fill = 3.3;
 // The sunlit ground's bounce: the sun's colour (zs_cloud_sun) by its height,
@@ -71,7 +72,11 @@ float fbm(vec3 p) {
 	return n3(p) * 0.55 + n3(p * 2.3 + 3.1) * 0.3 + n3(p * 5.1 + 7.7) * 0.15;
 }
 
+varying vec3 stone_at;
+
 void vertex() {
+	stone_at = VERTEX;
+	stone_tile_n = NORMAL;
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	grain_at = world - floor(MODEL_MATRIX[3].xyz / 64.0) * 64.0;
 }
@@ -116,6 +121,11 @@ void fragment() {
 		grad -= wn * dot(grad, wn);
 		vec3 bumped = normalize(wn - grad * bump * 0.25 * near);
 		NORMAL = normalize((VIEW_MATRIX * vec4(bumped, 0.0)).xyz);
+	}
+	if (stone_tile > 0.0) {
+		vec3 off = stone_tile_apply(base, stone_at, stone_tile_n);
+		base *= mix(1.0, course_fracture(stone_at, stone_tile_n, g, lp), stone_tile * near);
+		NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(MODEL_NORMAL_MATRIX * off, 0.0)).xyz);
 	}
 	ALBEDO = base;
 	ROUGHNESS = roughness_value;

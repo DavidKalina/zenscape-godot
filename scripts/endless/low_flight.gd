@@ -33,6 +33,8 @@ func _gate(game: Node, kind: String, distance: float, offset: float, wind: Vecto
 
 static func build(site: Dictionary) -> Node3D:
 	if site.field.isles() == null: return null
+	if site.handle in ["park/north_tip","park/south_weave"]:
+		return Ruins.headland(site)
 	var gate := Node3D.new()
 	var wind: Vector2 = site.get("wind",Vector2.RIGHT)
 	var local: Vector3 = site.xform.basis.inverse()*Vector3(wind.x,0,wind.y)

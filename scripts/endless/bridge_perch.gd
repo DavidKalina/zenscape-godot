@@ -68,6 +68,16 @@ func pose(actor, dt: float) -> void:
 		upright = true
 		return
 
+	actor.portrait.seat_weight = 1.0-smoothstep(1.04,1.61,t)
+	_seated_pose(actor,t)
+
+## A seated spectator with no flyby camera or stand-up sequence.
+func idle(actor, dt: float) -> void:
+	clock += dt
+	mesh.material_override = seated
+	_seated_pose(actor,0.0)
+
+func _seated_pose(actor, t: float) -> void:
 	var look := smoothstep(0.69,0.91,t)
 	var brace := smoothstep(0.89,1.08,t)
 	var push := smoothstep(1.08,1.41,t)
@@ -76,7 +86,6 @@ func pose(actor, dt: float) -> void:
 	var release := smoothstep(1.49,1.82,t)
 	var weight := 1.0-release
 	var v = actor.visitor
-	actor.portrait.seat_weight = 1.0-smoothstep(1.04,1.61,t)
 
 	# Kick the heels clear of the lip before sliding back. Once planted,
 	# straighten the knees with equal and opposite shin and thigh travel.

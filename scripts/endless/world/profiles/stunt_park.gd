@@ -5,7 +5,22 @@ func _init() -> void:
 	id = "stunt_park"
 	paint.ground["isles_cliffs"] = load("res://assets/textures/isles_cliffs.png")
 	if "--old-isles-grass" not in LaunchArgs.user_args():
+		# Keep rolling shoulders in turf. Leave a short painted fringe
+		# below the last blades before the exposed cliff starts.
+		paint.ground["rock_up"] = 0.44
+		paint.ground["thin_up"] = 0.62
+		flora["grass_slope"] = Vector2(0.48,0.60)
 		paint.ground["isles_sward"] = true
+		# Centre and reciprocal radii in metres. Let the edges fade over water.
+		var washes := PackedVector4Array([
+			Vector4(3630,3525,1.0/640.0,1.0/320.0), # Across the Strand
+			Vector4(2260,3420,1.0/460.0,1.0/275.0), # Summit seen from the Split
+			Vector4(1980,4050,1.0/1170.0,1.0/560.0), # Both banks of the Split
+		])
+		for layer: Dictionary in [paint.ground,paint.get_or_add("far",{})]:
+			layer["isles_wash"] = washes
+			# The whole northbound view over Summit, from West Ridge to the Fold.
+			layer["fold_bounds"] = Vector4(530,1360,3450,3240)
 		paint.ground["isles_strokes"] = load("res://assets/textures/isles_sward.png")
 		paint.ground["isles_breeze"] = load("res://assets/textures/isles_breeze.png")
 		var args := LaunchArgs.user_args()
@@ -22,7 +37,6 @@ func _init() -> void:
 	paint.sea["isles_blue"] = "--no-isles-blue" not in LaunchArgs.user_args()
 	paint.sea["shell_bay"] = Vector3(2365,6730,633)
 	paint.ground["shell_bay"] = paint.sea.shell_bay
-	paint.ground["keep_track"] = Vector2(2600.0,6960.0)
 	paint.sea["skylight"] = Vector2(1500,1400)
 	paint.sea["strand_bay"] = Vector3(3840,4270,850)
 	paint.ground["strand_bay"] = paint.sea.strand_bay

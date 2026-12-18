@@ -28,6 +28,7 @@ render_mode cull_disabled, diffuse_lambert, specular_disabled;
 #include "res://shaders/reference_wind.gdshaderinc"
 #include "res://shaders/grass_look.gdshaderinc"
 #include "res://shaders/foliage_tread.gdshaderinc"
+#include "res://shaders/ruin_wash.gdshaderinc"
 
 // 0 holds every piece still (the gallery's compare), 1 the wind as is.
 uniform float motion = 1.0;
@@ -223,6 +224,7 @@ void fragment() {
 	EMISSION = fill_base * hemi * fill_here + base * zs_hemi_sky * zs_hemi_energy * edge * rim;
 	float shelter = 1.0 - COLOR.a;
 	EMISSION += fill_base * mix(zs_hemi_sky, shelter_tint, 0.65) * zs_hemi_energy / PI * shelter_fill * shelter;
+	ruin_air(length(VERTEX), ALBEDO, EMISSION);
 }
 
 void light() {

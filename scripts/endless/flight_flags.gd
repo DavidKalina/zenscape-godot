@@ -4,7 +4,7 @@ const CLOTH := preload("res://shaders/flight_flags.gdshader")
 const HALF_SPAN := 12.0
 const TIE := 19.0
 const SAG := 3.0
-const COLORS := ["ce3828","e9ab30","197978","f4dea6","9d3857","355c8d"]
+const COLORS := ["ff5039","ffbf24","14d6c1","ff8836","ff5485","479bff"]
 const ROPE := Color("be8a4d")
 
 ## A single swallowtail for an existing mast, with its hoist at the origin.
@@ -153,7 +153,7 @@ func _sock(frame: SurfaceTool, cloth: SurfaceTool, wind: Vector2) -> void:
 func _panel(st: SurfaceTool, index: int, line: bool, wind: Vector2) -> void:
 	var columns := 8 if line else 44
 	var rows := 12
-	var tone := Color(COLORS[(index*5+2)%COLORS.size()]) if line else Color("e03422")
+	var tone := Color(COLORS[(index*5+2)%COLORS.size()]) if line else Color("ff4936")
 	var offset := index*(columns+1)*(rows+1)
 	for j in rows+1:
 		var v := float(j)/rows

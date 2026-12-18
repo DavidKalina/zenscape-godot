@@ -630,10 +630,11 @@ func wash(at: Vector3, k: float, size: float) -> void:
 
 ## A mark of any size on the water at `at`, for something far bigger than the
 ## plane (the whale, scripts/endless/whale.gd): a ring (`ring`) or a foam patch,
-## `k` strong, growing from `from` to `to` m across over `life` s.
-func mark(at: Vector3, ring: bool, k: float, from: float, to: float, life: float) -> void:
+## `k` strong, growing from `from` to `to` m across over `life` s. Bow wash
+## starts with a sideways drift in m/s, which dies away in _draw_marks.
+func mark(at: Vector3, ring: bool, k: float, from: float, to: float, life: float, drift := Vector3.ZERO) -> void:
 	if not on or k <= 0.02: return
-	_mark(Vector3(at.x,_game.water_at(at),at.z),Vector3.ZERO,life,1 if ring else 0,k,from,to,0.0 if ring else _rng.randf()*TAU,1.0)
+	_mark(Vector3(at.x,_game.water_at(at),at.z),drift,life,1 if ring else 0,k,from,to,0.0 if ring else _rng.randf()*TAU,1.0)
 
 func _lay_foam(at: Vector3, ahead: Vector3, k: float, drift: float, size: float, out := Vector3.ZERO) -> void:
 	if k <= 0.02: return

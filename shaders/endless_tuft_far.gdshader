@@ -115,6 +115,10 @@ void vertex() {
 	float in_rank = fract(sin(dot(root.xz, vec2(41.37, 17.93))) * 24634.6345);
 	float in_at = mix(band.x, band.y, in_rank);
 	ring_keep *= smoothstep(in_at, in_at + band.z, ring_d);
+	if (ring_keep > 0.0 && isles_wash[0].z > 0.0) {
+		float cover = isles_coverage(isles_headlands(root.xz));
+		ring_keep *= 1.0 - cover * isles_tuft_fade(distance(CAMERA_POSITION_WORLD, root));
+	}
 	// Under the woods (distance_read): darker, cooler and a little smaller,
 	// as the forest floor's sheet darkens the turf.
 	if (ring_keep > 0.0) {

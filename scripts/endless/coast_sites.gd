@@ -43,7 +43,10 @@ const LIGHT_BOXES := [
 ]
 
 const Pier = preload("res://scripts/endless/world/stunt_park/strand_pier.gd")
+const FishingBoat = preload("res://scripts/endless/world/stunt_park/fishing_boat.gd")
 var pier: Pier
+var fishing_boat: FishingBoat
+var _boat_solid: Dictionary
 var light_at := Vector3.INF
 ## The pirate ships (pirate_ship.gd), and the first of them,
 ## or null. --one-ship leaves the second out, for the cost pairs.
@@ -90,12 +93,16 @@ func setup(game: Node) -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://shaders/coast_paint.gdshader")
 	if game.world.id == "stunt_park":
-		_strand(game.field,mat)
+		_strand(game.field)
 		if game.seed == 1 and "--park-people=0" not in LaunchArgs.user_args():
 			pier = Pier.new()
 			add_child(pier)
 			var pier_boxes := pier.build(mat)
 			_add_solid(pier.transform,pier_boxes,pier)
+			fishing_boat = FishingBoat.new()
+			add_child(fishing_boat)
+			fishing_boat.build(game,mat)
+			_boat_solid = _add_solid(fishing_boat.transform,FishingBoat.BOXES,fishing_boat)
 	if not LayoutOverrides.deleted("coast/lighthouse") and is_finite(isles.world("coast/light",0.0).x):
 		var at: Vector2 = isles.world("coast/light",Isles.LIGHT_AT.x,Isles.LIGHT_AT.y)
 		var coded := Transform3D(Basis(Vector3.UP,float(isles.yaw("coast/light"))),Vector3(at.x,SEA_Y+Isles.LIGHT_TOP,at.y))
@@ -153,6 +160,9 @@ func step(delta: float, game: Node) -> void:
 ## Before the surge and the plane's move: the ships sail and their guns aim. The
 ## skim rate is the best either gives.
 func before(delta: float) -> void:
+	if fishing_boat != null:
+		fishing_boat.step(_game,delta)
+		_place_solid(_boat_solid,fishing_boat.transform)
 	if ships.is_empty(): return
 	var skim := 1.0
 	for s: Node3D in ships:
@@ -209,25 +219,11 @@ func inside(p: Vector3, pad := 0.4) -> bool:
 		if BoxSolid.inside(s.g,(s.inv as Transform3D)*p,pad): return true
 	return false
 
-# Whitewash and slate on the sheltered side of the Strand.
-func _strand(field: RefCounted, mat: Material) -> void:
+# The windsock on the sheltered side of the Strand.
+func _strand(field: RefCounted) -> void:
 	const Strand = preload("res://scripts/endless/world/stunt_park/strand.gd")
-	_sheepfold(field,mat)
-	const Croft = preload("res://scripts/endless/world/stunt_park/croft.gd")
-	const FACING := [62,102,72]
-	for i in FACING.size():
-		var site: Vector3 = Strand.CROFTS[i]
-		var t := Transform3D(Basis(Vector3.UP,deg_to_rad(FACING[i])),Vector3(site.x,field.height(site.x,site.z)-0.16,site.z))
-		var house := MeshInstance3D.new()
-		house.mesh = Croft.build(i,mat)
-		var shell := Node3D.new()
-		shell.transform = t
-		add_child(shell)
-		shell.add_child(house)
-		_add_solid(t,[[-2.7,-0.4,-4.3,2.7,4.1,4.3],[-1.55,4.1,-4.3,1.55,5.53,4.3],
-			[-0.46,5.53,3.53,0.46,6.57,4.29],[-0.46,5.53,-4.29,0.46,6.57,-3.53]],shell)
 	var mast := Node3D.new()
-	var at: Vector3 = Strand.CROFTS[3]
+	var at: Vector3 = Strand.WINDSOCK
 	mast.position = Vector3(at.x,field.height(at.x,at.z),at.z)
 	add_child(mast)
 	_add_solid(mast.transform,[[-0.11,0,-0.11,0.11,8.0,0.11]],mast)
@@ -239,37 +235,6 @@ func _strand(field: RefCounted, mat: Material) -> void:
 		var band := _pole(_sock,0.84,0.62-0.068*(i+1),0.62-0.068*i,Color("ec521d") if i%2 == 0 else Color("fff3d3"))
 		band.rotation.x = -PI*0.5
 		band.position.z = -0.84*(i+0.5)
-
-# A low, open sheepfold. One surface for all three courses, and
-# low collision boxes following the grade, with a gate to the south.
-func _sheepfold(field: RefCounted, mat: Material) -> void:
-	const Stones = preload("res://scripts/cabin.gd")
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 221
-	var wall := MeshInstance3D.new()
-	wall.position = Vector3(3437,SEA_Y,4200)
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var boxes := []
-	for i in 63:
-		var angle := TAU*i/63.0
-		if absf(angle-PI*0.5) < 0.18: continue
-		var d := Vector2.from_angle(angle)
-		var p := d*Vector2(9.8,8.5)
-		var h := float(field.height(wall.position.x+p.x,wall.position.z+p.y))-SEA_Y
-		var rows := 2 if i > 39 and i < 46 else 3
-		for j in rows:
-			var q := p+d*rng.randf_range(-0.10,0.10)+d.orthogonal()*(0.34*(j%2))
-			var turn := Basis(Vector3.UP,-angle+rng.randf_range(-0.18,0.18))
-			var size := Vector3(0.54-0.06*j,0.37,0.65)
-			var y := h+0.09+j*0.45+rng.randf_range(-0.07,0.07)
-			Stones._stone(surface,q,size,turn,y,Stones.FOOTING_TONES[rng.randi_range(0,2)])
-		boxes.append([p.x-0.49,h-0.25,p.y-0.49,p.x+0.49,h+rows*0.45,p.y+0.49])
-	surface.generate_normals()
-	wall.mesh = surface.commit()
-	wall.material_override = mat
-	add_child(wall)
-	_add_solid(wall.transform,boxes,wall)
 
 static func _pole(parent: Node3D, length: float, top: float, bottom: float, paint: Color) -> MeshInstance3D:
 	var cylinder := CylinderMesh.new()
@@ -397,7 +362,7 @@ static func _grime_light(c: Color, at: Vector3, named: String) -> Color:
 	out.a = 1.0
 	return out
 
-func _add_solid(t: Transform3D, boxes: Array, host: Node3D) -> void:
+func _add_solid(t: Transform3D, boxes: Array, host: Node3D) -> Dictionary:
 	var list: Array = []
 	var far := 0.0
 	var body := StaticBody3D.new()
@@ -415,7 +380,16 @@ func _add_solid(t: Transform3D, boxes: Array, host: Node3D) -> void:
 		body.add_child(shape)
 	host.add_child(body)
 	far += BoxSolid.grow_most()+1.0
-	_solids.append({"inv":t.affine_inverse(),"oy":t.origin.y,"g":BoxSolid.build(list),"x":t.origin.x,"z":t.origin.z,"reach2":far*far})
+	var solid := {"g":BoxSolid.build(list),"reach2":far*far}
+	_place_solid(solid,t)
+	_solids.append(solid)
+	return solid
+
+func _place_solid(solid: Dictionary, t: Transform3D) -> void:
+	solid.inv = t.affine_inverse()
+	solid.oy = t.origin.y
+	solid.x = t.origin.x
+	solid.z = t.origin.z
 
 ## The lamp: a glow in the lantern, two beams turning, the flash facing the eye.
 func _lamp(host: Node3D) -> void:

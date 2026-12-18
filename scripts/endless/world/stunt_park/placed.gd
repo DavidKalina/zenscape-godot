@@ -3,12 +3,32 @@ extends RefCounted
 const FLAG := {"seed":1,"off":["--isles=0"],"clear":25.0}
 const STONE := {"seed":1,"off":["--isles=0","--ruins=0"],"clear":32.0}
 const SLALOM := {"seed":1,"off":["--isles=0","--ruins=0"],"clear":48.0}
+const OLD_FLAG := {"seed":1,"off":["--isles=0","--open-isles"],"clear":25.0}
+const OPEN_FLAG := {"seed":1,"on":"--open-isles","off":["--isles=0"],"clear":25.0}
 
 const ARCH := {"y":-40.0,"off":["--isles=0"],"clear":100.0,"reach":18000.0}
+const CAVE := preload("res://scripts/endless/world/stunt_park/western_isles.gd").CAVE
 
 const SITES := preload("res://scripts/endless/world/wilderness/placed.gd").COAST + [
-	["park/tidal_keep","tidal_keep","",2600.0,6960.0,0.0,
-	 {"off":["--isles=0","--ruins=0"],"clear":95.0,"reach":18000.0}],
+	# The low-tide abbey. Leave the east-west crossing open through the arch.
+	["park/tidal_keep","gorge_ruin","",2600.0,6960.0,0.0,
+	 {"off":["--isles=0","--ruins=0"],"clear":95.0,"y":0.0,"compact":true,
+	  "items":[
+		["gothic_arch_b",2589,-1.65,6960,90,0,2.18],
+		["cath_bay_fallen_a",2626,-1.8,6923,-20,0,1.88],
+		["gothic_buttress_a",2600,-1.8,6936,132,0,1.55],
+		["gothic_fallen_pier_a",2560,-1.55,6934,10,0,1.9],
+		["gothic_wall_b",2572,-2.25,6937,-8,0,1.55],
+		["gothic_lancet_wall_a",2616,-1.6,7004,48,0,1.7],
+		["gothic_pier_a",2594,-1.6,6993,25,0,1.75],
+	 ]}],
+	["park/strand_remnants","gorge_ruin","",3392,4178,0,
+	 {"off":["--isles=0","--ruins=0"],"clear":20.0,"y":0.0,"compact":true,
+	  "items":[
+		["aqueduct_broken_a",3392,-26.6,4170,-10,0,0.85],
+		["gothic_fallen_pier_a",3403,-27.3,4183,15,0,1.22],
+		["gothic_wall_c",3383,-26.1,4179,25,0,1.24],
+	 ]}],
 	["park/southern_arch","southern_arch","",2130.0,5660.0,0.0,
 	 {"y":-40.0,"off":["--isles=0"],"clear":210.0,"reach":18000.0}],
 	["park/ravine_arch","southern_arch","ravine",2950.0,3095.0,90.0,ARCH],
@@ -16,6 +36,8 @@ const SITES := preload("res://scripts/endless/world/wilderness/placed.gd").COAST
 	["park/pass_arch","southern_arch","wide",1850,1890,90,ARCH],
 	["park/fold_arch","southern_arch","tall",2040,2250,180,ARCH],
 	["park/split_arch","southern_arch","wide",2070,4110,0,ARCH],
+	["park/summit_cave","southern_arch","cave",CAVE.x,CAVE.y,CAVE.z,
+	 {"y":-40.0,"on":"--open-isles","off":["--isles=0"],"clear":85.0,"reach":18000.0}],
 	["park/weave_arch","southern_arch","tall",2350,4440,-90,ARCH],
 	["park/elbow_arch","southern_arch","wide",2680,4930,90,ARCH],
 	["park/skylight","skylight","",1500.0,1400.0,0.0,
@@ -26,7 +48,8 @@ const SITES := preload("res://scripts/endless/world/wilderness/placed.gd").COAST
 	# Northern ridges and the Sound.
 	["park/north_tip","flight_gate","piers",2140,725,15,STONE],
 	["park/crown_sock","flight_gate","sock",1936,1226,90,FLAG],
-	["park/east_bluff","flight_gate","posts",2620,1200,-32,FLAG],
+	["park/east_bluff","flight_gate","posts",2620,1200,-32,OLD_FLAG],
+	["park/east_bluff","flight_gate","posts",3430,1100,-32,OPEN_FLAG],
 	["park/high_pass","flight_gate","lean",2040,1730,22,STONE],
 	["park/east_saddle","flight_gate","line",2880,1670,-12,FLAG],
 	["park/west_watch","flight_gate","sock",1480,2160,20,FLAG],
@@ -37,14 +60,41 @@ const SITES := preload("res://scripts/endless/world/wilderness/placed.gd").COAST
 	["park/fold_piers","flight_gate","piers",2485,2515,12,STONE],
 	["park/fold_exit","flight_gate","posts",2465,2420,12,FLAG],
 
-	["park/west_ridge","flight_gate","line",1570,2990,5,FLAG],
-	["park/summit","flight_gate","sock",2120,3430,45,FLAG],
+	["park/west_ridge","flight_gate","line",1570,2990,5,OLD_FLAG],
+	["park/west_ridge","flight_gate","line",1030,2500,5,OPEN_FLAG],
+	["park/summit","flight_gate","sock",2120,3430,45,OLD_FLAG],
+	["park/summit","flight_gate","sock",2315,3410,45,OPEN_FLAG],
 	["park/inlet","flight_gate","lean",2490,4050,40,STONE],
 	["park/split_overlook","flight_gate","posts",1720,4150,0,FLAG],
 	["park/strand_gate","flight_gate","piers",3455,4225,0,STONE],
 	["park/south_weave","flight_gate","weave",3130,4820,12,SLALOM],
 	["park/west_peak","flight_gate","sock",1780,4820,5,FLAG],
-	["park/south_elbow","flight_gate","elbow",2530,5170,22,SLALOM],
+	# South Elbow. The hilltop faces the meadow, the ribs and the
+	# flooded arcade open across the slope. Keep the saddle between them clear.
+	["park/south_elbow","gorge_ruin","",2530,5170,0,
+	 {"seed":1,"off":["--isles=0","--ruins=0"],"y":0.0,"compact":true,"clear":150.0,
+	  "items":[
+		# A low crossing along the foot of the north cliff.
+		["gwall_river_a",2490,-46,5066,90,0,1.55],
+		["gwall_window_t_a",2490,-18.1,5066,90,0,1.55],
+		["gwall_edge_f_a",2490,-53,5035,90,0,1.15],
+		# Twin ribs over the east shoulder, lancets looking out to sea.
+		["flyer_pair_a",2603,4,5159,62,0,1.32],
+		["gothic_buttress_a",2588,3,5130,158,0,2.1],
+		# The broken side chapel and the high west gable.
+		["gothic_lancet_wall_a",2456,11,5152,90,0,1.86],
+		["gwall_edge_t_a",2396,12,5161,90,0,1.20],
+		["gothic_buttress_a",2396,6,5141,90,0,2.25],
+		["gothic_buttress_a",2458,20,5175,180,0,2.4],
+		["gothic_rose_gable_a",2432,24,5170,0,0,2.08],
+		["cath_tower_crown_a",2396,96.5,5170,0,0,1.55],
+		["cath_tower_belfry_a",2396,74.8,5170,0,0,1.55],
+		["cath_tower_stage_a",2396,56.2,5170,0,0,1.55],
+		["cath_tower_stage_a",2396,37.6,5170,0,0,1.55],
+		["cath_tower_base_a",2396,19,5170,0,0,1.55],
+		# The surviving arch in the hollow.
+		["gothic_fallen_pier_a",2557,-7.6,5227,-31,0,1.8],
+		["gothic_arch_b",2530,-8,5220,-8,0,1.95]]}],
 	["park/meadow_road","flight_gate","line",1900,6020,-25,FLAG],
 
 	# Each anchor is the start of the approach, 155 m before the first mouth.

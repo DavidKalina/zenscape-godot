@@ -15,18 +15,18 @@ static func build(site: Dictionary) -> Node3D:
 	b.course = 4.5
 	b.drop_floating = true
 	b.stone = Color("dec59c")
-	var mat := Growth.lifted(Color(1.53,1.35,1.15),13.0,0.15)
-	# Bring the baked masonry closer to the scale of the blocks.
+	var mat := Growth.lifted(Color(1.53,1.26,0.98),13.0,0.15)
+	# Match the scale of the portal courses.
 	mat.set_shader_parameter("stone_tile_size",4.2)
-	mat.set_shader_parameter("stone_tile_ao",0.54)
-	mat.set_shader_parameter("stone_tile_mortar",0.27)
-	mat.set_shader_parameter("stone_weather",0.53)
+	mat.set_shader_parameter("stone_tile_ao",0.69)
+	mat.set_shader_parameter("stone_tile_mortar",0.29)
+	mat.set_shader_parameter("stone_weather",0.82)
 	mat.set_shader_parameter("stone_knee",0.46)
 	mat.set_shader_parameter("stone_cap",0.68)
 	mat.set_shader_parameter("shade_lift",10.5)
 	# Moss collects on ledges and the lower courses. The windward
 	# ashlar stays pale between the dark joints.
-	mat.set_shader_parameter("moss",0.47)
+	mat.set_shader_parameter("moss",0.39)
 	mat.set_shader_parameter("moss_tongue",0.67)
 	mat.set_shader_parameter("moss_low",2.1)
 	mat.set_shader_parameter("moss_olive",Color("56593a"))

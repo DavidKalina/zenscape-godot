@@ -230,6 +230,8 @@ static func material() -> ShaderMaterial:
 	if _material == null:
 		_material = ShaderMaterial.new()
 		_material.shader = MATERIAL_SHADER
+		# Retain the carved relief and vertex shade on the temple pieces.
+		preload("res://scripts/ruin_stone_style.gd").cut_stone(_material,0.68)
 	_lock.unlock()
 	return _material
 

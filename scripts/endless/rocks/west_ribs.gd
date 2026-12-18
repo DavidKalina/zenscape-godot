@@ -13,9 +13,9 @@ static func bank(site: Vector2) -> Dictionary:
 	rng.seed = int(site.y)
 	var rows := []
 	for i in range(-9,10):
-		var dz := i*13.0+rng.randf_range(-4,4)
+		var dz := i*13.0+rng.randf_range(-6,6)
 		var z := site.y+dz
-		var strength := (1.0-smoothstep(58.0,140.0,absf(dz)))*(0.74+0.26*sin(z*0.095))
+		var strength := (1.0-smoothstep(58.0,140.0,absf(dz)))*(0.59+0.41*sin(z*0.076))
 		if strength < 0.19 or rng.randf() < 0.16: continue
 		var x := site.x-240.0
 		while x < site.x+300.0 and land.surface(x,z).x < 3.0: x += 5.0
@@ -28,7 +28,7 @@ static func bank(site: Vector2) -> Dictionary:
 			var radius := rng.randf_range(8.0,17.0)*(1.0-j*0.18)
 			var h := maxf(1.6,lift*(1.0-j*0.43))
 			rows.append([x-site.x+6.0-length,dz+rib*length,h-40.0,
-				radius,radius*0.82,-radius*0.77,rib*radius,rng.randf_range(-21,14)])
+				radius,radius*(1.45-j*0.23),-radius*0.77,rib*radius,rng.randf_range(-21,14)])
 	var result := Cliff.bank(site,Vector2.RIGHT,Vector2.DOWN,rows,-40.0,rng.randi(),"coast/west_%d"%int(site.y))
 	result["pieces"] = Kit.pieces()
 	result["mesher"] = Kit

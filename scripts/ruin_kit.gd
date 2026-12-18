@@ -2712,10 +2712,7 @@ class Build extends RefCounted:
 			s.set_shader_parameter("fill",1.2)
 			s.set_shader_parameter("rim",0.14)
 			s.set_shader_parameter("roughness_value",0.95)
-			# The cut stone baked in Blender (shaders/stone_tile.gdshaderinc).
-			s.set_shader_parameter("stone_tile_normal",load("res://assets/textures/ruin_stone_normal.png"))
-			s.set_shader_parameter("stone_tile_mask",load("res://assets/textures/ruin_stone_mask.png"))
-			s.set_shader_parameter("stone_tile",0.0 if "--ruin-stone=old" in LaunchArgs.user_args() else 1.0)
+			Style.cut_stone(s)
 			_materials = {"stone":s,"growth":RuinGrowth.material()}
 		# Dressed when the look changes (the same values every time else):
 		# isles built side by side on workers call this at once.

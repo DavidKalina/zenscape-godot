@@ -156,6 +156,8 @@ class Leap:
 	var at := Vector3.ZERO
 	var dir := Vector2.ZERO
 	var level := 0.0
+	var on_swell := false
+	var mouth := Vector3.ZERO
 	var wait := 0.0
 	var clock := 0.0
 	var v0 := 0.0
@@ -255,6 +257,11 @@ func setup(field: RefCounted) -> void:
 	_size = maxf(_knob("leap-size",1.0),0.05)
 	_left = _gap_mean*_rng.randf_range(FIRST.x,FIRST.y)
 	_set_moments()
+	setup_leaps()
+
+## Models, splashes and sound can also be used on their own at a known
+## patch of water, without looking for lakes along the plane's path.
+func setup_leaps() -> void:
 	var scene := (load(MODEL) as PackedScene).instantiate()
 	var found: Array[Node] = scene.find_children("*","MeshInstance3D",true,false)
 	var mesh: Mesh = (found[0] as MeshInstance3D).mesh
@@ -279,7 +286,7 @@ func setup(field: RefCounted) -> void:
 		f.top_level = true
 		add_child(f)
 		_pool.append(f)
-	if SwimFish.wanted():
+	if _field != null and SwimFish.wanted():
 		swim = SwimFish.new()
 		swim.name = "Swim"
 		add_child(swim)
@@ -413,6 +420,13 @@ func step(delta: float, eye: Vector3, plane: RefCounted) -> void:
 	_draw(delta)
 	ms = (Time.get_ticks_usec()-began)/1000.0
 	ms_avg = lerpf(ms_avg,ms,0.05)
+
+func step_leaps(delta: float, eye: Vector3) -> void:
+	_clock += delta
+	_eye = eye
+	_fly(delta)
+	_plops(eye)
+	_draw(delta)
 
 ## The plane's line and the camera's way this frame.
 func _read(delta: float, eye: Vector3, plane: RefCounted) -> void:
@@ -615,6 +629,18 @@ func _send(l: Leap, there: Vector2, dir: Vector2, share: float) -> bool:
 	var spot := there-dir*l.vh*l.air*share
 	var land := spot+dir*l.vh*l.air
 	if not (_lake(spot.x,spot.y) and _lake(land.x,land.y) and _lake(there.x,there.y)): return false
+	return _launch(l,spot,dir)
+
+## Breach beside a float. The caller supplies the surface and a clear run.
+func leap_from(at: Vector3, way: Vector3, length: float, peak: float, speed: float) -> Leap:
+	var l := _leap_for(length,peak,speed)
+	l.level = at.y
+	l.on_swell = true
+	l.wait = 0.0
+	_flank_to(l,way,_eye-at)
+	return l if _launch(l,Vector2(at.x,at.z),Vector2(way.x,way.z).normalized()) else null
+
+func _launch(l: Leap, spot: Vector2, dir: Vector2) -> bool:
 	var node: MeshInstance3D = null
 	for f: MeshInstance3D in _pool:
 		var busy := false
@@ -661,11 +687,12 @@ func _fly(delta: float) -> void:
 		if l.wait > 0.0:
 			l.wait -= delta
 			if l.wait > 0.0: continue
-			l.node.visible = true
+		if l.clock == 0.0: l.node.visible = true
 		l.clock += delta*_rate(l,l.clock)
 		var t := l.clock
 		var pos := l.at+l.moved+Vector3(l.dir.x*l.vh*t,l.v0*t-0.5*GRAVITY*t*t,l.dir.y*l.vh*t)
 		var vel := Vector3(l.dir.x*l.vh,l.v0-GRAVITY*t,l.dir.y*l.vh)
+		if l.on_swell and sea != null: l.level = Field.SEA_Y+sea.height_at(pos.x,pos.z)
 		var nose := pos.y+vel.normalized().y*l.long*0.42
 		if not l.out and nose > l.level:
 			l.out = true
@@ -731,6 +758,7 @@ func _pose(l: Leap, pos: Vector3, vel: Vector3) -> void:
 	# Round its middle.
 	var mid := _spine[3]
 	for i in 9: _spine[i] -= Vector3(mid.x,mid.y-(0.42-3.0/8.0),0.0)
+	l.mouth = l.node.to_global(Vector3(_spine[0].x,0,_spine[0].y))
 	l.mat.set_shader_parameter("spine",_spine)
 	l.mat.set_shader_parameter("flare",lerpf(-1.0,0.6,sin(u*PI)))
 

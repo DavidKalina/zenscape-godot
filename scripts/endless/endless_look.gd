@@ -228,6 +228,8 @@ var drift := 0.0
 ## motes (pollen, wind-borne blades and petals). `drift` with no field.
 var plant_drift := 0.0
 var _wind_offset := Vector2.ZERO
+var _painted_ruins := false
+var _ruin_mist: Color
 ## The baked exposure's texture once handed to the shaders (zs_wind_exposure).
 var _wind_texture: ImageTexture
 ## The field's map (--wind-map), or null.
@@ -347,6 +349,7 @@ func setup(land_seed: int) -> void:
 	sky_lights.setup(land_seed)
 	# The world's mood and hour (its paint), then the flags over them.
 	var world: RefCounted = WorldProfile.current()
+	_painted_ruins = world.id == "stunt_park"
 	preload("res://scripts/endless/endless_patch.gd").alpine_lift = float(world.paint.get("alpine_lift",0.0))
 	preload("res://scripts/endless/endless_patch.gd").upland_from_x = float(world.flora_value("upland_from_x",0.0))
 	var world_mood := str(world.paint.get("mood",MOOD))
@@ -682,6 +685,9 @@ func _exposure() -> void:
 	celestial.update_rig()
 	var exposure := 1.15/1.08*float(celestial.look.settings.exposure)
 	environment.tonemap_exposure = exposure
+	if _painted_ruins:
+		# Match the low headlands in endless_ground at the current exposure.
+		_ruin_mist = _scene_linear(Vector3(0.42,0.54,0.70),exposure)
 	RenderingServer.global_shader_parameter_set("zs_exposure",exposure)
 
 func _build_sea() -> void:
@@ -1049,7 +1055,7 @@ func _haze(facing: Vector3) -> void:
 ## Streamed rocks, arches and plant patches duplicate their own materials.
 ## They all see this frame's atmosphere, even when built before sunset.
 const FLIGHT_LIGHT := [&"zs_flight_grade",&"zs_land_haze_depth",&"zs_land_haze_light",
-	&"zs_land_haze_mix",&"zs_land_haze_sun",&"zs_land_haze_air"]
+	&"zs_land_haze_mix",&"zs_land_haze_sun",&"zs_land_haze_air",&"zs_ruin_wash"]
 
 func _haze_ground(c: Color, k: float, air := 0.0) -> void:
 	if ground == null: return
@@ -1060,6 +1066,10 @@ func _haze_ground(c: Color, k: float, air := 0.0) -> void:
 	RenderingServer.global_shader_parameter_set(&"zs_land_haze_mix",Vector2(environment.fog_aerial_perspective,environment.fog_sun_scatter))
 	RenderingServer.global_shader_parameter_set(&"zs_land_haze_sun",Vector3(lc.r,lc.g,lc.b))
 	RenderingServer.global_shader_parameter_set(&"zs_land_haze_air",air)
+	if _painted_ruins:
+		var mist := c.lerp(_ruin_mist,0.68)
+		var daylight := smoothstep(-0.08,0.16,(celestial.state.zs_sun_direction as Vector3).y)
+		RenderingServer.global_shader_parameter_set(&"zs_ruin_wash",Vector4(mist.r,mist.g,mist.b,daylight))
 
 ## The sky's colour (scene linear) at the horizon toward `facing`.
 func horizon(facing: Vector3) -> Color:

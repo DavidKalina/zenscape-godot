@@ -39,10 +39,11 @@ protected:
 	}
 
 public:
-	int64_t version() const { return 1; }
+	int64_t version() const { return 3; }
 	bool setup(const Dictionary &d) {
 		auto &s = surface;
 		s.shore = d["shore"];
+		s.cave = d["cave"];
 		const Array bands = d["bands"];
 		if (s.shore.size() < 2 || bands.size() != 64 || ready) return false;
 		for (int i = 0; i < bands.size(); ++i) s.bands.push_back(copy_table<Vector4>(bands[i]));

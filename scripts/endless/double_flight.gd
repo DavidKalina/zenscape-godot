@@ -18,6 +18,9 @@ var _game: Node3D
 var _walkers: Array[Person] = []
 
 var _compare: bool
+## Local +X follows the headland. Rotate the kit in quarter turns so
+## its box hulls stay axis-aligned.
+var layout := Transform3D(Basis.IDENTITY,Vector3(Headland.CREST.x,0,Headland.CREST.y))
 
 func setup(game: Node3D, compare := true) -> void:
 	_compare = compare
@@ -42,7 +45,9 @@ func setup(game: Node3D, compare := true) -> void:
 	Ground.bump_loose()
 
 	add_child(_camp)
-	_camp.setup_island(game.field,Headland.CAMP)
+	var camp_offset := Headland.CAMP-Headland.CREST
+	var camp_at := layout*Vector3(camp_offset.x,0,camp_offset.y)
+	_camp.setup_island(game.field,Vector2(camp_at.x,camp_at.z))
 	_walker(500,-20,Color("e44326"))
 	_walker(503,-21,Color("ffb532"))
 
@@ -54,8 +59,8 @@ func show_art(index: int) -> void:
 		_game.flight_hud.call("say",ART_NAMES[index])
 
 func _site(along: float, across: float) -> Vector3:
-	var xz := Headland.CREST + Vector2(along,across)
-	return Vector3(xz.x,_game.field.height(xz.x,xz.y),xz.y)
+	var p := layout*Vector3(along,0,across)
+	return Vector3(p.x,_game.field.height(p.x,p.z),p.z)
 
 func _walker(along: float, across: float, coat: Color) -> void:
 	var p := Person.new()
@@ -91,7 +96,7 @@ func _stone(id: StringName, along: int, across: int, size: float, facing: Basis,
 	root.collision_mask = 0
 	add_child(root)
 	var model := _fine_pair(true) if not _compare and id == &"flyer_pair_a" else Kit.piece(id)
-	model.basis = facing.scaled(Vector3.ONE*size)
+	model.basis = (layout.basis*facing).scaled(Vector3.ONE*size)
 	# Share one body and one set of flight queries across all looks.
 	if _compare and id in [&"flyer_pair_a",&"flyer_single_a"]:
 		var variants: Array[Node3D] = []
@@ -146,8 +151,6 @@ func _fine_pair(aged: bool) -> Node3D:
 	var stone := near.material_override.duplicate() as ShaderMaterial
 	stone.shader = preload("res://shaders/flyer_aged.gdshader") if aged else preload("res://shaders/ruin_stone.gdshader")
 	stone.set_shader_parameter("aged_stone",aged)
-	stone.set_shader_parameter("stone_tile_normal",preload("res://assets/textures/flyer_fine/ruin_stone_normal.png"))
-	stone.set_shader_parameter("stone_tile_mask",preload("res://assets/textures/flyer_fine/ruin_stone_mask.png"))
 	var source := preload("res://assets/models/double_flight/flyer_pair_fine.glb").instantiate()
 	near.mesh = source.get_node("Supports").mesh
 	near.material_override = stone

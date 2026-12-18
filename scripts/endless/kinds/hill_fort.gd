@@ -3,7 +3,7 @@ extends RefCounted
 ## Use the ruin kit's cut stone for both the curtain and the vaulted gate.
 const Kit = preload("res://scripts/ruin_kit.gd")
 const Growth = preload("res://scripts/gothic_growth.gd")
-const BoxSolid = preload("res://scripts/endless/box_solid.gd")
+const Dress = preload("res://scripts/endless/kinds/isle_dress.gd")
 const RING := Vector2(98.0,88.0)
 const GATE_X := -96.0
 const SPRING := 10.0
@@ -11,12 +11,14 @@ const RADIUS := 11.5
 const COURSE := 1.88
 
 static func build(site: Dictionary) -> Node3D:
-	if site.field.isles() == null: return null
+	if site.field.isles() == null and site.get("region","") != "split_ridges": return null
 	var b := Kit.Build.new(709,0.56,"BrokenCrown")
 	b.level = 0.65
 	b.settle = 0.32
 	b.stone = Color("b3ab9c")
-	var mat := Growth.lifted(Color(1.13,1.075,1.04),11.0,0.14)
+	var mat := Growth.lifted(Color(1.32,1.12,0.88),11.0,0.14)
+	mat.set_shader_parameter("stone_tile_size",3.6)
+	mat.set_shader_parameter("moss",0.58)
 	mat.set_shader_parameter("moss_tongue",0.68)
 	mat.set_shader_parameter("moss_low",3.0)
 	mat.set_shader_parameter("moss_olive",Color("595b27"))
@@ -30,20 +32,13 @@ static func build(site: Dictionary) -> Node3D:
 	_rampart(b)
 	_talus(b)
 	_scatter(b,site)
-	var root := b.finish()
-	# Flight needs a grid of vertical intervals, including the underside
-	# of the arch. The kit keeps the matching convex shapes for wing rays.
-	var boxes: Array = []
-	for hull: PackedVector3Array in b.hulls:
-		var box := AABB(hull[0],Vector3.ZERO)
-		for p in hull: box = box.expand(p)
-		boxes.append(box)
-	root.set_meta("solid",{"g":BoxSolid.build(boxes),"reach":145.0})
-	var mesh := root.get_node("Mesh") as MeshInstance3D
-	mesh.visibility_range_end = 3400.0
-	var args := preload("res://scripts/launch_args.gd").user_args()
-	if not "--no-flowers" in args and not "--no-grass" in args:
-		_bloom(root,site)
+	var root := Dress.finish(b,145.0)
+	Dress.flowers(root,site,[
+		Vector3(-88,20,10),Vector3(-85,-22,9),Vector3(-74,-37,8),
+		Vector3(-55,64,13),Vector3(-38,76,12),Vector3(20,90,9),
+		Vector3(74,-55,11),Vector3(89,-31,10),Vector3(83,38,8),
+		Vector3(116,91,14),Vector3(141,103,11),Vector3(159,117,15),
+		Vector3(184,141,14),Vector3(168,157,13),Vector3(113,-67,10)],"lupine",7328,15.0)
 	return root
 
 static func _gate(b: Kit.Build) -> void:
@@ -143,15 +138,6 @@ static func _talus(b: Kit.Build) -> void:
 			var pose := Transform3D(turn,Vector3(p.x,size*0.38,p.y))
 			_block(b,pose,Vector3(1.47,0.86,1.0)*size,rng.randf_range(0.8,1.04))
 
-# Heights in the fort's frame. Only the rubble on the slopes needs
-# the land query. On the court the foundation lies at local zero.
-static func _foot(site: Dictionary,offset: Vector2) -> Vector3:
-	var p := Vector3(offset.x,0,offset.y)
-	var t: Transform3D = site.xform
-	var w := t*p
-	p.y = site.field.height(w.x,w.z)-t.origin.y
-	return p
-
 static func _scatter(b: Kit.Build,site: Dictionary) -> void:
 	for group: Vector2 in [Vector2(130,94),Vector2(154,122),Vector2(178,134),
 		Vector2(95,62),Vector2(52,83),Vector2(-87,28),Vector2(-76,-39),
@@ -161,53 +147,4 @@ static func _scatter(b: Kit.Build,site: Dictionary) -> void:
 			var size := 2.2/(1.0+i*0.29)
 			var turn := Basis(Vector3.UP,b.rng.randf_range(0.25,1.1))*Basis(Vector3.FORWARD,b.rng.randf_range(-0.61,0.61))
 			var half := Vector3(1.45,0.77,1.01)*size
-			b.solid(Kit._box(b,half,size*0.56),Transform3D(turn,_foot(site,p)),Kit._stone(b,0.84))
-
-# Local pockets at the foot of the rubble and along the sheltered brow.
-# Cull the detailed spikes per patch and swap individual stems at staggered distances.
-static func _bloom(root: Node3D,site: Dictionary) -> void:
-	const Flower = preload("res://scripts/meadow_flower_mesh.gd")
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7328
-	var meshes := [Flower.mesh("lupine"), Flower.far_mesh("lupine")]
-	var materials: Array[ShaderMaterial] = []
-	for lod in 2:
-		var flowers := Flower.material("lupine")
-		flowers.set_shader_parameter("flower_head_grow",1.16)
-		flowers.set_shader_parameter("flower_far",Vector4(65.0,300.0,0.65,0.42))
-		flowers.set_shader_parameter("flower_swap",Vector3(48.0,16.0,1.0 if lod==0 else -1.0))
-		materials.append(flowers)
-	for group: Vector3 in [
-		Vector3(-88,20,10),Vector3(-85,-22,9),Vector3(-74,-37,8),
-		Vector3(-55,64,13),Vector3(-38,76,12),Vector3(20,90,9),
-		Vector3(74,-55,11),Vector3(89,-31,10),Vector3(83,38,8),
-		Vector3(116,91,14),Vector3(141,103,11),Vector3(159,117,15),
-		Vector3(184,141,14),Vector3(168,157,13),Vector3(113,-67,10)]:
-		var transforms: Array[Transform3D] = []
-		for i in 21:
-			var c := Vector2(group.x+group.z*rng.randf_range(-1,1),group.y+rng.randfn()*2.6)
-			var height := rng.randf_range(1.44,2.09)
-			for j in rng.randi_range(4,13):
-				var p := c+Vector2(rng.randfn()*1.14,rng.randfn()*0.86)
-				if absf(p.y)<15.0: continue
-				var h := height*rng.randf_range(0.77,1.19)
-				var turn := Basis(Vector3.UP,rng.randf()*TAU)*Basis(Vector3.RIGHT,rng.randf_range(-0.16,0.16))
-				turn = turn.scaled(Vector3(2.15,h,2.15))
-				transforms.append(Transform3D(turn,_foot(site,p)-Vector3.UP*0.06))
-		for lod in 2:
-			var mm := MultiMesh.new()
-			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.mesh = meshes[lod]
-			mm.instance_count = transforms.size()
-			for i in transforms.size(): mm.set_instance_transform(i,transforms[i])
-			var spikes := MultiMeshInstance3D.new()
-			spikes.multimesh = mm
-			spikes.material_override = materials[lod]
-			spikes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			if lod == 0:
-				spikes.visibility_range_end = 105.0
-			else:
-				spikes.visibility_range_end = 680.0
-				spikes.visibility_range_end_margin = 120.0
-				spikes.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-			root.add_child(spikes)
+			b.solid(Kit._box(b,half,size*0.56),Transform3D(turn,Dress.foot(site,p)),Kit._stone(b,0.84))

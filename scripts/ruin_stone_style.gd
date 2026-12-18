@@ -102,8 +102,8 @@ const CARVE := {"edge":0.6,"corner":0.7,"edge_depth":Vector2(0.06,0.14),"corner_
 ## the erosion catches the light.
 const ERODE_LIGHT := {"arris_top":0.6,"arris_side":0.5,"arris_low":0.1,"arris":1.5,"wobble":0.25,"wobble_top":0.15,
 	"chip":0.45,"chip_low":0.15,"chip_depth":1.5,"chunk":0.5,"chunk_depth":1.0}
-const ERODE := {"arris_top":0.8,"arris_side":0.65,"arris_low":0.25,"arris":1.6,"wobble":0.4,"wobble_top":0.25,
-	"chip":0.65,"chip_low":0.3,"chip_depth":1.6,"chunk":0.8,"chunk_depth":1.15}
+const ERODE := {"arris_top":0.92,"arris_side":0.8,"arris_low":0.25,"arris":1.65,"wobble":0.55,"wobble_top":0.3,
+	"chip":0.82,"chip_low":0.35,"chip_depth":1.7,"chunk":0.93,"chunk_depth":1.28}
 const ERODE_HEAVY := {"arris_top":1.0,"arris_side":0.9,"arris_low":0.5,"arris":1.7,"wobble":0.7,"wobble_top":0.4,
 	"chip":0.9,"chip_low":0.5,"chip_depth":1.7,"chunk":1.0,"chunk_depth":1.3}
 const LOOKS := {
@@ -163,6 +163,13 @@ static func get_value(key: String) -> Variant:
 ## The look's next in ORDER.
 static func next(id: String) -> String:
 	return ORDER[(ORDER.find(id)+1)%ORDER.size()]
+
+## Double Flight's fine ashlar bake. The built and atlas-backed kits both
+## project it in stone space so it leaves their existing UVs free.
+static func cut_stone(material: ShaderMaterial, strength := 1.0) -> void:
+	material.set_shader_parameter("stone_tile_normal",preload("res://assets/textures/flyer_fine/ruin_stone_normal.png"))
+	material.set_shader_parameter("stone_tile_mask",preload("res://assets/textures/flyer_fine/ruin_stone_mask.png"))
+	material.set_shader_parameter("stone_tile",0.0 if "--ruin-stone=old" in LaunchArgs.user_args() else strength)
 
 ## The stone material set for the current look.
 static func dress(material: ShaderMaterial) -> void:

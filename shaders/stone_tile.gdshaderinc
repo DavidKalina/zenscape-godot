@@ -18,9 +18,48 @@ uniform float stone_tile = 0.0;
 uniform float stone_tile_size = 2.4;
 uniform float stone_tile_bump = 1.0;
 uniform float stone_tile_ao = 0.85;
-uniform float stone_tile_tone = 0.3;
+uniform float stone_tile_tone = 0.41;
 uniform float stone_tile_mortar = 0.45;
 varying vec3 stone_tile_n;
+
+// Double Flight's tapered split, on both its modelled wedges and the
+// projected courses. Fade to the uncut face as the split goes subpixel.
+float fracture_shade(vec2 uv, float grain, float patch_noise) {
+	float depth = 1.0 - uv.y;
+	float line = uv.x - 0.5 + (grain - 0.5) * 0.045 + (patch_noise - 0.5) * 0.22;
+	float px = max(fwidth(line), 0.001);
+	float width = 0.014 * (1.0 - smoothstep(0.38, 1.0, depth));
+	float cut = 1.0 - smoothstep(width - px * 0.5, width + px * 0.5, abs(line));
+	float lip = 1.0 - smoothstep(width, width + px, abs(line - width));
+	// A short secondary fracture splits off the main cut.
+	float branch = line + (depth - 0.34) * 0.48 + (grain - 0.5) * 0.03;
+	float fork = smoothstep(0.31, 0.37, depth) * (1.0 - smoothstep(0.47, 0.77, depth));
+	cut = max(cut, 0.71 * fork * (1.0 - smoothstep(0.001, 0.006 + px, abs(branch))));
+	return 1.0 + (0.19 * lip - 0.84 * cut) * min(1.0, 2.0 * width / px);
+}
+
+// The other kits have atlas UVs or no UVs. Locate the four mortar beds
+// of the fine tile in the same projection as the normal and height maps.
+// Start a few fractures at a bed and let them die inside that course.
+float course_fracture(vec3 p, vec3 ln, float grain, float patch_noise) {
+	vec3 n = abs(normalize(ln));
+	float u = n.x > n.z ? p.z / stone_tile_size : p.x / stone_tile_size + 0.53;
+	float y = p.y / stone_tile_size;
+	float h = fract(y) * 2.4;
+	// COURSES in art/blender/ruin_stone/ruin_stone_build.py.
+	vec2 bed = h < 1.16 ? (h < 0.62 ? vec2(0.0, 0.62) : vec2(0.62, 0.54))
+		: (h < 1.82 ? vec2(1.16, 0.66) : vec2(1.82, 0.58));
+	float row = floor(y) + bed.x;
+	float x = 2.5 * u + row * 2.17;
+	vec3 key = fract(vec3(floor(x), row, floor(x) + row) * vec3(0.1031, 0.11369, 0.13787));
+	key += dot(key, key.yzx + 19.19);
+	vec3 r = fract((key.xxy + key.yzz) * key.zyx);
+	float v = (h - bed.x) / bed.y;
+	if (r.z < 0.5) v = 1.0 - v;
+	float across = fract(x) - (r.y - 0.5) * 0.42 + (v - 0.5) * (r.z - 0.5) * 0.83;
+	float fault = fracture_shade(vec2(across, v), grain, patch_noise);
+	return mix(1.0, fault, step(0.62, r.x) * (1.0 - smoothstep(0.45, 0.8, n.y)));
+}
 
 // The three sides' samples blended; `p` and `ln` the point and normal in the
 // piece's frame. Returns the normal's offset (piece frame, along the face)
@@ -62,6 +101,9 @@ vec3 stone_tile_apply(inout vec3 base, vec3 p, vec3 ln) {
 	// mortar between them darker.
 	float own = 1.0 + (m.b - 0.6) * stone_tile_tone * 2.0;
 	base *= mix(1.0, mix(own, 1.0 - stone_tile_mortar, mortar), stone_tile);
+	// The height bake separates pale chipped edges from the cooler bed.
+	float exposed = smoothstep(0.18, 0.76, m.g);
+	base *= mix(vec3(1.0), mix(vec3(0.84, 0.86, 0.88), vec3(1.15, 1.02, 0.86), exposed), stone_tile);
 	return off * stone_tile_bump * stone_tile;
 }
 #endif

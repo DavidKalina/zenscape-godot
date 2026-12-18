@@ -19,11 +19,20 @@ var _flags := PeakFlags.new()
 var _rng := RandomNumberGenerator.new()
 var _timber := StandardMaterial3D.new()
 
-func setup(park: Node, routes: Array) -> void:
+func _prepare() -> void:
 	_rng.seed = 718
 	_timber.vertex_color_use_as_albedo = true
 	_timber.roughness = 0.96
 	add_child(_flags)
+
+func setup_raft(game: Node, at: Vector3, paint: Color) -> void:
+	_prepare()
+	_raft(game,at,paint)
+	_flags.commit()
+	Ground.bump_loose()
+
+func setup(park: Node, routes: Array) -> void:
+	_prepare()
 	for i in routes.size():
 		var item: Dictionary = routes[i]
 		if not item.has("moves"): continue

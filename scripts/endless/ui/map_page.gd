@@ -118,9 +118,9 @@ const PARK_PLACES := [
 	{"name":"The Fold","kind":"coast","glyph":"peak","at":Vector2(2550,2260)},
 	{"name":"The Drums","kind":"coast","glyph":"peak","at":Vector2(950,1300)},
 	{"name":"The Split Headland","kind":"coast","glyph":"arch","at":Vector2(1460,3900)},
-	{"name":"The Keep at Low Tide","kind":"coast","glyph":"ruin","at":Vector2(2600,6960)},
+	{"name":"The Abbey at Low Tide","kind":"coast","glyph":"ruin","at":Vector2(2600,6960)},
 	{"name":"The Last Meadow","kind":"coast","glyph":"ruin","at":Vector2(2070,6220)},
-	{"name":"The Strand","kind":"coast","glyph":"ruin","at":Vector2(3422,4220)},
+	{"name":"The Strand","kind":"coast","glyph":"ruin","at":Vector2(3392,4178)},
 ]
 var _places: Array = []
 var _view: Control
@@ -254,7 +254,8 @@ func _build() -> void:
 	if _guide: _prints = Invitations.collected()
 	# Old engravings cover an early open during the first survey pass.
 	# Nahanni's fine river and wood detail stays available at full zoom.
-	if _tex == null and (survey or (_land and _sample.texture == null)):
+	var printed := _land and not (_park and "--open-isles" in LaunchArgs.user_args())
+	if _tex == null and (survey or (printed and _sample.texture == null)):
 		_tex = _take(Survey.PICTURE if survey else (PARK_PICTURE if _park else Land.PICTURE))
 	_places = PARK_PLACES if _park else (places(game) if _land else [])
 	if survey:

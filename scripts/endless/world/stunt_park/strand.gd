@@ -14,14 +14,26 @@ const SOUTH := [
 	Vector4(3749,4510,15,4), Vector4(3791,4528,38,10),
 	Vector4(3847,4544,21,6), Vector4(3971,4592,35,14),
 	Vector4(4022,4604,21,7), Vector4(4136,4708,13,4)]
-const CROFTS := [
-	Vector3(3422,12,4220), Vector3(3391,15,4176),
-	Vector3(3414,13,4148), Vector3(3455,9,4228)]
+# Leave two passes across the northern rib and a broad run out of the bay.
+const OPEN_NORTH := [
+	Vector4(3796,4023,18,5), Vector4(3830,3995,38,14),
+	Vector4(3992,3947,62,41), Vector4(4118,3860,28,11),
+	Vector4(4216,4104,54,25), Vector4(4284,4079,22,10)]
+const OPEN_SOUTH := [
+	Vector4(3750,4490,31,9), Vector4(3803,4508,15,4),
+	Vector4(3990,4607,42,17), Vector4(4154,4702,19,6)]
+const WINDSOCK := Vector3(3455,9,4228)
+const PADS := [WINDSOCK]
 
 const Headland = preload("res://scripts/endless/world/stunt_park/flight_headland.gd")
 var _wind := FastNoiseLite.new()
+var north_reefs: Array
+var south_reefs: Array
 
 func _init() -> void:
+	var spread := "--open-isles" in preload("res://scripts/launch_args.gd").user_args()
+	north_reefs = OPEN_NORTH if spread else NORTH
+	south_reefs = OPEN_SOUTH if spread else SOUTH
 	_wind.seed = 3107
 	_wind.frequency = 1.0
 	_wind.fractal_type = FastNoiseLite.FRACTAL_NONE
@@ -43,7 +55,7 @@ func _coast(x: float,z: float,broad: float,fold: float,rough: float) -> Vector2:
 	var edge := 918.0-Vector2(x-3270.0,s*0.97).length()
 	edge += broad*85.0+fold*18.0+rough*5.0
 	var west := (x-2990.0)*1.8+broad*52.0+fold*18.0
-	# Leave the sand strip and crofts together, with detached headlands
+	# Leave the sand strip and meadow together, with detached headlands
 	# beyond both ends of the beach.
 	var bend := clampf((3500.0-x)/500.0,0.0,1.0)
 	var channel := absf(absf(s+82.0*bend)-481.0+167.0*bend*bend+53.0*broad+15.0*fold)-77.0
@@ -87,15 +99,14 @@ func _coast(x: float,z: float,broad: float,fold: float,rough: float) -> Vector2:
 		wet *= 1.0-smoothstep(300.0,440.0,absf(s))
 		y -= wet*(0.47+0.28*fold)*(1.0-smoothstep(0.0,18.0,tongue))
 	grass *= free
-	# Ease the entire hillside down to a single pasture. Individual
-	# foundations follow the grade instead of cutting holes in the dune.
+	# Ease the entire hillside down to a single pasture. The windsock stands on a small level pad.
 	var home := Vector2(x-3420.0,(z-4192.0)*0.64)
 	var pasture := 1.0-smoothstep(47.0,100.0,home.length())
 	if pasture > 0.0:
 		var grade := 12.1-0.093*home.x+0.37*fold+0.11*rough
 		y = lerpf(y,grade,pasture)
 		grass = lerpf(grass,1.0,pasture)
-		for c: Vector3 in CROFTS:
+		for c: Vector3 in PADS:
 			var pad := 1.0-smoothstep(9.0,24.0,Vector2(x-c.x,z-c.z).length())
 			y = lerpf(y,c.y,pad)
 			grass = maxf(grass,pad)
@@ -118,11 +129,6 @@ static func grass_off(grid: Dictionary, x0: float, z0: float, n: int, pad: int) 
 				bare[k] = -1.0
 			elif clearing and Vector2(x,z).distance_squared_to(camp) < 81.0:
 				bare[k] = -1.0
-			elif x > 3375.0 and x < 3465.0 and z > 4130.0 and z < 4240.0:
-				for c: Vector3 in CROFTS:
-					if Vector2(x-c.x,z-c.z).length_squared() < 40.0:
-						bare[k] = -1.0
-						break
 	grid.river = bare
 
 # A winding tidal runnel divides the dry beach from two curling spits.
@@ -148,7 +154,7 @@ func _shallows(x: float, z: float, d: float, bluff: float, broad: float, fold: f
 			y = lerpf(y,maxf(y,top),taper)
 		# Long axes all follow the bedding of each rib. The shallower,
 		# sloping ends of the rocks turn into separate topographic reefs.
-		var rocks: Array = NORTH if z < 4300.0 else SOUTH
+		var rocks := north_reefs if z < 4300.0 else south_reefs
 		var rake := -0.45 if z < 4300.0 else 0.35
 		for p: Vector4 in rocks:
 			var dx := x-p.x

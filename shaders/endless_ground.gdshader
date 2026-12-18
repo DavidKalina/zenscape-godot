@@ -148,7 +148,6 @@ uniform float beach = 2.2;
 uniform vec3 strand_bay = vec3(0.0);
 uniform vec3 shell_bay = vec3(0.0);
 uniform vec3 tidal_rocks = vec3(0.0); // xz centre and radius
-uniform vec2 keep_track = vec2(0.0);
 uniform vec2 fort_track = vec2(0.0);
 uniform float snow_line = 95.0;
 // High ground and summits (docs/design/endless-flight/summits-handoff.md).
@@ -1241,6 +1240,9 @@ void fragment() {
 	// shear starts at the rock line: the turf keeps its plan, the rock and its
 	// edge keep the shear as it was.
 	shear *= 1.0 - pk.x * smoothstep(rock_up - 0.03, rock_up + 0.01, n.y);
+	// The high island shoulders and vaults carry turf well past 0.8.
+	// Keep that paint in plan, including the ragged fringe at the rim.
+	if (isles_sward && p.x < 4800.0) shear *= 1.0 - smoothstep(0.18, 0.38, n.y);
 	vec2 gxz = p.xz + shear * vec2(sheared_y * 0.8, sheared_y * 0.55);
 	fp = max(fp, fp3 * shear);
 	float over = max(p.y - sea_y, DRY_LOW_OVER * dry_low);
@@ -1389,7 +1391,27 @@ void fragment() {
 	// Where the rock, the beach, a bank and snow lie (their paint below).
 	float rock_edge = (zs_noise(gxz / 9.0) - 0.5) * 0.10 + mid * 0.08;
 	float rocky = smoothstep(rock_up + 0.04, rock_up - 0.05, n.y + rock_edge);
-	if (!old_rock) {
+	// The colour wash is regional. The shelf slope applies wherever the
+	// Western Isles turf grows, right down to the waterline.
+	vec3 headlands = drums_bake ? vec3(0.0) : isles_headlands(p.xz);
+	float headland_area = isles_coverage(headlands) * smoothstep(0.5, 6.0, over);
+	vec3 bed_normal = n;
+	if (isles_sward && !drums_bake && !sod_mask && rock_up <= 1.0) {
+		// Smooth vertex normals can point up on vertical triangles at a rim.
+		// Use the wall's slope for both the turf edge and moss on the rock.
+		vec3 plane = face_cross * inversesqrt(max(dot(face_cross, face_cross), 1e-14));
+		if (dot(plane, n) < 0.0) plane = -plane;
+		float wall = (1.0 - smoothstep(0.37, 0.66, abs(plane.y))) * smoothstep(0.18, 0.53, n.y);
+		bed_normal = normalize(mix(n, plane, 0.95 * wall));
+		float bed = dot(p, vec3(0.19, 1.0, -0.09)) + 3.5 * er_tnoise(p / 26.0);
+		float ledge = zs_tnoise(vec2(p.x + 0.42 * p.z, bed) / vec2(26.0, 4.6)) - 0.5;
+		// Keep the softer grass edge on the painted headlands' rolling
+		// banks. Steep faces and exposed shelves use the actual grade.
+		float bank = headland_area * smoothstep(0.28, 0.56, plane.y);
+		float shelf = mix(min(n.y, plane.y), n.y, bank);
+		float slope = shelf + 0.20 * ledge + 0.06 * mid + 0.10 * fine;
+		rocky = 1.0 - smoothstep(0.44, 0.70, slope);
+	} else if (!old_rock) {
 		// A crisp, ragged edge: tongues of turf and rock, not a long fade.
 		float ragged = (er_vnoise(p / 7.0) - 0.5) * 0.10 + (er_vnoise(p / 31.0 + 4.0) - 0.5) * 0.16;
 		float w = 0.012 + fp3 * 0.004;
@@ -1572,7 +1594,8 @@ void fragment() {
 	// as rings round every bump, like wood grain.
 	float pk_scree = pk.x * rocky * smoothstep(0.64, 0.82, n.y + rock_edge);
 	float cliff = cliff_material && !old_rock ? 1.0 - smoothstep(0.45, 0.72, n.y) : 0.0;
-	if (drums_bake) cliff = 1.0;
+	// Carry the same bedding over the shoulders of the bare coastal rocks.
+	if (drums_bake || (crag_basalt && cliff_material && !old_rock && rock_up > 1.0 && p.x < 4300.0)) cliff = 1.0;
 	// Partial rock still uses turf for moss. A solid cliff replaces both
 	// the underlying rock and the grass, including the tracks below.
 	bool solid_cliff = !old_rock && cliff == 1.0 && rocky == 1.0;
@@ -1588,7 +1611,8 @@ void fragment() {
 		// the painted strokes take over, including at low flight altitude.
 		float isles = isles_sward ? 1.0 - smoothstep(4300.0, 4800.0, p.x) : 0.0;
 		float dist = distance(p, CAMERA_POSITION_WORLD);
-		float sward = isles * smoothstep(21.0, 62.0, dist);
+		// Carry the painted strokes underneath the near blades too.
+		float sward = isles * (sod_mask ? 1.0 : mix(0.68, 1.0, smoothstep(21.0, 62.0, dist)));
 		// The rock shader also samples the grass colour for moss on ledges.
 		painted_turf = zs_painted_turf && rocky < 1.0 ? sward : 0.0;
 		// At the horizon keep the painted grain, but settle all the wind cues.
@@ -1679,6 +1703,7 @@ void fragment() {
 		float turf = tuft_turf;
 		float ring_d = endless_ring_d(CAMERA_POSITION_WORLD, p, VIEWPORT_SIZE.y);
 		float beyond = carpet_reach.y > 0.0 ? clamp((ring_d - carpet_reach.x) / max(carpet_reach.y - carpet_reach.x, 1.0), 0.0, 1.0) : 1.0;
+		beyond = mix(beyond, 1.0, headland_area * isles_tuft_fade(dist));
 		float toned = mix(1.0, beyond, turf);
 		grass *= mix(vec3(1.0), mix(rp_tone_low, rp_tone_top, smoothstep(0.12, 0.6, eye.y)), toned);
 		grass *= mix(vec3(1.0), rp_under_tone, turf * (1.0 - toned));
@@ -1857,6 +1882,7 @@ void fragment() {
 			// The loop takes over as the outermost blades disappear. Follow
 			// their view-dependent reach, then fade to still paint in world metres.
 			float past_blades = isles_mini_fade.y > 0.0 ? smoothstep(isles_mini_fade.x, isles_mini_fade.y, ring_d) : beyond;
+			past_blades = mix(past_blades, beyond, headland_area);
 			float breeze = past_blades * (1.0 - still_turf) * carpet_turf * smoothstep(0.0, 0.7, air) * (1.0 - smoothstep(3.0, 9.0, fp));
 			if (amount > 0.0) grass = mix(grass, isles_grass(grass, p.xz, dpx, dpy, dist, sward_gust, wide, mid, breeze), amount);
 		}
@@ -1936,7 +1962,7 @@ void fragment() {
 				float spur = smoothstep(300.0,515.0,-p.z) * (1.0-smoothstep(835.0,1150.0,-p.z));
 				ease = max(ease,0.86*spur*(1.0-smoothstep(365.0,500.0,abs(p.x-8550.0))));
 			}
-			rock = er_rock_shaped(bed_p, n, fp3, zs_sun_direction, moss_grass * 0.85, land_carve, rock_shape_in, ease, simple, lit_n, rock_glow);
+			rock = er_rock_shaped(bed_p, bed_normal, fp3, zs_sun_direction, moss_grass * 0.85, land_carve, rock_shape_in, ease, simple, lit_n, rock_glow);
 		}
 		// Its bounce glow at the sky fill's strength (ER_REF_FILL its luma at
 		// the reference light), so it eases with the fill.
@@ -2171,14 +2197,6 @@ void fragment() {
 			worn *= smoothstep(-0.24,-0.06,t)*(1.0-smoothstep(1.5,1.96,t));
 			grass = mix(grass,vec3(0.44,0.29,0.125)*(0.95+0.24*mid+0.2*wide),clamp(worn*(0.77+0.35*wide),0.0,0.86));
 		}
-		// Wind up from the strand and straighten under the tower.
-		vec2 lane = p.xz - keep_track;
-		if (keep_track.x > 0.0 && abs(lane.y)<16.0 && abs(lane.x)<210.0) {
-			float offset = abs(lane.y + 6.0*sin(min(lane.x+90.0,0.0)*0.066)+0.35*mid);
-			float track = 1.0-smoothstep(1.1,3.2+0.85*wide+0.47*mid,offset);
-			track *= smoothstep(-203.0,-163.0,lane.x)*(1.0-smoothstep(36.0,82.0,lane.x));
-			grass = mix(grass,vec3(0.52,0.36,0.19)*(0.84+0.22*mid+0.17*wide),track*0.83);
-		}
 	}
 	if (terrain_trial) {
 		// Cross-cut the vertical erosion with tilted beds. Break the seams
@@ -2277,6 +2295,31 @@ void fragment() {
 			hi *= mix(vec3(1.0), vec3(0.94, 0.97, 1.04), smoothstep(0.0, -0.4, zs_sun_direction.y));
 			albedo = mix(albedo, hi, clamp(bare, 0.0, 1.0));
 		}
+	}
+	// The Split's high walls sit in front of the Fold. Keep the mist thin
+	// enough to separate the two, all the way down to the waterline.
+	float bluff_wall = 0.0;
+	float headland = max(headlands.x * smoothstep(0.5, 6.0, over),
+		max(0.40 * headlands.y, headlands.z) * smoothstep(-3.0, 0.0, over));
+	if (headland > 0.0) {
+		float reach = length(VERTEX);
+		headland *= smoothstep(105.0, 425.0, reach);
+		// Separate the low islands from the taller ridges behind the gate.
+		headland *= mix(1.0, 0.36 + 0.82 * smoothstep(315.0, 1360.0, reach), headlands.z);
+		// Fade the brushwork out before the nearby blades take over.
+		// Keep the same exposed beds on both sides of the transition.
+		float distance_paint = smoothstep(155.0, 880.0, reach);
+		float paint = headland_area * distance_paint;
+		if (headlands.z > 0.0 && rock_face > 0.0) {
+			float bluff = 1.0 - smoothstep(190.0, 260.0, distance(p.xz, vec2(1830.0, 2350.0)));
+			bluff_wall = bluff * rock_face * headland_area;
+			// Only one wash on the bluff. Its shadow filter stays at full strength.
+			paint *= 1.0 - bluff * rock_face;
+			float strokes = bluff_wall * distance_paint * 0.16;
+			if (strokes > 0.0) isles_bluff(p, n, fp3, over, reach, strokes, albedo, lit_n, rock_glow);
+		}
+		paint *= mix(0.38, 0.12, rock_face);
+		if (paint > 0.0) isles_headland(p, n, zs_sun_direction, fp3, over, wide, rock_face, distance_paint, paint, headlands.z, albedo, lit_n);
 	}
 	albedo = mix(albedo, sand, sandy * (1.0 - rocky * 0.5));
 	// (With the bank's dirt, the bank's steep side is dirt too: the cliffs'
@@ -2377,6 +2420,15 @@ void fragment() {
 	// Under a cloud's shadow the sun's share goes (the albedo the sun
 	// lights), the sky's fill (the emission below) stays.
 	float shade = zs_cloud_volume_shade(p);
+	if (bluff_wall > 0.0 && zs_cloud_shadow_at.w > 0.0) {
+		// Average one projected cloud sampling interval across the wall.
+		// SHADE_PLANE in endless_cloud_march.glsl is 10 vertical metres.
+		vec3 key = zs_cloud_shadow_light.xyz;
+		vec3 stride = vec3(key.x, 0.0, key.z) * (10.0 / (5.0 * max(key.y, 0.03)));
+		float soft = shade + zs_cloud_volume_shade(p - stride) + zs_cloud_volume_shade(p + stride)
+			+ zs_cloud_volume_shade(p - 2.0 * stride) + zs_cloud_volume_shade(p + 2.0 * stride);
+		shade = mix(shade, soft * 0.2, bluff_wall);
+	}
 	float shaded = shade * cloud_shade;
 	// The land's own shade past the sun's map (land_horizon.gdshaderinc, off
 	// unless --terrain-shadows): the sun's share, and the sky's fill below.
@@ -3047,6 +3099,15 @@ void fragment() {
 #endif
 	// The haze, with its height term (shaders/endless_height_haze.gdshaderinc).
 	vec4 land_haze = zs_land_haze(VERTEX, world_position.y, INV_VIEW_MATRIX);
+	// A cool wash below the ridge, behind the existing atmospheric fog.
+	if (headland > 0.0) {
+		float mist = 1.0 - smoothstep(4.0, 93.0 + 115.0 * headlands.z, over + 36.0 * broad + 12.0 * wide);
+		float air = headland * smoothstep(-0.08, 0.16, zs_sun_direction.y)
+			* (0.14 + 0.36 * mist) * (1.0 - land_haze.a);
+		vec3 haze = mix(land_haze.rgb, scene_linear_for_display(vec3(0.42, 0.54, 0.70)), 0.68);
+		land_haze.a += air;
+		land_haze.rgb = mix(land_haze.rgb, haze, air / max(land_haze.a, 0.001));
+	}
 	// The basalt stands in the towers' own haze (their PAINT's haze_height).
 	if (pk_dark > 0.0) {
 		float land_up = smoothstep(haze_height.x, haze_height.x + haze_height.y, over + haze_height.w);

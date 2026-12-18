@@ -14,6 +14,33 @@ uniform vec4 ring_lead = vec4(0.0);
 // within 12 m of the spectator. Leave the main flight rings alone.
 uniform vec4 ring_preview = vec4(0.0);
 
+// The painted headlands and their grass share boundaries. Use actual viewing
+// distance here so a turn doesn't expose the sparse ring over the mist.
+uniform vec4 isles_wash[3];
+uniform vec4 fold_bounds = vec4(0.0);
+float isles_radius_sq(vec2 xz, vec4 ellipse) {
+	vec2 offset = (xz - ellipse.xy) * ellipse.zw;
+	return dot(offset, offset);
+}
+
+// Strand, Split, then the Fold and the outer ledges of the Ravine.
+vec3 isles_headlands(vec2 xz) {
+	if (isles_wash[0].z <= 0.0) return vec3(0.0);
+	float strand = isles_radius_sq(xz, isles_wash[0]);
+	float split = min(isles_radius_sq(xz, isles_wash[1]), isles_radius_sq(xz, isles_wash[2]));
+	vec2 edge = min(xz - fold_bounds.xy, fold_bounds.zw - xz);
+	float fold = smoothstep(0.0, 130.0, min(edge.x, edge.y));
+	return vec3(1.0 - smoothstep(vec2(0.68), vec2(1.0), sqrt(vec2(strand, split))), fold);
+}
+
+float isles_coverage(vec3 masks) {
+	return max(max(masks.x, masks.y), masks.z);
+}
+
+float isles_tuft_fade(float reach) {
+	return smoothstep(85.0, 218.0, reach);
+}
+
 // Short grass on the exposed lip of the pass.
 uniform bool far_side_turf = false;
 float saddle_growth(vec2 point) {

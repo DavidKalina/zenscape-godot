@@ -1,6 +1,8 @@
 extends Node3D
 ## Small groups of baked isle ruins. Local -Z is the approach, Y=0 the turf.
 const Kit = preload("res://scripts/isle_kit.gd")
+const Stone = preload("res://scripts/ruin_kit.gd")
+const Dress = preload("res://scripts/endless/kinds/isle_dress.gd")
 # Pier pitch of the baked span, independent of the current plane scale.
 const PITCH := 11.1
 const SPAN_SCALE := 2.15
@@ -47,3 +49,50 @@ func _place(id: StringName, at: Vector3, size: Vector3, yaw := 0.0, parent: Node
 	piece.rotation_degrees.y = yaw
 	piece.scale = size
 	parent.add_child(piece)
+
+# The headland walls follow the slope beyond each broken support.
+static func headland(site: Dictionary) -> Node3D:
+	const Growth = preload("res://scripts/gothic_growth.gd")
+	var north: bool = site.handle == "park/north_tip"
+	var b := Stone.Build.new(725 if north else 4820,0.37,"Remnants")
+	b.stone = Color("a79984")
+	b.stone_look = Growth.lifted(Color(1.3,1.15,0.98),10.0,0.14)
+	var piers := new()
+	if north:
+		var west := Vector2(-12,3)
+		var east := Vector2(12,-19)
+		piers._pier(Dress.foot(site,west),3,"a",-7,-5)
+		piers._pier(Dress.foot(site,east),1,"c",16,9)
+		_bank(b,site,west,Vector2(-0.79,0.61),[8,6,5,3,2,1,1])
+		_bank(b,site,east,Vector2(0.75,-0.66),[4,2,1])
+	else:
+		piers.setup("weave")
+		_bank(b,site,Vector2(9,0),Vector2(0.93,0.37),[3,2,1,1])
+		_bank(b,site,Vector2(-9,35),Vector2(-0.91,0.42),[2,1,1])
+	# Use the same kit hulls for the wing rays and the flight grid.
+	b.root.add_child(piers)
+	b.hulls.append_array(Kit.hulls_under(piers))
+	var root := Dress.finish(b,60)
+	if north:
+		Dress.flowers(root,site,[Vector3(-42,4,8),Vector3(-30,8,7),Vector3(-29,13,5),
+			Vector3(-14,5,5),Vector3(16,-16,4)],"lupine",725)
+	else:
+		Dress.flowers(root,site,[Vector3(-14,40,6),Vector3(19,2,5),Vector3(23,9,4)],"oxeye_daisy",4820)
+	return root
+
+static func _bank(b: Stone.Build,site: Dictionary,origin: Vector2,direction: Vector2,rows: Array) -> void:
+	var turn := Basis(Vector3.UP,-direction.angle())
+	for i in rows.size():
+		var p := origin+direction*(3.1+i*3.25)
+		var foot := Dress.foot(site,p)
+		for j in rows[i]:
+			var half := Vector3(1.72,1.03,2.1-0.1*j)
+			var xf := Transform3D(turn,foot+Vector3.UP*(0.14+1.94*j))
+			b.solid(Stone._box(b,half,0.24),xf,Stone._stone(b))
+		for j in 4:
+			var side := direction.orthogonal()*(1.0 if j%2 else -1.0)
+			var q := p+side*b.rng.randf_range(2.0,4.8)+direction*b.rng.randf_range(-1.8,1.8)
+			var lean := Basis(Vector3.FORWARD,b.rng.randf_range(-0.65,0.65))
+			var half := Vector3(1.75,1.2,1.23)*b.rng.randf_range(0.65,1.22)
+			var xf := Transform3D(turn*lean,Dress.foot(site,q)+Vector3.UP*0.33)
+			b.solid(Stone._box(b,half,0.28),xf,Stone._stone(b,0.88))

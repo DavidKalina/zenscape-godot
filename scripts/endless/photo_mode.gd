@@ -208,6 +208,18 @@ func shoot() -> void:
 	# Two frames, so the one read was drawn without the words.
 	await game.get_tree().process_frame
 	await game.get_tree().process_frame
+	save_frame()
+	if last_error == "" and game.book != null: game.book.count("photos")
+	_saving = false
+	if active:
+		_hint.visible = true
+		_notice = ("Saved  ·  "+last_path.get_file()) if last_error == "" else ("Could not save  ·  "+last_error)
+		_flash_t = FLASH
+		_hint.queue_redraw()
+
+## Save an already clean frame. The landscape reel has no photo overlay.
+func save_frame() -> void:
+	last_error = ""
 	var image: Image = null
 	if DisplayServer.get_name() != "headless":
 		var texture := game.get_viewport().get_texture()
@@ -221,15 +233,8 @@ func shoot() -> void:
 		if err == OK:
 			saved += 1
 			last_path = path
-			if game.book != null: game.book.count("photos")
 		else:
 			last_error = "save_png %s: %s" % [path,error_string(err)]
-	_saving = false
-	if active:
-		_hint.visible = true
-		_notice = ("Saved  ·  "+last_path.get_file()) if last_error == "" else ("Could not save  ·  "+last_error)
-		_flash_t = FLASH
-		_hint.queue_redraw()
 
 ## A name by the date and time, with a number when two fall in one second.
 func _path() -> String:
