@@ -29,6 +29,7 @@ const CAMP := Vector2(2050,6100)
 const WATCHER := Vector2(2514,2342)
 ## Inside the Broken Crown's ring, on its level lawn.
 const CROWD := Vector2(1672,1246)
+const CLOISTER := "park/ledge_cloister"
 ## The Fold's gates (placed.gd), in the order flown: northbound. Each is a
 ## handle, x, z, heading, its opening across in the gate's own x, and how
 ## high over its foot a pass still counts as through (under its stone, not
@@ -79,6 +80,7 @@ var camper: Person
 var watcher: Person
 var gate_spotter: Person
 var crowd: Person
+var caretaker: Person
 var people: Array[Person] = []
 var photographers: Array[Person] = []
 var air := Runs.new()
@@ -171,12 +173,36 @@ func setup(host: Node3D) -> void:
 	photographer = lens
 
 func _person(who: String, at: Vector2, wants: Array[String]) -> Person:
+	return _person_at(who,Vector3(at.x,float(game.field.height(at.x,at.y)),at.y),wants)
+
+func _person_at(who: String, at: Vector3, wants: Array[String]) -> Person:
 	var p := Person.new()
 	add_child(p)
-	p.setup_person(who,Vector3(at.x,float(game.field.height(at.x,at.y)),at.y),wants)
+	p.setup_person(who,at,wants)
 	p.hide()
 	people.append(p)
 	return p
+
+# The wall and the opening share the placed site's frame. Wait until its
+# masonry is solid before showing anyone on the coping.
+func _cloister(p: Vector3, move: Dictionary) -> void:
+	var ruin: Node3D = game.placed.node_of(CLOISTER)
+	if ruin == null or not ruin.has_meta("solid"): return
+	if caretaker == null:
+		caretaker = _person_at("the caretaker",ruin.to_global(Vector3(27.7,16.65,18.0)),["arch"])
+		photographers.append(caretaker)
+	if caretaker.home.distance_to(p) > window.REARM:
+		caretaker.done = 0
+		return
+	if caretaker.done > 0 or _watched != caretaker or _take_for != null: return
+	if move.get("of",move.get("kind","")) != "thread" or not move.get("under",false): return
+	# The thread reports its entry point after the plane has cleared the arch.
+	# Either direction works. Exclude the higher ribs on the ridge.
+	var entry := ruin.to_local(move.at)
+	if absf(entry.x) > 9.0 or absf(entry.z) > 12.0 or entry.y > 42.0: return
+	caretaker.done = 1
+	caretaker.celebrate(true)
+	_snap(caretaker,move.at)
 
 func _signals() -> void:
 	var sun := Vector3(0.6,0.5,-0.2)
@@ -232,7 +258,8 @@ func reset_flight() -> void:
 	_roll_scored = false
 	_seen_at.clear()
 	if not watcher.photo: watcher.done = 0
-	if _take_route >= 0:
+	if caretaker != null: caretaker.done = 0
+	if _take_route >= 0 or (_take_for != null and _take_for == caretaker):
 		_take_for = null
 		_take_in = -1.0
 	_watch(null)
@@ -274,7 +301,9 @@ func step(dt: float, events: Dictionary) -> void:
 	if not m.is_empty(): last_move = m
 	_sight(dt,p)
 	_chain(dt,p,flying,m)
-	if flying: m = _crowd_pass(p,m)
+	if flying:
+		_cloister(p,m)
+		m = _crowd_pass(p,m)
 	if not m.is_empty() and flying:
 		var of := str(m.get("of",""))
 		if of == "barrel roll" and camper.done == 0 and not camper.photo and p.distance_to(camper.home) < ASK_RANGE and _saw(camper):
@@ -288,7 +317,9 @@ func step(dt: float, events: Dictionary) -> void:
 		_take_in -= dt
 		if _take_in < 0.0 and photographer != null and _take_for != null:
 			var image: Image = photographer.call("take")
-			if _take_route == -1:
+			if _take_for == caretaker:
+				if not give_photo(caretaker.label,"arch pass",image): caretaker.done = 0
+			elif _take_route == -1:
 				_keep(_take_for,image)
 			elif give_photo(Runs.label(_take_route),Runs.caption(_take_route),image):
 				air.report(_take_route,"Photo saved to your Scrapbook.",3.0,true)
@@ -302,7 +333,7 @@ func step(dt: float, events: Dictionary) -> void:
 	visit.step(dt,game,people)
 	for who in people:
 		var d := p.distance_to(who.home)
-		if (who == camper or who == watcher or who == crowd) and d < nearest_d:
+		if (who == camper or who == watcher or who == crowd or who == caretaker) and d < nearest_d:
 			nearest_d = d
 			nearest = who
 		if d <= POSE_RANGE or who.busy():

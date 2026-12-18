@@ -307,6 +307,21 @@ struct Surface {
 		y += shoulder * 86.0;
 		y += 56.0 * (1.0 - smoothstep(131.0, 160.0, slip + fine * 5.3));
 		y += 34.0 * (1.0 - smoothstep(227.0, 251.0, slip + fine * 6.3 - broad * 27.0));
+		// Carry a shallow grass slope out to the south lip. Only the
+		// eastern edge climbs above the turf line into broken stone.
+		if (x > 1660.0 && x < 2050.0 && z > 2200.0 && z < 2620.0) {
+			double reach = smoothstep(2200.0, 2270.0, z) * (1.0 - smoothstep(2530.0, 2620.0, z));
+			reach *= smoothstep(1660.0, 1740.0, x) * (1.0 - smoothstep(1980.0, 2050.0, x));
+			double u = x - 1830.0 - 0.18 * (z - 2360.0);
+			double v = z - 2360.0;
+			double grass = 201.0 - 0.058 * v + 2.8 * fold + 0.6 * fine;
+			grass += 18.0 * smoothstep(5.0, 116.0, -u + 8.0 * fold);
+			double seam = u + 0.49 * v + 6.0 * fold + 2.0 * fine;
+			double bed = V2(seam - 107.0, (v + 27.0) * 0.51).length();
+			double stone = 51.0 * (1.0 - smoothstep(7.0, 108.0, bed));
+			stone += maxf(_fin(seam - 99.0, v + 30.0, 26.0, 59.0, 59.0), _fin(seam - 73.0, v - 18.0, 19.0, 37.0, 32.0));
+			y = lerpf(y, grass + stone, reach);
+		}
 		// Low promontories turn the eye into the run. Leave the centre clear.
 		double knoll = V2(x - 2120.0 + (z - 2690.0) * 0.26, (z - 2690.0) * 1.27).length() + 31.0 * fold;
 		y += 51.0 * (1.0 - smoothstep(52.0, 320.0, knoll));
@@ -332,12 +347,27 @@ struct Surface {
 			y += stone;
 		}
 		// The southern rim breaks along several short steps, with grass
-		// between the cliff bands. Keep a level strip on the crest.
+		// between the cliff bands.
 		auto cap = V2(x - 2850.0 + 0.31 * (z - 2190.0), (z - 2190.0) * 0.63);
 		double rim = 0.56 * cap.length() + 0.44 * maxf(absf(cap.x), absf(cap.y));
 		double r = rim + fold * 15.0 + fine * 4.0 + broad * 24.0 + 0.11 * cap.y;
-		double turf = 191.0 + 0.007 * (z - 2190.0) + 1.85 * fold + 0.55 * fine;
-		turf = lerpf(191.0, turf, smoothstep(70.0, 141.0, cap.length()));
+		double turf = 191.0;
+		// Keep the bridge landing level. The meadow runs diagonally
+		// past it, falling west into the trough beneath the stone ribs.
+		if (r < 190.0) {
+			double u = x - 2836.0 + 0.4 * (z - 2190.0);
+			double v = z - 2190.0 - 0.3 * (x - 2836.0);
+			double landing = V2(x - 2832.0, maxf(0.0, z - 2114.0)).length();
+			double rise = 2.3 * fold + 0.65 * fine - 0.025 * v;
+			rise -= 26.0 * smoothstep(10.0, 155.0, -u + 6.0 * fold);
+			rise += 9.0 * (1.0 - smoothstep(12.0, 109.0, V2(u + 68.0, v - 91.0).length()));
+			double ridge = u - 87.0 + 0.18 * v + 6.0 * fold + 1.5 * fine;
+			double brow = V2(ridge, (v + 9.0) * 0.48).length();
+			rise += 19.0 * (1.0 - smoothstep(6.0, 86.0, brow));
+			double rock = _fin(ridge - 5.0, v + 27.0, 29.0, 64.0, 50.0);
+			rise += maxf(rock, _fin(ridge + 13.0, v - 42.0, 23.0, 38.0, 27.0));
+			turf = 191.0 + rise * smoothstep(16.0, 63.0, landing);
+		}
 		y += 29.0 * (1.0 - smoothstep(175.0, 334.0, r));
 		y += (28.0 + 14.0 * broad) * (1.0 - smoothstep(239.0, 262.0, r + fold * 16.0));
 		y += 24.0 * (1.0 - smoothstep(198.0, 217.0, r + 7.2 * fine - 17.0 * broad));
@@ -643,11 +673,12 @@ struct Surface {
 		double roll = _n(x * 0.013, z * 0.013) - 0.5;
 		double grit = _n(x * 0.052, z * 0.052) - 0.5;
 		double inside = beach + roll * 5.0 + grit * 1.4;
-		// A narrow spine with two grassy shoulders. The outer wall follows
-		// its bends, leaving a broad foot on the sheltered side.
-		double axis = 226.0 + 38.0 * sin((s - 154.0) * 0.026);
+		// Broaden the seaward side of the bend, then rejoin the waterfall headland.
+		double ridge_width = smoothstep(34.0, 154.0, s) * (1.0 - smoothstep(375.0, 473.0, s));
+		double bend = sin((s - 154.0) * 0.026);
+		double axis = 226.0 + 38.0 * bend + ridge_width * (16.0 - 13.0 * bend);
 		double offset = absf(u - axis);
-		double outer = lerpf(296.0 + 17.0 * sin(s * 0.035), axis + 58.0, smoothstep(86.0, 201.0, s)) - u;
+		double outer = lerpf(296.0 + 17.0 * sin(s * 0.035), axis + 58.0, smoothstep(86.0, 201.0, s)) - u + 44.0 * ridge_width;
 		double point = (1.0 - V2((u - 229.0) / 82.0, (s - 505.0) / 108.0).length()) * 82.0;
 		double end = 464.0 - s + 0.31 * (u - 98.0) + 17.0 * sin(u * 0.057);
 		// Clip the far side of the beach ellipse so it opens out to sea.
@@ -682,7 +713,7 @@ struct Surface {
 		double slope = 10.0 + 0.036 * s + roll * 5.0 + grit * 0.85;
 		double climb = smoothstep(143.0, 512.0, s);
 		slope += 49.0 * climb * smoothstep(95.0, 210.0, u);
-		double crest = 1.0 - smoothstep(12.0, 65.0, offset);
+		double crest = 1.0 - smoothstep(12.0 + 22.0 * ridge_width, 65.0 + 36.0 * ridge_width, offset);
 		slope += crest * (19.0 + 13.0 * climb) * smoothstep(74.0, 172.0, s);
 		double top = lerpf(crown, slope, lip);
 		// Two descending benches face the abbey across the tidal flats.
@@ -707,13 +738,13 @@ struct Surface {
 		double cap = smoothstep(wall * 0.61, wall, d);
 		double rock = lerpf(_strata(top * clampf(d / wall, 0.0, 1.0), 9.0, 0.58, x, z), top, cap);
 		double sand = minf(d * 0.061, 3.2);
-		double dunes = smoothstep(28.0, 128.0, d);
+		double dunes = smoothstep(28.0 - 9.0 * ridge_width, 128.0 - 36.0 * ridge_width, d);
 		double bay = smoothstep(39.0, 125.0, s) * (1.0 - smoothstep(385.0, 485.0, s)) * (1.0 - smoothstep(182.0, 259.0, u));
 		bay *= smoothstep(0.0, 22.0, cut);
 		// Lower the inside shoulder towards the beach on the near bend.
 		double fold = 1.0 - smoothstep(0.0, 57.0, absf(s - 308.0 + grit * 24.0));
-		bay *= smoothstep(11.0, 49.0, offset + roll * 18.0 + fold * 11.0);
-		return V2(lerpf(rock, lerpf(sand, top, dunes), bay), lerpf(cap, smoothstep(20.0, 55.0, d), bay));
+		bay *= smoothstep(11.0 + 17.0 * ridge_width, 49.0 + 18.0 * ridge_width, offset + roll * 18.0 + fold * 11.0);
+		return V2(lerpf(rock, lerpf(sand, top, dunes), bay), lerpf(cap, smoothstep(20.0 - 6.0 * ridge_width, 55.0 - 14.0 * ridge_width, d), bay));
 	}
 
 	V2 _sound(double u, double s, double x, double z) const {

@@ -22,6 +22,9 @@ case "${1:-}" in
     crown) shift; set -- --park-people --at=1920,1230 --alt=24 --heading=270 "$@" ;;
     drums) shift; set -- --at=938,1528 --alt=19 --heading=3.01 "$@" ;;
     meadow) shift; set -- --start-parked --at=2070,6220 --heading=238 "$@" ;;
+    cathedral) shift; set -- --open-isles --at=1838,6200 --alt=-12 --heading=180 --hour=17.5 "$@" ;;
+    ridge) shift; set -- --open-isles --at=1175,2010 --alt=143 --heading=206 --hour=17.1 "$@" ;;
+    cloister) shift; set -- --open-isles --at=1951,2978 --alt=24 --heading=270 --hour=16.25 "$@" ;;
     festival) shift; set -- --at=4050,4600 --alt=108 --heading=0 "$@" ;;
     fold) shift; set -- --at=2570,2780 --alt=55 --heading=350 "$@" ;;
     strand) shift; set -- --at=3550,4560 --alt=14 --heading=0 "$@" ;;

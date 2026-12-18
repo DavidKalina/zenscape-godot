@@ -32,9 +32,10 @@ const FIXED_HEADS := [
 	Vector4(2950,1670,267,151),
 
 	# Keep both banks of the Fold close to the spires and gate run.
-	Vector4(1570,2180,235,238), Vector4(1830,2350,143,161),
+	Vector4(1570,2180,235,238), Vector4(1830,2384,175,198),
 	Vector4(2310,2150,177,237), Vector4(2500,2520,181,330),
 	Vector4(2540,2730,128,123), Vector4(2860,2170,171,207),
+	Vector4(2850,2280,186,175),
 
 	# The basin, Split and southern approaches.
 	Vector4(1750,4040,232,281), Vector4(2400,4160,219,208),
@@ -351,7 +352,7 @@ func _spine(x: float,z: float,west: float,east: float,raw: float,altitude: float
 	return Vector2(height,meadow*0.96)
 
 # Looking north: the stone teeth rise on the left of the green trough.
-# The opposite fault has a long, level turf cap with a north-south run.
+# The opposite fault carries a sloping meadow above the bridge.
 static func _fold(x: float,z: float,h: float,broad: float,fold: float,fine: float) -> float:
 	var envelope := smoothstep(1400.0,1900.0,z)*(1.0-smoothstep(2620.0,3030.0,z))
 	var axis := 2460.0+66.0*sin((z-1990.0)*0.007)+35.0*sin((z-2410.0)*0.014)
@@ -366,6 +367,20 @@ static func _fold(x: float,z: float,h: float,broad: float,fold: float,fine: floa
 	y += shoulder*86.0
 	y += 56.0*(1.0-smoothstep(131.0,160.0,slip+fine*5.3))
 	y += 34.0*(1.0-smoothstep(227.0,251.0,slip+fine*6.3-broad*27.0))
+	# Carry a shallow grass slope out to the south lip. Only the
+	# eastern edge climbs above the turf line into broken stone.
+	if x > 1660.0 and x < 2050.0 and z > 2200.0 and z < 2620.0:
+		var reach := smoothstep(2200.0,2270.0,z)*(1.0-smoothstep(2530.0,2620.0,z))
+		reach *= smoothstep(1660.0,1740.0,x)*(1.0-smoothstep(1980.0,2050.0,x))
+		var u := x-1830.0-0.18*(z-2360.0)
+		var v := z-2360.0
+		var grass := 201.0-0.058*v+2.8*fold+0.6*fine
+		grass += 18.0*smoothstep(5.0,116.0,-u+8.0*fold)
+		var seam := u+0.49*v+6.0*fold+2.0*fine
+		var bed := Vector2(seam-107.0,(v+27.0)*0.51).length()
+		var stone := 51.0*(1.0-smoothstep(7.0,108.0,bed))
+		stone += maxf(_fin(seam-99.0,v+30.0,26.0,59.0,59.0),_fin(seam-73.0,v-18.0,19.0,37.0,32.0))
+		y = lerpf(y,grass+stone,reach)
 	# Low promontories turn the eye into the run. Leave the centre clear.
 	var knoll := Vector2(x-2120.0+(z-2690.0)*0.26,(z-2690.0)*1.27).length()+31.0*fold
 	y += 51.0*(1.0-smoothstep(52.0,320.0,knoll))
@@ -390,12 +405,26 @@ static func _fold(x: float,z: float,h: float,broad: float,fold: float,fine: floa
 		stone = maxf(stone,_fin(u-24.0,v-14.0,11.0,17.0,39.0))
 		y += stone
 	# The southern rim breaks along several short steps, with grass
-	# between the cliff bands. Keep a level strip on the crest.
+	# between the cliff bands.
 	var cap := Vector2(x-2850.0+0.31*(z-2190.0),(z-2190.0)*0.63)
 	var rim := 0.56*cap.length()+0.44*maxf(absf(cap.x),absf(cap.y))
 	var r := rim+fold*15.0+fine*4.0+broad*24.0+0.11*cap.y
-	var turf := 191.0+0.007*(z-2190.0)+1.85*fold+0.55*fine
-	turf = lerpf(191.0,turf,smoothstep(70.0,141.0,cap.length()))
+	var turf := 191.0
+	# Keep the bridge landing level. The meadow runs diagonally
+	# past it, falling west into the trough beneath the stone ribs.
+	if r < 190.0:
+		var u := x-2836.0+0.4*(z-2190.0)
+		var v := z-2190.0-0.3*(x-2836.0)
+		var landing := Vector2(x-2832.0,maxf(0.0,z-2114.0)).length()
+		var rise := 2.3*fold+0.65*fine-0.025*v
+		rise -= 26.0*smoothstep(10.0,155.0,-u+6.0*fold)
+		rise += 9.0*(1.0-smoothstep(12.0,109.0,Vector2(u+68.0,v-91.0).length()))
+		var ridge := u-87.0+0.18*v+6.0*fold+1.5*fine
+		var brow := Vector2(ridge,(v+9.0)*0.48).length()
+		rise += 19.0*(1.0-smoothstep(6.0,86.0,brow))
+		var rock := _fin(ridge-5.0,v+27.0,29.0,64.0,50.0)
+		rise += maxf(rock,_fin(ridge+13.0,v-42.0,23.0,38.0,27.0))
+		turf = 191.0+rise*smoothstep(16.0,63.0,landing)
 	y += 29.0*(1.0-smoothstep(175.0,334.0,r))
 	y += (28.0+14.0*broad)*(1.0-smoothstep(239.0,262.0,r+fold*16.0))
 	y += 24.0*(1.0-smoothstep(198.0,217.0,r+7.2*fine-17.0*broad))

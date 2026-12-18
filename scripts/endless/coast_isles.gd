@@ -38,7 +38,7 @@ const Headland = preload("res://scripts/endless/world/stunt_park/flight_headland
 # Keep the park formulas here and in the four scripts above in sync with
 # native/terrain_kernels/western_isles.h. Bump both versions after edits
 # so older extensions fall back to the script surface.
-const NATIVE_VERSION := 3
+const NATIVE_VERSION := 6
 var _native: RefCounted
 var _ridge: RefCounted
 var _strand: RefCounted
@@ -262,11 +262,12 @@ func _last_meadow(u: float, s: float, x: float, z: float) -> Vector2:
 	var roll := _n(x*0.013,z*0.013)-0.5
 	var grit := _n(x*0.052,z*0.052)-0.5
 	var inside := beach+roll*5.0+grit*1.4
-	# A narrow spine with two grassy shoulders. The outer wall follows
-	# its bends, leaving a broad foot on the sheltered side.
-	var axis := 226.0+38.0*sin((s-154.0)*0.026)
+	# Broaden the seaward side of the bend, then rejoin the waterfall headland.
+	var ridge_width := smoothstep(34.0,154.0,s)*(1.0-smoothstep(375.0,473.0,s))
+	var bend := sin((s-154.0)*0.026)
+	var axis := 226.0+38.0*bend+ridge_width*(16.0-13.0*bend)
 	var offset := absf(u-axis)
-	var outer := lerpf(296.0+17.0*sin(s*0.035),axis+58.0,smoothstep(86.0,201.0,s))-u
+	var outer := lerpf(296.0+17.0*sin(s*0.035),axis+58.0,smoothstep(86.0,201.0,s))-u+44.0*ridge_width
 	var point := (1.0-Vector2((u-229.0)/82.0,(s-505.0)/108.0).length())*82.0
 	var end := 464.0-s+0.31*(u-98.0)+17.0*sin(u*0.057)
 	# Clip the far side of the beach ellipse so it opens out to sea.
@@ -297,7 +298,7 @@ func _last_meadow(u: float, s: float, x: float, z: float) -> Vector2:
 	var slope := 10.0+0.036*s+roll*5.0+grit*0.85
 	var climb := smoothstep(143.0,512.0,s)
 	slope += 49.0*climb*smoothstep(95.0,210.0,u)
-	var crest := 1.0-smoothstep(12.0,65.0,offset)
+	var crest := 1.0-smoothstep(12.0+22.0*ridge_width,65.0+36.0*ridge_width,offset)
 	slope += crest*(19.0+13.0*climb)*smoothstep(74.0,172.0,s)
 	var top := lerpf(crown,slope,lip)
 	# Two descending benches face the abbey across the tidal flats.
@@ -321,13 +322,13 @@ func _last_meadow(u: float, s: float, x: float, z: float) -> Vector2:
 	var cap := smoothstep(wall*0.61,wall,d)
 	var rock := lerpf(_strata(top*clampf(d/wall,0.0,1.0),9.0,0.58,x,z),top,cap)
 	var sand := minf(d*0.061,3.2)
-	var dunes := smoothstep(28.0,128.0,d)
+	var dunes := smoothstep(28.0-9.0*ridge_width,128.0-36.0*ridge_width,d)
 	var bay := smoothstep(39.0,125.0,s)*(1.0-smoothstep(385.0,485.0,s))*(1.0-smoothstep(182.0,259.0,u))
 	bay *= smoothstep(0.0,22.0,cut)
 	# Lower the inside shoulder towards the beach on the near bend.
 	var fold := 1.0-smoothstep(0.0,57.0,absf(s-308.0+grit*24.0))
-	bay *= smoothstep(11.0,49.0,offset+roll*18.0+fold*11.0)
-	return Vector2(lerpf(rock,lerpf(sand,top,dunes),bay),lerpf(cap,smoothstep(20.0,55.0,d),bay))
+	bay *= smoothstep(11.0+17.0*ridge_width,49.0+18.0*ridge_width,offset+roll*18.0+fold*11.0)
+	return Vector2(lerpf(rock,lerpf(sand,top,dunes),bay),lerpf(cap,smoothstep(20.0-6.0*ridge_width,55.0-14.0*ridge_width,d),bay))
 
 # Two sloping turf caps. The inshore faces share a straight fault,
 # with a longer run of slumped rock around the exposed eastern point.

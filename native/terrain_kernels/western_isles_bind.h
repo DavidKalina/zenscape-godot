@@ -39,7 +39,7 @@ protected:
 	}
 
 public:
-	int64_t version() const { return 3; }
+	int64_t version() const { return 6; }
 	bool setup(const Dictionary &d) {
 		auto &s = surface;
 		s.shore = d["shore"];

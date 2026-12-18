@@ -22,7 +22,7 @@ extends RefCounted
 const COAST := [
 	# Chapel on the flat crown. The rose faces the meadow across the bay.
 	["wild/meadow_chapel","gorge_ruin","",1841.0,6725.0,0.0,
-	 {"y":0.0,"on":"--last-meadow","off":["--isles=0","--ruins=0"],"clear":45.0,
+	 {"y":0.0,"on":"--last-meadow","off":["--isles=0","--ruins=0","--open-isles"],"clear":45.0,
 	  "items":[
 		["gothic_rose_gable_a",1841,70.65,6715,180,0,1.10],
 		["gothic_buttress_a",1853,70.2,6715,-90,0,1.28],
