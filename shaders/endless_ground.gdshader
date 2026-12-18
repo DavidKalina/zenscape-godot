@@ -17,7 +17,11 @@ shader_type spatial;
 // of metres, a velvet sheen at grazing angles, the crests of the wind's
 // waves rolling over it bright. Lit as the isles' surfaces are: the sun by
 // Godot, the hemisphere fill (zs_hemi_*) as emission.
+#ifdef ZS_ISLES_BAKE
+render_mode cull_disabled, unshaded, fog_disabled;
+#else
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+#endif
 #include "res://shaders/reference_wind.gdshaderinc"
 #include "res://shaders/grass_look.gdshaderinc"
 #include "res://shaders/grass_shade.gdshaderinc"
@@ -623,6 +627,11 @@ varying vec4 river_frame;
 // The land's shape (land_stream _shape, CUSTOM3): how proud (over 0.5) or
 // sunk each vertex stands at 4, 14 and 40 m; a 1 where it was made.
 varying vec4 land_shape;
+#ifdef ZS_ISLES_BAKE
+// The draw transform packs unrelated meshes into a small viewport.
+// Their paint coordinates stay in the same space as the flight.
+instance uniform vec2 paint_origin;
+#endif
 
 void vertex() {
 	// Local origin of each instance is a point on the intact wall. Collapse
@@ -635,8 +644,13 @@ void vertex() {
 		mat3 axes = mat3(MODEL_MATRIX);
 		NORMAL /= vec3(dot(axes[0], axes[0]), dot(axes[1], axes[1]), dot(axes[2], axes[2]));
 	}
+#ifdef ZS_ISLES_BAKE
+	world_position = VERTEX + vec3(paint_origin.x, 0.0, paint_origin.y);
+	world_normal = NORMAL;
+#else
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+#endif
 	// The vertex colour is sRGB; its alpha the meadow.
 	land_colour = crag_vertex_ao ? COLOR : vec4(pow(COLOR.rgb, vec3(2.2)), COLOR.a);
 	land_carve = CUSTOM0.xy;
@@ -1185,6 +1199,9 @@ float hidden_mirror(vec3 ray, vec2 at) {
 	return cover;
 }
 
+#ifdef ZS_ISLES_CACHED
+#include "res://shaders/isles_cached.gdshaderinc"
+#else
 void fragment() {
 	vec3 p = world_position;
 	// The paint's tones: this spot's regions' in a world of regions, else the material's.
@@ -1248,6 +1265,10 @@ void fragment() {
 	float over = max(p.y - sea_y, DRY_LOW_OVER * dry_low);
 	float meadow = clamp(land_colour.a, 0.0, 1.0);
 	vec3 eye = normalize(CAMERA_POSITION_WORLD - p);
+#ifdef ZS_ISLES_BAKE
+	// Give the entire map one representative low-flight viewing angle.
+	eye = vec3(0.0, 0.3, 0.954);
+#endif
 	// (The live river's map gradients, taken here in uniform control flow.)
 	vec2 dpx = dFdx(p.xz);
 	vec2 dpy = dFdy(p.xz);
@@ -1420,6 +1441,10 @@ void fragment() {
 	// (The rock's own faces, before the high ground's broken rock: the summit
 	// caps keep off them.)
 	if (sod_mask) rocky = max(rocky,1.0-meadow);
+#ifdef ZS_ISLES_BAKE
+	// The flight shader adds the rock along the current mesh's slope.
+	rocky = 0.0;
+#endif
 	float rock_face = rocky;
 	// More rock breaking through the high ground.
 	rocky = max(rocky, smoothstep(0.88, 0.80, n.y + rock_edge) * alpine * (old_rock ? 1.0 : 0.6));
@@ -1618,6 +1643,12 @@ void fragment() {
 		// At the horizon keep the painted grain, but settle all the wind cues.
 		float still_turf = smoothstep(1050.0, 1650.0, dist);
 		float turf_motion = 1.0 - painted_turf * still_turf;
+#ifdef ZS_ISLES_BAKE
+		// Leave the moving brush layer and headland wash for the flight.
+		painted_turf = isles;
+		turf_motion = 0.0;
+		sward = 0.0;
+#endif
 		float detail = 1.0 - 0.86 * painted_turf;
 		float vast = ep_fade(gxz + vec2(311.0, 97.0), 900.0, fp);
 		float tuft = zs_fade(gxz + vec2(9.0, 29.0), 1.4, fp);
@@ -1655,7 +1686,9 @@ void fragment() {
 		// Slopes turned to the sun warmer and lighter, turned away deeper.
 		vec2 to_sun = zs_sun_direction.xz / max(length(zs_sun_direction.xz), 0.001);
 		float facing = clamp(dot(n.xz, to_sun) * 2.5, -1.0, 1.0) * smoothstep(-0.05, 0.2, zs_sun_direction.y);
+#ifndef ZS_ISLES_BAKE
 		grass *= mix(vec3(1.0), facing > 0.0 ? zs_warm(vec3(1.10, 1.05, 0.86), paint_follow) : zs_cool(vec3(0.90, 0.95, 1.02), paint_follow), abs(facing) * 0.5);
+#endif
 
 		// The wind: two trains of crests rolling downwind on the air's travel
 		// (grass_look's crest), the grass bowed there showing its paler side;
@@ -1702,6 +1735,9 @@ void fragment() {
 		// The carpet's tone past its tufts, and wherever none grow.
 		float turf = tuft_turf;
 		float ring_d = endless_ring_d(CAMERA_POSITION_WORLD, p, VIEWPORT_SIZE.y);
+#ifdef ZS_ISLES_BAKE
+		ring_d = 1000.0;
+#endif
 		float beyond = carpet_reach.y > 0.0 ? clamp((ring_d - carpet_reach.x) / max(carpet_reach.y - carpet_reach.x, 1.0), 0.0, 1.0) : 1.0;
 		beyond = mix(beyond, 1.0, headland_area * isles_tuft_fade(dist));
 		float toned = mix(1.0, beyond, turf);
@@ -1920,7 +1956,9 @@ void fragment() {
 			}
 		}
 		// Stirred by the wash, the walker or a gust (grass_react).
+#ifndef ZS_ISLES_BAKE
 		grass = zs_react_paint(grass, p.xz, CAMERA_POSITION_WORLD.xz - p.xz, tuft_turf * (grass_silver.x > 0.0 ? ZS_SILVER_REACT_PALE : 1.0));
+#endif
 	}
 
 	// --- Rock, sand, snow -----------------------------------------------------
@@ -2301,6 +2339,7 @@ void fragment() {
 	float bluff_wall = 0.0;
 	float headland = max(headlands.x * smoothstep(0.5, 6.0, over),
 		max(0.40 * headlands.y, headlands.z) * smoothstep(-3.0, 0.0, over));
+#ifndef ZS_ISLES_BAKE
 	if (headland > 0.0) {
 		float reach = length(VERTEX);
 		headland *= smoothstep(105.0, 425.0, reach);
@@ -2321,6 +2360,7 @@ void fragment() {
 		paint *= mix(0.38, 0.12, rock_face);
 		if (paint > 0.0) isles_headland(p, n, zs_sun_direction, fp3, over, wide, rock_face, distance_paint, paint, headlands.z, albedo, lit_n);
 	}
+#endif
 	albedo = mix(albedo, sand, sandy * (1.0 - rocky * 0.5));
 	// (With the bank's dirt, the bank's steep side is dirt too: the cliffs'
 	// pale rock showed through it in a soft patch.)
@@ -2406,6 +2446,9 @@ void fragment() {
 	vec2 pt_rw = vec2(0.0);
 	if (peak_tarn.w > 0.5) albedo = peak_tarn_shore(albedo, p, fp, pt_rw);
 	if (grass_skip == 2 && skip_grass) albedo = vec3(1.0, 0.0, 1.0);
+#ifdef ZS_ISLES_BAKE
+	ALBEDO = albedo;
+#else
 	albedo = zs_flight_tint(albedo);
 	// The land wet (weather lane rain; nothing when dry).
 	// (Not the bed under the sea: glossed there, it shone through shallow
@@ -3154,8 +3197,11 @@ void fragment() {
 		EMISSION = dc;
 		FOG = vec4(0.0);
 	}
+#endif
 }
+#endif
 
+#ifndef ZS_ISLES_BAKE
 // Godot's own lighting as the default does it (a light() replaces it), with
 // the sun's shade lifted (grass_shade.gdshaderinc).
 void light() {
@@ -3166,3 +3212,4 @@ void light() {
 	SPECULAR_LIGHT += s * land_specular_share;
 	if (LIGHT_IS_DIRECTIONAL) DIFFUSE_LIGHT += zs_grass_shade_lift(LIGHT_COLOR, zs_hemi_sky, 1.0 - ATTENUATION * smoothstep(0.0, 0.2, dot(NORMAL, LIGHT)), (INV_VIEW_MATRIX * vec4(LIGHT, 0.0)).y);
 }
+#endif

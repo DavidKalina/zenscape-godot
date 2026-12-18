@@ -340,6 +340,9 @@ var dynamic_res := preload("res://scripts/endless/dynamic_resolution.gd").new()
 var grass: Node3D
 ## 7 compares the two turf treatments in the Western Isles.
 var _painted_turf := false
+const IslesLandAB = preload("res://scripts/endless/isles_land_ab.gd")
+const LandPaint = preload("res://scripts/endless/land_paint.gd")
+var _land_ab: IslesLandAB
 var _structure_bounce := false
 var _plane_bounce := false
 var _water_bounce := false
@@ -848,6 +851,13 @@ func _ready() -> void:
 	land.name = "Land"
 	add_child(land)
 	land.setup(seed,look.ground if look != null else null,look.ground_dry if look != null else null)
+	var western_isles: bool = world.id == "stunt_park" and seed == 1 and field.isles() != null
+	var painter: LandPaint
+	var land_args := preload("res://scripts/launch_args.gd").user_args()
+	if western_isles and look != null and ("--land-ab" in land_args or "--land-cache" in land_args):
+		if RenderingServer.get_rendering_device() != null:
+			painter = LandPaint.new()
+			land.install_paint(painter)
 	arches = LandArches.new()
 	arches.name = "Arches"
 	add_child(arches)
@@ -1048,7 +1058,6 @@ func _ready() -> void:
 		add_child(double_flight)
 		double_flight.setup(self)
 	var spectators := "--park-people=0" not in preload("res://scripts/launch_args.gd").user_args()
-	var western_isles: bool = world.id == "stunt_park" and seed == 1 and field.isles() != null
 	if western_isles and double_flight == null:
 		var args := preload("res://scripts/launch_args.gd").user_args()
 		if "--split-crown" in args:
@@ -1169,6 +1178,12 @@ func _ready() -> void:
 	if park_people != null: park_people.prepare_grass()
 	if grass_reel != null: grass_reel.begin(self)
 	if grass != null and grass.enabled: grass.prime(camera.global_position,-camera.global_basis.z)
+	if painter != null:
+		await painter.prepare(look.ground)
+		if "--land-ab" in land_args and painter.enabled:
+			_land_ab = IslesLandAB.new()
+			add_child(_land_ab)
+			_land_ab.prepare(painter)
 	if boot != null: boot.finish()
 	walk_ready = true
 	print("endless flight: seed %d, the land stood in %.2f s (%d chunks)%s" % [seed,took,int(land.counts().standing),"" if world.id == WorldProfile.PLAYS else ", world "+str(world.id)])
@@ -1685,6 +1700,7 @@ func _process(delta: float) -> void:
 	# (A photo is taken at the 3D resolution chosen.)
 	dynamic_res.tick(delta,grass_reel != null or (photo != null and photo.active))
 	if not walk_ready: return
+	if _land_ab != null and _land_ab.held: return
 	if grass_reel != null:
 		grass_reel.step(self,minf(delta,0.05))
 		_stream_world(minf(delta,0.05))
@@ -2427,6 +2443,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	if replay != null:
 		if event is InputEventKey and event.pressed and (event as InputEventKey).keycode == KEY_ESCAPE: get_tree().quit()
 		return
+	if _land_ab != null and overlay == null and not photo.active:
+		if event is InputEventKey and event.pressed and not event.echo:
+			if event.keycode == KEY_F4:
+				_land_ab.toggle()
+				return
+			if event.keycode == KEY_F5:
+				_land_ab.hold_view()
+				return
+		if _land_ab.held: return
 	# Photo mode: O opens it while no overlay is up, and it takes them all.
 	if photo.handle(event): return
 	# An overlay (the shop, the logbook, photo mode) takes the keys while up.

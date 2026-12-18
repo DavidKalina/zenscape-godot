@@ -113,6 +113,15 @@ var material: Material
 ## ground without the river's water, whose mere presence in the shader cost
 ## every land pixel), when given to `setup`.
 var material_dry: Material
+## Optional painter installed before prime(). The original material stays
+## on every mesh so a missing page can always draw live.
+var _paint: Node
+
+func install_paint(painter: Node) -> void:
+	_paint = painter
+	add_child(painter)
+	painter.coverage_changed.connect(_show)
+
 const IslesOutcrops = preload("res://scripts/endless/rocks/isles_outcrops.gd")
 var outcrops: IslesOutcrops
 
@@ -395,7 +404,7 @@ func _build(key: Vector3i, land_seed: int) -> void:
 	# else the same loops in GDScript).
 	var made: Dictionary = f.build_chunk(x0,z0,step,CELLS,step*SKIRT+SKIRT_MIN,RIVER_FLOW_MAX)
 	if river_live: made.frame = _river_frame(f,made,x0,z0,step)
-	if material_dry != null: made.dry = dry_of(made.river)
+	if material_dry != null or _paint != null: made.dry = dry_of(made.river)
 	if RockShape.wanted:
 		# The rock's shape (RockShape, CUSTOM3), where the chunk has rock.
 		var shape := RockShape.grid(f,made,x0,z0,step,CELLS)
@@ -808,7 +817,7 @@ func _commit() -> bool:
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],{},format)
 		var dry: bool = r.get("dry",false)
-		mesh.surface_set_material(0,material_dry if dry and _dry_split else material)
+		mesh.surface_set_material(0,material_dry if dry and _dry_split and material_dry != null else material)
 		var node := MeshInstance3D.new()
 		node.name = "Land_%d_%d_%d" % [key.x,key.y,key.z]
 		node.mesh = mesh
@@ -816,6 +825,7 @@ func _commit() -> bool:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if key.x <= 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var s := size_of(key.x)
 		node.position = Vector3(key.y*s,0.0,key.z*s)
+		if dry and _paint != null: _paint.offer(key,node)
 		if r.has("outcrops"): outcrops.attach(node,r.outcrops)
 		add_child(node)
 		_chunks[key] = {"node":node,"heights":r.heights if key.x == 0 else PackedFloat32Array(),"faces":r.get("faces",PackedVector3Array()),"tops":tops,"dry":dry}
@@ -852,6 +862,7 @@ func _show() -> void:
 	_shown = show
 	for key: Vector3i in _chunks.keys():
 		if show.has(key) or _wanted.has(key): continue
+		if _paint != null: _paint.retire(key)
 		(_chunks[key].node as Node).queue_free()
 		_chunks.erase(key)
 		stats.freed += 1
@@ -862,7 +873,8 @@ func _show() -> void:
 ## The chunks that draw `key`'s square, or null if nothing standing can.
 func _cover(key: Vector3i) -> Variant:
 	if _wanted.has(key):
-		if _chunks.has(key): return [key]
+		# Keep the old coverage until the replacement has its pigment.
+		if _chunks.has(key) and (_paint == null or not _paint.pending(key)): return [key]
 		return _under(key,2)
 	if key.x == 0: return [key] if _chunks.has(key) else null
 	var parts := []
@@ -880,8 +892,8 @@ func _cover(key: Vector3i) -> Variant:
 func _partial(key: Vector3i) -> Array:
 	var got: Variant = _cover(key)
 	if got != null: return got
-	# A wanted leaf (still building, nothing under it) stops the search.
-	if key.x == 0 or _wanted.has(key): return []
+	# New territory with no previous coverage can draw live immediately.
+	if key.x == 0 or _wanted.has(key): return [key] if _chunks.has(key) else []
 	var parts := []
 	for c in 4: parts.append_array(_partial(Vector3i(key.x-1,key.y*2+(c&1),key.z*2+(c>>1))))
 	return parts

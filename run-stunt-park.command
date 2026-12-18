@@ -7,6 +7,7 @@ case "${1:-}" in
     buttresses) shift; set -- --at=3650,5040 --alt=16 --heading=90 "$@" ;;
     elbow) shift; set -- --at=2530,5520 --alt=64 --heading=0 "$@" ;;
     open) shift; set -- --open-isles --at=800,2900 --alt=186 --heading=39 --hour=11.5 "$@" ;;
+    paint) shift; set -- --land-ab --uncapped --dynamic-res=0 --open-isles --at=2452,2820 --alt=95 --heading=0 --hour=11.5 "$@" ;;
     grass) shift; set -- --open-isles --grass-reel --grass-level=ultra --render-scale=1 --no-pollen --no-flower-pollen --hour=17.5 "$@" ;;
     balloon) shift; set -- --park-people --at=3960,3065 --alt=51 --heading=270 "$@" ;;
     bridge) shift; set -- --park-people --at=2070,4410 --alt=19 --heading=0 "$@" ;;
