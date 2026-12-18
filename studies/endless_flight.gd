@@ -854,7 +854,9 @@ func _ready() -> void:
 	var western_isles: bool = world.id == "stunt_park" and seed == 1 and field.isles() != null
 	var painter: LandPaint
 	var land_args := preload("res://scripts/launch_args.gd").user_args()
-	if western_isles and look != null and ("--land-ab" in land_args or "--land-cache" in land_args):
+	# Western Isles uses streamed paint by default. --land-cache=0 runs
+	# the original shader without allocating or updating the cache.
+	if western_isles and look != null and "--land-cache=0" not in land_args:
 		if RenderingServer.get_rendering_device() != null:
 			painter = LandPaint.new()
 			land.install_paint(painter)

@@ -1,4 +1,4 @@
-// --land-ab, dry streamed tiles only. The texture holds unlit pigment.
+// Western Isles dry streamed tiles. The texture holds unlit pigment.
 // Keep the brushwork that depends on view, wind and sun here in flight.
 uniform sampler2DArray land_pages : filter_linear_mipmap_anisotropic, repeat_disable;
 instance uniform vec4 paint_page; // XZ origin, reciprocal extent, layer
