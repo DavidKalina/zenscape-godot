@@ -192,7 +192,7 @@ func step(dt: float, game: Node3D, people: Array[Person], visit: Visit) -> void:
 		var ahead := flyby.event < 0.0
 		var contact := flyby.contact
 		var rolling := flyby.placed
-		film = flyby.step(dt,p,game.plane.velocity,who,game.field.height,approach)
+		film = flyby.step(dt,p,game.plane.velocity,who,game.eye_floor,approach)
 		# Even a pass without a scored stunt gets a souvenir gesture.
 		if flyby.placed and ahead and flyby.event >= 0.0:
 			if not who.reacting() and distance < MISS:

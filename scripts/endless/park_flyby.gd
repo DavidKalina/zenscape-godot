@@ -7,6 +7,7 @@ const GROUND_LEAD := 0.78
 const DEPART := 0.33
 const FOLLOW := 1.45
 const REACTION := 3.6
+const SEATED_HEIGHT := 1.1
 var placed := false
 var close_pass := false
 var contact := false
@@ -14,12 +15,24 @@ var last_frame: Texture2D
 var _ground := false
 var _tight := false
 var _eye := Vector3.ZERO
+var _approach_eye := Vector3.ZERO
+var _foreground := false
+var _lens := CameraAttributesPractical.new()
 var _side := Vector3.ZERO
 var _way := Vector3.ZERO
 var _end := 0.0
 
+func _init() -> void:
+	_lens.dof_blur_near_enabled = true
+	_lens.dof_blur_near_distance = 8.0
+	_lens.dof_blur_near_transition = 5.0
+	_lens.dof_blur_far_enabled = true
+	_lens.dof_blur_far_transition = 16.0
+	_lens.dof_blur_amount = 0.18
+
 func clear() -> void:
 	super.clear()
+	camera.attributes = null
 	placed = false
 	close_pass = false
 	contact = false
@@ -31,7 +44,8 @@ func step(dt: float, p: Vector3, velocity: Vector3, who, floor_at: Callable, app
 	var home: Vector3 = who.home
 	var offset := p-home
 	var lead := -offset.dot(velocity)/maxf(1.0,velocity.length_squared())
-	if not placed:
+	var opening := not placed
+	if opening:
 		if not approach: return null
 		_place(velocity,home,p,lead,floor_at)
 		placed = true
@@ -60,13 +74,13 @@ func step(dt: float, p: Vector3, velocity: Vector3, who, floor_at: Callable, app
 	if clock >= next and (event < 0.0 or contact or clock <= _end):
 		if not _ground and (lead <= GROUND_LEAD or event >= 0.0):
 			_ground = true
+			camera.attributes = null
 			# Choose the lens once. If they won't fit together at the
 			# crossing, use the ground position for a tight underside shot.
 			var pass_by := p+velocity*maxf(0.0,lead)-_eye
 			_tight = pass_by.normalized().y > 0.63 or pass_by.length() > 30.0
 		if not _ground:
-			# Front quarter, leaving space on the side the nose points to.
-			_track(p,_way*10.0+_side*7.5+Vector3.UP*3.6,4.6)
+			_approach(p)
 		elif contact:
 			# Keep the catch or rebound in shot instead of leaving with the plane.
 			camera.global_position = _eye+Vector3.UP*1.7
@@ -77,10 +91,29 @@ func step(dt: float, p: Vector3, velocity: Vector3, who, floor_at: Callable, app
 			# Pull away behind the wing, keeping the same direction across frame.
 			var pull := smoothstep(DEPART,FOLLOW,elapsed)
 			_track(p,_side*8.0-_way*(5.0+8.0*pull)+Vector3.UP*(4.0+4.0*pull),4.2+3.0*pull)
-		record()
+		# The copy viewport reads the previous draw. Prime it first so
+		# the cut never opens on black or on the last visitor's flight.
+		if opening:
+			source.render_target_update_mode = SubViewport.UPDATE_ONCE
+		else:
+			record()
 	var frame := delayed(delay)
 	if frame != null: last_frame = frame
 	return last_frame
+
+# Hold the eye still and pan up as the plane arrives. For low passes the
+# long lens would look through the grass, so keep the tight near clip.
+func _approach(p: Vector3) -> void:
+	camera.global_position = _approach_eye
+	var offset := p-_approach_eye
+	var distance := offset.length()
+	# Keep the wings sharp against a hillside as the plane comes closer.
+	_lens.dof_blur_far_distance = distance+4.0
+	_aim(p+_way*0.8-Vector3.UP*0.5,4.1+0.025*distance)
+	if not _foreground: return
+	# Reveal the foreground gradually as the sightline clears the grass.
+	var past_blades := 0.45*distance/maxf(0.01,offset.y)
+	camera.near = minf(camera.near,maxf(4.1,past_blades))
 
 func _track(p: Vector3, offset: Vector3, height: float) -> void:
 	camera.global_position = p+offset
@@ -126,7 +159,7 @@ func _place(velocity: Vector3, home: Vector3, p: Vector3, lead: float, floor_at:
 		var side := Vector3(_way.z,0,-_way.x)*sign_x
 		var eye := home+side*3.8+_way*6.5
 		# A bridge, balloon or raft has no meadow at the spectator's feet.
-		var ground := float(floor_at.call(eye.x,eye.z))
+		var ground := float(floor_at.call(eye))
 		eye.y = maxf(home.y,ground)+1.78
 		var score := clampf((home-crossing).dot(side),-6.0,6.0)
 		if avoid != Vector3.INF:
@@ -138,3 +171,18 @@ func _place(velocity: Vector3, home: Vector3, p: Vector3, lead: float, floor_at:
 			best = score
 			_eye = eye
 			_side = side
+	# Keep inside the spectator's detailed grass patch, on the approach
+	# side of their perch. Stay near the deck for bridges and airships.
+	_approach_eye = home-_way*9.3-_side*6.0
+	var floor_y := float(floor_at.call(_approach_eye))
+	_approach_eye.y = maxf(floor_y,home.y-6.0)+SEATED_HEIGHT
+	# On a rising bank the flowers can fill the entire long-lens shot.
+	# Check the sightline once per pass, while choosing the camera.
+	_foreground = true
+	var sight := _approach_eye.direction_to(p)
+	for metres in [8.0,16.0,32.0]:
+		var point: Vector3 = _approach_eye+sight*metres
+		if point.y < float(floor_at.call(point))+1.8:
+			_foreground = false
+			break
+	camera.attributes = _lens
