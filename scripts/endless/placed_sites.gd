@@ -71,6 +71,12 @@ func setup(land_field: RefCounted, profile: RefCounted) -> void:
 	if "--falls-crossings" in LaunchArgs.user_args():
 		sites.append_array(FallsCrossings.crossings(sites))
 	stats.listed = sites.size()
+	# The windfish's shared meshes (~50 ms) made at boot, not at its first
+	# build in flight.
+	for s: Dictionary in sites:
+		if str(s.kind) == "windfish":
+			Kinds.KINDS.windfish.warm()
+			break
 
 ## Where site `s` stands with no layout file: on the land under its spot
 ## (params.y, else the land's height plus params.lift), turned to its heading.
