@@ -3,6 +3,7 @@ shader_type canvas_item;
 uniform float diameter;
 uniform float breadth;
 uniform float cheer;
+uniform float flash = 0.0;
 const float PITCH = 0.046;
 
 // Leave headroom for the tilted cloth and its shadow, keeping the view
@@ -49,6 +50,9 @@ void fragment() {
 		oat += cheer * vec3(0.045, 0.048, 0.054);
 	}
 
+	// Expose just the picture, leaving the stitched cloth and shadow intact.
+	float bulb = flash * (1.0 - 0.24 * smoothstep(0.22, 0.92, length(p)));
+	scene = mix(scene, vec3(1.0, 0.985, 0.94), bulb);
 	vec3 col = mix(scene, ink, smoothstep(-aa, aa, rim));
 	col = mix(col, oat, smoothstep(0.005 - aa, 0.005 + aa, rim));
 	col = mix(col, ink, smoothstep(-0.008 - aa, -0.008 + aa, edge));

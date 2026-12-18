@@ -50,10 +50,19 @@ void fragment() {
 """
 	return mat
 
-func build() -> ArrayMesh:
-	_shell()
-	_house()
-	_gear()
+func build(open := false) -> ArrayMesh:
+	_shell(Color("a23e26") if open else BLUE)
+	if open:
+		# Two oak thwarts and a pair of oars stowed along the gunwale.
+		for z: float in [-2.65,-0.95]:
+			_box(Vector3(0,1.36,z),Vector3(4.1,0.15,0.49),OAK)
+		for side: float in [-1.0,1.0]:
+			var at := Vector3(side*1.69,1.51,-1.32)
+			_bar(at-Vector3.BACK*2.1,at+Vector3.BACK*1.4,0.063,ROPE)
+			_box(at+Vector3.BACK*1.83,Vector3(0.23,0.09,0.92),GOLD)
+	else:
+		_house()
+	_gear(open)
 	return Parts._end(_st)
 
 func _box(at: Vector3, size: Vector3, color: Color, turn := Basis.IDENTITY) -> void:
@@ -72,7 +81,7 @@ func _loop(centre: Vector3, u: Vector3, v: Vector3, thickness: float, color: Col
 		_bar(last-overlap,p+overlap,thickness,WHITE if striped and i%6 < 2 else color)
 		last = p
 
-func _shell() -> void:
+func _shell(paint_band: Color) -> void:
 	# Follow the sheer with the paint bands, cap rail, inner bulwark and
 	# raised bow rail. Close the transom with the same bands.
 	var prev: Array[Vector3] = []
@@ -90,7 +99,7 @@ func _shell() -> void:
 			]
 			if not prev.is_empty():
 				var out := Vector3.BACK if j == 0 else Vector3.RIGHT*side
-				var paints := [RED,BLUE,GOLD,BLUE,INK,WHITE,ROPE,WHITE]
+				var paints := [RED,paint_band,GOLD,paint_band,INK,WHITE,ROPE,WHITE]
 				for k in paints.size():
 					var normal := Vector3.UP if k == 6 else (-out if k == 7 else out)
 					Lake._quad(_st,paints[k],prev[k],band[k],band[k+1],prev[k+1],normal)
@@ -161,7 +170,7 @@ func _window(at: Vector3, yaw: float, width: float) -> void:
 func _ring(at: Vector3, axis: Vector3) -> void:
 	_loop(at,axis*0.42,Vector3.UP*0.42,0.119,RED,true)
 
-func _gear() -> void:
+func _gear(open: bool) -> void:
 	# Paired cork floats hanging off either rail.
 	for side: float in [-1.0,1.0]:
 		for z: float in [-0.05,2.73,4.85]:
@@ -170,7 +179,7 @@ func _gear() -> void:
 			Parts.prism(_st,9,0.16,0.22,0.0,0.13,INK,0,at)
 			Parts.prism(_st,9,0.22,0.22,0.13,0.58,RED,0,at)
 			Parts.prism(_st,9,0.22,0.10,0.58,0.74,GOLD,0,at)
-	_ring(Vector3(0.99,2.69,-0.50),Vector3.RIGHT)
+	if not open: _ring(Vector3(0.99,2.69,-0.50),Vector3.RIGHT)
 	for r: float in [0.23,0.34,0.45]:
 		_loop(Vector3(1.14,DECK+0.07,0.33),Vector3.RIGHT*r,Vector3.BACK*r,0.061,ROPE)
 	# A slatted fish box and a lidded cooler.

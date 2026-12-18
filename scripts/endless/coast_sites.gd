@@ -47,6 +47,7 @@ const FishingBoat = preload("res://scripts/endless/world/stunt_park/fishing_boat
 var pier: Pier
 var fishing_boat: FishingBoat
 var _boat_solid: Dictionary
+var _moorings: Dictionary[FishingBoat,Dictionary] = {}
 var light_at := Vector3.INF
 ## The pirate ships (pirate_ship.gd), and the first of them,
 ## or null. --one-ship leaves the second out, for the cost pairs.
@@ -99,10 +100,15 @@ func setup(game: Node) -> void:
 			add_child(pier)
 			var pier_boxes := pier.build(mat)
 			_add_solid(pier.transform,pier_boxes,pier)
+			if game.park_people != null:
+				game.park_people.dares.invite(game.park_people,pier.keeper,"pier","pier flags")
 			fishing_boat = FishingBoat.new()
 			add_child(fishing_boat)
 			fishing_boat.build(game,mat)
 			_boat_solid = _add_solid(fishing_boat.transform,FishingBoat.BOXES,fishing_boat)
+			if game.park_people != null and "--open-isles" in LaunchArgs.user_args():
+				_moor(game,Vector3(1060,SEA_Y,2900),-33.0,false)
+				_moor(game,Vector3(1950,SEA_Y,3125),58.0,true)
 	if not LayoutOverrides.deleted("coast/lighthouse") and is_finite(isles.world("coast/light",0.0).x):
 		var at: Vector2 = isles.world("coast/light",Isles.LIGHT_AT.x,Isles.LIGHT_AT.y)
 		var coded := Transform3D(Basis(Vector3.UP,float(isles.yaw("coast/light"))),Vector3(at.x,SEA_Y+Isles.LIGHT_TOP,at.y))
@@ -157,12 +163,21 @@ func step(delta: float, game: Node) -> void:
 	_flash.scale = Vector3.ONE*size
 	_flash_mat.albedo_color = Color(1.0,0.86,0.6,0.35+0.65*on)
 
+func _moor(game, at: Vector3, yaw: float, open: bool) -> void:
+	var boat := FishingBoat.new()
+	add_child(boat)
+	var boxes := boat.moor(game.park_people,at,yaw,open)
+	_moorings[boat] = _add_solid(boat.transform,boxes,boat)
+
 ## Before the surge and the plane's move: the ships sail and their guns aim. The
 ## skim rate is the best either gives.
 func before(delta: float) -> void:
 	if fishing_boat != null:
 		fishing_boat.step(_game,delta)
 		_place_solid(_boat_solid,fishing_boat.transform)
+	for boat in _moorings:
+		boat.step(_game,delta)
+		if boat.visible: _place_solid(_moorings[boat],boat.transform)
 	if ships.is_empty(): return
 	var skim := 1.0
 	for s: Node3D in ships:

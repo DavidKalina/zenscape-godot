@@ -2,7 +2,6 @@ extends Control
 ## One request at a time, with the same pin and bearings as the chart.
 const Chart = preload("res://scripts/endless/ui/isle_invitations.gd")
 const Runs = preload("res://scripts/endless/isle_runs.gd")
-const SkyLine = preload("res://scripts/endless/sky_line.gd")
 const Kit = preload("res://scripts/endless/ui/ui_kit.gd")
 const Hud = preload("res://scripts/endless/ui/flight_hud.gd")
 const Pad = preload("res://scripts/pad.gd")
@@ -35,12 +34,10 @@ func step(dt: float, park: Node, hidden: bool) -> void:
 	if i < 0:
 		var nearest := 820.0
 		for j in Chart.ITEMS.size():
-			if (j == Runs.BALLOON or Chart.ITEMS[j].has("basket")) and game.sky_line == null: continue
-			if j == Runs.BEACH and game.coast.pier == null: continue
+			if Chart.ITEMS[j].has("basket") and game.sky_line == null: continue
 			var off: Vector2 = Chart.ITEMS[j].at-at
 			var dist := off.length()
-			if j < 3 and park.photographers[j].photo and dist < 950: dist = 0
-			elif j == 1 and park.watcher.done > 0: dist = 0
+			if j in [Chart.ONLOOKER,Chart.CAMPER] and Runs.actor(game,j).photo and dist < 950: dist = 0
 			elif not flying or (dist > 250 and off.dot(Vector2(game.plane.velocity.x,game.plane.velocity.z)) < 0):
 				continue
 			if dist < nearest:
@@ -63,8 +60,8 @@ func _describe(park: Node, at: Vector2) -> void:
 	var roll := "A" if Pad.using_pad() else "Z"
 	var point: Vector2 = Chart.ITEMS[i].at
 	_bearing = Chart._bearing(point-at)
-	if i < 3:
-		var who: Node = park.photographers[i]
+	if i in [Chart.ONLOOKER,Chart.CAMPER]:
+		var who := Runs.actor(park.game,i)
 		_done = who.done
 		if who.photo:
 			_done = Chart.total(i)
@@ -87,35 +84,13 @@ func _describe(park: Node, at: Vector2) -> void:
 			_bearing = ""
 		return
 	match i:
-		0: _action = "Fly through the gate or roll over the fort  ·  "+roll
-		1:
-			if _done < 3:
-				_action = "Fly north through gate %d of 3." % (_done+1)
-				var gate: Vector3 = park._gates[_done].origin
-				_bearing = Chart._bearing(Vector2(gate.x,gate.z)-at)
-			else:
-				_action = "Finish with a barrel roll  ·  "+roll
-				_bearing = ""
-		2: _action = "Roll by the campfire  ·  "+roll
-		Runs.BALLOON:
-			if _done == 0:
-				_action = "Fly west. Bounce off the balloon’s crown."
-			elif _done == 1:
-				_action = "Straight through the koi, mouth to tail."
-				_bearing = Chart._bearing(Vector2(SkyLine.FISH.x,SkyLine.FISH.z)-at) if at.x > SkyLine.FISH.x else ""
-			else:
-				_action = "Ease down through the rock arch."
-				_bearing = Chart._bearing(Vector2(SkyLine.ARCH.x,SkyLine.ARCH.z)-at)
-		Runs.BRIDGE:
+		Chart.ONLOOKER: _action = "Fly through the gate or roll over the fort  ·  "+roll
+		Chart.CAMPER: _action = "Roll by the campfire  ·  "+roll
+		Chart.BRIDGE:
 			if _done == 0: _action = "Fly north under the bridge, then the arch."
 			else:
 				_action = "Now through the arch."
 				_bearing = Chart._bearing(Vector2(Runs.SPLIT.x,Runs.SPLIT.z)-at)
-		Runs.BEACH:
-			if _done == 0: _action = "Under the pier flags, then roll  ·  "+roll
-			else:
-				_action = "Roll now  ·  "+roll
-				_bearing = ""
 
 func _draw() -> void:
 	var k := Kit.scale_of(size)

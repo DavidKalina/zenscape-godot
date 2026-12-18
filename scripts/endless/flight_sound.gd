@@ -516,6 +516,7 @@ func _ready() -> void:
 		"tree-fall":_takes(FOLEY+"tree-fall-%d.wav",4),"wood-thud":_takes(FOLEY+"wood-thud-%d.wav",4),
 		"leaf-burst":_takes(FOLEY+"leaf-burst-%d.wav",6),
 		"roll":_takes(KIT+"flight-roll-%d.wav",3),"surge":_takes(KIT+"flight-surge-%d.wav",3),
+		"camera-shutter":[load(KIT+"camera-shutter.wav")],
 		# The living things: a flock passing close (scripts/endless/endless_birds.gd),
 		# the whale's song, blow and flukes (scripts/endless/whale.gd).
 		"hoof":_takes("res://assets/audio/footstep-%d.wav",4),"duck-splash":_takes(FOLEY+"fish-splash-%d.wav",4),

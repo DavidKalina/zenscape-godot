@@ -1079,7 +1079,6 @@ func _ready() -> void:
 	coast.name = "Coast"
 	add_child(coast)
 	coast.setup(self)
-	if park_people != null and coast.pier != null: park_people.photographers.append(coast.pier.keeper)
 	# The world's greybox pieces' dressing and its fins' waterfalls
 	# (scripts/endless/piece_dress.gd).
 	const PieceDress = preload("res://scripts/endless/piece_dress.gd")

@@ -6,11 +6,13 @@ const Stock = preload("res://scripts/endless/shop_stock.gd")
 const Chart = preload("res://scripts/endless/ui/isle_invitations.gd")
 const PAINTS := {
 	"the camper": "paint/bee",
-	"the watcher": "paint/barnstormer",
 	"the onlooker": "paint/clubman",
-	"the balloonist": "paint/koi",
 	"the bridge keeper": "paint/pennant",
+	"the watcher": "paint/barnstormer",
+	"the balloonist": "paint/koi",
 	"the beachcomber": "paint/kingfisher",
+	"the west keeper": "paint/harbour",
+	"the saddle keeper": "paint/gold",
 }
 
 ## Return a skin to announce only on the flight that earned it. Reprints

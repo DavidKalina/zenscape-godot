@@ -1349,6 +1349,27 @@ def bell(f0, seconds, decay, partials=((1.0, 1.0), (2.0, 0.45), (2.76, 0.3), (5.
     return x
 
 
+def camera_shutter():
+    """A spring release, the curtain sliding across, then a lower closing clack."""
+    rng = random.Random('camera-shutter')
+    n = int(0.26 * RATE)
+    x = [0.0] * n
+    # The latch and its rebounds excite the same small metal housing.
+    for at, gain, hz in [(0.003, 0.48, 4700), (0.009, 0.95, 3100),
+                         (0.016, 0.32, 3900), (0.074, 0.46, 5100),
+                         (0.081, 1.0, 2100), (0.093, 0.38, 3500),
+                         (0.115, 0.14, 2900)]:
+        click = bandpass(white(rng, n), hz, 0.95)
+        click = mul(click, envelope(n, 0.00045, 195.0))
+        add(click, bell(433, 0.09, 125, ((1, 0.25), (2.3, 0.17), (5.9, 0.24))), 0.74)
+        add(x, click, gain, int(at * RATE))
+    slide = bandpass(pink(rng, n), lambda t: 4600 - 3000 * min(t / 0.08, 1), 1.2)
+    add(x, mul(slide, envelope(n, 0.018, 23)), 0.58, int(0.009 * RATE))
+    # A short spring ring trails the closing stop.
+    add(x, bell(1860, 0.18, 48, ((1, 0.025), (1.73, 0.02))), at=int(0.081 * RATE))
+    write('camera-shutter', soft(highpass(x, 180), 2.3))
+
+
 def race_cues():
     """The rival race's beats (scripts/endless/rival_race.gd): the count (a
     small struck bell), GO (a brighter bell over a rising breath), the win (a
@@ -1380,7 +1401,7 @@ TAKES = [air_rush, air_whistle, air_howl, engine, engine_start, wheel_rumble, sk
          chirps, twitters, wings, bird_chorus, insect_hum, fall_roar, fall_spill, rope_creaks, rope_whips, crickets, frog_croaks,
          dragon_wingbeats, dragon_upstrokes, dragon_calls, dragon_growl, stone_grind, rock_debris, dragon_slams, dragon_grip_rumbles,
          gale_howl, buffets, wind_slams, dragon_breaths, serpent_scales, serpent_hum, serpent_breaths,
-         race_cues, flight_exhaust, flight_rolls]
+         race_cues, flight_exhaust, flight_rolls, camera_shutter]
 
 if __name__ == '__main__':
     only = sys.argv[1] if len(sys.argv) > 1 else ''

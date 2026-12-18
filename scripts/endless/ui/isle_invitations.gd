@@ -7,25 +7,16 @@ const VERMILION := Color("b83b22")
 const BLUE := Color("203947")
 const STOCK := Color("fff4d7")
 const WATER := Color("226256")
+enum { ONLOOKER, CAMPER, BRIDGE }
 const ITEMS := [
 	{"who":"Onlooker", "count":1, "where":"Broken Crown", "at":Vector2(1672,1246),
 		"stamp":"crown", "ask":"I’m up on the fort. Roll over me\nor zip straight through the gate!"},
-	{"who":"Watcher", "count":4, "where":"The Fold", "at":Vector2(2510,2630),
-		"from":Vector2(2533,2740), "to":Vector2(2465,2420),
-		"stamp":"gap", "ask":"Think you can fly north through\nall three gates? Roll at the end!"},
 	{"who":"Camper", "count":1, "where":"Last Meadow", "at":Vector2(2054,6107),
 		"stamp":"roll", "ask":"I’ll keep the fire going. Can you\ndo a barrel roll over my camp?"},
-	{"who":"Balloonist", "count":3, "where":"The Ravine", "at":Vector2(3730,3095),
-		"from":Vector2(3960,3095), "to":Vector2(2950,3095),
-		"stamp":"balloon", "ask":"Bounce off my balloon! Then fly\nwest through the koi and the arch."},
 	{"who":"Bridge keeper", "count":2, "where":"The Split", "at":Vector2(2070,4184),
 		"from":Vector2(2070,4410), "to":Vector2(2070,4110),
 		"stamp":"arch", "ask":"I’ll wave from the bridge. Fly north\nunder it and through the arch."},
-	{"who":"Beachcomber", "count":2, "where":"The Strand", "at":Vector2(3634,4300),
-		"from":Vector2(3634,4560), "to":Vector2(3634,4150),
-		"stamp":"roll", "ask":"See those flags on the pier? Fly\nunder them, then give us a roll!"},
-] + preload("res://scripts/endless/world/stunt_park/island_flights.gd").ITEMS \
-	+ preload("res://scripts/endless/world/stunt_park/outer_flights.gd").ITEMS
+] + preload("res://scripts/endless/world/stunt_park/outer_flights.gd").ITEMS
 
 static func total(i: int) -> int:
 	var item: Dictionary = ITEMS[i]
@@ -175,7 +166,7 @@ static func note(v: Control, r: Rect2, plane: Vector2, k: float, i: int, saved: 
 	v.draw_line(Vector2(24,184)*k,Vector2(316,184)*k,Color(BLUE,0.22),k,true)
 	Kit.Notes.icon(v,"Photo",Vector2(42,204)*k,29*k)
 	var delivery := "Photo in flight"
-	if i < 3: delivery = "Land and stop nearby for your photo"
+	if i in [ONLOOKER,CAMPER]: delivery = "Land and stop nearby for your photo"
 	elif item.has("moves") and item.moves[-1].kind == "land": delivery = "Stop within 90 m for your photo"
 	if saved: delivery = "Photo in your scrapbook"
 	Kit.text(v,Kit.MED,delivery,Vector2(64,204)*k,16,k,0,WATER)

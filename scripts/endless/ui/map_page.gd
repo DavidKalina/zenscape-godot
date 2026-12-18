@@ -766,7 +766,6 @@ func _flag_layout(k: float) -> Dictionary[int, Rect2]:
 	var taken: Array[Rect2] = [_mark_rect(to_screen(plane_at()),PLANE_D,k),
 		Rect2(_view.size.x-76*k,0,76*k,86*k)]
 	# Reserve both ends of every flight before planting the first pole.
-	# Otherwise the Lamplighter's flag can swallow the Fishmonger's arrow.
 	for item: Dictionary in Invitations.ITEMS:
 		taken.append(_mark_rect(to_screen(item.at),11,k))
 		if item.has("to"):

@@ -13,6 +13,8 @@ const BOXES := [
 	[-0.12,3.98,-1.94,0.12,6.18,-1.7],
 ]
 
+const Person = preload("res://scripts/endless/park_person.gd")
+var skipper: Person
 var _hull := MeshInstance3D.new()
 var _crew: Array[Angler] = []
 var _fish: WakeFish
@@ -41,7 +43,30 @@ func build(game: Node, paint: Material) -> void:
 		_crew.append(fisher)
 	step(game,0.0)
 
+# Anchored launches share the fishing boat's swell and deck, without a wake.
+func moor(park, at: Vector3, yaw: float, open: bool) -> Array:
+	position = at
+	rotation.y = deg_to_rad(yaw)
+	add_child(_hull)
+	_hull.mesh = Hull.new().build(open)
+	_hull.material_override = Hull.paint()
+	var who := "the oarswoman" if open else "the skipper"
+	var ask: Array[String] = ["water"]
+	var coat := Color("218f90") if open else Color("d6892a")
+	skipper = park._person_at(who,to_global(Vector3(0,Hull.DECK,2.3)),ask,coat)
+	park.dares.add(park,skipper,"sound skim" if open else "wake skim",0.5 if open else 5.0)
+	if not open: skipper.avoid = to_global(Vector3(0,3,-2))
+	return BOXES.slice(0,3) if open else BOXES
+
 func step(game: Node, dt: float) -> void:
+	if skipper != null:
+		visible = game.camera.global_position.distance_squared_to(position) < 1650.0*1650.0
+		if visible:
+			position.y = CENTRE.y
+			_swell(game,dt)
+			skipper.home = _hull.to_global(Vector3(0,Hull.DECK,2.3))
+			skipper.position = skipper.home
+		return
 	_time += dt
 	# Alternate which line gets a bite. Ease off the throttle while they
 	# play it, keeping just enough way on to steer.
@@ -56,6 +81,22 @@ func step(game: Node, dt: float) -> void:
 	var distance: float = game.camera.global_position.distance_squared_to(position)
 	visible = distance < 1650.0*1650.0
 	if not visible: return
+	_swell(game,dt)
+	var speed := aft.length()*rate
+	for i in _crew.size():
+		_crew[i].visible = distance < 480.0*480.0
+		if _crew[i].visible:
+			_crew[i].fish(game,_time+i*Angler.INTERVAL,speed,dt,_fish)
+	if game.water != null and distance < 550.0*550.0:
+		_wash += speed*dt
+		if _wash >= 1.12:
+			_wash -= 1.12
+			var force := smoothstep(0.3,3.6,speed)
+			game.water.mark(position+basis.z*5.6,false,force,1.8,5.8,4.5)
+			for side: float in [-1.0,1.0]:
+				game.water.mark(position+basis.x*side*2.1-basis.z*2.2,false,force*0.78,1.3,3.0,2.8,basis.x*side*1.65)
+
+func _swell(game: Node, dt: float) -> void:
 	var sea = game.look.water if game.look != null else null
 	if sea != null:
 		var bow := position-basis.z*4.0
@@ -72,16 +113,3 @@ func step(game: Node, dt: float) -> void:
 		position.y += (fore+back+left+right+3.0*middle)/7.0
 		var slope := Vector3(atan((fore-back)/8.0),0,atan((right-left)/3.8))
 		_hull.rotation = _hull.rotation.lerp(slope,1.0-exp(-dt*4.5))
-	var speed := aft.length()*rate
-	for i in _crew.size():
-		_crew[i].visible = distance < 480.0*480.0
-		if _crew[i].visible:
-			_crew[i].fish(game,_time+i*Angler.INTERVAL,speed,dt,_fish)
-	if game.water != null and distance < 550.0*550.0:
-		_wash += speed*dt
-		if _wash >= 1.12:
-			_wash -= 1.12
-			var force := smoothstep(0.3,3.6,speed)
-			game.water.mark(position+basis.z*5.6,false,force,1.8,5.8,4.5)
-			for side: float in [-1.0,1.0]:
-				game.water.mark(position+basis.x*side*2.1-basis.z*2.2,false,force*0.78,1.3,3.0,2.8,basis.x*side*1.65)

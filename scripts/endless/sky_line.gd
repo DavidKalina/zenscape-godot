@@ -34,7 +34,6 @@ func setup(host: Node) -> void:
 	add_child(_sock)
 	_sock.setup_gate(FISH,PI/2)
 	rider = _board("the balloonist",BOUNCE-Vector3.UP*8.5,1.65,0,2)
-	rider.ask.assign(["bounce","koi","arch"])
 	spotter = _board("the spotter",ARCH+Vector3(105,39,65),1.5,1,3)
 	_board("the navigator",Vector3(2270,42,5710),1.5,4,0)
 	_board("the lookout",Vector3(1340,116,1895),1.5,3,4)

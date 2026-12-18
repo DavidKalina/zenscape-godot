@@ -14,6 +14,8 @@ var _directed := false
 var _open := 0.0
 var _request := 0.0
 var stretch := 0.0
+var _flash_left := 0.0
+const FLASH_TIME := 0.21
 
 # Open while the film buffers, then fold back around the live face.
 # Other encounters still frame their groups independently.
@@ -47,7 +49,15 @@ func setup() -> void:
 	joy.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dismiss()
 
+func flash() -> void:
+	if not visible or _flash_left > 0.0: return
+	_flash_left = FLASH_TIME
+	circle.material.set_shader_parameter("flash",1.0)
+
 func dismiss() -> void:
+	if _flash_left > 0.0:
+		_flash_left = 0.0
+		circle.material.set_shader_parameter("flash",0.0)
 	fade = 0.0
 	_open = 0.0
 	stretch = 0.0
@@ -90,6 +100,9 @@ func follow(dt: float, at: Vector3, yaw: float, t: float, active: bool, running:
 	circle.material.set_shader_parameter("diameter",diameter)
 	var glow := smoothstep(4.50,4.87,t)*(1.0-smoothstep(4.93,5.59,t))
 	circle.material.set_shader_parameter("cheer",glow)
+	if _flash_left > 0.0:
+		_flash_left = maxf(0.0,_flash_left-dt)
+		circle.material.set_shader_parameter("flash",pow(_flash_left/FLASH_TIME,1.7))
 	circle.size = Vector2(2,1)*diameter
 	# Leave room above the rim for the floating heart and sparks.
 	var margin := minf(size.x*0.035,size.y*0.056)

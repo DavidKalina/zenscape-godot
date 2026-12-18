@@ -1,6 +1,7 @@
 extends Control
 ## An inset request along the lower edge. The symbols arrive in
 ## reading order, then leave together. No world-space or screen-edge pins.
+const Ink = preload("res://scripts/endless/ui/flight_ink.gd")
 const STRIP = preload("res://assets/ui/park_glyphs.svg")
 const GLYPHS := ["bounce","koi","arch","bridge","pier","roll","fort","land","camera","under","over","posts"]
 const INK := Color("202936")
@@ -8,6 +9,8 @@ const PAPER := Color("fff3d5")
 const DURATION := 2.8
 const STEP := 0.16
 
+var dipping := false
+var gap := preload("res://scripts/endless/skim_pass.gd").GAP
 var words: Array[String] = []
 var age := 0.0
 var _leaving := false
@@ -39,7 +42,8 @@ func layout(circle: TextureRect) -> void:
 	scale = Vector2.ONE*circle.size.y/260.0
 
 func _shape() -> void:
-	var half := 41.0+34.0*(words.size()-1)
+	var wide := words.size() == 1 and words[0] in ["flyby","grass","water","knife"]
+	var half := 75.0 if wide else 41.0+34.0*(words.size()-1)
 	_outline = PackedVector2Array([Vector2(-half+36,-37)])
 	_curve(Vector2(-half+25,-37),Vector2(half-25,-39),Vector2(half-36,-37))
 	_curve(Vector2(half+13,-36),Vector2(half+13,36),Vector2(half-36,37))
@@ -63,6 +67,11 @@ func _draw() -> void:
 	draw_set_transform(anchor,0,Vector2.ONE*zoom)
 	draw_colored_polygon(_outline,PAPER)
 	draw_polyline(_outline,INK,3.0,true)
+	if words.size() == 1:
+		match words[0]:
+			"knife": _knife(t)
+			"flyby": _flyby(t)
+			"grass","water": _skim(t,words[0] == "water")
 	var unit := float(STRIP.get_height())
 	for i in words.size():
 		var local := t-STEP*i
@@ -80,3 +89,67 @@ func _draw() -> void:
 		draw_set_transform(anchor+at*zoom,turn,Vector2.ONE*zoom)
 		var src := Rect2(glyph*unit,0,unit,unit)
 		draw_texture_rect_region(STRIP,Rect2(-Vector2.ONE*r,Vector2.ONE*2.0*r),src,Color(1,1,1,beat))
+
+func _knife(t: float) -> void:
+	var bank := smoothstep(0.16,0.94,t)
+	var half := lerpf(48,24,bank)
+	for side in [-1,1]:
+		var x: float = side*half
+		draw_line(Vector2(x,-25),Vector2(x,25),INK,9,true)
+		draw_line(Vector2(x,-23),Vector2(x,23),Color("ae9271"),4,true)
+	var wing := Vector2.RIGHT.rotated(PI*0.5*bank)
+	var up := wing.orthogonal()
+	for side in [-1,1]:
+		var strut := wing*18.0*float(side)
+		draw_line(strut-up*6,strut+up*8,INK,3,true)
+	draw_line(-wing*28+up*8,wing*28+up*8,INK,5,true)
+	draw_line(-wing*25-up*6,wing*25-up*6,INK,5,true)
+	draw_circle(Vector2.ZERO,9,INK,true,-1,true)
+	draw_circle(Vector2.ZERO,6,Ink.RED,true,-1,true)
+	draw_circle(Vector2.ZERO,3,Ink.HONEY,true,-1,true)
+
+func _flyby(t: float) -> void:
+	# A waving spectator ducks as the plane passes just over their cap.
+	var x := lerpf(-43,43,smoothstep(0.03,1.04,fmod(t,1.2)))
+	var dip := 6.0*(1.0-smoothstep(2,23,absf(x)))
+	var head := Vector2(0,3+dip)
+	draw_line(Vector2(-25,27),Vector2(24,27),INK,4,true)
+	draw_line(head,Vector2(0,24),INK,13,true)
+	draw_line(head,Vector2(0,24),Color("ef6331"),8,true)
+	draw_line(head+Vector2(0,11),head+Vector2(-17,1),INK,4,true)
+	draw_line(head+Vector2(0,11),head+Vector2(16,-2),INK,4,true)
+	draw_circle(head,8,INK,true,-1,true)
+	draw_circle(head,5,Color("fbbb36"),true,-1,true)
+	_plane(Vector2(x,-16))
+
+func _skim(t: float, sea: bool) -> void:
+	var accent := Color("126493") if sea else Color("167752")
+	var arc := smoothstep(0.2,1.6,t)*2.0-1.0
+	if dipping: arc = 0.0
+	var p := Vector2(-31+arc*13,-1-11*arc*arc)
+	_plane(p,-0.45*arc)
+	if sea:
+		var wave := PackedVector2Array()
+		for i in 29:
+			wave.append(Vector2(-61+2*i,12+2.5*cos(TAU*(i/10.0+t))))
+		draw_polyline(wave,accent,4,true)
+		draw_polyline(Transform2D(0,Vector2(0,8))*wave,Color("209db7"),3,true)
+	else:
+		for i in range(-2,3):
+			var root := Vector2(-33+11*i,20)
+			draw_line(root,root+Vector2(-5,-8),accent,3.5,true)
+			draw_line(root,root+Vector2(2,-10),accent,3.5,true)
+		draw_line(Vector2(-61,21),Vector2(-5,21),INK,3,true)
+	var label := "%.1f m" % gap
+	Ink.caption(self,label,Vector2(31-Ink.width(label,22)/2,0),27,1,accent if dipping else INK,0)
+
+func _plane(p: Vector2, tilt := 0.0) -> void:
+	var xf := Transform2D(tilt,p)
+	draw_line(xf*Vector2(-25,2),xf*Vector2(-14,2),Color("267777"),2,true)
+	draw_line(xf*Vector2(-21,-3),xf*Vector2(-12,-3),Color("267777"),2,true)
+	var hull := xf*PackedVector2Array([Vector2(-12,-6),Vector2(-6,-2),Vector2(13,-2),Vector2(10,4),Vector2(-10,2)])
+	draw_colored_polygon(hull,Color("ed5933"))
+	hull.append(hull[0])
+	draw_polyline(hull,INK,2.7,true)
+	draw_line(xf*Vector2(0,-7),xf*Vector2(6,6),INK,4,true)
+	draw_line(xf*Vector2(15,-6),xf*Vector2(15,7),INK,2.4,true)

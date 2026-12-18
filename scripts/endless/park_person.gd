@@ -9,6 +9,7 @@ const GREET_RANGE := 155.0
 var label := ""
 ## The glyphs they mime in order (park_people_cue.gd). Empty asks for nothing.
 var ask: Array[String] = []
+var skim_gap := preload("res://scripts/endless/skim_pass.gd").GAP
 var home := Vector3.ZERO
 ## Something tall beside them the camera window should look past.
 var avoid := Vector3.INF
@@ -24,7 +25,7 @@ var nod := -1.0
 ## Waving at an approaching plane.
 var greeting := false
 var excitement := 0
-# Kept separate from cheer. The latter controls the shutter, the Fold
+# Kept separate from cheer. The latter controls the shutter
 # and whether a ground photographer can hand over the print.
 var ovation := -1.0
 var audible := false

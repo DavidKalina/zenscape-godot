@@ -11,7 +11,7 @@ const Art = preload("res://scripts/endless/ui/book_kit.gd")
 
 signal finished
 
-const IN := 0.45
+const IN := 0.16
 const HOLD := 6.5
 const OUT := 0.4
 ## The print's photo width, mock px (Kit.FRAME), and its paper border.
@@ -73,7 +73,7 @@ func _draw() -> void:
 	var arrive := Kit.ease_out(clampf(_t/IN,0.0,1.0))
 	var leave := clampf((_t-IN-HOLD)/OUT,0.0,1.0)
 	leave = leave*leave
-	var a := minf(clampf(_t/(IN*0.6),0.0,1.0),1.0-leave)
+	var a := 1.0-leave
 	# Leave the HUD's top lines and the live streak below the print clear.
 	# Fit the image, tilted corners, shadow and optional paint note together.
 	var ratio := float(_tex.get_height())/float(_tex.get_width())
@@ -86,7 +86,7 @@ func _draw() -> void:
 	var ph := pw*ratio
 	var paper := Vector2(pw+2.0*BORDER*s,ph+trim)
 	var rest := paper*0.5+Vector2(30,TOP)*s+Vector2(0,paper.x*slope*0.5)
-	var centre := rest-Vector2((1.0-arrive)*80.0*s+leave*(paper.x+60.0*s),0.0)
+	var centre := rest-Vector2((1.0-arrive)*16.0*s+leave*(paper.x+60.0*s),0.0)
 	draw_set_transform(centre,tilt,Vector2.ONE)
 	var r := Rect2(-paper*0.5,paper)
 	if Kit.look() == Kit.ILLUSTRATED: Art.print_stock(self,r,s,a)

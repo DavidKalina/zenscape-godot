@@ -112,6 +112,7 @@ func _meet(game: Node3D, people: Array[Person], p: Vector3) -> void:
 	if not again:
 		if _pickup: words = PICKUP
 		elif subject.done == 0: words = subject.ask
+	cue.gap = subject.skim_gap
 	cue.speak(words)
 
 # A nearby person behind an island is still hidden. Check the terrain on

@@ -94,7 +94,10 @@ func _gather(id: String, span: Dictionary) -> void:
 	var way: Vector3 = span.b-span.a
 	var edge := way.cross(Vector3.UP).normalized()*(HALF-0.82)
 	var run := way.slide(Vector3.UP).length()
-	keeper.setup_person("the "+id+" keeper",_deck(span,span.crowd_t)-edge,[])
+	# Leave room for the Saddle flyby portrait on either side of the keeper.
+	var perch := _deck(span,span.crowd_t)
+	if id != "saddle": perch -= edge
+	keeper.setup_person("the "+id+" keeper",perch,[])
 	if id == "split": keeper.ask.assign(["bridge","arch"])
 	keeper.hide()
 	span.keeper = keeper
