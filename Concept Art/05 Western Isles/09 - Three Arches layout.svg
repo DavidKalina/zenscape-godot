@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1440" height="1024" viewBox="0 0 1440 1024">
+<title>Western Isles · Three Arches</title>
+<desc>Proposed spacing, looking up the page from Three Arches toward Split Head and the Drums. The ruined arcade and the broch are 1.2 kilometres apart. Both have a seated resident. The small skerries and the rock gaps stay empty.</desc>
+<defs>
+  <linearGradient id="sea" x1=".1" y1="0" x2=".8" y2="1">
+    <stop stop-color="#205779"/><stop offset=".57" stop-color="#12436a"/><stop offset="1" stop-color="#103458"/>
+  </linearGradient>
+  <linearGradient id="grass" x1="0" y1="0" x2=".68" y2="1">
+    <stop stop-color="#f7d684"/><stop offset=".4" stop-color="#c4c671"/><stop offset=".8" stop-color="#88a764"/><stop offset="1" stop-color="#5c8563"/>
+  </linearGradient>
+  <pattern id="ripples" width="349" height="221" patternUnits="userSpaceOnUse">
+    <path d="M6 33l24 -1 -17 2 M84 171l48 -2 -26 3 M227 103l28 -1 -20 2 M274 37l11 -1 -6 2 M48 105l11 -1 -8 2 M165 65l48 -2 -31 3 M256 190l14 -1 -9 2 M140 162l10 -1 -6 2 M309 145l32 -1 -14 2" fill="#d5f6ee" opacity=".22"/>
+  </pattern>
+  <path id="shores" d="M304 155l12 14 -3 41 3 16 -5 37 -8 18 -16 5 -23 -23 -14 3 -29 -16 -34 8 -20 -13 -24 2 -10 -21 13 -7 23 -2 14 -10 24 1 11 -19 34 -4 16 -14 14 3z
+    M328 161l28 12 8 10 22 -1 17 16 -5 14 12 17 -10 16 -27 6 -12 13 -12 -6 -6 13 -19 4 4 -43 -4 -19z
+    M155 314l11 -16 36 -4 13 5 7 11 -12 14 -17 1 -13 10 -20 -11z
+    M435 204l15 4 4 16 -17 6 -10 -13z M460 243l6 -7 10 10 -12 3z M138 271l-11 10 -13 -7 9 -6z
+    M1061 183l17 -20 14 7 -1 21 3 12 -14 15 -19 -6 -8 -15z M1117 184l14 -8 17 9 1 17 -14 12 -13 -2 -10 -10z
+    M1011 241l12 -6 6 5 -7 7z M1039 224l6 -4 6 7 -10 3z
+    M1184 144l23 -6 36 3 33 -15 22 13 -8 20 -18 7 -2 21 -32 -5 -13 14 -16 -2 -10 -15 -27 -6 -7 -14z
+    M1284 205l28 -10 10 5 -6 16 -32 6 -7 -9z M998 163l24 -10 10 9 -5 7 -14 4z
+    M504 747l28 1 36 -17 20 5 7 10 28 1 28 17 10 18 -24 11 -15 19 -26 8 -18 -5 -29 16 -23 -6 -4 -14 -23 -4 -9 -16 7 -16 -7 -8z
+    M450 760l6 -17 17 6 -4 15 -13 2z M489 832l14 1 2 8 -15 4z M522 861l10 -8 22 8 -5 9 -26 -1z
+    M796 656l28 -7 16 -18 28 2 20 -21 24 8 18 15 18 -1 13 19 -13 11 -22 6 -10 16 -22 11 -6 -17 -20 -7 -20 -1 -26 10 -16 -9 -17 5 -11 -10z
+    M832 739l21 -12 16 2 10 11 -11 11 -32 3 -12 -7z M943 704l9 3 -2 8 -14 -4z"/>
+  <g id="resident">
+    <circle r="10" fill="#16334b" opacity=".65"/><circle r="7.5" fill="#ff9148" stroke="#fff3d4" stroke-width="3"/>
+  </g>
+  <g id="range">
+    <circle r="144" stroke="#9dd9de" stroke-width="1.6" stroke-dasharray="6 7" fill="#56dcdf" fill-opacity=".04"/>
+    <circle r="72" stroke="#fff2cf" stroke-width="1.8" fill="#ffeda8" fill-opacity=".045"/>
+  </g>
+  <g id="arcade" fill="#fff2cd" stroke="#323b49" stroke-width="2.5" stroke-linejoin="round">
+    <path d="M0 1v-17l6 1v-3h8l4 3 7 -1 5 2 6 -1 10 1 4 1V1h-5v-6a5 5 0 0 0 -10 0v6h-5v-7a5 5 0 0 0 -10 0v7h-5v-7a5 5 0 0 0 -10 0v7z"/>
+  </g>
+</defs>
+<rect width="1440" height="1024" fill="url(#sea)"/>
+<rect width="1440" height="1024" fill="url(#ripples)"/>
+<g fill="none" stroke-linejoin="round">
+  <use xlink:href="#shores" stroke="#31aebd" stroke-width="38" opacity=".18"/>
+  <use xlink:href="#shores" stroke="#56e5ce" stroke-width="21" opacity=".34"/>
+  <use xlink:href="#shores" stroke="#c6f6df" stroke-width="8"/>
+  <use xlink:href="#shores" stroke="#34495a" stroke-width="3" fill="#465563"/>
+</g>
+<g fill="url(#grass)">
+  <path d="M303 160l7 12 -4 43 -6 35 -13 24 -23 -20 -14 2 -27 -12 -35 7 -20 -14 -23 3 -5 -11 30 -6 16 -10 24 2 12 -21 33 -2 22 -11 9 2z M331 168l21 10 11 12 21 -4 11 14 -6 12 11 17 -33 7 -15 13 -12 -6 -10 21 3 -38 -4 -19z"/>
+  <path d="M164 316l7 -13 27 -5 18 12 -16 6 -16 11z M439 209l8 5 -3 8 -9 -5z M1059 194l17 -23 10 5 -4 25 -15 4z M1118 189l11 -7 16 7 -9 10 -14 2z M1005 162l17 -5 3 6 -13 4z"/>
+  <path d="M1173 159l20 -14 47 1 34 -13 16 9 -10 13 -17 4 -2 17 -22 -5 -18 13 -10 -2 -6 -13 -24 -4z M1283 209l24 -10 8 3 -8 10 -21 3z"/>
+  <path d="M498 765l12 -13 24 3 32 -18 17 4 7 12 30 1 23 15 7 10 -19 8 -15 19 -17 6 -21 -5 -32 14 -15 -4 -7 -14 -23 -5 -5 -10 10 -15z M457 750l10 3 -5 7 -5 -2z M530 860l13 1 2 4 -16 -1z"/>
+  <path d="M797 667l36 -15 10 -16 27 2 21 -20 16 6 20 17 19 -2 8 12 -33 11 -17 19 -14 -11 -30 -5 -34 9z M831 745l22 -14 16 5 -12 10z"/>
+</g>
+<path d="M827 677Q881 645 895 692Q880 666 827 677" fill="#ffe0ae"/>
+<g fill="#fbf5df" font-family="Georgia,serif" font-size="34">
+  <text x="94" y="103">Split Head</text>
+  <text x="1001" y="92">The Drums</text>
+  <text x="131" y="759">Three Arches</text>
+  <text x="1084" y="655">The broch</text>
+</g>
+<g fill="none" stroke="#97c7d3" stroke-width="1.5">
+  <path d="M271 96h46l3 49 M1099 106l4 45 M349 750h51l65 36h16 M1065 646l-88 8"/>
+</g>
+<use xlink:href="#range" x="602" y="781"/><use xlink:href="#range" x="866" y="666"/>
+<use xlink:href="#arcade" transform="translate(541 785) rotate(-3)"/>
+<path d="M875 665v-11a14 5 0 0 1 28 0v11a14 5 0 0 1 -28 0m0 -11a14 5 0 0 0 28 0" stroke="#323b49" fill="#e0cfaa" stroke-width="2.5"/>
+<use xlink:href="#resident" x="602" y="781"/><use xlink:href="#resident" x="866" y="666"/>
+<use xlink:href="#resident" x="193" y="311"/><use xlink:href="#resident" x="1240" y="161"/>
+<g font-family="Helvetica Neue,Arial,sans-serif" fill="#d1eeec">
+  <text x="715" y="438" font-size="19" text-anchor="middle" letter-spacing="7">OPEN WATER</text>
+  <text x="715" y="480" font-family="Georgia,serif" font-style="italic" font-size="26" text-anchor="middle">Roughly 2–3 km to the next group</text>
+  <g font-size="19">
+    <text x="132" y="794">1.2 km between residents</text>
+    <text x="1085" y="690">One resident by the cove</text>
+    <text x="80" y="928" font-size="15" letter-spacing="3.5" font-weight="bold">WESTERN ISLES   /   01</text>
+    <text x="104" y="971">Resident</text><text x="268" y="971">Preview can open within 300 m</text><text x="612" y="971">Clears beyond 600 m</text>
+    <text x="1352" y="943" text-anchor="end">1 km</text>
+  </g>
+</g>
+<use xlink:href="#resident" x="85" y="964"/>
+<circle cx="246" cy="964" r="10" stroke="#fff2cf" stroke-width="2" fill="none"/>
+<circle cx="590" cy="964" r="10" stroke="#9dd9de" stroke-width="2" stroke-dasharray="4 3" fill="none"/>
+<path d="M1111 953v14h240v-14 M1231 967v-10" stroke="#f4edd5" stroke-width="2" fill="none"/>
+<path d="M1111 966h120" stroke="#f4edd5" stroke-width="6"/>
+</svg>

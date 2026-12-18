@@ -1,0 +1,24 @@
+# The Split Spire
+
+Created with the built-in ImageGen tool.
+
+## Reference images in input order
+
+1. `Concept Art/05 Western Isles/11 - Split Ridges.png`
+2. `Concept Art/05 Western Isles/04 - The Archipelago.png`
+3. `assets/ui/map/land_stunt_park.png`
+4. `Concept Art/05 Western Isles/08 - The Flyby.png`
+
+## Prompt
+
+Use case: stylized-concept. One breathtaking, legible, full-bleed 16:9 aerial environment painting for this little Hebridean flying game. A new variation on the existing Western Isles. A huge slant-topped SPLIT SPIRE in the middle of a loose circular sweep of smaller, much lower islands, with bridges between a few of the outer islands. The whole land arrangement reads like an ascending spiral from a low beach to a soaring grassy summit.
+
+Reference 1 is the exact art direction, weather, sea, and geometry of a grassy split headland. Reference 2 is for the legibility of small islands from above, coves, grass and rock detail. Reference 3 is the actual old game map — take its varied island shapes, water gaps, left-side split capes and sandy eastern shore, and curve the chain around a dramatically taller middle. Reference 4 is for the slender timber hanging bridge with pennants, and the little red, ivory and teal vintage biplane. Do not copy the framing of these references. Design a new place.
+
+Composition: See the entire group in ONE wide high oblique view from a banking airplane. Look down enough to read a broken ring of water and all the gaps and backs of the surrounding islands, but still see the full HEIGHT of the centerpiece against a luminous sky. A narrow band of sea with distant blue island silhouettes at the horizon near the top fifth. Ocean on the margins. A single tiny red fuselage biplane with two stacked cream wings and turquoise tips seen from behind, banking inward at the lower left, only 5% of frame width.
+
+THE CENTER: silhouette above everything else by a factor of three. A single monumental, roughly round mass of dark columnar sea cliff, split from its crown all the way down to the sea into two unequal, very close halves. Strikingly tall but wide enough to fly up its grassy back. The near side opens into a deep, ruler-clear vertical slot of BLUE WATER with daylight at the far end, wide enough for the biplane. Aim the slot almost at camera, in full view. The larger left half has one extraordinarily long unbroken plane of soft golden-green grass rising at a dramatic diagonal from a low shoulder on our left up to the very high lip at the cleft. It eases into a small grassy landing place at the crest with one tiny broken stone arcade set to one side. The slightly lower right blade slopes away in the other direction. Vertical striations, ledges and crags on the tremendous sheer shadow faces. Big, clean, grassy chisel shapes. The feeling of climbing this long slope is the heart of the picture. No bridge across the central slit, no building on the summit except the tiny ruin. No mountain cone, needle, flat cylinder or fantasy tower.
+
+THE ORBIT: A generous, continuous, unmistakable band of open deep blue sea separates the centerpiece from a broken, almost circular arrangement of 8–10 detached smaller islands. These outer islands curve around the center at staggered distances and heights, asymmetrical like a real Hebridean archipelago. Most have long inclined grassy backs, glorious dark cliff faces and different sharp profiles. Leave two generous open entrances between them, one in front leading straight to the central split, one off to the right. No continuous rim of land. The nearest pieces are low enough for an unobstructed look into the heart. To the right a single low ivory shell-sand crescent and clear turquoise bay like the Strand; to the left two small unequal slant-topped stacks like the Drums, and a little roofless round broch on an adjacent crag. A natural sea arch through a foreground headland, one ruin with broken gables on another. Just TWO or THREE long, fine sagging rope and timber footbridges with tiny red pennants between NEIGHBORING outer headlands at different heights, lots of clear air and sea below each. A small rust-sailed wooden vessel leaving a fine wake as it sails under one bridge. The rest of the sea lanes are wide open. Avoid an evenly spaced necklace or a symmetrical man-made circle.
+
+Brilliant raking late-afternoon sun with long, cool violet shadows of the cliffs across cobalt water. Broad dappled sunlight travelling around the orbit, ripples, white breakers, glints of jade at the feet of the rocks, pink heather and meadow yellow. Fresh Atlantic air, high cumulus with warm edges. Far islands faint in mist. Confident hand-painted game concept art, strong graphic planes of light and shade, intensely beautiful and inviting. No mainland, forest, roads, village, castle, markers, dotted lines, symbols, text, diagram, UI, border, watermark or montage.

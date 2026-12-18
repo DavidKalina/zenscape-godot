@@ -33,6 +33,8 @@ Regions, terrain and scenic composition
 - [Q - Nahanni Pass - The Long Narrows](01%20Landscapes/Q%20-%20Nahanni%20Pass%20-%20The%20Long%20Narrows.png)
 - [R - Nahanni Pass - The Hanging Garden](01%20Landscapes/R%20-%20Nahanni%20Pass%20-%20The%20Hanging%20Garden.png)
 - [S - Nahanni Pass - The Far Side](01%20Landscapes/S%20-%20Nahanni%20Pass%20-%20The%20Far%20Side.png)
+- [07 - Pennant Posts and Flag Lines](02%20Stunts/07%20-%20Pennant%20Posts%20and%20Flag%20Lines.png)
+- [08 - Balloon Bridge and Carp Windsock](02%20Stunts/08%20-%20Balloon%20Bridge%20and%20Carp%20Windsock.png)
 
 ## 03 Landmarks
 
@@ -43,3 +45,7 @@ Ruins, settlements and signs of life
 - [III - The Long Climb](03%20Landmarks/III%20-%20The%20Long%20Climb.png)
 - [IV - The Patchwork Valley](03%20Landmarks/IV%20-%20The%20Patchwork%20Valley.png)
 - [V - Lanterns over Hidden Lake](03%20Landmarks/V%20-%20Lanterns%20over%20Hidden%20Lake.png)
+
+## 05 Western Isles
+
+- [08 - The Flyby](05%20Western%20Isles/08%20-%20The%20Flyby.png) · [Generation prompt](05%20Western%20Isles/08%20-%20The%20Flyby%20prompt.md)
