@@ -40,8 +40,10 @@ def pct(sorted_values, p):
     return sorted_values[min(len(sorted_values) - 1, int(len(sorted_values) * p))]
 
 
+PIPELINES = ("pipe_draw", "pipe_specialization", "pipe_surface", "pipe_mesh", "pipe_canvas")
 FIXED = ("t", "frame", "tick", "drawn", "physics_steps", "physics_ms", "render_cpu", "render_gpu", "pipelines",
-         "draws", "objects", "nodes", "vram_mb", "x", "y", "z", "speed", "scale")
+         "draws", "objects", "nodes", "vram_mb", "x", "y", "z", "speed", "scale", "delta_ms",
+         "focused", "pacing", "cap", "vsync", "unix_ms", "n_sight", "buried", "spurs_moving") + PIPELINES
 
 
 def summary(rows):
@@ -71,25 +73,35 @@ def hitches(rows):
 
 
 def cause(rows, i, parts):
-    # The frame interval closes at this tick's end: the render it shows is the
-    # one that came before this tick, so a slow present lands on the same row.
+    # The interval closes at tick end. Renderer counters can arrive later
+    # (one row later on Metal), so label adjacent readings explicitly.
     r = rows[i]
     prev = rows[i - 1] if i > 0 else r
     named = sorted(((r[p], p) for p in parts), reverse=True)[:2]
     outside = r["frame"] - r["tick"]
     bits = []
     if r["pipelines"] or prev["pipelines"]:
-        bits.append("pipelines %d" % (r["pipelines"] + prev["pipelines"]))
+        if "pipe_draw" in r:
+            bits.append("pipelines " + ", ".join("%s %d" % (k[5:], r[k] + prev[k])
+                        for k in PIPELINES if r[k] or prev[k]))
+        else:
+            bits.append("pipelines %d" % (r["pipelines"] + prev["pipelines"]))
     if r["physics_steps"] > 1:
         bits.append("%d physics steps" % r["physics_steps"])
     if r["tick"] > outside:
         return "tick: " + ", ".join("%s %.1f" % (p, v) for v, p in named if v > 0.5), bits
-    return "outside tick %.1f (render cpu %.1f gpu %.1f)" % (outside, prev["render_cpu"], prev["render_gpu"]), bits
+    if i + 1 < len(rows):
+        following = rows[i + 1]
+        bits.append("next sample render cpu %.1f gpu %.1f" % (following["render_cpu"], following["render_gpu"]))
+    return "outside tick %.1f (render cpu %.1f gpu %.1f)" % (outside, r["render_cpu"], r["render_gpu"]), bits
 
 
 def report(path, skip, top):
     rows = load(path, skip)
-    parts = [k for k in rows[0] if k not in FIXED]
+    if len(rows) < 2:
+        print(f"== {path}  Too few frames after skipping {skip:g} seconds.")
+        return {}
+    parts = [k for k in rows[0] if k not in FIXED and not k.startswith(("q_", "w_"))]
     s = summary(rows)
     print("==", path)
     print(" ", " ".join("%s=%s" % kv for kv in s.items()))
@@ -100,6 +112,18 @@ def report(path, skip, top):
         statistics.mean(r["render_cpu"] for r in rows), statistics.mean(r["render_gpu"] for r in rows),
         statistics.mean(r["frame"] - r["tick"] for r in rows),
         sum(r["pipelines"] for r in rows), statistics.mean(r["draws"] for r in rows), statistics.mean(r["objects"] for r in rows)))
+    if "pipe_draw" in rows[0]:
+        print("  pipelines by type:", ", ".join("%s %d" % (k[5:], sum(r[k] for r in rows)) for k in PIPELINES))
+    if "delta_ms" in rows[0]:
+        delta = sorted(r["delta_ms"] for r in rows)
+        print("  simulation step ms: median %.2f, p99 %.2f, worst %.2f" % (
+            pct(delta, 0.5), pct(delta, 0.99), delta[-1]))
+    if "focused" in rows[0]:
+        for focused, label in ((1, "focused"), (0, "unfocused")):
+            frames = sorted(r["frame"] for r in rows if r["focused"] == focused)
+            if frames:
+                print("  %s: %d frames, p95 %.2f ms, over 25 ms %d" % (
+                    label, len(frames), pct(frames, 0.95), sum(t > 25 for t in frames)))
     # The 3D's scale (dynamic resolution moves it): frames at a lower scale
     # cost less, so two logs compare only where this line matches.
     scales = sorted(r.get("scale", 0.0) for r in rows)
@@ -124,7 +148,7 @@ def main():
     a.add_argument("--top", type=int, default=25)
     o = a.parse_args()
     all_s = [report(p, o.skip, o.top) for p in o.logs]
-    if len(all_s) == 2:
+    if len(all_s) == 2 and all(all_s):
         print("== before -> after")
         for k in all_s[0]:
             print("  %-16s %10s %10s" % (k, all_s[0][k], all_s[1][k]))

@@ -1,9 +1,14 @@
 extends Node3D
 ## One draw under the loading screen. Use the actual meshes and materials
-## so Metal sees the same vertex layouts, shaders and render target as in flight.
+## so the renderer sees the same vertex layouts, shaders and target as in flight.
 
-func prepare(game: Node3D) -> void:
+func prepare(game: Node3D, pacing_test := false) -> void:
 	position.z = -4.0
+	if pacing_test:
+		_spruce(game.trees.sprites)
+		# Traffic uses a different plane mesh and material from the player.
+		if game.traffic != null and not game.traffic.planes.is_empty():
+			_sample(game.traffic.planes[0].body)
 	_sample(game.coast._sock)
 	_sample(game.coast.get_node_or_null("MeadowFall"))
 	_sample(game.placed.node_of("park/fold_piers"))
@@ -32,12 +37,30 @@ func prepare(game: Node3D) -> void:
 		spray.draw_pass_1.material.set_shader_parameter("opacity",0.0)
 		spray.emitting = true
 
+# LandTrees draws the distant crowns on coloured, instanced quads. All
+# variants use the same shader. Place one inside the distant tree band.
+func _spruce(sprites: Node) -> void:
+	if sprites == null or sprites.materials.is_empty(): return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = sprites.quad
+	mm.instance_count = 1
+	mm.set_instance_transform(0,Transform3D.IDENTITY)
+	mm.set_instance_color(0,Color.WHITE)
+	var proxy := MultiMeshInstance3D.new()
+	proxy.multimesh = mm
+	proxy.material_override = sprites.materials[0]
+	proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	proxy.position.z = -300.0
+	add_child(proxy)
+
 # The real objects can be hidden, distant or outside the camera. Tiny
 # stand-ins use the same geometry without moving anything in the world.
 func _sample(source: Node) -> void:
 	if source == null: return
 	for part: MeshInstance3D in source.find_children("*","MeshInstance3D",true,false):
-		if part.mesh == null: continue
+		if part.mesh == null or part.mesh.get_surface_count() == 0: continue
 		var proxy := MeshInstance3D.new()
 		proxy.mesh = part.mesh
 		proxy.material_override = part.material_override

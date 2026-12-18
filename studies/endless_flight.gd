@@ -343,6 +343,8 @@ var _painted_turf := false
 const IslesLandAB = preload("res://scripts/endless/isles_land_ab.gd")
 const LandPaint = preload("res://scripts/endless/land_paint.gd")
 var _land_ab: IslesLandAB
+const PacingTest = preload("res://scripts/endless/pacing_test.gd")
+var _pacing: PacingTest
 var _structure_bounce := false
 var _plane_bounce := false
 var _water_bounce := false
@@ -854,6 +856,7 @@ func _ready() -> void:
 	var western_isles: bool = world.id == "stunt_park" and seed == 1 and field.isles() != null
 	var painter: LandPaint
 	var land_args := preload("res://scripts/launch_args.gd").user_args()
+	var pacing_test := western_isles and "--pacing-test" in land_args
 	# Western Isles uses streamed paint by default. --land-cache=0 runs
 	# the original shader without allocating or updating the cache.
 	if western_isles and look != null and "--land-cache=0" not in land_args:
@@ -1171,10 +1174,10 @@ func _ready() -> void:
 		spindrift.setup(self,peak,Callable(field,"height"),towers,seed,Field.SEA_Y)
 	if boot != null:
 		var warm: Node3D
-		if western_isles and OS.get_name() == "macOS":
+		if western_isles and (OS.get_name() == "macOS" or pacing_test):
 			warm = preload("res://scripts/endless/isles_warmup.gd").new()
 			camera.add_child(warm)
-			warm.prepare(self)
+			warm.prepare(self,pacing_test)
 		await boot.step("the meadow")
 		if warm != null: warm.queue_free()
 	if park_people != null: park_people.prepare_grass()
@@ -1186,6 +1189,10 @@ func _ready() -> void:
 			_land_ab = IslesLandAB.new()
 			add_child(_land_ab)
 			_land_ab.prepare(painter)
+	if pacing_test and replay == null:
+		_cap_flagged = true
+		_pacing = PacingTest.new()
+		add_child(_pacing)
 	if boot != null: boot.finish()
 	walk_ready = true
 	print("endless flight: seed %d, the land stood in %.2f s (%d chunks)%s" % [seed,took,int(land.counts().standing),"" if world.id == WorldProfile.PLAYS else ", world "+str(world.id)])
@@ -1708,6 +1715,7 @@ func _process(delta: float) -> void:
 		_stream_world(minf(delta,0.05))
 		return
 	if photo.active:
+		if _pacing != null: _pacing.suspend()
 		photo.step(minf(delta,1.0/20.0))
 		return
 	tick(minf(delta,1.0/20.0))
@@ -1831,15 +1839,19 @@ func tick(delta: float) -> void:
 	if doors != null: doors.step(delta)
 	FrameLog.mark(&"doors")
 	_frame(delta)
+	FrameLog.mark(&"c_effects")
 	if crossing != null and crossing.spectator != null and replay == null:
 		crossing.spectator.step(delta,events)
 	if crossing != null and crossing.island != null and replay == null:
 		crossing.island.step(delta,events)
+	FrameLog.mark(&"crossing")
 	if isle_bridges != null: isle_bridges.step(self,delta)
+	FrameLog.mark(&"bridges")
 	if park_people != null and replay == null: park_people.step(delta,events)
+	FrameLog.mark(&"spectators")
 	if replay != null: replay.frame(delta,self)
 	_bury(camera.global_position)
-	FrameLog.mark(&"camera")
+	FrameLog.mark(&"c_bury")
 	if FrameLog.on: _canary()
 	if stage != null:
 		stage.frame(delta,camera,plane.position+ground_scale.lift(),ground_scale.size(),Callable(field,"height"))
@@ -1853,7 +1865,10 @@ func tick(delta: float) -> void:
 	_show_hud()
 	FrameLog.mark(&"hud")
 	if FrameLog.on and GroundTally.on: _tally_row()
-	if FrameLog.on: FrameLog.end((Time.get_ticks_usec()-tick_from)/1000.0,plane.position,float(plane.speed))
+	var pacing_mode := 0
+	if _pacing != null:
+		pacing_mode = _pacing.sample(overlay == null and (stage == null or not stage.holding()))
+	if FrameLog.on: FrameLog.end((Time.get_ticks_usec()-tick_from)/1000.0,plane.position,float(plane.speed),delta,pacing_mode)
 	if FlightTape.on and stage == null: FlightTape.frame(self,delta,input,events)
 	if touch_log != null and stage == null: touch_log.frame(self,delta,input,events)
 
@@ -2234,6 +2249,7 @@ func _frame(delta: float) -> void:
 	chase.tight = tunnels.near(plane.position) or ice.near(plane.position) or (doors != null and doors.holds(plane.position))
 	FrameLog.mark(&"c_tight")
 	chase.step(delta,plane,0.0,_solid)
+	FrameLog.mark(&"camera")
 	camera.global_position = chase.eye
 	var way: Vector3 = chase.look-chase.eye
 	if way.length() < 0.01: way = plane.forward()
@@ -2493,6 +2509,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F1: _hud.visible = not _hud.visible
 			KEY_F2: _next_scale()
 			KEY_F3: _next_preset()
+			KEY_F6:
+				if _pacing != null: _pacing.cycle()
 			KEY_R:
 				if freestyle != null and freestyle.active: freestyle.retry()
 				else: respawn()

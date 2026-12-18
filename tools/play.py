@@ -119,7 +119,7 @@ def open_editor(godot: str) -> int:
     return 0
 
 
-def main(argv: list[str]) -> int:
+def main(argv: list[str], *, on_output=None) -> int:
     if argv and argv[0] in ("-h", "--help"):
         print(__doc__)
         return 0
@@ -164,6 +164,8 @@ def main(argv: list[str]) -> int:
                 sys.stdout.write(line)
                 sys.stdout.flush()
                 out.write(line)
+                if on_output is not None:
+                    on_output(line)
                 failed = failed or bool(FAILED.search(line))
         except KeyboardInterrupt:
             pass
