@@ -502,7 +502,7 @@ func setup(land_seed: int) -> void:
 		if arg.begins_with("--rock-knob=") and arg.get_slice("=",1).begins_with("rock_"):
 			ground.set_shader_parameter(arg.get_slice("=",1),float(arg.get_slice("=",2)))
 	ground.set_shader_parameter("sea_y",Field.SEA_Y)
-	var haze_cut := HAZE_CUT
+	var haze_cut := float(world.paint.get("haze_height_cut",HAZE_CUT))
 	var haze_bias := 0.0
 	for a: String in LaunchArgs.user_args():
 		if a.begins_with("--haze-height="): haze_cut = HAZE_CUT*a.get_slice("=",1).to_float()

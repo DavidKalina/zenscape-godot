@@ -64,6 +64,10 @@ func drive() -> void:
 	for s: Dictionary in PlacedList.in_play(study.world):
 		var at := PlacedList.spot(s)
 		sites.append({"handle":s.handle,"kind":s.kind,"skin":s.skin,"x":at.x,"z":at.y,"clear":float((s.params as Dictionary).get("clear",0.0))})
+	# The river bridge fits its feet to the banks at launch.
+	if study.nahanni_stops != null and not study.nahanni_stops.span.is_empty():
+		var deck: Vector3 = study.nahanni_stops.span.center
+		sites.append({"handle":"nahanni/east_fork","kind":"bridge","skin":"","x":deck.x,"z":deck.z,"clear":150.0})
 	var ponds: Array = []
 	for p: PackedFloat32Array in f.ponds_in(box[0],box[1],box[2],box[3]):
 		ponds.append({"x":p[0],"z":p[1],"radius":p[2],"level":p[3]})

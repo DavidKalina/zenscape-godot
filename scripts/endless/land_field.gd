@@ -370,7 +370,7 @@ static func recipe_defaults() -> Dictionary:
 ## 8: fins with a waterfall, knolls in cells, scarps, the rim's relief.
 ## 9: blocks and scars (vale_blocks). 10: gorges (a vale row's wall over 1)
 ## and falls down a line (vale_falls).
-const NATIVE_VERSION := 20
+const NATIVE_VERSION := 22
 const V3_KEYS := ["ridge_crisp","notch","notch_scale","notch_width","terrace","terrace_step","terrace_flat","terrace_scale","terrace_band",
 	"mesa","mesa_tall","mesa_scale","mesa_level","mesa_edge","mesa_steps","mesa_gap","mesa_keep","mesa_mask_scale","mesa_band"]
 ## The recipe's sharp forms (gable crests, notches, terraces, mesas): their
@@ -588,8 +588,8 @@ func _init(land_seed := 0, profile: RefCounted = null) -> void:
 		_native = true
 	else:
 		_impl = GDField.new(land_seed,k)
-	if ponds > 0.0 and world.id == "nahanni" and "--side-meadow" in preload("res://scripts/launch_args.gd").user_args():
-		Ponds.side_meadow(_impl,_pond_local)
+	if ponds > 0.0 and k.has("meadow_ponds"):
+		Ponds.meadows(_impl,_pond_local,k.meadow_ponds,world.layer("side_meadow",false))
 	tunnels = 0.0 if k.get("old_land",false) else Tunnels.wanted(float(world.layer("tunnels",0.0)))
 	if tunnels > 0.0 and Tunnels.test_wanted():
 		_tunnel_sites = [Tunnels.test_site(_impl,land_seed,world)]
@@ -714,6 +714,8 @@ static func _stock(k: Dictionary) -> bool:
 ## (vale_scarps) and the rim's relief (rim_relief), 9 blocks and scars
 ## (vale_blocks), 10 gorges (a vale row's wall over 1) and falls (vale_falls).
 static func _need(k: Dictionary) -> int:
+	if k.has("high_meadows"): return 22
+	if (k.has("rim_ranges") or k.has("rim_uplands")) and float(k.get("rim_tall",0.0)) > 0.0: return 21
 	if float(k.get("far_side",0.0)) > 0.0: return 20
 	if float(k.get("vale_shore",0.0)) > 0.0: return 17
 	if float(k.get("hidden_lake",0.0)) > 0.0: return 16
@@ -942,6 +944,22 @@ func _peak(got: Vector2, x: float, z: float) -> Vector2:
 		if e.x < Ponds.LIP.y: got.x = Ponds.carve(tp,got.x,e)
 	return got
 
+## Leave the graded centre and the run out to the lip free of ponds
+## and procedural obstacles. Test in the same local axes as the shelf.
+func _meadow_clear(x: float, z: float, r: float) -> bool:
+	if not world.land.has("high_meadows"): return true
+	var rows: PackedFloat32Array = world.land.high_meadows
+	for i in range(0,rows.size(),10):
+		var dx := x-rows[i]
+		var dz := z-rows[i+1]
+		var u := dx*rows[i+2]+dz*rows[i+3]
+		var v := dz*rows[i+2]-dx*rows[i+3]
+		if absf(u)<rows[i+4]+r and absf(v)<rows[i+5]*0.4+r: return false
+	return true
+
+func _pond_clear(p: PackedFloat32Array) -> bool:
+	return _peak_clear(p[0],p[1],p[11]+Ponds.REACH) and _meadow_clear(p[0],p[1],p[11]+Ponds.LIP.y)
+
 ## The Peak's massif (peak_massif.gd: its tarn, couloir, tower bases,
 ## stretches), or null.
 func peak() -> RefCounted:
@@ -954,7 +972,7 @@ func _peak_clear(x: float, z: float, r: float) -> bool:
 ## The same for placers outside the field (PeakMassif `off`), and off the
 ## world's pieces.
 func off_peak(x: float, z: float, r := 0.0) -> bool:
-	return (_massif == null or _massif.clear(x,z,r)) and (_isles == null or _isles.clear(x,z,r)) and (_pieces == null or _pieces.clear(x,z,r))
+	return _peak_clear(x,z,r) and (_pieces == null or _pieces.clear(x,z,r)) and _meadow_clear(x,z,r)
 
 ## Whether a site of reach `r` at (x, z) keeps out of every placed site's
 ## clear footprint (placed_list.gd; the arches, the rocks and the trees ask
@@ -1170,7 +1188,7 @@ func _pond_for(x: float, z: float) -> PackedFloat32Array:
 	var cz := floori(z/Ponds.CELL)
 	if cx != _pond_cell.x or cz != _pond_cell.y:
 		_pond_here = Ponds.cell_pond(_impl,seed,ponds,x,z,_pond_local)
-		if not _pond_here.is_empty() and not _peak_clear(_pond_here[0],_pond_here[1],_pond_here[11]+Ponds.REACH): _pond_here = PackedFloat32Array()
+		if not _pond_here.is_empty() and not _pond_clear(_pond_here): _pond_here = PackedFloat32Array()
 		_pond_cell = Vector2i(cx,cz)
 	return _pond_here
 
@@ -1241,8 +1259,8 @@ func curtain_cut(made: Dictionary, x0: float, z0: float, step: float, cells: int
 func ponds_in(x0: float, z0: float, x1: float, z1: float) -> Array:
 	if ponds <= 0.0: return []
 	var got: Array = Ponds.ponds_in(_impl,seed,ponds,x0,z0,x1,z1,_pond_local)
-	if _massif == null: return got
-	return got.filter(func(p: PackedFloat32Array) -> bool: return _peak_clear(p[0],p[1],p[11]+Ponds.REACH))
+	if _massif == null and not world.land.has("high_meadows"): return got
+	return got.filter(_pond_clear)
 
 ## The land's shape at a world XZ point: {height, meadow, mountain, inland,
 ## valley, half, side, across, river, river_r, river_w, river_y}.
@@ -1678,6 +1696,11 @@ class GDField extends RefCounted:
 	var r_coast_depth := 0.0
 	var r_rim_tall := 0.0
 	var r_rim_ramp := 1.0
+	## Separate ranges on the rim. Rows of centre x,z, radii x,z (m),
+	## sideways drift dx/dz and share of the climb at the crest.
+	var r_rim_ranges := PackedFloat32Array()
+	## Heights (m) where the valley climb eases into uplands at -z and +z.
+	var r_rim_uplands := Vector2.ZERO
 	## The placed valleys (recipe `vale`): rows of VALE_ROW floats, [x, z, the
 	## floor's height (m over the sea), its half-width (m), 1 where a new line
 	## starts, the wall on its left and right (0..1), the way along the line (m),
@@ -1857,6 +1880,7 @@ class GDField extends RefCounted:
 	## it; scree leans on its foot and fans out (SCARP_TALUS of the height, out
 	## SCARP_APRON per m of height); its ends bend back and die into the slope
 	## over SCARP_END m. SCARP_RUN: the face's run (m).
+	var r_high_meadows := PackedFloat32Array()
 	var r_vale_scarps := PackedFloat32Array()
 	const VALE_SCARP_ROW := 7
 	const SCARP_RUN := 34.0
@@ -2115,6 +2139,7 @@ class GDField extends RefCounted:
 		r_vale_hills_keep = k.get("vale_hills_keep",r_vale_hills_keep)
 		r_vale_fins = k.get("vale_fins",PackedFloat32Array())
 		_fin_boxes()
+		r_high_meadows = k.get("high_meadows",PackedFloat32Array())
 		r_vale_scarps = k.get("vale_scarps",PackedFloat32Array())
 		_scarp_boxes()
 		r_vale_blocks = k.get("vale_blocks",PackedFloat32Array())
@@ -2130,6 +2155,8 @@ class GDField extends RefCounted:
 			r_coast_ramp = float(k.coast_ramp)
 			r_coast_depth = float(k.coast_depth)
 			r_rim_tall = float(k.get("rim_tall",0.0))
+			r_rim_ranges = k.get("rim_ranges",PackedFloat32Array())
+			r_rim_uplands = k.get("rim_uplands",Vector2.ZERO)
 			r_rim_ramp = maxf(float(k.get("rim_ramp",1.0)),1.0)
 			r_coast_wobble = float(k.coast_wobble)
 			_noise(_coast,23,COAST_WOBBLE_SCALE,3,FastNoiseLite.FRACTAL_FBM)
@@ -2233,9 +2260,51 @@ class GDField extends RefCounted:
 		if terrace > 0.0 and last_river > 4.0 and last_river < 70.0:
 			var rise := 10.0+1.8*sin(x*0.095)+1.1*sin(x*0.17+z*0.18)
 			s.x += terrace*rise*smoothstep(4.0,37.0,last_river)*(1.0-smoothstep(38.0,70.0,last_river))
+		if not r_high_meadows.is_empty(): return _high_meadows(x,z,s)
 		if r_far_side and z < 372.0 and z > -6190.0 and absf(x-8550.0) < 2900.0: return _far_side(x,z,s)
 		if r_hidden and absf(x-10025.0) < 750.0 and absf(z-4370.0) < 743.0: return _hidden_lake(x,z,s)
 		if r_garden and absf(x-9620.0) < 500.0 and absf(z-2410.0) < 550.0: return _garden(x,z,s)
+		return s
+
+	## Meadow tops grade along the long axis. A ragged lip and two bands
+	## of exposed stone meet a longer scree slope at the foot. Match
+	## high_meadows() in land_field.h. Rows are built by the world profile.
+	func _high_meadows(x: float, z: float, s: Vector2) -> Vector2:
+		for i in range(0,r_high_meadows.size(),10):
+			var dx := x-r_high_meadows[i]
+			var dz := z-r_high_meadows[i+1]
+			var half := r_high_meadows[i+4]
+			var width := r_high_meadows[i+5]
+			var reach := half+width+740.0
+			if absf(dx)>reach or absf(dz)>reach: continue
+			var u := dx*r_high_meadows[i+2]+dz*r_high_meadows[i+3]
+			var v := dz*r_high_meadows[i+2]-dx*r_high_meadows[i+3]
+			if absf(u)>half+580.0 or absf(v)>width+510.0: continue
+			var bend := _valley_wide.get_noise_2d(x*6.0,z*6.0)
+			var joint := _valley_wide.get_noise_2d(x*29.0,z*29.0)
+			var end := clampf(u/half,-1.0,1.0)
+			var flank := v+end*end*width*0.16+17.0*bend
+			var span := width*(1.0-r_high_meadows[i+8]*end-0.25*end*end)
+			var side := absf(flank)-span
+			var tip := absf(u)-half+flank*0.24
+			# Round off the two corners and chip away at the rim.
+			var corner := maxf(0.0,74.0-absf(tip-side))
+			var edge := maxf(tip,side)+corner*corner/296.0+19.0*bend+6.0*joint
+			var back := smoothstep(0.18,1.0,-end)
+			var run := r_high_meadows[i+9]+125.0*back+20.0*bend
+			if edge >= run+100.0: continue
+			var shoulder := smoothstep(0.25,1.0,absf(v)/width)
+			var roll := shoulder*(11.0*bend+2.5*joint+0.075*absf(v))
+			var top := r_high_meadows[i+6]+u*r_high_meadows[i+7]+roll
+			var weather := smoothstep(-22.0,6.0,edge)
+			top += weather*(5.0*bend+2.1*joint-4.5)
+			var slab := smoothstep(0.0,0.39,edge/run)
+			var base := smoothstep(0.42,1.0,edge/run)
+			var skirt := smoothstep(0.72*run,run+100.0,edge)
+			var drop := 0.43*slab+0.34*base+0.23*skirt
+			var cover := (1.0-drop)*smoothstep(25.0,85.0,last_river)
+			var grass := 1.0-smoothstep(-12.0,8.0,edge)
+			return Vector2(lerpf(s.x,maxf(top,s.x),cover),lerpf(s.y,grass,cover))
 		return s
 
 	## North of the pass. Distances run from the landing line (+u east, +v north).
@@ -2782,9 +2851,13 @@ class GDField extends RefCounted:
 	## (after the last `_vale`): long swells and, every so often, a round hill;
 	## none on a river and its banks, a lake's shore, a gorge, the wedge or
 	## among the fins, more toward a valley's sides.
-	func _hills_roll(x: float, z: float, vx: float) -> float:
+	func _hills_roll(x: float, z: float, vx: float, uplands: bool) -> float:
 		var ar := absf(_vale_r)
-		var w := smoothstep(_vale_width+20.0,_vale_width+100.0,ar)*smoothstep(2.0,12.0,vx)*(1.0-_vale_gorge)*(1.0-smoothstep(0.0,10.0,_vale_wedge))
+		# The nearest river can change abruptly on a divide. Keep its
+		# gorge exclusion local so it cannot cut a step across a hill.
+		var gorge := _vale_gorge
+		if uplands: gorge *= 1.0-smoothstep(GORGE_NEAR.x,GORGE_NEAR.y,ar)
+		var w := smoothstep(_vale_width+20.0,_vale_width+100.0,ar)*smoothstep(2.0,12.0,vx)*(1.0-gorge)*(1.0-smoothstep(0.0,10.0,_vale_wedge))
 		if w <= 0.0: return 0.0
 		for fb in _fin_box.size()/4:
 			var o := fb*4
@@ -3209,9 +3282,20 @@ class GDField extends RefCounted:
 	func _rim(x: float, z: float) -> Vector2:
 		var off := edge_off(_coast_edge,x,z)
 		if off+r_coast_wobble*2.0+r_rim_ramp <= 0.0: return Vector2.ZERO
-		var t := clampf(1.0+(off+_coast.get_noise_2d(x,z)*r_coast_wobble*2.0)/r_rim_ramp,0.0,1.0)
+		var wobble := _coast.get_noise_2d(x,z)*r_coast_wobble*2.0
+		var t := clampf(1.0+(off+wobble)/r_rim_ramp,0.0,1.0)
 		if t <= 0.0: return Vector2.ZERO
 		var p := t*t*(3.0-2.0*t)
+		if not r_rim_ranges.is_empty():
+			var share := 0.0
+			for i in range(0,r_rim_ranges.size()-5,6):
+				var dz := z-float(r_rim_ranges[i+1])
+				if absf(dz) >= float(r_rim_ranges[i+3]): continue
+				var dx := (x+wobble*0.6-float(r_rim_ranges[i])-dz*float(r_rim_ranges[i+4]))/float(r_rim_ranges[i+2])
+				dz /= float(r_rim_ranges[i+3])
+				share = maxf(share,float(r_rim_ranges[i+5])*(1.0-smoothstep(0.10,1.0,dx*dx+dz*dz)))
+			if share <= 0.0: return Vector2.ZERO
+			p *= share
 		var crest := 1.0-absf(_range.get_noise_2d(x,z))
 		var tall := clampf(_peak.get_noise_2d(x,z)*0.9+0.5,0.0,1.0)
 		var ridge := _ridges.get_noise_2d(x,z)*0.5+0.5
@@ -3545,16 +3629,25 @@ class GDField extends RefCounted:
 				last_river_flow = _vale_dir*speed
 			var vx: float = vale.x
 			var hills_w := _hills_k(x,z,rim_p) if r_vale_hills > 0.0 else 0.0
+			# Between ranges the valley sides settle into rolling uplands.
+			# Keep the inner walls, banks and valley floor at their authored heights.
+			var uplands := r_rim_tall > 0.0 and r_rim_uplands != Vector2.ZERO
+			if uplands:
+				hills_w = maxf(hills_w,smoothstep(500.0,1150.0,vale.y))
 			if hills_w > 0.0:
-				# Hill country: the climb off the floors eased off, the ranges let down.
-				if _vale_lift > HILLS_LIFT.x:
-					var over := _vale_lift-HILLS_LIFT.x
+				# Share one grade across divides. Capping the climb relative to
+				# each river leaves a step where the nearer river changes.
+				var over := _vale_lift-HILLS_LIFT.x
+				if uplands:
+					var north_south := (z-_coast_edge.y)/_coast_edge.z
+					over = vx-lerpf(r_rim_uplands.x,r_rim_uplands.y,smoothstep(-1.0,1.0,north_south))
+				if over > 0.0:
 					vx -= hills_w*(over-HILLS_LIFT.y*(1.0-exp(-over/HILLS_LIFT.y)))
 				var hn := h-_rim_add
 				if hn > HILLS_SQUASH.x: h -= hills_w*(hn-HILLS_SQUASH.x)*(1.0-HILLS_SQUASH.y)
 				mountain *= 1.0-hills_w*(1.0-HILLS_SQUASH.y)
 			h = vx+h*keep+_vale_wedge
-			if hills_w > 0.0: h += hills_w*_hills_roll(x,z,vx)
+			if hills_w > 0.0: h += hills_w*_hills_roll(x,z,vx,uplands)
 			if r_vale_knoll > 0.0 and _vale_busy > 0.0 and vale.y < 60.0:
 				# Knolls on a busy floor, off the river, in groups; trees take them.
 				var kw := minf(_vale_busy*2.5,1.0)*smoothstep(40.0,110.0,absf(_vale_r))*(1.0-smoothstep(0.0,60.0,vale.y))

@@ -8,21 +8,20 @@ const OPEN := "res://assets/ui/map/open_nahanni.png"
 const SEED := 1
 const WORLD := "nahanni"
 ## The pictures' box, world x and z (m): x right, z down.
-const BOX := Rect2(-5120.0,-4560.0,10240.0,10240.0)
+const BOX := Rect2(-6528.0,-6528.0,13056.0,13056.0)
 const START := Vector2(-80.0,4000.0)
 ## The places: [name, kind, glyph, x, z].
 const PLACES := [
-	["Great ring","henge","rock",270.0,120.0],
-	["Avenue","henge","rock",400.0,378.0],
-	["Narrows gate","henge","rock",-540.0,3400.0],
-	["Drowned ring","henge","rock",-2470.0,-2975.0],
-	["Lake arc","henge","rock",2840.0,-2405.0],
-	["Viaduct","aqueduct","arch",12.0,2519.0],
+	["Fin Falls cave","falls","falls",-270.0,208.0],
+	["Lake Falls cave","falls","falls",2770.0,-2280.0],
+	["West Watch","ruin","ruin",-1800.0,-2985.0],
+	["Lupine Arcade","ruin","ruin",-1425.0,2340.0],
+	["Meadow gate","ruin","ruin",395.0,380.0],
 	["Cathedral","cathedral","temple",91.8,817.8],
-	["Lake aqueduct","aqueduct","arch",2508.3,-2848.0],
 	["Gorge gate","ruin","ruin",-640.1,-619.7],
 	["Gorge bridge","ruin","ruin",-665.1,-849.0],
 	["Gorge slalom","ruin","ruin",-1010.6,-1073.7],
-	["Fin falls","falls","falls",-311.7,211.1],
+	["East Fork bridge","bridge","arch",2058.2,-1502.4],
+	["Camp falls","falls","falls",781.4,355.0],
 	["Gorge falls","falls","falls",-445.9,-606.0],
 ]

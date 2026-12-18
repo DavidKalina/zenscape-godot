@@ -311,6 +311,7 @@ var double_flight: Node3D
 var isle_bridges: Node3D
 ## Western Isles photographers and their invitations. --park-people=0 opts out.
 var park_people: Node3D
+var nahanni_stops: Node3D
 var sky_line: Node3D
 var _start_parked := false
 ## Lift (scripts/endless/air_lift.gd): rising air along the paths places
@@ -1082,6 +1083,10 @@ func _ready() -> void:
 		park_people = preload("res://scripts/endless/park_people.gd").new()
 		add_child(park_people)
 		park_people.setup(self)
+	if world.id == "nahanni" and seed == 1 and PlacedSites.wanted():
+		nahanni_stops = preload("res://scripts/endless/world/nahanni/stops.gd").new()
+		add_child(nahanni_stops)
+		nahanni_stops.setup(self,spectators)
 	if spots.is_empty(): _launch(Vector3(_start.x,_start_height(),_start.y),_heading,park_here)
 	else: _park_for_menu(spots)
 	if race != null and RivalRace.near_start_wanted(): race.place_near_start(self)
@@ -1136,7 +1141,7 @@ func _ready() -> void:
 			elk.queue_free()
 			elk = null
 	# Fixed art-study positions keep their isolated encounter.
-	if world.id in ["wilderness","three_regions"] and not (_has_arg("--elk=") or _has_arg("--ducks=") or _has_arg("--no-wildlife")):
+	if world.id in ["wilderness","three_regions","nahanni"] and not (_has_arg("--elk=") or _has_arg("--ducks=") or _has_arg("--no-wildlife")):
 		wildlife = preload("res://scripts/endless/wilderness_wildlife.gd").new()
 		wildlife.name = "Wildlife"
 		add_child(wildlife)
@@ -1308,13 +1313,14 @@ func _build_camera() -> void:
 	# and the aerial perspective reads the sharp sky there (Godot picks the
 	# radiance's blur by depth over the far plane).
 	camera.far = EndlessLook.FOG_END*LandStream.view()*1.04 if look != null else FOG_END*2.2
-	if world.id == "stunt_park" and grass_reel == null and not _has_arg("--isles-dof=0"):
-		# Keep achievable gaps sharp. Only the far shore goes soft.
+	var isles_blur: bool = world.id == "stunt_park" and not _has_arg("--isles-dof=0")
+	if (isles_blur or world.id == "nahanni") and grass_reel == null:
+		# Keep the next gap sharp. Soften distant shores and ridgelines.
 		_flight_lens = CameraAttributesPractical.new()
 		_flight_lens.dof_blur_far_enabled = true
-		_flight_lens.dof_blur_far_distance = 425.0
-		_flight_lens.dof_blur_far_transition = 900.0
-		_flight_lens.dof_blur_amount = 0.019
+		_flight_lens.dof_blur_far_distance = 425.0 if isles_blur else 650.0
+		_flight_lens.dof_blur_far_transition = 900.0 if isles_blur else 1550.0
+		_flight_lens.dof_blur_amount = 0.019 if isles_blur else 0.012
 		camera.attributes = _flight_lens
 	add_child(camera)
 	camera.current = true
@@ -1469,6 +1475,7 @@ func _launch(at: Vector3, heading: float, parked := false) -> void:
 	_binoculars.close(camera,plane_figure)
 	if crossing != null: crossing.reset()
 	if park_people != null: park_people.reset_flight()
+	if nahanni_stops != null: nahanni_stops.reset_flight()
 	plane = SkyPlane.new()
 	plane.use_flight_speed()
 	plane.use_pace(FlightPace.speed(pace))
@@ -1848,6 +1855,7 @@ func tick(delta: float) -> void:
 	if isle_bridges != null: isle_bridges.step(self,delta)
 	FrameLog.mark(&"bridges")
 	if park_people != null and replay == null: park_people.step(delta,events)
+	if nahanni_stops != null and replay == null: nahanni_stops.step(delta,events)
 	FrameLog.mark(&"spectators")
 	if replay != null: replay.frame(delta,self)
 	_bury(camera.global_position)

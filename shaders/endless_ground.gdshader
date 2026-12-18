@@ -576,6 +576,8 @@ uniform int river_live_debug = 0;
 uniform float river_rush = 0.0;
 uniform bool bank_study = false;
 uniform bool river_study = false;
+// Typical half-width of a run, in metres. Zero leaves the authored flow alone.
+uniform float river_run_width = 0.0;
 // The streaks' sizes (m): across and along the flow, the broad ones (x, y)
 // and the fine ones (z, w); the tone's are four times the broad.
 uniform vec4 river_rush_size = vec4(0.95, 10.0, 0.34, 4.0);
@@ -608,6 +610,7 @@ varying float land_specular_share;
 varying vec3 world_position;
 varying vec3 world_normal;
 uniform bool crag_vertex_ao = false;
+uniform bool channel_basalt = false;
 varying vec4 land_colour;
 // The land's carve (land_field.gd, via land_stream's CUSTOM0): x how deep
 // in a groove or a ledge's inner corner, y a buttress crest or ledge lip.
@@ -1474,6 +1477,16 @@ void fragment() {
 	// Bare rock meshes share the beach material. Leave sand on the
 	// flatter shelves and let the stone darken in the splash zone.
 	float tidal_wet = 0.0;
+	float brine = 0.0;
+	if (channel_basalt) {
+		// Tidal stain on the stone, with fingers of spray up the joints.
+		sandy = 0.0;
+		vec2 run = p.xz + over * vec2(0.17, -0.12);
+		float wash = zs_fade(run, 7.4, fp3) + 0.46 * zs_fade(run, 2.1, fp3);
+		float high_water = over - 8.0 * mid - 7.6 * wash - 2.2 * fine;
+		float seep = smoothstep(0.02, 0.32, wash) * (1.0 - smoothstep(5.0, 19.0, over));
+		brine = max(1.0 - smoothstep(3.6, 10.6, high_water), 0.85 * seep);
+	}
 	if (peak_ice_solid < -0.5 && tidal_rocks.z > 0.0) {
 		float coast = 1.0 - smoothstep(0.8, 1.0, length(p.xz - tidal_rocks.xy) / tidal_rocks.z);
 		sandy *= mix(1.0, 0.24 * smoothstep(0.64, 0.96, n.y), coast);
@@ -2238,7 +2251,7 @@ void fragment() {
 	}
 
 	if (terrain_trial && !skip_grass) {
-		grass *= trial_turf(p.xz, painted_turf);
+		grass *= trial_turf(p.xz, p.y, painted_turf);
 		// Parallel worn strips through the gate, with grass in the middle.
 		// Same bend as western_isles.gd. Weather the edges in world space.
 		vec2 path = p.xz - fort_track;
@@ -2303,7 +2316,15 @@ void fragment() {
 		bank_c = mix(bank_c, gravel, amount);
 		sand = mix(sand, gravel, amount * 0.8 * (1.0 - smoothstep(1.1,2.8,over)));
 	}
-	if (crag_basalt && !drums_bake && rocky > 0.002 && p.x < 4800.0) {
+	if (channel_basalt) {
+		// Keep the warm broken ends of the columns above the blue-grey core.
+		float cap = smoothstep(0.22, 0.84, n.y + mid * 0.5);
+		vec3 body = crag_basalt_color(rock, n, lit_n, zs_sun_direction, over, mid);
+		vec3 iron = mix(vec3(0.54, 0.70, 0.84), vec3(1.0, 0.99, 0.93), cap);
+		rock = mix(body * iron, rock, 0.17 * cap) * (1.0 + 0.3 * wide);
+		rock *= mix(vec3(1.0), vec3(0.30, 0.37, 0.43), brine);
+		rock_glow *= 1.0 - 0.62 * brine;
+	} else if (crag_basalt && !drums_bake && rocky > 0.002 && p.x < 4800.0) {
 		float west = 1.0 - smoothstep(4300.0, 4800.0, p.x);
 		rock = mix(rock, crag_basalt_color(rock, n, lit_n, zs_sun_direction, over, mid), west);
 		// Small recesses baked on the original template, before the bank is assembled.
@@ -2525,6 +2546,31 @@ void fragment() {
 	if (rocky > 0.0 && dry_low < 1.0) {
 		EMISSION += zs_water_light(p, n, albedo, length(VERTEX), shade) * rocky * (1.0 - dry_low);
 	}
+	if (brine > 0.0) {
+		// A thin coat follows the facets. Reflect the same sky and cloud field
+		// as the sea, fading the reflection under downward-facing ledges.
+		vec3 coat = normalize(mix(n, lit_n, 0.32));
+		vec3 ray = reflect(-eye, coat);
+		float graze = 1.0 - clamp(dot(eye, coat), 0.0, 1.0);
+		float spec = (0.065 + 0.53 * pow(graze, 3.0)) * brine;
+		float sky = smoothstep(-0.32, 0.18, ray.y);
+		// Fade the distant cloud projection as the ray approaches the horizon.
+		// Small changes in the wet normal would otherwise flash across whole clouds.
+		float clouds = smoothstep(0.04, 0.32, ray.y);
+		ray.y = max(0.10, ray.y);
+		float cloud = zs_cloud_volume_shade(p + ray * ((20.0 - p.y) / ray.y));
+		vec3 blue = scene_linear_for_display(clamp(zsSkyGradient(ray), vec3(0.0), vec3(0.94)));
+		vec3 bright = hemi * 1.68 + zs_key_irradiance * max(zs_key_direction.y, 0.0) * 1.56 / PI;
+		// The low sky is hazy even between clouds. A narrow silver band
+		// follows the facets that catch the horizon at grazing incidence.
+		float silver = 0.14 * (1.0 - smoothstep(0.10, 0.40, ray.y));
+		vec3 reflected = mix(blue, bright, silver + 0.56 * clouds * smoothstep(0.04, 0.83, cloud));
+		reflected = mix(reflected, vec3(luma(reflected)), 0.60);
+		EMISSION += mix(hemi * vec3(0.21, 0.59, 0.73), reflected, sky) * spec * horizon.y;
+		NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(coat, 0.0)).xyz, brine));
+		ROUGHNESS = mix(ROUGHNESS, 0.33 + 0.16 * fine, brine);
+		SPECULAR = mix(SPECULAR, 0.46 * (1.0 - shaded) * horizon.x, brine);
+	}
 	// Sky bounce from the inversion below the cliffs.
 	if (cirque > 0.0) {
 		float wall = cirque * (1.0-smoothstep(800.0,1290.0,-p.z)) * rocky;
@@ -2576,6 +2622,13 @@ void fragment() {
 		vec2 fl = river_flow;
 		float spd = length(fl);
 		vec2 dir = spd > 0.02 ? fl / spd : vec2(0.8, 0.6);
+		float pool = 0.0;
+		if (river_run_width > 0.0 && stream > 0.0) {
+			// Slow the current through the broad reaches.
+			float w = r_w / river_run_width;
+			pool = smoothstep(1.04,2.05,w);
+			spd *= mix(1.0,mix(1.18,0.56,pool)*mix(0.92,1.08,smoothstep(0.02,0.11,r_grade)),smoothstep(0.4,0.8,w));
+		}
 		float t = TIME;
 		float speed = max(spd, 0.12) * river_flow_look.x;
 		// How broken the water is (0 calm, 1 white water): by the current's
@@ -2760,6 +2813,7 @@ void fragment() {
 		float rush = 0.0;
 		float rush_white = 0.0;
 		float rush_fine = 0.5;
+		vec2 drift_bands = vec2(0.0);
 		if (river_rush > 0.0) {
 			float running_r = smoothstep(0.25, 0.9, spd);
 			rush = running_r * mix(river_rush_grade.z, 1.0, smoothstep(river_rush_grade.x, river_rush_grade.y, r_grade));
@@ -2775,6 +2829,10 @@ void fragment() {
 					1.0 - smoothstep(river_rush_size.z * 0.15, river_rush_size.z * 0.6, r_fp),
 					1.0 - smoothstep(river_rush_size.x * 0.6, river_rush_size.x * 2.4, r_fp));
 				vec2 g = zs_river_rush(p.xz, river.x, vdraw, t, live_phase, keep);
+				if (river_run_width > 0.0 && stream > 0.0) {
+					vec2 tangent = dot(river_frame.xy,river_frame.xy)>0.04 ? normalize(river_frame.xy) : dir;
+					drift_bands = zs_braid_drift(p.xz,tangent,t,r_fp);
+				}
 				rush_fine = g.y;
 				// The variance lost to the fade widens the edge, so far off the
 				// white keeps its share as a soft wash (threads from the air).
@@ -2867,6 +2925,14 @@ void fragment() {
 			live_foam *= mix(1.0, aerated * 0.36, stream);
 			rush_white *= mix(1.0, aerated, stream);
 			rush *= mix(1.0, aerated, stream);
+			if (river_run_width > 0.0) {
+				// Carry narrow seams of foam out of the white water. They
+				// follow the bend, then dissolve in the widening channel.
+				float seam = smoothstep(0.20,0.42,drift_bands.y+0.48*drift_bands.x) * (0.3+0.7*flecks);
+				float current = smoothstep(0.6,2.9,length(live_vel)) * smoothstep(0.0,1.9,d_in);
+				rush_white = rush_white*(1.0-0.8*pool) + (1.0-rush_white)*seam*current*(0.27+0.5*aerated);
+				rush *= 1.0-0.65*pool;
+			}
 			rush_white = max(rush_white, braid_foam);
 			rush = max(rush, braid_foam);
 			tb *= mix(1.0, aerated, stream);
@@ -2913,6 +2979,10 @@ void fragment() {
 			// quickly at a grazing angle, leaving gravel in the shallows.
 			vec3 silt = mix(vec3(0.126, 0.225, 0.19), vec3(0.023, 0.128, 0.123), smoothstep(0.0, 1.45, depth));
 			silt = mix(silt, vec3(0.013, 0.076, 0.088), smoothstep(1.2, 4.5, depth));
+			if (river_run_width > 0.0) {
+				vec3 mineral = mix(vec3(0.08,0.32,0.26),vec3(0.013,0.134,0.163),smoothstep(0.5,4.6,depth));
+				silt = mix(silt,mineral*(1.0+0.66*drift_bands.x+0.24*drift_bands.y),smoothstep(0.0,1.6,d_in)*(0.46+0.3*pool));
+			}
 			if (braid_reach > 0.0) {
 				vec3 glacier = mix(vec3(0.108, 0.397, 0.397), vec3(0.036, 0.241, 0.294), smoothstep(0.0, 2.45, depth));
 				glacier = mix(glacier, vec3(0.020, 0.107, 0.166), smoothstep(1.6, 4.7, depth));

@@ -1,36 +1,123 @@
 extends RefCounted
-## Nahanni's placed sites (read by scripts/endless/placed_sites.gd; the row
-## format is wilderness/placed.gd's): the megaliths, kind `megalith`
-## (scripts/endless/kinds/megalith.gd, layouts in megalith_lay.gd), giant
-## sarsens and trilithons in the world's ruin tone (the profile's
-## "ruin_tone"). Each stone stands on the land as it is when the site is
-## built, so a row names only where the site stands and how it is laid out;
-## move one with the layout file (or here), add one with a row.
+## Nahanni's placed sites. --old-nahanni-sites swaps the meadow gate and
+## Lake Falls for the original megaliths and aqueducts.
 ##
 ## Each site: [handle, kind, skin, x, z, heading, params]; heading in degrees,
 ## 0 faces north (-Z), 90 west (-X). params: the layout's (megalith_lay.gd)
 ## and the reader's (clear: trees and rock groups kept off; clears: more
-## circles [m right, m ahead, r]).
+## circles [m right, m ahead, r]). Visitors stand at local x,z. A perch
+## adds a height over the site origin and the distance at which to stand.
 const SITES := [
+	# Enter Fin Falls from the main meadow heading west. The exit
+	# drops into the slot between the two rock fins. Keep both pools
+	# shallower than the river shader's 3 m bed lift limit.
+	["nahanni/fin_falls","curtain","waterfall",-270,208,-90,
+		{"world_seed":1,"fin":0,"y":76.0,"back":65.0,"lip":118.0,"half_back":36.0,
+		"half_front":44.0,"round":29.0,"pool_r":21.0,"pool_rf":19.0,"pool_depth":2.4,"out_under":1.6,
+		"lip_half":18.0,"lip_seed":95,"thread_gaps":0.26,"fan":15.0,"throw":2.6,
+		"stream":[[34,-87,122,4],[12,-83,120,6],[0,-65,118,18]],
+		"outflow":[[0,-47,0,5],[-4,-26,0,4],[7,-4,0,3],[2,15,0,2]],
+		"cave":true,"cave_in":36.0,"cave_turn":0.0,"cave_out":31.0,
+		"clear":69.0,"clears":[[0,-78,61],[0,-153,60],[0,-210,38]],
+		"poles":[[-18,2],[18,2]],
+		"visitors":[["the trail guide",-14,7,"f38b29"],["the backpacker",-16,9,"d54d32"]]}],
+	# The southern headland of East Lake. The second opening frames
+	# open water, with room to level off before reaching the shore.
+	["nahanni/lake_falls","curtain","waterfall",2770,-2280,180,
+		{"world_seed":1,"off":"--old-nahanni-sites","y":-18.5,"back":64.0,"lip":99.0,"half_back":43.0,
+		"half_front":45.0,"round":31.0,"pool_r":24.0,"pool_rf":21.0,"pool_depth":2.4,"out_under":1.6,
+		"lip_half":21.0,"lip_seed":52,"thread_gaps":0.22,"fan":22.0,"throw":2.2,
+		"stream":[[-76,-106,106,5],[-45,-99,104,4],[-12,-90,102,7],[0,-64,99,21]],
+		"outflow":[[0,-46,0,5],[6,-20,0,5],[-2,-6,0,4],[6,6,0,4],[38,14,0,3],[72,10,0,2]],
+		"cave":true,"cave_in":56.0,"cave_turn":0.0,"cave_out":37.0,
+		"clear":92.0,"clears":[[0,-111,68],[0,-182,44],[0,106,61],[0,188,52]],
+		"poles":[[-21,1],[21,1]],
+		"visitors":[["the birder",12,17,"e5ac29"],["the ranger",15,20,"228d71"]]}],
+	# The watch above West Lake. A short northbound line through the
+	# ribs, with an open west side for a turn out over the water.
+	["nahanni/west_watch","gorge_ruin","",-1800,-2985,0,
+		{"world_seed":1,"off":"--ruins=0","y":0.0,"compact":true,"reach":1750.0,
+		"clear":79.0,"clear_line":[43.0,[[-1800,-2790],[-1800,-3200]]],
+		"visitors":[["the lookout",-16,14,"cd522c"],["the ferryman",-13,17,"eebd37"]],
+		"perches":[["the scrambler",16,0.98,"f58d29",31.28,83],
+			["the fisher",8,1.18,"379aba",9.91,96]],
+		"items":[
+			["flyer_pair_a",-1800,-15,-2985,0,0,1.25],
+			["gwall_window_a",-1766,-8,-2991,90,0,1.4],
+			["gwall_edge_t_a",-1766,17.2,-2991,90,0,1.4],
+			["cath_tower_base_a",-1766,-7.8,-3026,0,0,1.18],
+			["cath_tower_stage_a",-1766,6.36,-3026,0,0,1.18],
+			["cath_tower_belfry_a",-1766,20.52,-3026,0,0,1.18],
+			["cath_tower_crown_a",-1766,37.04,-3026,0,0,1.18],
+			["gothic_wall_c",-1766,-8,-3040,90,0,1.9],
+			["flyer_single_a",-1797,-12,-3060,0,0,1.5],
+			["gothic_fallen_pier_a",-1824,-19,-3016,48,0,1.85],
+			["gothic_pier_a",-1835,-21,-3000,5,0,1.64],
+		]}],
+	# Fly west up the tributary. Open upper route, or weave through
+	# the lower ribs between the remnants of a long hillside wall.
+	["nahanni/lupine_arcade","gorge_ruin","",-1425,2340,0,
+		{"world_seed":1,"off":["--ruins=0","--side-meadow=0"],"y":0.0,"compact":true,
+		"reach":1650.0,"clear":65.0,"clear_line":[59.0,[[-1300,2340],[-1820,2340]]],
+		"poles":[[30,-26],[-324,23]],
+		"visitors":[["the surveyor",20,11,"e06b38"],["the naturalist",23,13,"388ea6"],
+			["the painter",-236,-12,"f3ad31"],["the botanist",-247,-16,"dd504f"]],
+		"items":[
+			["flyer_pair_a",-1425,285.5,2340,90,0,1.25],
+			["gwall_window_a",-1460,284.7,2306,0,0,1.65],
+			["gwall_edge_t_a",-1460,314.4,2306,0,0,1.65],
+			["gothic_fallen_pier_a",-1477,285,2308,-13,0,1.9],
+			["flyer_single_a",-1520,289,2350,-90,0,1.45],
+			["gothic_lancet_wall_a",-1539,289.5,2376,0,0,1.65],
+			["gothic_pier_a",-1562,291,2376,0,0,1.5],
+			["flyer_single_a",-1620,294,2331,90,0,1.4],
+			["gothic_wall_c",-1608,293,2306,0,0,1.8],
+			["gothic_fallen_pier_a",-1643,295,2302,-31,0,1.6],
+			["flyer_pair_a",-1740,299.5,2340,90,0,1.25],
+			["gwall_plain_b",-1736,297,2306,0,0,1.35],
+			["gothic_buttress_a",-1714,297,2311,0,0,1.7],
+			["gothic_wall_b",-1756,300,2306,0,0,1.9],
+		]}],
+	# Meadow gate. The tower survives on the uphill side. The broken
+	# enclosure opens north, leaving a straight line through the arch.
+	["nahanni/meadow_gate","gorge_ruin","",395,380,0,
+		{"world_seed":1,"off":["--old-nahanni-sites","--ruins=0","--ruins=temple"],
+		"y":0.0,"compact":true,"clear":83.0,"reach":1600.0,
+		"visitors":[["the gatekeeper",-11,15,"e85125"],["the rambler",-14,17,"f6b22f"],["the guide",13,-13,"328cae"]],
+		"items":[
+			["gothic_arch_b",395,101.7,380,0,0,2.0],
+			["cath_tower_base_a",425,105,380,0,0,1.25],
+			["cath_tower_stage_a",425,120,380,0,0,1.25],
+			["cath_tower_belfry_a",425,135,380,0,0,1.25],
+			["cath_tower_crown_a",425,152.5,380,0,0,1.25],
+			["gothic_lancet_wall_a",360,100,380,0,0,1.45],
+			["gothic_buttress_a",350,100.5,384,0,0,1.55],
+			["gothic_wall_b",349,99.8,372,90,0,1.8],
+			["gothic_wall_c",349,98,357,90,0,1.65],
+			["gothic_fallen_pier_a",363,100,363,-28,0,1.45],
+			["gothic_wall_b",425,103.3,364,90,0,1.75],
+			["gothic_pier_a",425,102,353,5,0,1.7],
+			["gothic_fallen_pier_a",434,105.3,397,18,0,1.75],
+		]}],
 	# The great ring on the open field east of the river, in view of the fin
 	# ridge: thirty sarsens under a ring of lintels (191 m across, 13 m
 	# between stones, lintels 24 m up), a horseshoe of five trilithons
 	# inside (32 m) opening south-south-east down the avenue.
-	["nahanni/great_ring","megalith","ring",270.0,120.0,207.0,{"seed":11,"stones":30,"trilithons":5,"inner":50.0,"clear":125.0}],
+	["nahanni/great_ring","megalith","ring",270.0,120.0,207.0,{"on":"--old-nahanni-sites","seed":11,"stones":30,"trilithons":5,"inner":50.0,"clear":125.0}],
 	# The avenue up to it: two lintelled rows 40 m apart, 260 m long, to fly
 	# down the inside of or weave through, a stretch of one fallen.
-	["nahanni/avenue","megalith","row",400.0,378.0,26.8,{"seed":5,"rows":2,"length":260.0,"apart":40.0,"clear":40.0,
+	["nahanni/avenue","megalith","row",400.0,378.0,26.8,{"on":"--old-nahanni-sites","seed":5,"rows":2,"length":260.0,"apart":40.0,"clear":40.0,
 		"clears":[[0,-110,40],[0,-55,40],[0,55,40],[0,110,40]]}],
 	# The gate at the narrows below the pass: one giant trilithon over the
 	# river (a 40 m slot, 46 m up), its fallen partner behind it upstream.
-	["nahanni/narrows_gate","megalith","gate",-540.0,3400.0,0.0,{"seed":3,"slot":40.0,"w":10.0,"t":5.0,"h":46.0,"behind":150.0,"partner_x":-35.0,"clear":60.0,
+	["nahanni/narrows_gate","megalith","gate",-540.0,3400.0,0.0,{"on":"--old-nahanni-sites","seed":3,"slot":40.0,"w":10.0,"t":5.0,"h":46.0,"behind":150.0,"partner_x":-35.0,"clear":60.0,
 		"clears":[[0,-150,50]]}],
 	# The drowned ring on the west lake's shore: twenty sarsens, half of them
 	# standing in the water, most of their lintels fallen in.
-	["nahanni/drowned_ring","megalith","ring",-2470.0,-2975.0,135.0,{"seed":7,"stones":20,"r":62.0,"missing":0.2,"fallen":0.55,"leaning":2,"clear":80.0}],
+	["nahanni/drowned_ring","megalith","ring",-2470.0,-2975.0,135.0,{"on":"--old-nahanni-sites","seed":7,"stones":20,"r":62.0,"missing":0.2,"fallen":0.55,"leaning":2,"clear":80.0}],
 	# The broken arc on the bench over the east lake: a horseshoe of five
 	# trilithons opening to the water inside the back half of a ring.
-	["nahanni/lake_arc","megalith","ring",2840.0,-2405.0,0.0,{"seed":19,"stones":26,"arc":0.5,"r":84.0,"trilithons":5,"inner":46.0,"th":30.0,"altar":false,"clear":145.0}],
+	["nahanni/lake_arc","megalith","ring",2840.0,-2405.0,0.0,{"on":"--old-nahanni-sites","seed":19,"stones":26,"arc":0.5,"r":84.0,"trilithons":5,"inner":46.0,"th":30.0,"altar":false,"clear":145.0}],
 
 	# The ruins, kind `isle_ruin` (scripts/endless/kinds/isle_ruin.gd): the
 	# archived aqueduct isle's own kit (the code ruin kit's aqueduct and gothic
@@ -49,7 +136,7 @@ const SITES := [
 	# its lower tier has sunk into the knoll, over the dip beyond with a fallen
 	# span; east, past a fallen span, a short single tier stepped up onto the
 	# rising slope, broken off. Further either way the land climbs too fast.
-	["nahanni/isle_viaduct","isle_ruin","aqueduct",12.0,2519.0,-36.87,{"seed":31,"off":["--ruins=0","--ruins=temple"],"reach":3600.0,
+	["nahanni/isle_viaduct","isle_ruin","aqueduct",12.0,2519.0,-36.87,{"on":"--old-nahanni-sites","seed":31,"off":["--ruins=0","--ruins=temple"],"reach":3600.0,
 		"line":[[-360.0,2240.0],[560.0,2930.0]],"runs":[[350.0,"<TTT>.<TTTTT>"],
 			[154.64,"<SS>.<SSS>.",238.7],[580.88,".<SS>",243.0]],
 		"clear_line":[[40.0,[[-88.0,2444.0],[112.0,2594.0]]],[30.0,[[-240.0,2330.0],[-88.0,2444.0]]],[30.0,[[112.0,2594.0],[184.0,2648.0]]]]}],
@@ -61,6 +148,7 @@ const SITES := [
 	# Laid out on measured land by the isle-sets loop (scratch cath/gen.py).
 	# --ridge=old: the old arcade instead; --ridge=0 or --ruins=0: none.
 	["nahanni/ridge_cathedral","gorge_ruin","",91.78,817.8,0.0,{"y":0.0,"off":["--ridge=old","--ridge=0","--ruins=0","--ruins=temple"],"reach":1600.0,
+		"visitors":[["the caretaker",11,65,"e59b29"],["the climber",8,64,"d54a28"]],
 		"items":[["gwall_plain_b",85.64,193.73,877.3,24.21,0,1.0],
 		["gwall_plain_t_a",85.64,211.73,877.3,24.21,0,1.0],
 		["gwall_portal_a",103.88,193.63,869.1,24.21,0,1.0],
@@ -110,7 +198,7 @@ const SITES := [
 	# a two-tier stretch over the deep water (its upper deck level with the
 	# single tier's), a gap, single-tier spans, a fallen pair, and a last
 	# broken pier in the shallows.
-	["nahanni/isle_lake","isle_ruin","aqueduct",2508.3,-2848.0,34.38,{"seed":41,"off":["--ruins=0","--ruins=temple"],"reach":3200.0,
+	["nahanni/isle_lake","isle_ruin","aqueduct",2508.3,-2848.0,34.38,{"on":"--old-nahanni-sites","seed":41,"off":["--ruins=0","--ruins=temple"],"reach":3200.0,
 		"line":[[2061.0,-2542.0],[2824.0,-3064.0]],"runs":[[400.0,"<SSSS>..<SSS>.<>",-27.0],
 			[684.16,".<SS>..","=0"],[808.48,"<TTTTT>.",-33.0],[950.56,"<SSSS>..<S>","=0"]],
 		"clear_line":[[35.0,[[2382.9,-2762.2],[2634.6,-2934.4]]],[30.0,[[2634.6,-2934.4],[3010.1,-3191.3]]]]}],

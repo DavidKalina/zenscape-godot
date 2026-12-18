@@ -26,6 +26,19 @@ const FOOT_NEAR := 2
 static func grow_most() -> float:
 	return WorldScale.span*0.5+0.1
 
+## Keep the wing rays' physics shapes and the flight solid in step.
+static func add_block(body: StaticBody3D, boxes: Array[AABB], at: Vector3, half: Vector3) -> void:
+	boxes.append(AABB(at-half,half*2))
+	add_shape(body,at,half*2,Basis.IDENTITY)
+
+static func add_shape(body: StaticBody3D, at: Vector3, size: Vector3, axes: Basis) -> void:
+	var shape := BoxShape3D.new()
+	shape.size = size
+	var solid := CollisionShape3D.new()
+	solid.shape = shape
+	solid.transform = Transform3D(axes,at)
+	body.add_child(solid)
+
 ## The solid of `boxes`, each moved `shift` m along x.
 static func build(boxes: Array, shift := 0.0) -> Dictionary:
 	var grow := grow_most()

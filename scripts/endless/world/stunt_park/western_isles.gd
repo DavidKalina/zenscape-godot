@@ -159,6 +159,31 @@ func surface(x: float, z: float) -> Vector2:
 	if raw < -180.0: return _outliers(x,z)
 	return _spine(x,z,west,east,raw,edges.z)
 
+# Keep the deck corridors and their walkable approaches on the original
+# surface. The two broad shoulders at the Split also carry spectators.
+static func _bridge_clearance(x: float,z: float) -> float:
+	var saddle := maxf(absf(x-2832.0),absf(z-1896.0)-218.0)
+	var fold := maxf(absf(z-2064.0-0.2255*(x-1734.0)),absf(x-1979.0)-245.0)
+	var west := maxf(absf(x-1690.0),absf(z-4469.0)-299.0)
+	var split := maxf(absf(z-4184.0)-30.0,absf(x-2004.0)-214.0)
+	return smoothstep(18.0,65.0,minf(minf(saddle,fold),minf(west,split)))
+
+# Fractures cut back into the island, leaving a low apron at the original
+# waterline. A second, oblique set of joints splits the exposed shoulders.
+static func cliff_profile(x: float,z: float,d: float,wall: float,h: float,grain: float) -> Vector2:
+	var rake := z*0.049+x*0.031+1.4*sin(x*0.023-z*0.017)+0.36*grain
+	var fault := sin(rake)+0.48*sin(2.3*rake+0.8)
+	var joint := absf(sin(x*0.087-z*0.067+0.91*sin(rake*1.6)+grain*0.57))
+	var split := smoothstep(-0.8,1.0,fault+0.65*joint)
+	var setback := 4.0+split*19.0+joint*4.0
+	var ledge := 0.23+0.13*joint+0.14*sin(rake*0.7)+0.065*grain
+	var foot := clampf(d/(wall*0.38+3.0),0.0,1.0)
+	var rise := clampf((d-setback)/(wall*0.69+3.0),0.0,1.0)
+	var lip := smoothstep(0.68,1.0,rise)
+	var crest := (1.0-smoothstep(wall+18.0,wall+72.0,d))*minf(32.0,h*0.3)
+	var peak := h+crest*(0.58*fault+0.35*joint-0.34+0.25*grain)
+	return Vector2(h*ledge*foot+(peak-h*ledge)*rise,lip)
+
 func _spine(x: float,z: float,west: float,east: float,raw: float,altitude: float) -> Vector2:
 	# The larger ravines turn obliquely across the coast. Small fractures
 	# wander independently, leaving short vertical faces between shelves.
@@ -326,6 +351,7 @@ func _spine(x: float,z: float,west: float,east: float,raw: float,altitude: float
 		wall = lerpf(wall,82.0,notch)
 	var rim := clampf(d/wall,0.0,1.0)
 	var meadow := smoothstep(0.58,1.0,rim)
+	var shelves := 0.0
 	# Successive slips expose shelves under the western cliff. Their
 	# inshore scarps run out gradually before the cut through the Split.
 	if west < 196.0 and z < 5990.0 and west < east:
@@ -344,11 +370,19 @@ func _spine(x: float,z: float,west: float,east: float,raw: float,altitude: float
 			slip += band*(0.13*sin(z*0.043)+0.09*fold)
 		var lower := clampf(d/20.0,0.0,1.0)
 		var high := clampf((d-ledge)/22.0,0.0,1.0)
+		shelves = reach
 		rim = lerpf(rim,slip*lower+(1.0-slip)*high,reach)
 		meadow = lerpf(meadow,smoothstep(0.75,1.0,lower),reach)
 	var height := maxf(h,5.0)*rim
 	if rim < 1.0:
 		height += 1.5*sin(height*0.58+x*0.023+z*0.015)*sin(PI*rim)
+	# Preserve the low beaches, cave mouths and existing landslip shelves.
+	if d < wall+72.0 and h > 45.0:
+		var weight := smoothstep(45.0,84.0,h)*(1.0-cleft)*smoothstep(15.0,50.0,channel)
+		weight *= (1.0-shelves)*_bridge_clearance(x,z)
+		var face := cliff_profile(x,z,d,wall,h,fine)
+		height = lerpf(height,face.x,weight)
+		meadow = lerpf(meadow,face.y,weight)
 	return Vector2(height,meadow*0.96)
 
 # Looking north: the stone teeth rise on the left of the green trough.

@@ -84,6 +84,31 @@ struct Surface {
 		return _spine(x, z, west, east, raw, edges.z);
 	}
 
+	static double _bridge_clearance(double x, double z) {
+		double saddle = maxf(absf(x-2832.0),absf(z-1896.0)-218.0);
+		double fold = maxf(absf(z-2064.0-0.2255*(x-1734.0)),absf(x-1979.0)-245.0);
+		double west = maxf(absf(x-1690.0),absf(z-4469.0)-299.0);
+		double split = maxf(absf(z-4184.0)-30.0,absf(x-2004.0)-214.0);
+		return smoothstep(18.0,65.0,minf(minf(saddle,fold),minf(west,split)));
+	}
+
+	// Fractures cut back into the island, leaving a low apron at the original
+	// waterline. A second, oblique set of joints splits the exposed shoulders.
+	static V2 cliff_profile(double x, double z, double d, double wall, double h, double grain) {
+		double rake = z*0.049+x*0.031+1.4*sin(x*0.023-z*0.017)+0.36*grain;
+		double fault = sin(rake)+0.48*sin(2.3*rake+0.8);
+		double joint = absf(sin(x*0.087-z*0.067+0.91*sin(rake*1.6)+grain*0.57));
+		double split = smoothstep(-0.8,1.0,fault+0.65*joint);
+		double setback = 4.0+split*19.0+joint*4.0;
+		double ledge = 0.23+0.13*joint+0.14*sin(rake*0.7)+0.065*grain;
+		double foot = clampf(d/(wall*0.38+3.0),0.0,1.0);
+		double rise = clampf((d-setback)/(wall*0.69+3.0),0.0,1.0);
+		double lip = smoothstep(0.68,1.0,rise);
+		double crest = (1.0-smoothstep(wall+18.0,wall+72.0,d))*minf(32.0,h*0.3);
+		double peak = h+crest*(0.58*fault+0.35*joint-0.34+0.25*grain);
+		return V2(h*ledge*foot+(peak-h*ledge)*rise,lip);
+	}
+
 	V2 _spine(double x, double z, double west, double east, double raw, double altitude) const {
 		// The larger ravines turn obliquely across the coast. Small fractures
 		// wander independently, leaving short vertical faces between shelves.
@@ -264,6 +289,7 @@ struct Surface {
 		}
 		double rim = clampf(d / wall, 0.0, 1.0);
 		double meadow = smoothstep(0.58, 1.0, rim);
+		double shelves = 0.0;
 		// Successive slips expose shelves under the western cliff. Their
 		// inshore scarps run out gradually before the cut through the Split.
 		if (west < 196.0 && z < 5990.0 && west < east) {
@@ -283,12 +309,20 @@ struct Surface {
 			}
 			double lower = clampf(d / 20.0, 0.0, 1.0);
 			double high = clampf((d - ledge) / 22.0, 0.0, 1.0);
+			shelves = reach;
 			rim = lerpf(rim, slip * lower + (1.0 - slip) * high, reach);
 			meadow = lerpf(meadow, smoothstep(0.75, 1.0, lower), reach);
 		}
 		double height = maxf(h, 5.0) * rim;
 		if (rim < 1.0) {
 			height += 1.5 * sin(height * 0.58 + x * 0.023 + z * 0.015) * sin((TAU * 0.5) * rim);
+		}
+		if (d < wall+72.0 && h > 45.0) {
+			double weight = smoothstep(45.0,84.0,h)*(1.0-cleft)*smoothstep(15.0,50.0,channel);
+			weight *= (1.0-shelves)*_bridge_clearance(x,z);
+			auto face = cliff_profile(x,z,d,wall,h,fine);
+			height = lerpf(height,face.x,weight);
+			meadow = lerpf(meadow,face.y,weight);
 		}
 		return V2(height, meadow * 0.96);
 	}
@@ -933,6 +967,11 @@ struct Surface {
 			y = lerpf(y, _strata(y, 22.0, 0.78, x, z), apron);
 		}
 		auto result = V2(lerpf(y, top, lip), lip * 0.97);
+		if (d < wall+72.0 && top > 45.0) {
+			double weight = smoothstep(45.0,74.0,top);
+			auto face = cliff_profile(x,z,d,wall,top,warp*0.14);
+			result = result.lerp(V2(face.x,face.y*0.97),weight);
+		}
 		if (u < -185.0) {
 			double shelf = smoothstep(185.0, 294.0, -u) * (0.5 + 0.5 * sin(s * 0.037 + u * 0.014));
 			double shoulder = 0.47 * clampf(d / 17.0, 0.0, 1.0) + 0.53 * smoothstep(43.0, 68.0, d);

@@ -36,7 +36,7 @@ func step(dt: float, game: Node) -> void:
 			animal.step(dt,game)
 
 func _wild(game: Node, p: Vector2) -> bool:
-	if game.world.id == "wilderness": return true
+	if game.world.id in ["wilderness","nahanni"]: return true
 	if game.world.id == "stunt_park":
 		return Rect2(5300,6090,1310,1050).has_point(p)
 	var weights: Dictionary = game.world.weights_at(p.x,p.y)
@@ -50,10 +50,27 @@ func _populate(game: Node, key: Vector2i) -> Array:
 	var center := (Vector2(key)+Vector2(0.5,0.5))*CELL
 	var group := []
 	var water := rng.randf() < 0.52
-	var meadow := rng.randf() < 0.34
+	var nahanni: bool = game.world.id == "nahanni"
+	var meadow := rng.randf() < (0.16 if nahanni else 0.34)
+	var grazing := Vector2.INF
+	var pond := Vector2.INF
+	if nahanni:
+		# A pond may span several cells. Only the cell holding its centre
+		# gets a flock, and only if the pond was actually cut on this seed.
+		var box := Rect2(Vector2(key)*CELL,Vector2.ONE*CELL)
+		for row: PackedFloat32Array in game.field.ponds_in(box.position.x,box.position.y,box.end.x,box.end.y):
+			if box.has_point(Vector2(row[0],row[1])):
+				pond = Vector2(row[0],row[1])
+				water = true
+				break
+		for spot: Vector2 in game.world.flora.elk_clearings:
+			if box.has_point(spot):
+				grazing = spot
+				meadow = true
+				break
 	if not (water or meadow) or not _wild(game,center): return group
 	if water:
-		var site := _pool(game.field,center)
+		var site := pond if pond.is_finite() else _pool(game.field,center)
 		if site.is_finite() and _wild(game,site):
 			var ducks := Ducks.new()
 			add_child(ducks)
@@ -62,11 +79,11 @@ func _populate(game: Node, key: Vector2i) -> Array:
 				return group
 			ducks.queue_free()
 	if not meadow: return group
-	var p := center+Vector2(rng.randf_range(-57,57),rng.randf_range(-57,57))
+	var p := grazing if grazing.is_finite() else center+Vector2(rng.randf_range(-57,57),rng.randf_range(-57,57))
 	if not _clearing(game,p):
 		p = center+Vector2(rng.randf_range(-57,57),rng.randf_range(-57,57))
 		if not _clearing(game,p): return group
-	var count := 1 if rng.randf()<0.56 else rng.randi_range(2,3)
+	var count := 3 if grazing.is_finite() else (1 if rng.randf()<0.56 else rng.randi_range(2,3))
 	var facing := Vector2.from_angle(rng.randf_range(-PI,PI))
 	for i in count:
 		var q := p
@@ -84,6 +101,7 @@ func _populate(game: Node, key: Vector2i) -> Array:
 
 func _clearing(game: Node, p: Vector2) -> bool:
 	if not _wild(game,p): return false
+	if game.world.id == "nahanni" and (not game.field.off_peak(p.x,p.y,3.0) or not game.field.off_placed(p.x,p.y,3.0)): return false
 	if game.world.id == "stunt_park" and absf(p.x-5920.0)<190.0 and absf(p.y-6630.0+0.68*(p.x-5900.0))<42.0: return false
 	var s: Dictionary = game.field.shape(p.x,p.y)
 	if s.meadow<0.45 or s.river<6.0 or not is_finite(game._grass_at(p.x,p.y)): return false

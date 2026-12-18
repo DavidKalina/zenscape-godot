@@ -32,6 +32,17 @@ static func build(site: Dictionary) -> Node3D:
 	_stack(rock,Vector2(-69*width,-5),16,24*height,5)
 	_stack(rock,Vector2(44*width,1),16,35*height,-4)
 	_stack(rock,Vector2(55*width,10),11,15*height,-2)
+	if site.skin in ["wide","tall"]:
+		# Carry the broken ends down to the surf, outside the flight opening.
+		for side: float in [-1.0,1.0]:
+			var foot := 51.0*width*side
+			var summit := (54.0 if side < 0.0 else 34.0)*height
+			for j in 7:
+				var dz := (j-3)*5.0
+				var reach := 5.0+4.0*sin(j*1.8+side)
+				var y := summit*(1.0-0.028*absf(dz))-reach
+				rock._column(Vector2(foot+side*reach,dz),-7,y,6.3,Vector2(-side*8,2))
+				rock._column(Vector2(foot+side*(reach+8),dz+2),-7,y*0.46,5.4,Vector2(-side*5,-2))
 	if site.skin == "":
 		_stack(rock,Vector2(154,-52),31,29,-12)
 		_stack(rock,Vector2(-208,82),23,14,7)
@@ -64,6 +75,10 @@ static func _span(rock: Rock, skin: String, width: float, height: float) -> void
 		var half_depth := 10.0+absf(x)*0.11+0.8*sin(0.23*x)+rock.rng.randf_range(-0.32,0.32)
 		var rise := soffit(x)
 		var ridge := 56.0-0.245*x+3.0*sin(x*0.15)-4.5*smoothstep(39.0,52.0,absf(x))
+		if skin in ["wide","tall"]:
+			var shoulder := smoothstep(21.0,39.0,absf(x))
+			half_depth += shoulder*(2.6*sin(0.47*x)+1.7*cos(0.8*x))
+			ridge += shoulder*(5.0+3.0*sin(x*0.39))-22.0*smoothstep(39.0,51.0,absf(x))
 		if skin == "ravine": ridge += 12.0*smoothstep(0,38,-x)
 		if cave:
 			half_depth = 44.0+4.0*sin(0.13*x)+2.0*cos(0.24*x)

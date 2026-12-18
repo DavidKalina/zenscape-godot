@@ -324,6 +324,11 @@ func _build_cell(key: Vector2i, field: RefCounted) -> Dictionary:
 				for bank: Dictionary in banks:
 					bank["mesher"] = Kit
 					bank["pieces"] = pieces
+			if field.world.id == "stunt_park" and "--sculpted-coast" in LaunchArgs.user_args():
+				const Channel = preload("res://scripts/endless/rocks/channel_cliffs.gd")
+				var entrance := Channel.bank(isles)
+				entrance["mesher"] = Channel
+				banks.append(entrance)
 			specs.append_array(banks)
 	for spec: Dictionary in specs:
 		var b := Build.build(spec)
@@ -403,6 +408,9 @@ func _commit_one(done: Dictionary, deadline := 0) -> bool:
 		var node := Node3D.new()
 		var mesh: ArrayMesh = b.mesh
 		var surface := ice if spec.has("ice") and ice != null else (bare if bool(spec.get("bare",false)) else material)
+		if spec.get("channel_basalt",false) and surface is ShaderMaterial:
+			surface = surface.duplicate()
+			surface.set_shader_parameter("channel_basalt",true)
 		if (spec.get("mesher") == Drums or spec.get("drums_turf",false)) and material is ShaderMaterial:
 			surface = Drums.turf(material)
 			if spec.has("sod_tint"):

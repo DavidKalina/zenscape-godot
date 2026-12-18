@@ -156,6 +156,8 @@ var seed := 1
 var tree_line := TREE_LINE
 ## Apply an upland tree line and meadow copses only on the mainland.
 var upland_from_x := 0.0
+## Optional small stands (x, z, radius), still subject to spacing and keepouts.
+var stands := PackedVector3Array()
 ## The share: 1 the default; 0 none (--forest=X).
 var share := 1.0
 ## How much of the meadows the woods may take (1; 0 none: --forest-meadows=X).
@@ -384,6 +386,12 @@ func mask(field: RefCounted, x: float, z: float, s: Dictionary, up: float) -> Ve
 		var c := bare*smoothstep(on-COPSE_SOFT,on+COPSE_SOFT,_copse.get_noise_2d(x,z))
 		out.y += c
 		last_scatter = bare-c
+	for stand in stands:
+		var d := Vector2(x-stand.x,z-stand.y).length_squared()
+		if d >= stand.z*stand.z: continue
+		var w := smoothstep(0.8,0.94,up)*smoothstep(4.0,9.0,float(s.river))
+		last_scatter = 0.0
+		return Vector3(0.55,0.45,0.0)*w
 	# Mirror the Hanging Garden stands and forest belt in tree_cell.h.
 	if upland_from_x > 0.0 and x > 7470.0 and x < 10050.0 and z > 1450.0 and z < 3040.0:
 		var u := -0.28*(x-9620.0)-0.96*(z-2410.0)
@@ -440,6 +448,13 @@ func _arches_near(field: RefCounted, x0: float, z0: float, x1: float, z1: float)
 	var world: RefCounted = field.get("world")
 	if WayTowers.wanted(seed,world): out.append_array(WayTowers.tree_keepouts(x0,z0,x1,z1))
 	out.append_array(preload("res://scripts/endless/placed_list.gd").tree_keepouts(world,x0-pad,z0-pad,x1+pad,z1+pad,ARCH_CLEAR))
+	if world != null and world.land.has("high_meadows"):
+		var rows: PackedFloat32Array = world.land.high_meadows
+		for i in range(0,rows.size(),10):
+			var centre := Vector2(rows[i],rows[i+1])
+			var reach := rows[i+4]+rows[i+5]+ARCH_CLEAR
+			if centre.x < x0-reach or centre.x > x1+reach or centre.y < z0-reach or centre.y > z1+reach: continue
+			out.append([centre,rows[i+3],rows[i+2],rows[i+5]*0.38,rows[i+4]])
 	if world != null and world.flora.has("meadow_glide"):
 		var line: Array = world.flora.meadow_glide
 		var middle: Vector2 = (line[0]+line[1])*0.5

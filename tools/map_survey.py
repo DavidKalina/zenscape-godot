@@ -29,10 +29,14 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BOX = "-5120,-4560,5120,5680"
+# Include Nahanni's 6.5 km outer edge, rounded out to whole terrain blocks.
+BOX = "-6528,-6528,6528,6528"
 
 # The sites' names on the map, by handle; their glyph (near_glyphs.gd) by kind.
 NAMES = {
+    "nahanni/fin_falls": ("Fin Falls cave", "falls"), "nahanni/lake_falls": ("Lake Falls cave", "falls"),
+    "nahanni/lupine_arcade": ("Lupine Arcade", "ruin"), "nahanni/west_watch": ("West Watch", "ruin"),
+    "nahanni/meadow_gate": ("Meadow gate", "ruin"), "nahanni/east_fork": ("East Fork bridge", "bridge"),
     "nahanni/great_ring": ("Great ring", "henge"), "nahanni/avenue": ("Avenue", "henge"),
     "nahanni/narrows_gate": ("Narrows gate", "henge"), "nahanni/drowned_ring": ("Drowned ring", "henge"),
     "nahanni/lake_arc": ("Lake arc", "henge"), "nahanni/isle_viaduct": ("Viaduct", "aqueduct"),
@@ -40,10 +44,12 @@ NAMES = {
     "nahanni/gorge_gate4": ("Gorge gate", "ruin"), "nahanni/gorge_bridge4": ("Gorge bridge", "ruin"),
     "nahanni/gorge_slalom4": ("Gorge slalom", "ruin"),
 }
-FALL_NAMES = {"FinFall0": "Fin falls", "ValeFall0": "Gorge falls"}
-GLYPH = {"henge": "rock", "aqueduct": "arch", "cathedral": "temple", "ruin": "ruin", "falls": "falls"}
+FALL_NAMES = {"FinFall0": "Fin falls", "FinFall14": "Camp falls", "ValeFall0": "Gorge falls"}
+GLYPH = {"henge": "rock", "aqueduct": "arch", "bridge": "arch", "cathedral": "temple", "ruin": "ruin", "falls": "falls"}
 # Landforms named on the sheet only (the page names the places).
 LANDFORMS = [("THE GORGE", -1450, -1300), ("WEST LAKE", -2600, -3350), ("EAST LAKE", 2830, -3050),
+             ("WEST SPUR", -1430, 570), ("DIVIDE MEADOW", 200, -1570),
+             ("LAKE BLUFF", 3540, -2650), ("UPPER SHELF", -2060, 1550),
              ("THE NARROWS", -950, 3200), ("MAIN VALLEY", 330, 1500), ("SIDE VALLEY", -1750, 2550)]
 
 RAMP_M = [0, 8, 30, 120, 300, 600, 1000, 1500, 2200, 2800, 3400]
@@ -107,7 +113,7 @@ def shrink(m, r):
 
 
 def resize(a, px, how=Image.BICUBIC):
-    return np.asarray(Image.fromarray(a.astype(np.float32), mode="F").resize((px, px), how), dtype=np.float32)
+    return np.asarray(Image.fromarray(a.astype(np.float32)).resize((px, px), how), dtype=np.float32)
 
 
 def edges(mask):
@@ -138,7 +144,7 @@ def layers(meta, h, w, t):
     water = lake | river | pond
     # Trees a 16 m cell to the 8 m grid, then a density: a 48 m neighbourhood's
     # trees against a thick stand's.
-    tf = np.asarray(Image.fromarray(t, mode="F").resize((nx, nz), Image.NEAREST), dtype=np.float32) / 4.0
+    tf = np.asarray(Image.fromarray(t).resize((nx, nz), Image.NEAREST), dtype=np.float32) / 4.0
     near = blur(tf, 2)
     thick = max(float(np.percentile(near[near > 0.02], 97)) if (near > 0.02).any() else 1.0, 0.05)
     dens = np.clip(near / thick, 0, 1)
@@ -174,7 +180,7 @@ def paint(meta, h, w, water, lake, stream, dens, px):
     gz, gx = np.gradient(soft, m_px)
     n = np.dstack((-gx, -gz, np.full(H.shape, 1.4, np.float32)))
     n /= np.linalg.norm(n, axis=2, keepdims=True)
-    lit = n @ np.array([-0.5, -0.55, 0.67]) - 0.67
+    lit = np.einsum("ijk,k->ij", n, [-0.5, -0.55, 0.67]) - 0.67
     rgb = rgb * np.clip(1.0 + 1.05 * lit, 0.5, 1.15)[..., None]
     # The woods: a green wash, darker where the stands are thicker.
     D = np.clip(resize(dens, px), 0, 1)
@@ -203,7 +209,7 @@ def paint_open(open_, px):
     rgba[O & hatch] = (*OPEN, 150)
     e = grow(edges(O), 1) & O
     rgba[e] = (150, 50, 20, 230)
-    return Image.fromarray(rgba, "RGBA")
+    return Image.fromarray(rgba)
 
 
 def places(meta):
@@ -269,11 +275,16 @@ def sheet(land, open_img, meta, pl, path):
     d.rectangle([M - 2, M - 2, M + px + 2, M + px + 2], outline=(40, 36, 30), width=4)
     for name, x, z in LANDFORMS:
         d.text(to(x, z), name, font=f_land, fill=(30, 50, 70, 200), anchor="mm", stroke_width=3, stroke_fill=(236, 229, 208, 160))
+    marks = [to(x, z) for _, _, _, x, z in pl]
     for name, kind, glyph, x, z in pl:
         sx, sy = to(x, z)
         col = (40, 90, 140) if kind == "falls" else (40, 36, 30)
         d.ellipse([sx - 11, sy - 11, sx + 11, sy + 11], fill=(239, 232, 212), outline=col, width=5)
-        d.text((sx + 18, sy), name, font=f_name, fill=col, anchor="lm", stroke_width=4, stroke_fill=(239, 232, 212))
+        # Put a gate's label to its west if it would cover the nearby falls.
+        width = d.textlength(name, font=f_name) + 36
+        left = any(0 < u - sx < width and abs(v - sy) < 42 for u, v in marks)
+        d.text((sx - 18 if left else sx + 18, sy), name, font=f_name, fill=col,
+               anchor="rm" if left else "lm", stroke_width=4, stroke_fill=(239, 232, 212))
     sx, sy = to(*meta["start"])
     d.polygon([(sx, sy - 16), (sx + 14, sy + 10), (sx - 14, sy + 10)], fill=(194, 80, 28), outline=(40, 36, 30))
     d.text((sx + 18, sy), "Start", font=f_name, fill=(194, 80, 28), anchor="lm", stroke_width=4, stroke_fill=(239, 232, 212))

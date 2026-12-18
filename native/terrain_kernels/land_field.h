@@ -133,6 +133,8 @@ public:
 	// The sea round a world with an edge (half 0: none).
 	double COAST_X = 0.0, COAST_Z = 0.0, COAST_HALF = 0.0, COAST_CORNER = 0.0, COAST_RAMP = 1.0, COAST_DEPTH = 0.0, COAST_WOBBLE = 0.0;
 	double RIM_TALL = 0.0, RIM_RAMP = 1.0;
+	std::vector<float> rim_ranges;
+	double RIM_NORTH = 0.0, RIM_SOUTH = 0.0;
 	// land_field.gd `r_vale`: rows of 9 floats (x, z, floor, half-width, new line, wall left, wall right, way along, spurs).
 	std::vector<float> vale, vale_widths;
 	double FAR_SIDE = 0.0, HIDDEN = 0.0, NARROWS = 0.0, GARDEN = 0.0, VALE_SHORE = 0.0, vale_width = 0.0;
@@ -168,6 +170,7 @@ public:
 	// land_field.gd `r_vale_scarps` (rows of 7: x, z, heading, half span, height,
 	// front, back), each one's box and heading (scarp_boxes), its rock (scarps_at).
 	std::vector<float> vale_scarps;
+	std::vector<float> meadow_rows;
 	std::vector<double> scarp_box, scarp_cs;
 	double scarp_rock = 0.0;
 	// land_field.gd `r_vale_blocks` (rows of 24: x, z, radius, height (under 0 a
@@ -372,9 +375,50 @@ public:
 			const double rise = 10.0+1.8*std::sin(x*0.095)+1.1*std::sin(x*0.17+z*0.18);
 			s.x += float(terrace*rise*smoothstep(4.0,37.0,last_river)*(1.0-smoothstep(38.0,70.0,last_river)));
 		}
+		if (!meadow_rows.empty()) return high_meadows(x,z,s);
 		if (FAR_SIDE > 0.0 && z < 372.0 && z > -6190.0 && absf(x-8550.0) < 2900.0) return far_side(x,z,s);
 		if (HIDDEN > 0.0 && std::abs(x-10025.0) < 750.0 && std::abs(z-4370.0) < 743.0) return hidden_lake(x,z,s);
 		if (GARDEN > 0.0 && std::abs(x-9620.0) < 500.0 && std::abs(z-2410.0) < 550.0) return garden(x,z,s);
+		return s;
+	}
+
+	// Meadow tops, exposed beds and talus. Match _high_meadows() in land_field.gd.
+	V2 high_meadows(double x, double z, V2 s) const {
+		for (size_t i = 0; i + 10 <= meadow_rows.size(); i += 10) {
+			const double dx = x-meadow_rows[i];
+			const double dz = z-meadow_rows[i+1];
+			const double half = meadow_rows[i+4];
+			const double width = meadow_rows[i+5];
+			const double reach = half+width+740.0;
+			if (absf(dx)>reach || absf(dz)>reach) continue;
+			const double u = dx*meadow_rows[i+2]+dz*meadow_rows[i+3];
+			const double v = dz*meadow_rows[i+2]-dx*meadow_rows[i+3];
+			if (absf(u)>half+580.0 || absf(v)>width+510.0) continue;
+			const double bend = nz(n_valley_wide,x*6.0,z*6.0);
+			const double joint = nz(n_valley_wide,x*29.0,z*29.0);
+			const double end = clampf(u/half,-1.0,1.0);
+			const double flank = v+end*end*width*0.16+17.0*bend;
+			const double span = width*(1.0-meadow_rows[i+8]*end-0.25*end*end);
+			const double side = absf(flank)-span;
+			const double tip = absf(u)-half+flank*0.24;
+			const double corner = maxf(0.0,74.0-absf(tip-side));
+			const double edge = maxf(tip,side)+corner*corner/296.0+19.0*bend+6.0*joint;
+			const double back = smoothstep(0.18,1.0,-end);
+			const double run = meadow_rows[i+9]+125.0*back+20.0*bend;
+			if (edge >= run+100.0) continue;
+			const double shoulder = smoothstep(0.25,1.0,absf(v)/width);
+			const double roll = shoulder*(11.0*bend+2.5*joint+0.075*absf(v));
+			double top = meadow_rows[i+6]+u*meadow_rows[i+7]+roll;
+			const double weather = smoothstep(-22.0,6.0,edge);
+			top += weather*(5.0*bend+2.1*joint-4.5);
+			const double slab = smoothstep(0.0,0.39,edge/run);
+			const double base = smoothstep(0.42,1.0,edge/run);
+			const double skirt = smoothstep(0.72*run,run+100.0,edge);
+			const double drop = 0.43*slab+0.34*base+0.23*skirt;
+			const double cover = (1.0-drop)*smoothstep(25.0,85.0,last_river);
+			const double grass = 1.0-smoothstep(-12.0,8.0,edge);
+			return V2(lerpf(s.x,maxf(top,s.x),cover),lerpf(s.y,grass,cover));
+		}
 		return s;
 	}
 
@@ -972,9 +1016,10 @@ private:
 	}
 
 	// land_field.gd `_hills_roll`: swells and round hills, off the rivers, shores, gorges, wedge and fins.
-	double hills_roll(double x, double z, double vx) const {
+	double hills_roll(double x, double z, double vx, bool uplands) const {
 		const double ar = absf(vale_r);
-		double w = smoothstep(vale_width + 20.0, vale_width + 100.0, ar) * smoothstep(2.0, 12.0, vx) * (1.0 - vale_gorge) * (1.0 - smoothstep(0.0, 10.0, vale_wedge));
+		const double gorge = uplands ? vale_gorge * (1.0 - smoothstep(GORGE_NEAR_X, GORGE_NEAR_Y, ar)) : vale_gorge;
+		double w = smoothstep(vale_width + 20.0, vale_width + 100.0, ar) * smoothstep(2.0, 12.0, vx) * (1.0 - gorge) * (1.0 - smoothstep(0.0, 10.0, vale_wedge));
 		if (w <= 0.0) return 0.0;
 		const int64_t nb = int64_t(fin_box.size()) / 4;
 		for (int64_t fb = 0; fb < nb; ++fb) {
@@ -1498,9 +1543,22 @@ private:
 		const double ox = maxf(dx, 0.0), oz = maxf(dz, 0.0);
 		const double off = std::sqrt(ox * ox + oz * oz) + minf(maxf(dx, dz), 0.0) - COAST_CORNER;
 		if (off + COAST_WOBBLE * 2.0 + RIM_RAMP <= 0.0) return V2();
-		const double t = clampf(1.0 + (off + nz(n_coast, x, z) * COAST_WOBBLE * 2.0) / RIM_RAMP, 0.0, 1.0);
+		const double wobble = nz(n_coast, x, z) * COAST_WOBBLE * 2.0;
+		const double t = clampf(1.0 + (off + wobble) / RIM_RAMP, 0.0, 1.0);
 		if (t <= 0.0) return V2();
-		const double p = t * t * (3.0 - 2.0 * t);
+		double p = t * t * (3.0 - 2.0 * t);
+		if (!rim_ranges.empty()) {
+			double share = 0.0;
+			for (size_t i = 0; i + 6 <= rim_ranges.size(); i += 6) {
+				double rz = z - double(rim_ranges[i + 1]);
+				if (absf(rz) >= double(rim_ranges[i + 3])) continue;
+				const double rx = (x + wobble * 0.6 - double(rim_ranges[i]) - rz * double(rim_ranges[i + 4])) / double(rim_ranges[i + 2]);
+				rz /= double(rim_ranges[i + 3]);
+				share = maxf(share, double(rim_ranges[i + 5]) * (1.0 - smoothstep(0.10, 1.0, rx * rx + rz * rz)));
+			}
+			if (share <= 0.0) return V2();
+			p *= share;
+		}
 		const double crest = 1.0 - absf(nz(n_range, x, z));
 		const double tall = clampf(nz(n_peak, x, z) * 0.9 + 0.5, 0.0, 1.0);
 		const double ridge = nz(n_ridges, x, z) * 0.5 + 0.5;
@@ -1802,11 +1860,19 @@ private:
 				last_river_flow = V2::of(float(vale_dx * speed), float(vale_dz * speed));
 			}
 			double vx = double(va.x);
-			const double hills_w = VALE_HILLS > 0.0 ? hills_k(x, z, rim_p) : 0.0;
+			double hills_w = VALE_HILLS > 0.0 ? hills_k(x, z, rim_p) : 0.0;
+			const bool uplands = RIM_TALL > 0.0 && COAST_HALF > 0.0 && (RIM_NORTH != 0.0 || RIM_SOUTH != 0.0);
+			if (uplands) {
+				hills_w = maxf(hills_w, smoothstep(500.0, 1150.0, double(va.y)));
+			}
 			if (hills_w > 0.0) {
-				// Hill country: the climb off the floors eased off, the ranges let down.
-				if (vale_lift > HILLS_LIFT_X) {
-					const double over = vale_lift - HILLS_LIFT_X;
+				// A shared grade across divides (land_field.gd r_rim_uplands).
+				double over = vale_lift - HILLS_LIFT_X;
+				if (uplands) {
+					const double north_south = (z - COAST_Z) / COAST_HALF;
+					over = vx - lerpf(RIM_NORTH, RIM_SOUTH, smoothstep(-1.0, 1.0, north_south));
+				}
+				if (over > 0.0) {
 					vx -= hills_w * (over - HILLS_LIFT_Y * (1.0 - std::exp(-over / HILLS_LIFT_Y)));
 				}
 				const double hn = h - rim_add;
@@ -1814,7 +1880,7 @@ private:
 				mountain *= 1.0 - hills_w * (1.0 - HILLS_SQUASH_Y);
 			}
 			h = vx + h * keep + vale_wedge;
-			if (hills_w > 0.0) h += hills_w * hills_roll(x, z, vx);
+			if (hills_w > 0.0) h += hills_w * hills_roll(x, z, vx, uplands);
 			if (VALE_KNOLL > 0.0 && vale_busy > 0.0 && double(va.y) < 60.0) {
 				// Knolls on a busy floor, off the river, in groups (land_field.gd `_knolls`).
 				double kw = minf(vale_busy * 2.5, 1.0) * smoothstep(40.0, 110.0, absf(vale_r)) * (1.0 - smoothstep(0.0, 60.0, double(va.y)));

@@ -136,7 +136,7 @@ void vertex() {
 		swell = zs_region_mix3(rw, grass_swell_r);
 	}
 	if (terrain_trial && ring_keep > 0.0) {
-		vec3 variation = trial_turf(root.xz);
+		vec3 variation = trial_turf(root.xz, root.y, 0.0);
 		rp_root *= variation;
 		rp_tip *= variation;
 	}

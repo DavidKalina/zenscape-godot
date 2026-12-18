@@ -39,7 +39,7 @@ func setup(game: Node3D) -> void:
 ## Install a timber crossing between two island tops. The optional route
 ## places the spectators above a fly-through. An unsafe line builds nothing.
 func attach(game: Node3D, id: String, start: Vector2, end: Vector2, sag: float,
-		route := Vector2.INF) -> Dictionary:
+		route := Vector2.INF, spectators := true) -> Dictionary:
 	if spans.has(id): return {}
 	var span := Landing.fit(game.field.height,start,end,HALF,sag,Field.SEA_Y)
 	if span.is_empty(): return {}
@@ -58,7 +58,7 @@ func attach(game: Node3D, id: String, start: Vector2, end: Vector2, sag: float,
 	_rng.seed = hash(id)
 	_hang(game,id,span)
 	Ground.bump_loose()
-	_gather(id,span)
+	if spectators: _gather(id,span)
 	return span
 
 # Balloon crews need time to climb before the envelope clips the cables.
@@ -122,6 +122,7 @@ func step(game: Node3D, dt: float) -> void:
 	_light_gate(game.camera.global_position,game.look.celestial.daylight if game.look != null else 1.0)
 	var p: Vector3 = game.plane.position
 	for span: Dictionary in spans.values():
+		if not span.has("keeper"): continue
 		var keeper: Person = span.keeper
 		var d := p.distance_to(keeper.home)
 		if d > 540.0 and not keeper.busy():
@@ -236,7 +237,7 @@ func _walk(kit: Timber, body: StaticBody3D, boxes: Array[AABB], p: Vector3, q: V
 	_boxes(boxes,p,q,across.abs()*HALF)
 	# Cover the join even where the grade changes at the towers.
 	var size := Vector3(length+DEPTH*absf(way.y)/up.y+0.04,DEPTH,HALF*2)
-	_shape(body,(p+q)*0.5-Vector3.UP*(DEPTH*0.5/up.y),size,Basis(way,up,across))
+	Boxes.add_shape(body,(p+q)*0.5-Vector3.UP*(DEPTH*0.5/up.y),size,Basis(way,up,across))
 
 # The two gate feet share a cap. Step the footing down to the rock
 # under each section, so a sloping bank needn't support a floating end.
@@ -265,7 +266,7 @@ func _pier(kit: Timber,body: StaticBody3D,boxes: Array[AABB],field: RefCounted,
 			kit.beam(stone-inland*thickness,stone+inland*thickness,width/7-0.018,course-0.015,
 				STONE.darkened(_rng.randf_range(0.0,0.32)),Vector3.UP,Timber.STONE)
 		var depth := rows*course
-		_block(body,boxes,at+Vector3.UP*(top-depth*0.5),
+		Boxes.add_block(body,boxes,at+Vector3.UP*(top-depth*0.5),
 			inland.abs()*1.9+across.abs()*width/14.0+Vector3.UP*depth*0.5)
 	return top
 
@@ -284,20 +285,20 @@ func _approach(kit: Timber,body: StaticBody3D,boxes: Array[AABB],field: RefCount
 	pennant.scale = Vector3(0.59,0.43,0.59)
 	pennant.pennant(wind)
 	var up := Vector3.UP
-	_block(body,boxes,seat-up*0.79,across.abs()*(HALF+1.25)+inland.abs()*0.925+up*0.46)
-	_block(body,boxes,seat+up*Timber.LINTEL,across.abs()*(HALF+2.05)+inland.abs()*1.22+up*0.56)
+	Boxes.add_block(body,boxes,seat-up*0.79,across.abs()*(HALF+1.25)+inland.abs()*0.925+up*0.46)
+	Boxes.add_block(body,boxes,seat+up*Timber.LINTEL,across.abs()*(HALF+2.05)+inland.abs()*1.22+up*0.56)
 	var bays := ceili(seat.distance_to(shore)/4.5)
 	for side: float in [-1.0,1.0]:
 		var out := across*side
 		var edge := out*HALF
 		var mast := seat+edge
 		var high := Timber.LINTEL+1.18
-		_block(body,boxes,mast+up*((foot+high)*0.5),Vector3(0.59,(high-foot)*0.5,0.59))
-		_block(body,boxes,mast+up*0.61,across.abs()*0.53+inland.abs()*1.8+up*1.48)
+		Boxes.add_block(body,boxes,mast+up*((foot+high)*0.5),Vector3(0.59,(high-foot)*0.5,0.59))
+		Boxes.add_block(body,boxes,mast+up*0.61,across.abs()*0.53+inland.abs()*1.8+up*1.48)
 		# Step the inner diagonal in the plane's axis-aligned box grid.
 		for k in 5:
 			var joint := mast+up*6.58+(up*2.64-out*2.16)*((k+0.5)/5.0)
-			_block(body,boxes,joint,across.abs()*0.49+inland.abs()*0.38+up*0.53)
+			Boxes.add_block(body,boxes,joint,across.abs()*0.49+inland.abs()*0.38+up*0.53)
 		var peg := shore+out*(HALF+Landing.ANCHOR_OUTSET)
 		var bank := body.to_global(peg)
 		var ground: float = field.height(bank.x,bank.z)-origin.y
@@ -305,7 +306,7 @@ func _approach(kit: Timber,body: StaticBody3D,boxes: Array[AABB],field: RefCount
 		var base := Vector3(peg.x,ground-1.5,peg.z)
 		kit.beam(base,peg+up*1.33,1.12,1.12,Timber.END,inland)
 		kit.rope(mast+up*Timber.CABLE,peg+up,0.16)
-		_block(body,boxes,(base+peg+up*1.33)*0.5,Vector3(0.56,2.83*0.5,0.56))
+		Boxes.add_block(body,boxes,(base+peg+up*1.33)*0.5,Vector3(0.56,2.83*0.5,0.56))
 		var last := mast
 		for i in range(1,bays):
 			var post := seat.lerp(shore,float(i)/bays)+edge
@@ -315,24 +316,12 @@ func _approach(kit: Timber,body: StaticBody3D,boxes: Array[AABB],field: RefCount
 			var height := post.y+1.35-floor_y
 			var bottom := post+up*(1.35-height)
 			kit.beam(bottom,post+up*1.35,0.46,0.46,Timber.BEAM,inland)
-			_block(body,boxes,bottom+up*(height*0.5),Vector3(0.23,height*0.5,0.23))
+			Boxes.add_block(body,boxes,bottom+up*(height*0.5),Vector3(0.23,height*0.5,0.23))
 			if height > 4.0:
 				kit.beam(bottom+up,post-edge*2.0-up*0.5,0.36,0.36,Timber.BEAM)
 			kit.rope(last+up*1.16,post+up*1.16,0.075,Timber.HEMP)
 			last = post
 		kit.rope(last+up*1.16,peg+up*0.88,0.075,Timber.HEMP)
-
-static func _block(body: StaticBody3D, boxes: Array[AABB], at: Vector3, half: Vector3) -> void:
-	boxes.append(AABB(at-half,half*2))
-	_shape(body,at,half*2,Basis.IDENTITY)
-
-static func _shape(body: StaticBody3D, at: Vector3, size: Vector3, axes: Basis) -> void:
-	var shape := BoxShape3D.new()
-	shape.size = size
-	var solid := CollisionShape3D.new()
-	solid.shape = shape
-	solid.transform = Transform3D(axes,at)
-	body.add_child(solid)
 
 static func _boxes(boxes: Array[AABB],a: Vector3,b: Vector3,edge: Vector3) -> void:
 	var pieces := maxi(1,ceili(absf(a.y-b.y)/0.22))

@@ -156,6 +156,8 @@ static func dress(root: Node3D, sheet: Dictionary, site: Dictionary) -> void:
 	m.set_shader_parameter("wall_lean",Land.WALL)
 	m.set_shader_parameter("front_z",FRONT)
 	m.set_shader_parameter("half_width",half)
+	if float(sheet.get("open",0.0)) > 0.0:
+		m.set_shader_parameter("cave_opening",Vector2(sheet.open_half,sheet.open))
 	# How far the sheet widens from the lip to the foot (m a side): a site
 	# with a tunnel mouth behind the foot spreads to cover it.
 	var spread := float((site.get("params",{}) as Dictionary).get("spread",SPREAD))

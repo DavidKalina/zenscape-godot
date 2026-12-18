@@ -1134,7 +1134,7 @@ void fragment() {
 		// The root grows out of the ground's own colour (ground_look) and
 		// only the upper blade is the tuft's, so no dark base rings it.
 		tint = mix(ground_under * grass_root_blend.x, tint, smoothstep(0.0, grass_root_blend.y, grass_along));
-		if (terrain_trial) tint *= trial_turf(plant_root);
+		if (terrain_trial) tint *= trial_turf(plant_root, look_world.y, 0.0);
 		tint *= 1.0 + grass_wave_sheen * grass_bend.x * grass_along;
 	}
 	if (terrain_growth && !peak_rock && (rock_treatment > 0 || inland_rock_amount > 0.0 || desert_enabled)) tint = terrain_geology(tint,look_position,face_normal);

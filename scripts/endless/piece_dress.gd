@@ -66,7 +66,14 @@ func setup(game: Node) -> void:
 				for d: Dictionary in s.dressing():
 					if String(d.get("kind","")) == "waterfall": _fall(field,ps,i,d)
 	var rows: PackedFloat32Array = (field.world.land as Dictionary).get("vale_fins",PackedFloat32Array())
-	for i: int in _fin_falls_of(field): _fin_fall(field,rows,i)
+	# A placed curtain can take over a fin's sheet, pool and spray while
+	# the ridge keeps its natural recess. Keep the plain fall on other seeds.
+	var falls_to_draw := _fin_falls_of(field)
+	if game.get("placed") != null and game.placed.wanted():
+		for site: Dictionary in game.placed.sites:
+			if site.kind == "curtain" and site.params.has("fin"):
+				falls_to_draw.erase(int(site.params.fin))
+	for i: int in falls_to_draw: _fin_fall(field,rows,i)
 	var falls: PackedFloat32Array = (field.world.land as Dictionary).get("vale_falls",PackedFloat32Array())
 	if field.world.id == "stunt_park" and field.seed == 1 and not falls.is_empty():
 		var grain: Texture2D

@@ -922,10 +922,16 @@ static func apply_chunk(field: Object, impl: Object, made: Dictionary, cs: Array
 				# The bare floor leans past the ground shader's rock_up (it
 				# paints turf or rock by the normal's up alone), as the
 				# tunnels' mouth rock does (land_tunnels.gd `_rock_lean`).
-				if bares[v] > 0.0 and normal.y > BARE_UP:
+				# The river shader also reads slope to find the shallows at
+				# cliff walls. Fade the artificial tilt below the waterline
+				# so the flat pool bed doesn't draw a ring of shallows.
+				var lean := bares[v]
+				if lean > 0.0 and absf(river[v*3]) < river[v*3+1]:
+					lean *= 1.0-smoothstep(0.0,0.3,river[v*3+2]-heights[v])
+				if lean > 0.0 and normal.y > BARE_UP:
 					var side := Vector2(normal.x,normal.z)
 					side = side.normalized() if side.length() > 0.02 else Vector2(0.7071,0.7071)
-					var up_to := lerpf(normal.y,BARE_UP,bares[v])
+					var up_to := lerpf(normal.y,BARE_UP,lean)
 					var flat := sqrt(maxf(1.0-up_to*up_to,0.0))
 					normals[v] = Vector3(side.x*flat,up_to,side.y*flat)
 				else:

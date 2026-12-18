@@ -1,10 +1,10 @@
 extends RefCounted
 
-const FLAG := {"seed":1,"off":["--isles=0"],"clear":25.0}
-const STONE := {"seed":1,"off":["--isles=0","--ruins=0"],"clear":32.0}
-const SLALOM := {"seed":1,"off":["--isles=0","--ruins=0"],"clear":48.0}
-const OLD_FLAG := {"seed":1,"off":["--isles=0","--open-isles"],"clear":25.0}
-const OPEN_FLAG := {"seed":1,"on":"--open-isles","off":["--isles=0"],"clear":25.0}
+const FLAG := {"world_seed":1,"off":["--isles=0"],"clear":25.0}
+const STONE := {"world_seed":1,"off":["--isles=0","--ruins=0"],"clear":32.0}
+const SLALOM := {"world_seed":1,"off":["--isles=0","--ruins=0"],"clear":48.0}
+const OLD_FLAG := {"world_seed":1,"off":["--isles=0","--open-isles"],"clear":25.0}
+const OPEN_FLAG := {"world_seed":1,"on":"--open-isles","off":["--isles=0"],"clear":25.0}
 
 const ARCH := {"y":-40.0,"off":["--isles=0"],"clear":100.0,"reach":18000.0}
 const CAVE := preload("res://scripts/endless/world/stunt_park/western_isles.gd").CAVE
@@ -161,7 +161,7 @@ const SITES := preload("res://scripts/endless/world/wilderness/placed.gd").COAST
 	# South Elbow. The hilltop faces the meadow, the ribs and the
 	# flooded arcade open across the slope. Keep the saddle between them clear.
 	["park/south_elbow","gorge_ruin","",2530,5170,0,
-	 {"seed":1,"off":["--isles=0","--ruins=0"],"y":0.0,"compact":true,"clear":150.0,
+	 {"world_seed":1,"off":["--isles=0","--ruins=0"],"y":0.0,"compact":true,"clear":150.0,
 	  "items":[
 		# A low crossing along the foot of the north cliff.
 		["gwall_river_a",2490,-46,5066,90,0,1.55],
@@ -187,5 +187,5 @@ const SITES := preload("res://scripts/endless/world/wilderness/placed.gd").COAST
 	["park/meadow_road","flight_gate","line",1900,6020,-25,FLAG],
 
 	# Each anchor is the start of the approach, 155 m before the first mouth.
-	["park/lone_koi","windfish","",990,4400,0,{"seed":1,"off":"--isles=0","y":24.0,"count":1}],
+	["park/lone_koi","windfish","",990,4400,0,{"world_seed":1,"off":"--isles=0","y":24.0,"count":1}],
 ]

@@ -4,8 +4,7 @@ extends "res://studies/endless_flight.gd"
 const Args = preload("res://scripts/launch_args.gd")
 const Boxes = preload("res://scripts/endless/box_solid.gd")
 const Person = preload("res://scripts/endless/park_person.gd")
-class Perch extends "res://scripts/endless/bridge_perch.gd":
-	var rise_at := Person.GREET_RANGE
+const Perch = preload("res://scripts/endless/park_perch.gd")
 
 const Buttresses = preload("res://studies/graybox/buttresses.gd")
 const Meadow = preload("res://studies/graybox/meadow.gd")
@@ -86,22 +85,6 @@ func seated_person(site: Node3D, label: String, at: Vector3, rise_at := Person.G
 	perch.setup(who)
 	perches[who] = perch
 	return who
-
-# The camera follows the spectator up from the ledge as they stand.
-func _pose_seated(who: Person, perch: Perch, dt: float, distance: float) -> void:
-	if perch.approach >= 1.82: return
-	if who.reacting() or who.cheer >= 0.0:
-		perch.approach = 1.82
-	elif (who.greeting and distance < perch.rise_at) or perch.approach > 0.0:
-		perch.approach += dt
-	if perch.approach >= 1.82:
-		perch.mesh.material_override = who.legs
-	else:
-		perch.mesh.material_override = perch.seated
-		perch.clock += dt
-		perch._seated_pose(who,perch.approach)
-		if portrait.subject == who:
-			portrait.view.seat_weight = 1.0-smoothstep(1.04,1.61,perch.approach)
 
 ## The plane samples BoxSolid, and the near-miss probes raycast the same shape.
 func block(site: Node3D, center: Vector3, size: Vector3, tint: Color, yaw := 0.0) -> void:
@@ -210,10 +193,9 @@ func tick(dt: float) -> void:
 		if flying or who.spring > 0.0: who.check_contact(dt,self)
 		else: who.fresh = true
 		# Keep the camera packed while both hands support the climb up.
-		if who.camera != null and who in perches and perches[who].approach < 1.65:
-			who.camera.reset()
+		if who in perches: perches[who].before_pose(who)
 		who.pose(dt,camera.global_position,p,plane.rolling)
-		if who in perches: _pose_seated(who,perches[who],dt,d)
+		if who in perches: perches[who].after_pose(who,portrait,dt,d)
 		if who.cheer > 4.95 and d < 400.0: sound.hear_applause()
 	for site in requests:
 		if here.distance_to(requests[site].center)+35.0 < here.distance_to(requests[active_site].center):

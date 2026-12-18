@@ -2,6 +2,10 @@ extends "res://scripts/endless/flyby_camera.gd"
 ## Cut in recording time so the slow crossing and the cuts stay together
 ## when the pilot changes speed. All three views use the same delay buffer.
 var avoid := Vector3.INF
+## Lift low cameras over tall meadow cover. The deck keeper can also
+## film from the river below, even on a flight with no request.
+var cover_height := 0.0
+var bridge_keeper: Node3D
 
 const GROUND_LEAD := 0.78
 const DEPART := 0.33
@@ -49,7 +53,7 @@ func step(dt: float, p: Vector3, velocity: Vector3, who, floor_at: Callable, app
 		if not approach: return null
 		var perch := home
 		# Film the single bridge underpass looking up from the channel.
-		if who.ask == ["bridge"] and p.y < home.y:
+		if (who == bridge_keeper or who.ask == ["bridge"]) and p.y < home.y:
 			perch.y = float(floor_at.call(home))
 		_place(velocity,perch,p,lead,floor_at)
 		placed = true
@@ -116,7 +120,7 @@ func _approach(p: Vector3) -> void:
 	_aim(p+_way*0.8-Vector3.UP*0.5,4.1+0.025*distance)
 	if not _foreground: return
 	# Reveal the foreground gradually as the sightline clears the grass.
-	var past_blades := 0.45*distance/maxf(0.01,offset.y)
+	var past_blades := (0.45+cover_height)*distance/maxf(0.01,offset.y)
 	camera.near = minf(camera.near,maxf(4.1,past_blades))
 
 func _track(p: Vector3, offset: Vector3, height: float) -> void:
@@ -164,7 +168,7 @@ func _place(velocity: Vector3, home: Vector3, p: Vector3, lead: float, floor_at:
 		var eye := home+side*3.8+_way*6.5
 		# A bridge, balloon or raft has no meadow at the spectator's feet.
 		var ground := float(floor_at.call(eye))
-		eye.y = maxf(home.y,ground)+1.78
+		eye.y = maxf(home.y,ground+cover_height)+1.78
 		var score := clampf((home-crossing).dot(side),-6.0,6.0)
 		if avoid != Vector3.INF:
 			var clearance := minf(
@@ -179,14 +183,14 @@ func _place(velocity: Vector3, home: Vector3, p: Vector3, lead: float, floor_at:
 	# side of their perch. Stay near the deck for bridges and airships.
 	_approach_eye = home-_way*9.3-_side*6.0
 	var floor_y := float(floor_at.call(_approach_eye))
-	_approach_eye.y = maxf(floor_y,home.y-6.0)+SEATED_HEIGHT
+	_approach_eye.y = maxf(floor_y+cover_height,home.y-6.0)+SEATED_HEIGHT
 	# On a rising bank the flowers can fill the entire long-lens shot.
 	# Check the sightline once per pass, while choosing the camera.
 	_foreground = true
 	var sight := _approach_eye.direction_to(p)
 	for metres in [8.0,16.0,32.0]:
 		var point: Vector3 = _approach_eye+sight*metres
-		if point.y < float(floor_at.call(point))+1.8:
+		if point.y < float(floor_at.call(point))+1.8+cover_height:
 			_foreground = false
 			break
 	camera.attributes = _lens

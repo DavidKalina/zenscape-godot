@@ -77,13 +77,16 @@ static func wanted(default := 1.0) -> float:
 static func _hash01(seed: int, i: int, j: int, salt: int) -> float:
 	return float(hash([seed,i,j,salt,7717]) & 0xffffff)/16777216.0
 
-## The side valley's pools replace just their own cells, never the shared
+## Meadow pools replace just their own cells, never the shared
 ## procedural cache. Check the rim again on other seeds before cutting it.
-static func side_meadow(impl: Object, local: Dictionary) -> void:
-	for row: Array in [
+static func meadows(impl: Object, local: Dictionary, pools: Array, side: bool) -> void:
+	var rows := pools.duplicate()
+	if side:
+		rows.append_array([
 			[-1470,2630,54,0.14,0.4,0.11,2.3,0.05,1.3],
 			[-2090,2170,32,0.24,1.6,0.10,1.1,0.04,2.3],
-			[-2150,2610,37,0.18,0.9,0.09,3.7,0.06,5.1]]:
+			[-2150,2610,37,0.18,0.9,0.09,3.7,0.06,5.1]])
+	for row: Array in rows:
 		var x := float(row[0])
 		var z := float(row[1])
 		var widest := float(row[2])*(1.0+float(row[3])+float(row[5])+float(row[7]))

@@ -128,7 +128,9 @@ public:
 	// 16: Hidden Lake. 17: Braids. 18: Far Side shelf and inlet.
 	// 19: extended Far Side inlet and layered ridges.
 	// 20: Far Side ribs and inclined benches.
-	int64_t version() const { return 20; }
+	// 21: separate rim ranges and rolling uplands.
+	// 22: graded high meadows.
+	int64_t version() const { return 22; }
 
 	// The flags LandField parsed (see land_field.gd), then the noises built.
 	void configure(int64_t seed, double floor_half, const Dictionary &knobs) {
@@ -210,6 +212,11 @@ public:
 		ZS_RECIPE("rim_tall", RIM_TALL);
 		ZS_RECIPE("rim_ramp", RIM_RAMP);
 		ZS_RECIPE("rim_relief", RIM_RELIEF);
+		ZS_RECIPE2("rim_uplands", RIM_NORTH, RIM_SOUTH);
+		{
+			const PackedFloat32Array ranges = knobs.get("rim_ranges", PackedFloat32Array());
+			f.rim_ranges.assign(ranges.ptr(), ranges.ptr() + ranges.size());
+		}
 		ZS_RECIPE("vale_slope", VALE_SLOPE);
 		ZS_RECIPE("vale_ease", VALE_EASE);
 		ZS_RECIPE("vale_keep", VALE_KEEP);
@@ -238,6 +245,10 @@ public:
 		{
 			const PackedFloat32Array fins = knobs.get("vale_fins", PackedFloat32Array());
 			f.vale_fins.assign(fins.ptr(), fins.ptr() + fins.size());
+		}
+		{
+			const PackedFloat32Array meadows = knobs.get("high_meadows", PackedFloat32Array());
+			f.meadow_rows.assign(meadows.ptr(), meadows.ptr() + meadows.size());
 		}
 		{
 			const PackedFloat32Array scarps = knobs.get("vale_scarps", PackedFloat32Array());

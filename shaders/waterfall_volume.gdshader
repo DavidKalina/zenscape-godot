@@ -71,6 +71,8 @@ uniform float wall_gap = 0.3;
 // up from the foot), the front of the falling water at the lip (m out from
 // the wall).
 uniform float half_width = 11.5;
+// Half width and crown height above the pool of a passage behind the sheet.
+uniform vec2 cave_opening = vec2(0.0);
 uniform float lip_y = 41.2;
 uniform float front_z = 4.0;
 // How much wider each side is at the foot than at the lip (m).
@@ -1087,6 +1089,16 @@ void fragment() {
 	}
 	ALBEDO = col;
 	ALPHA = hit ? 1.0 : 1.0 - (1.0 - inside) * (1.0 - am);
+	// Let the shadow of the mouth show through the lower strands. Keep
+	// the froth opaque at the pool and the whiteout on the way through.
+	if (cave_opening.x > 0.0 && inside <= 0.0) {
+		vec3 veil = ro + rd * tw;
+		float strand = vnoise(vec3(veil.x * 1.65, veil.y * 0.25 + TIME * 3.2, 1.4));
+		vec2 arch = vec2(veil.x, max(0.0, veil.y - cave_opening.y * 0.45) / 0.55);
+		float rim = length(arch / cave_opening) + 0.32 * (strand - 0.5);
+		float thin = (1.0 - smoothstep(0.68, 1.26, rim)) * smoothstep(0.3, 3.8, veil.y);
+		ALPHA *= 1.0 - thin * (0.52 + 0.38 * strand) * smoothstep(2.0, 8.0, tw);
+	}
 
 	vec3 wp = (MODEL_MATRIX * vec4(ro + rd * max(tw, 0.15) - box_centre(), 1.0)).xyz;
 	vec4 clip = PROJECTION_MATRIX * (VIEW_MATRIX * vec4(wp, 1.0));

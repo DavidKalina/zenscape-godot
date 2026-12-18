@@ -164,6 +164,7 @@ struct Config {
 	F2 gap_dense = GAP_DENSE;
 	float dense_per = DENSITY[0];
 	std::vector<Vector3> dims;
+	std::vector<Vector3> stands;
 	std::vector<float> weights;
 	FNL forest, clump, lane, lane_warp, clearing, meadow_keep, copse;
 	// The block building's.
@@ -428,6 +429,13 @@ struct Planner {
 			const double c = bare * smoothstep(on - COPSE_SOFT, on + COPSE_SOFT, zsgrass::nz(cfg.copse, x, z));
 			out.y += float(c);
 			last_scatter = bare - c;
+		}
+		for (const Vector3 &stand : cfg.stands) {
+			const double dx = x-stand.x, dz = z-stand.y;
+			if (dx*dx+dz*dz >= stand.z*stand.z) continue;
+			const double w = smoothstep(0.8,0.94,up)*smoothstep(4.0,9.0,s.river);
+			last_scatter = 0.0;
+			return Vector3(0.55f,0.45f,0.0f)*float(w);
 		}
 		// On the shelf keep the landing meadow open between small spruce stands.
 		// Below it, close the canopy except on river bars and steep scree.
@@ -860,6 +868,8 @@ public:
 		cfg.dense_per = float(double(d.get("dense_per", double(zstrees::DENSITY[0]))));
 		const PackedVector3Array dims = d.get("dims", PackedVector3Array());
 		cfg.dims.assign(dims.ptr(), dims.ptr() + dims.size());
+		const PackedVector3Array stands = d.get("stands", PackedVector3Array());
+		cfg.stands.assign(stands.ptr(), stands.ptr() + stands.size());
 		const PackedFloat32Array w = d.get("weights", PackedFloat32Array());
 		cfg.weights.assign(w.ptr(), w.ptr() + w.size());
 		cfg.tint = d.get("tint", Color(1, 1, 1));

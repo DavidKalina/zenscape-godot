@@ -40,7 +40,7 @@ const Falls = preload("res://scripts/endless/world/stunt_park/high_falls.gd")
 # Keep the park formulas here and in the scripts above in sync with
 # native/terrain_kernels/western_isles.h. Bump both versions after edits
 # so older extensions fall back to the script surface.
-const NATIVE_VERSION := 10
+const NATIVE_VERSION := 11
 var _native: RefCounted
 var brook_on := false
 var _ridge: RefCounted
@@ -393,6 +393,9 @@ func _sound(u: float, s: float, x: float, z: float) -> Vector2:
 		var apron := (1.0-smoothstep(203.0,285.0,s))*smoothstep(5.0,28.0,u)*(1.0-smoothstep(90.0,116.0,u))
 		y = lerpf(y,_strata(y,22.0,0.78,x,z),apron)
 	var result := Vector2(lerpf(y,top,lip),lip*0.97)
+	if _ridge != null and d < wall+72.0 and top > 45.0:
+		var weight := smoothstep(45.0,74.0,top)
+		result = result.lerp(Ridge.cliff_profile(x,z,d,wall,top,warp*0.14)*Vector2(1.0,0.97),weight)
 	if _ridge != null and u < -185.0:
 		var shelf := smoothstep(185.0,294.0,-u)*(0.5+0.5*sin(s*0.037+u*0.014))
 		var shoulder := 0.47*clampf(d/17.0,0.0,1.0)+0.53*smoothstep(43.0,68.0,d)
