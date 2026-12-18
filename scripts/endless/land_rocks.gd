@@ -176,7 +176,13 @@ func step(at: Vector3) -> void:
 		var next: Variant = _done.pop_front() if not _done.is_empty() else null
 		_lock.unlock()
 		if next == null: break
-		_commit_one(next)
+		# A cell of several groups may land over several frames: the
+		# rest goes back first in line.
+		if not _commit_one(next,began+int(COMMIT_BUDGET*1000.0)):
+			_lock.lock()
+			_done.push_front(next)
+			_lock.unlock()
+			break
 		if (Time.get_ticks_usec()-began)/1000.0 > COMMIT_BUDGET: break
 
 ## The colliders waiting, a pillar's trimesh at a time within half the
@@ -316,6 +322,12 @@ func _build_cell(key: Vector2i, field: RefCounted) -> Dictionary:
 			shape.set_faces(f)
 			shapes.append(shape)
 		b["shapes"] = shapes
+		# The mesh made here too: packing a big group's arrays into an
+		# ArrayMesh took up to 23 ms of the main thread (coast/low_tide).
+		# Its material is set on the commit.
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,b.arrays,[],b.lods if lod else {},RockShape.format(b.arrays))
+		b["mesh"] = mesh
 		built.append(b)
 	return {"key":key,"groups":built,"ms":(Time.get_ticks_usec()-began)/1000.0}
 
@@ -338,16 +350,36 @@ func _sound_boulders(field: RefCounted, isles: RefCounted, origin: Vector2) -> D
 	return {"name":"coast/sound_rocks","kind":"boulders","pos":pos,"reach":320.0,
 		"pillars":pillars,"bare":true,"foot":[]}
 
-func _commit_one(done: Dictionary) -> void:
+## A built cell's groups stood up, a group at a time: past `deadline`
+## (usec, 0: none) after a group it stops and returns false, the rest left
+## for the next call with the same `done`. The cell is in `_cells` from its
+## first group, so a cell freed between calls drops the rest.
+func _commit_one(done: Dictionary, deadline := 0) -> bool:
 	var key: Vector2i = done.key
 	var t0 := Time.get_ticks_usec()
-	stats.slowest_build_ms = maxf(stats.slowest_build_ms,float(done.ms))
-	if StreamLog.on:
-		StreamLog.built(&"rocks",key,float(done.ms),int(done.get("ended",0)))
-		StreamLog.show(&"rocks",key,0,_cell_distance(key,_eye))
-	if _cells.has(key) or _cell_distance(key,_eye) > _reach_of(key)+Plan.CELL*2.0: return
-	var records: Array = []
-	for b: Dictionary in done.groups:
+	var records: Array
+	if done.has("records"):
+		records = done.records
+		if not is_same(_cells.get(key),records): return true
+	else:
+		stats.slowest_build_ms = maxf(stats.slowest_build_ms,float(done.ms))
+		if StreamLog.on:
+			StreamLog.built(&"rocks",key,float(done.ms),int(done.get("ended",0)))
+			StreamLog.show(&"rocks",key,0,_cell_distance(key,_eye))
+		if _cells.has(key) or _cell_distance(key,_eye) > _reach_of(key)+Plan.CELL*2.0: return true
+		records = []
+		done["records"] = records
+		done["at"] = 0
+		_cells[key] = records
+		stats.cells = _cells.size()
+	var groups: Array = done.groups
+	var first := int(done.at)
+	while int(done.at) < groups.size():
+		if int(done.at) > first and deadline > 0 and Time.get_ticks_usec() > deadline:
+			stats.slowest_commit_ms = maxf(stats.slowest_commit_ms,(Time.get_ticks_usec()-t0)/1000.0)
+			return false
+		var b: Dictionary = groups[int(done.at)]
+		done.at = int(done.at)+1
 		var spec: Dictionary = b.spec
 		var name := String(spec.name)
 		if LayoutOverrides.deleted(name): continue
@@ -356,8 +388,7 @@ func _commit_one(done: Dictionary) -> void:
 		var yaw := atan2(-xf.basis.x.z,xf.basis.x.x)
 		xf = Transform3D(Basis(Vector3.UP,yaw),xf.origin)
 		var node := Node3D.new()
-		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,b.arrays,[],b.lods if lod else {},RockShape.format(b.arrays))
+		var mesh: ArrayMesh = b.mesh
 		var surface := ice if spec.has("ice") and ice != null else (bare if bool(spec.get("bare",false)) else material)
 		if (spec.get("mesher") == Drums or spec.get("drums_turf",false)) and material is ShaderMaterial:
 			surface = Drums.turf(material)
@@ -398,9 +429,8 @@ func _commit_one(done: Dictionary) -> void:
 		stats.groups += 1
 		stats.pillars += (b.solid as Array).size()
 		stats.tris += int(b.tris[0])
-	_cells[key] = records
-	stats.cells = _cells.size()
 	stats.slowest_commit_ms = maxf(stats.slowest_commit_ms,(Time.get_ticks_usec()-t0)/1000.0)
+	return true
 
 ## A record's pillars into the grid.
 func _index(rec: Dictionary) -> void:
