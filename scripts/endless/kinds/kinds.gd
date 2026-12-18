@@ -16,6 +16,16 @@ extends RefCounted
 ## `field`. The skin is the kind's to read ("" for its plain one).
 ##
 ## A lane adds its kind with one line in KINDS, after `marker`.
+##
+## A kind in THREADED is built on a worker in flight (placed_sites.gd, one
+## site at a time; `prime` at boot still builds it on the main thread). Its
+## script then has two more entries, both on the main thread:
+##   static func warm() -> bool      the kits its builds read, made a little
+##                                   a call; true once all are
+##   static func prepare(site) -> bool   what this build shares made (put in
+##                                   `site`); false while still warming
+## and its build makes nothing that waits on the renderer (a material's
+## duplicate) and reads the land only through site.field (its own copy).
 
 const KINDS := {
 	"flight_gate": preload("res://scripts/endless/low_flight.gd"),
@@ -31,6 +41,28 @@ const KINDS := {
 	"isle_ruin": preload("res://scripts/endless/kinds/isle_ruin.gd"),
 	"gorge_ruin": preload("res://scripts/endless/kinds/gorge_ruin.gd"),
 }
+
+## The kinds built on a worker in flight.
+const THREADED := ["flight_gate"]
+
+## Whether site `s` is built on a worker in flight.
+static func threaded(s: Dictionary) -> bool:
+	return str(s.get("kind","")) in THREADED
+
+## The threaded kinds among `sites` warmed a little: true once all are.
+static func warm(sites: Array) -> bool:
+	var done := true
+	var seen := {}
+	for s: Dictionary in sites:
+		var kind := str(s.get("kind",""))
+		if seen.has(kind) or not kind in THREADED: continue
+		seen[kind] = true
+		if not (KINDS[kind] as GDScript).warm(): done = false
+	return done
+
+## A threaded kind's main-thread share of `site`'s build: false while warming.
+static func prepare(site: Dictionary) -> bool:
+	return (KINDS[str(site.kind)] as GDScript).prepare(site)
 
 ## Whether `kind` is in the table.
 static func has(kind: String) -> bool:

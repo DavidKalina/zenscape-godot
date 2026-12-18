@@ -22,6 +22,9 @@ extends Node3D
 ## way the coast's lighthouse does. Its colliders (layer 1, for the near
 ## misses' wing rays) are its own.
 ##
+## A kind in kinds.gd THREADED is built on a worker in flight, its shapes
+## put back a few a frame ("Worker builds", below).
+##
 ## --no-placed: none built.
 
 const BoxSolid = preload("res://scripts/endless/box_solid.gd")
@@ -31,6 +34,7 @@ const PlacedList = preload("res://scripts/endless/placed_list.gd")
 const LaunchArgs = preload("res://scripts/launch_args.gd")
 const FallsCrossings = preload("res://scripts/endless/world/wilderness/falls_crossings.gd")
 const Kinds = preload("res://scripts/endless/kinds/kinds.gd")
+const LandField = preload("res://scripts/endless/land_field.gd")
 
 ## Built within REACH m of the eye (XZ) unless a site's params.reach says
 ## otherwise; freed past its reach and SLACK.
@@ -82,13 +86,16 @@ static func xform_of(s: Dictionary, land: RefCounted) -> Transform3D:
 	return LayoutOverrides.xform(str(s.handle),coded_xform(s,land))
 
 func prime(at: Vector3) -> void:
-	_stream(at,1 << 20)
+	_stream(at,1 << 20,false)
 
 func step(at: Vector3) -> void:
-	_stream(at,BUILDS_PER_FRAME)
+	_land()
+	_warm()
+	_stream(at,BUILDS_PER_FRAME,true)
+	_slice()
 	_take_solids()
 
-func _stream(at: Vector3, most: int) -> void:
+func _stream(at: Vector3, most: int, threaded: bool) -> void:
 	if not wanted(): return
 	var builds := 0
 	for s: Dictionary in sites:
@@ -96,26 +103,47 @@ func _stream(at: Vector3, most: int) -> void:
 		var reach := float((s.params as Dictionary).get("reach",REACH))
 		# Where it stands, or will (the layout file's move, else its coded XZ).
 		var spot: Vector2 = Vector2((_built[handle] as Node3D).position.x,(_built[handle] as Node3D).position.z) if _built.has(handle) else PlacedList.spot(s)
+		var building: bool = _job.get("handle") == handle
+		# A handle listed twice is judged by where its build stands.
+		if building: spot = Vector2((_job.site.xform as Transform3D).origin.x,(_job.site.xform as Transform3D).origin.z)
 		var d := Vector2(spot.x-at.x,spot.y-at.z).length()
 		if _built.has(handle):
 			if d > reach+SLACK: _free(handle)
+		elif building:
+			# Building on the worker: dropped when it lands if out of reach by
+			# then, kept if it came back.
+			_job.drop = d > reach+SLACK
 		elif d <= reach and builds < most and not _unbuilt.has(handle) and not LayoutOverrides.deleted(handle):
-			if _build(s): builds += 1
+			if threaded and Kinds.threaded(s):
+				# One worker build at a time; the next waits its turn.
+				if _job.is_empty() and not _quit and _start(s): builds += 1
+			elif _build(s): builds += 1
+
+## The site handed to its kind's build: `s` with its frame, the land and the
+## look.
+func _site_of(s: Dictionary, coded: Transform3D) -> Dictionary:
+	var site := s.duplicate()
+	site["y"] = coded.origin.y
+	site["xform"] = LayoutOverrides.xform(str(s.handle),coded)
+	site["field"] = field
+	site["ground"] = ground_material
+	site["wind"] = wind_direction
+	return site
 
 func _build(s: Dictionary) -> bool:
 	var handle: String = s.handle
 	var coded := coded_xform(s,field)
-	var site := s.duplicate()
-	site["y"] = coded.origin.y
-	site["xform"] = LayoutOverrides.xform(handle,coded)
-	site["field"] = field
-	site["ground"] = ground_material
-	site["wind"] = wind_direction
+	var site := _site_of(s,coded)
 	var node := Kinds.build(site)
 	if node == null:
 		# An unknown kind: never asked again this run.
 		_unbuilt[handle] = true
 		return false
+	_add(handle,node,site,coded)
+	return true
+
+## `node`, built for `site`, placed in the tree under `handle`.
+func _add(handle: String, node: Node3D, site: Dictionary, coded: Transform3D) -> void:
 	node.name = handle.validate_node_name()
 	node.set_meta("placed_handle",handle)
 	add_child(node)
@@ -124,15 +152,154 @@ func _build(s: Dictionary) -> bool:
 	_built[handle] = node
 	stats.built += 1
 	_take_solids()
-	return true
 
 func _free(handle: String) -> void:
 	var node: Node3D = _built[handle]
 	_built.erase(handle)
 	_solids.erase(handle)
 	LayoutOverrides.entries.erase(handle)
+	for i in range(_slices.size()-1,-1,-1):
+		if _slices[i].handle == handle:
+			_drop_shapes(_slices[i])
+			_slices.remove_at(i)
 	node.queue_free()
 	stats.freed += 1
+
+# --- Worker builds ---------------------------------------------------------------
+# A kind that opts in (kinds.gd `threaded`) is built on a WorkerThreadPool
+# task in flight, one site at a time: its `prepare` first makes on the main
+# thread what the build shares (materials duplicated, caches warmed), the
+# build reads its own copy of the land (`_worker_field`; the main field's
+# `sample` isn't thread-safe), and the main thread only polls. The built
+# node lands without its bodies' shapes, which are put back a few a frame
+# (`_slice`): a few hundred shapes entering the tree at once cost a 20 ms
+# frame. The flight's solid (meta `solid`) is taken as it lands. `prime`, at
+# boot, builds them all at once.
+
+## The main thread's share of putting shapes back, a frame (usec).
+const SLICE_USEC := 2000
+## The longest the quit waits on a running build (ms).
+const QUIT_WAIT_MS := 3000
+
+## The running build: {handle, site, coded, drop, quit, node, shapes}, or {}.
+var _job := {}
+var _task := -1
+var _quit := false
+## Shapes waiting to go back: [{handle, items: [[body, shape, index]], at}].
+var _slices: Array = []
+## The land, for the worker builds (made once; one build at a time).
+var _worker_field: RefCounted
+## Builds the quit could not wait out: kept so their jobs outlive us.
+static var _orphans: Array = []
+
+## The kits the threaded kinds read, made a little a frame before any is
+## asked for (their own `warm`, budgeted).
+func _warm() -> void:
+	if _warmed or _quit: return
+	_warmed = Kinds.warm(sites)
+var _warmed := false
+
+## A worker build of `s` begun: false while its kind is still warming.
+func _start(s: Dictionary) -> bool:
+	var handle: String = s.handle
+	var coded := coded_xform(s,field)
+	var site := _site_of(s,coded)
+	if not Kinds.prepare(site): return false
+	if _worker_field == null: _worker_field = LandField.new(int(field.get("seed")),field.get("world"))
+	site["field"] = _worker_field
+	_job ={"handle":handle,"site":site,"coded":coded,"drop":false,"quit":false,"node":null,"shapes":[]}
+	_task = WorkerThreadPool.add_task(Callable(get_script(),"_make").bind(_job),false,"PlacedSite")
+	return true
+
+## On a worker: the kind's build, its bodies' shapes taken off.
+static func _make(job: Dictionary) -> void:
+	var node := Kinds.build(job.site)
+	job.node = node
+	if node == null: return
+	var items: Array = []
+	for body: Node in node.find_children("*","StaticBody3D",true,false):
+		var mine: Array = []
+		for i in range(body.get_child_count()-1,-1,-1):
+			var c := body.get_child(i)
+			if c is CollisionShape3D:
+				mine.append([body,c,i])
+				body.remove_child(c)
+		mine.reverse()
+		items.append_array(mine)
+	job.shapes = items
+
+## The running build, if it finished: placed (or freed, if it left reach).
+func _land() -> void:
+	if _task < 0 or not WorkerThreadPool.is_task_completed(_task): return
+	WorkerThreadPool.wait_for_task_completion(_task)
+	var job := _job
+	_task = -1
+	_job = {}
+	var handle: String = job.handle
+	var node: Node3D = job.node
+	if node == null:
+		_unbuilt[handle] = true
+		return
+	if job.drop or _quit:
+		_free_job(job)
+		return
+	_add(handle,node,job.site,job.coded)
+	if not (job.shapes as Array).is_empty():
+		_slices.append({"handle":handle,"items":job.shapes,"at":0})
+
+## Shapes put back, in order, under SLICE_USEC a frame (one at least).
+func _slice() -> void:
+	var t0 := Time.get_ticks_usec()
+	while not _slices.is_empty():
+		var q: Dictionary = _slices[0]
+		var items: Array = q.items
+		while int(q.at) < items.size():
+			var it: Array = items[q.at]
+			var body: Node = it[0]
+			var shape: Node = it[1]
+			body.add_child(shape)
+			body.move_child(shape,mini(int(it[2]),body.get_child_count()-1))
+			q.at = int(q.at)+1
+			if Time.get_ticks_usec()-t0 > SLICE_USEC: return
+		_slices.pop_front()
+
+## The shapes of `q` not yet put back, freed.
+static func _drop_shapes(q: Dictionary) -> void:
+	var items: Array = q.items
+	for i in range(int(q.at),items.size()): (items[i][1] as Node).free()
+	q.at = items.size()
+
+## A landed build never placed: its node and shapes freed.
+static func _free_job(job: Dictionary) -> void:
+	_drop_shapes({"items":job.get("shapes",[]),"at":0})
+	if job.get("node") != null: (job.node as Node).free()
+
+static func _reap() -> void:
+	for i in range(_orphans.size()-1,-1,-1):
+		var o: Array = _orphans[i]
+		if not WorkerThreadPool.is_task_completed(int(o[0])): continue
+		WorkerThreadPool.wait_for_task_completion(int(o[0]))
+		_free_job(o[1])
+		_orphans.remove_at(i)
+
+func _exit_tree() -> void:
+	_quit = true
+	for q: Dictionary in _slices: _drop_shapes(q)
+	_slices.clear()
+	_reap()
+	if _task < 0: return
+	_job.quit = true
+	var t0 := Time.get_ticks_msec()
+	while not WorkerThreadPool.is_task_completed(_task) and Time.get_ticks_msec()-t0 < QUIT_WAIT_MS:
+		OS.delay_msec(2)
+	if WorkerThreadPool.is_task_completed(_task):
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_free_job(_job)
+	else:
+		push_warning("placed site %s: still building at quit" % _job.handle)
+		_orphans.append([_task,_job])
+	_task = -1
+	_job = {}
 
 ## The built pieces' solids not yet taken (meta `solid`), each at where its
 ## node stands.
