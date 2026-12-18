@@ -2,11 +2,14 @@ extends Node3D
 ## A single decorative trail runner. Model space is centimetres, facing +Z.
 var shell_color := Color("1fa29f")
 var trim_color := Color("146669")
-const SKIN := Color("925639")
-const GLOVE := Color("48312e")
-const HAIR := Color("29212b")
-const GOLD := Color("ffb51c")
-const INK := Color("303643")
+# Vertex alpha marks plain surfaces (0), cloth (0.5) and rib knit (1).
+const SKIN := Color("92563900")
+const GLOVE := Color("48312e80")
+const HAIR := Color("29212b00")
+const WOOL := Color("ac774580")
+const RIB := Color("865537")
+const BOOT := Color("65483a00")
+const INK := Color("30364380")
 
 var torso: Node3D
 var head: Node3D
@@ -77,10 +80,16 @@ func _finish(parent: Node3D) -> void:
 
 func _face(a: Vector3, b: Vector3, c: Vector3, color: Color) -> void:
 	var normal := (c-a).cross(b-a).normalized()
-	# Soft sky fill keeps the facets readable with the sun behind the bridge.
-	mesh_builder.set_color(color.srgb_to_linear()*(0.93+0.32*normal.y+0.28*normal.x))
+	var tint := color.srgb_to_linear()*(0.93+0.32*normal.y+0.28*normal.x)
+	# Sun-bleached shoulders and other exposed folds.
+	if color.a > 0.0:
+		tint = tint.lerp(Color(0.32,0.29,0.22),0.07*maxf(normal.y,0.0))
+	tint.a = color.a
+	mesh_builder.set_color(tint)
 	mesh_builder.set_normal(normal)
 	for point in [a,b,c]:
+		# Project in part-local centimetres so the weave follows moving joints.
+		mesh_builder.set_uv(Vector2(point.x if absf(normal.z)>absf(normal.x) else point.z,point.y))
 		mesh_builder.add_vertex(point)
 
 # Each horizontal section is [height, half width, half depth, x offset, z offset].
@@ -104,16 +113,46 @@ func _shape(color: Color, sections: Array, sides := 8) -> void:
 				_face(center,ring[k],ring[i],color)
 		previous = ring
 
+# Sites choose the dye. Wash back even the bright festival colours.
+static func _weathered(dye: Color) -> Color:
+	return Color(dye.lerp(Color("767062"),0.48).darkened(0.28),0.5)
+
 func build() -> void:
+	var coat := _weathered(shell_color)
+	var trim := _weathered(trim_color).darkened(0.16)
 	if _body_shader == null:
 		_body_shader = Shader.new()
 		_body_shader.code = """
 shader_type spatial;
 render_mode specular_disabled;
+float fleck(vec2 cell) {
+	vec3 p = fract(cell.xyx * vec3(0.1031, 0.1030, 0.0973));
+	p += dot(p, p.yzx + 33.33);
+	return fract((p.x + p.y) * p.z);
+}
+
+float mottling(vec2 uv) {
+	vec2 i = floor(uv);
+	vec2 f = smoothstep(vec2(0.0), vec2(1.0), fract(uv));
+	return mix(mix(fleck(i), fleck(i + vec2(1,0)), f.x),
+	           mix(fleck(i + vec2(0,1)), fleck(i + vec2(1,1)), f.x), f.y) - 0.5;
+}
+
 void fragment() {
-	ALBEDO = COLOR.rgb;
+	vec3 dye = COLOR.rgb;
+	float pixel = max(fwidth(UV.x), fwidth(UV.y));
+	if (COLOR.a > 0.25) {
+		// Uneven fading, flecked yarn and a diagonal twill. Filter out
+		// each scale as it falls below a pixel during a flyby.
+		float fade = mottling(UV / 9.0) * (1.0 - smoothstep(3.0, 9.0, pixel));
+		float yarn = mottling(UV * vec2(0.7, 1.5)) * (1.0 - smoothstep(0.5, 1.5, pixel));
+		float thread = COLOR.a > 0.75 ? UV.x * 3.5 : (UV.x + UV.y) * 5.0;
+		float weave = sin(thread) * (1.0 - smoothstep(0.15, 0.55, pixel));
+		dye *= 1.0 + 0.34 * fade + 0.45 * yarn + 0.13 * weave;
+	}
+	ALBEDO = dye;
 	ROUGHNESS = 1.0;
-	EMISSION = COLOR.rgb * 0.52;
+	EMISSION = dye * (COLOR.a > 0.25 ? 0.08 : 0.52);
 }
 """
 	material.shader = _body_shader
@@ -127,16 +166,16 @@ void fragment() {
 		_shape(INK,[[9,2,2,foot,stride],[55,4,4,15*s-8,stride-2],[83,3,4,13*s-5,stride*0.7+3],
 			[121,6,7,10*s-2,3],[154,8,9,8*s,0]])
 		_shape(HAIR,[[0,5,11,foot,stride+4],[2,6,12,foot,stride+4]])
-		_shape(Color("ff6514"),[[2,6,12,foot,stride+4],[5,6,12,foot,stride+5],[10,5,6,foot,stride],[13,4,4,foot,stride-1]])
+		_shape(BOOT,[[2,6,12,foot,stride+4],[5,6,12,foot,stride+5],[10,5,6,foot,stride],[13,4,4,foot,stride-1]])
 	_finish(self)
 	torso = _joint(self,Vector3(0,147,0))
-	_shape(trim_color,[[-3,19,15,0,0],[4,20,17,0,0]])
-	_shape(shell_color,[[-1,20,16,0,0],[7,25,20,0,1],[35,21,16,0,0],
+	_shape(trim,[[-3,19,15,0,0],[4,20,17,0,0]])
+	_shape(coat,[[-1,20,16,0,0],[7,25,20,0,1],[35,21,16,0,0],
 		[59,21,13,0,0],[68,14,11,0,0]],9)
 	# Tucked hood, flared collar and short zipper.
-	_shape(Color("198d90"),[[55,11,9,0,-9],[66,19,15,0,-13],[77,17,14,0,-12]])
-	_shape(shell_color,[[61,14,12,0,0],[77,18,16,0,1]])
-	_shape(trim_color,[[44,0.65,1,0,14],[60,0.65,1,0,12],[77,0.65,1,0,16]],4)
+	_shape(coat.darkened(0.14),[[55,11,9,0,-9],[66,19,15,0,-13],[77,17,14,0,-12]])
+	_shape(coat,[[61,14,12,0,0],[77,18,16,0,1]])
+	_shape(trim,[[44,0.65,1,0,14],[60,0.65,1,0,12],[77,0.65,1,0,16]],4)
 	_shape(SKIN,[[68,5,5,0,0],[87,5,5,0,1]])
 	_finish(torso)
 	head = _joint(torso,Vector3(0,81,1))
@@ -150,9 +189,9 @@ void fragment() {
 		_shape(HAIR,[[22,11,12,0,0],[25,7,8,0,0],[26,3,3,0,0]])
 		_finish(head)
 		hat = _joint(head,Vector3(0,18,0))
-	_shape(GOLD,[[16,14,15,0,0],[24,14,15,0,-1],[30,10,10,0,-4],[33,5,5,0,-6]])
-	_shape(Color("ff9712"),[[15,15,16,0,0],[21,15,16,0,0]])
-	_shape(GOLD,[[30,4,4,0,-6],[35,6,6,0,-7],[39,3,3,0,-7]],6)
+	_shape(WOOL,[[16,14,15,0,0],[24,14,15,0,-1],[30,10,10,0,-4],[33,5,5,0,-6]])
+	_shape(RIB,[[15,15,16,0,0],[21,15,16,0,0]])
+	_shape(WOOL,[[30,4,4,0,-6],[35,6,6,0,-7],[39,3,3,0,-7]],6)
 	if movable_hat:
 		_finish(hat)
 		hat.get_child(0).position = -hat.position
@@ -161,11 +200,11 @@ void fragment() {
 	shoulder = _joint(torso,Vector3(18,59,0))
 	free_arm = _joint(torso,Vector3(-18,59,0))
 	for arm in [shoulder,free_arm]:
-		_shape(shell_color,[[-39,7,7,0,0],[-30,8,8,0,0],[-5,10,10,0,0],[4,7,7,0,0],[7,3,3,0,0]])
+		_shape(coat,[[-39,7,7,0,0],[-30,8,8,0,0],[-5,10,10,0,0],[4,7,7,0,0],[7,3,3,0,0]])
 		_finish(arm)
 		var lower := _joint(arm,Vector3(0,-36,0))
-		_shape(shell_color,[[-33,6,6,0,0],[-28,9,9,0,0],[-6,7,8,0,0],[4,6,6,0,0]])
-		_shape(trim_color,[[-38,4,4,0,0],[-32,5,5,0,0]])
+		_shape(coat,[[-33,6,6,0,0],[-28,9,9,0,0],[-6,7,8,0,0],[4,6,6,0,0]])
+		_shape(trim,[[-38,4,4,0,0],[-32,5,5,0,0]])
 		_finish(lower)
 		var hand := _joint(lower,Vector3(0,-37,0))
 		_shape(GLOVE,[[-18,3,2,0,0],[-14,6,3,0,0],[-5,5,3,0,0],[1,3,3,0,0]],6)
