@@ -253,9 +253,14 @@ func _plan() -> void:
 		StreamLog.keep(&"land",_wanted,_pending)
 	_show()
 
+## Keep a patch of full-detail ground under the parked plane during title cuts.
+var parked_at := Vector2.INF
+
 func _split(level: int, ix: int, iz: int) -> void:
 	var key := Vector3i(level,ix,iz)
-	if level > 0 and _distance(key) < SPLIT*size_of(level):
+	var width := size_of(level)
+	var parked := parked_at != Vector2.INF and Rect2(ix*width,iz*width,width,width).grow(BASE).has_point(parked_at)
+	if level > 0 and (parked or _distance(key) < SPLIT*width):
 		for c in 4: _split(level-1,ix*2+(c&1),iz*2+(c>>1))
 	else:
 		_wanted[key] = true

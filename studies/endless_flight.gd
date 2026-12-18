@@ -2164,7 +2164,12 @@ func _react(delta: float, h: float) -> void:
 		eddies.wind = look.wind
 		eddies.step(delta,camera.global_position,Vector2(facing.x,facing.z),look.wind_direction,1.0,Callable(self,"_grass_at"),p.y)
 	FrameLog.mark(&"r_eddies")
-	react.step(delta,camera.global_position,
+	# Keep the grass map and its stamps together at the parked plane while
+	# the title looks out across the islands.
+	var grass_eye := camera.global_position
+	if stage != null and stage.phase == MenuStage.MENU and stage.orbit_position != Vector3.INF:
+		grass_eye = stage.orbit_position
+	react.step(delta,grass_eye,
 		{"position": p, "forward": plane.forward(), "over": over, "thrust": thrust, "size": ground_scale.size()},
 		{"way": look.wind_direction, "travel": look._gust, "facing": Vector2(facing.x,facing.z)},
 		Callable(self,"_grass_at"))
@@ -2188,7 +2193,7 @@ func _react(delta: float, h: float) -> void:
 		var span := WorldScale.TOY_SPAN*ground_scale.size()
 		var at := Vector2(p.x,p.z)
 		react.part(at,span*PART_SPANS,PART_PUSH)
-		var e := camera.global_position
+		var e := grass_eye
 		# Combed (GrassReact `combed`): all three push out from the plane, so
 		# where they overlap the blades lie one way, not crossed.
 		var from := at if react.combed else Vector2.INF

@@ -72,6 +72,8 @@ var engine := 0.0
 var _starter := -1.0
 ## The orbit's angle round the plane (radians, world, as a heading).
 var angle := 0.0
+## The eye to keep the grass parted around, even during a landmark shot.
+var orbit_position := Vector3.INF
 var overlay: Control
 var _attributes: CameraAttributesPractical
 var _flown := 0.0
@@ -190,7 +192,10 @@ func frame(delta: float, camera: Camera3D, centre: Vector3, size: float, ground:
 		var ahead := camera.global_position-camera.global_basis.z*maxf(1.0,camera.global_position.distance_to(centre))
 		_place(camera,e,ahead,camera.fov,_roll_of(camera),ground)
 		return
-	if phase == MENU: angle += ORBIT*delta
+	if phase == MENU:
+		# Hold the orbit while away so Start cuts back to the last plane angle.
+		if overlay != null and overlay.has_method("frame_landmarks") and overlay.frame_landmarks(delta,camera): return
+		angle += ORBIT*delta
 	var r := ORBIT_R*span
 	var up := (ORBIT_UP+BOB*sin(elapsed*TAU/BOB_S))*span
 	var look := centre+Vector3.DOWN*LOOK_DOWN*span
@@ -200,6 +205,7 @@ func frame(delta: float, camera: Camera3D, centre: Vector3, size: float, ground:
 	up = orbit_eye.y-centre.y
 	if phase == MENU:
 		_place(camera,orbit_eye,look,FOV,0.0,ground)
+		orbit_position = camera.global_position
 		_attributes.dof_blur_far_distance = r+DOF.x
 		_attributes.dof_blur_amount = DOF.z*dof_scale
 		camera.attributes = _attributes if dof_scale > 0.0 else null

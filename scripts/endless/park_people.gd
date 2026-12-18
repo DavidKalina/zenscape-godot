@@ -203,6 +203,8 @@ func _notification(what: int) -> void:
 # delayed reaction even if the plane has flown on.
 func prepare_grass() -> void:
 	if game.grass == null: return
+	# The title uses the preview patch for its next camera while away.
+	if game.grass.parked_at != Vector2.INF: return
 	var who := window.subject
 	if who not in people:
 		who = null

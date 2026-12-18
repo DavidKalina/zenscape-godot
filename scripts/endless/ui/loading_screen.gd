@@ -3,8 +3,7 @@ extends CanvasLayer
 ## Its propeller keeps moving while the amount of work left is unknown.
 
 const Kit = preload("res://scripts/endless/ui/ui_kit.gd")
-
-const GAME_NAME: String = preload("res://scripts/endless/ui/menu_base.gd").GAME_NAME
+const Views = preload("res://scripts/endless/ui/loading_views.gd")
 const PROPELLER := preload("res://assets/ui/loading_propeller.svg")
 ## Settled: SETTLE_FRAMES frames running with none over SETTLE_MS and no
 ## pipeline compiled, after at least SETTLE_MIN s of frames.
@@ -39,6 +38,7 @@ var _compiled_total := 0
 var _born_ms := 0
 var _times := {}
 var _view: Control
+var _views := Views.new()
 ## Callables that hold the screen up while any returns true (boot_steps.gd: the
 ## sea's and clouds' first maps still on their workers).
 var holds: Array[Callable] = []
@@ -110,6 +110,7 @@ func _process(delta: float) -> void:
 	_last_us = now
 	# Keep the propeller from jumping ahead across long build frames.
 	_spin_time += minf(ms/1000.0,0.05)
+	if not _leaving: _views.step(get_tree(),ms/1000.0,phase == "build")
 	if _settling and not _leaving:
 		_settle_age += minf(delta,0.1)
 		var c := _compiles()
@@ -149,10 +150,17 @@ func _draw_view() -> void:
 	var size := v.size
 	var s := Kit.scale_of(size)
 	var a := _fade
-	v.draw_rect(Rect2(Vector2.ZERO,size),Color(Color.BLACK,a))
-	Kit.text(v,Kit.SERIF,GAME_NAME,Vector2(72,86)*s,46,s,0.055,Kit.CREAM,0.0,a)
-	var center := size-Vector2(113,106)*s
-	_draw_propeller(v,center,s,a)
+	_views.draw(v,a)
+	# Keep the photograph clear above a single loading cue in the corner.
+	var shade := Color(Kit.NIGHT,0.68*a)
+	var clear := Color(Kit.NIGHT,0.0)
+	v.draw_polygon(PackedVector2Array([size,size-Vector2(820,0)*s,size-Vector2(0,340)*s]),
+		PackedColorArray([shade,clear,clear]))
+	var center := size-Vector2(77,68)*s
+	var at := center-Vector2(51,0)*s
+	Kit.text(v,Kit.SERIF,"Loading",at+Vector2(0,1.5)*s,26,s,0.04,Kit.NIGHT,1.0,0.7*a)
+	Kit.text(v,Kit.SERIF,"Loading",at,26,s,0.04,Kit.CREAM,1.0,a)
+	_draw_propeller(v,center,s*0.83,a)
 
 func _draw_propeller(v: Control, center: Vector2, s: float, a: float) -> void:
 	var t := _spin_time

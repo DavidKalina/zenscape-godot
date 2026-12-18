@@ -452,6 +452,12 @@ var _ring_mats := {}
 # through them, so the two views share the plants and their motion.
 const PREVIEW_RADIUS := 56.0
 var _preview := Vector2.INF
+## Retain the meadow already grown under the parked plane for the cut back.
+var _returning := false
+var parked_at := Vector2.INF:
+	set(value):
+		if value == Vector2.INF and parked_at != Vector2.INF: _returning = true
+		parked_at = value
 var _preview_view := Vector4.ZERO
 var share := 1.0
 var lod := LOD
@@ -1344,6 +1350,10 @@ func lead_with(velocity: Vector3) -> void:
 ## One frame: the cells round `eye` (the camera that draws) asked for,
 ## finished ones stood within the budget, far ones freed.
 func step(eye: Vector3, forward := Vector3.ZERO) -> void:
+	# On the cut back, every retained tile needs the new view on frame one.
+	var returning := _returning
+	_returning = false
+	if returning: _planned_at = Vector3.INF
 	_eye = eye
 	_lead_step(forward)
 	_reap()
@@ -1360,7 +1370,7 @@ func step(eye: Vector3, forward := Vector3.ZERO) -> void:
 	FrameLog.mark(&"g_ask")
 	_stand()
 	FrameLog.mark(&"g_stand")
-	if cull: _cull()
+	if cull: _cull(returning)
 
 ## The lead toward the view's level direction `forward` (damped; at once
 ## before the first plan), the eye's rise, told to every ring material.
@@ -1492,6 +1502,7 @@ func _plan() -> void:
 		for key: Vector2i in layer.pinned: layer.wanted[key] = true
 		var keep := _disc(layer.reach+KEEP)
 		for key: Vector2i in layer.cells.keys():
+			if parked_at != Vector2.INF and _square_d(key,parked_at) <= PRIME_FAR: continue
 			if not layer.wanted.has(key) and _square_d(key,Vector2(keep.x,keep.y)) > keep.z: _free(layer,key)
 		if not _standing.is_empty() and _standing[0].layer == layer and not layer.wanted.has(_standing[0].key): _drop_standing()
 		layer.queue.clear()
@@ -1740,7 +1751,7 @@ func _drop_standing() -> void:
 ## ring's a quarter of its cells a frame (each every CULL_SPREAD frames: at
 ## boost, 46 m/s, 3 m, inside its 4 m slack), the near's half (1.5 m, inside
 ## its 2 m); the far ring's lod swapped past far_lod.
-func _cull() -> void:
+func _cull(force_all := false) -> void:
 	_cull_frame += 1
 	if not _cull_native_looked:
 		_cull_native_looked = true
@@ -1755,7 +1766,7 @@ func _cull() -> void:
 		var slack := CULL_SLACK*(2.0 if wide else 1.0)
 		for key: Vector2i in layer.cells:
 			var spread := CULL_SPREAD if wide else CULL_SPREAD_NEAR
-			if posmod(key.x+key.y*3,spread) != _cull_frame%spread: continue
+			if not force_all and posmod(key.x+key.y*3,spread) != _cull_frame%spread: continue
 			var node: Node3D = layer.cells[key]
 			if not node.has_meta("cull"): continue
 			var cc: CullCell = node.get_meta("cull")
