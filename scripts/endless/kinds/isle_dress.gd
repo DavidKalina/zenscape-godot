@@ -21,21 +21,38 @@ static func foot(site: Dictionary,offset: Vector2) -> Vector3:
 	p.y = site.field.height(w.x,w.z)-t.origin.y
 	return p
 
-# Each patch is local X, Z and half-width along the bank.
-static func flowers(root: Node3D,site: Dictionary,groups: Array,kind: String,seed_value: int,clear_z := 0.0) -> void:
-	var args := preload("res://scripts/launch_args.gd").user_args()
-	if "--no-flowers" in args or "--no-grass" in args: return
-	const Flower = preload("res://scripts/meadow_flower_mesh.gd")
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_value
-	var meshes := [Flower.mesh(kind), Flower.far_mesh(kind)]
-	var materials: Array[ShaderMaterial] = []
+const Flower = preload("res://scripts/meadow_flower_mesh.gd")
+## kind -> its two flower materials (near, far), made by `warm_flowers`.
+static var _flowers := {}
+
+## Flowers of `kind` made on the main thread, so a build on a worker only
+## reads them (the meshes' caches and the materials): flight_ruins.gd
+## `prepare`.
+static func warm_flowers(kind: String) -> void:
+	if _flowers.has(kind): return
+	Flower.mesh(kind)
+	Flower.far_mesh(kind)
+	_flowers[kind] = _flower_materials(kind)
+
+static func _flower_materials(kind: String) -> Array:
+	var materials: Array = []
 	for lod in 2:
 		var flowers := Flower.material(kind)
 		flowers.set_shader_parameter("flower_head_grow",1.16)
 		flowers.set_shader_parameter("flower_far",Vector4(65.0,300.0,0.65,0.42))
 		flowers.set_shader_parameter("flower_swap",Vector3(48.0,16.0,1.0 if lod==0 else -1.0))
 		materials.append(flowers)
+	return materials
+
+# Each patch is local X, Z and half-width along the bank.
+static func flowers(root: Node3D,site: Dictionary,groups: Array,kind: String,seed_value: int,clear_z := 0.0) -> void:
+	var args := preload("res://scripts/launch_args.gd").user_args()
+	if "--no-flowers" in args or "--no-grass" in args: return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var meshes := [Flower.mesh(kind), Flower.far_mesh(kind)]
+	var materials: Array = _flowers.get(kind,[])
+	if materials.is_empty(): materials = _flower_materials(kind)
 	for group: Vector3 in groups:
 		var transforms: Array[Transform3D] = []
 		for i in 21:

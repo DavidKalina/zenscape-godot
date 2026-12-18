@@ -31,6 +31,14 @@ func _gate(game: Node, kind: String, distance: float, offset: float, wind: Vecto
 	gate.global_position = at
 	_fill(gate,kind,wind)
 
+## Main thread (kinds.gd THREADED): the kits the gates read, a little a call.
+static func warm() -> bool:
+	return Ruins.warm()
+
+## Main thread, before `build` runs on a worker: what it shares made.
+static func prepare(site: Dictionary) -> bool:
+	return Ruins.prepare(site)
+
 static func build(site: Dictionary) -> Node3D:
 	if site.field.isles() == null: return null
 	if site.handle in ["park/north_tip","park/south_weave"]:

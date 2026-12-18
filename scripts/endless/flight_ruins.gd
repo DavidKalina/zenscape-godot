@@ -3,6 +3,9 @@ extends Node3D
 const Kit = preload("res://scripts/isle_kit.gd")
 const Stone = preload("res://scripts/ruin_kit.gd")
 const Dress = preload("res://scripts/endless/kinds/isle_dress.gd")
+const Growth = preload("res://scripts/gothic_growth.gd")
+## The headlands and their flowers.
+const HEADLANDS := {"park/north_tip":"lupine","park/south_weave":"oxeye_daisy"}
 # Pier pitch of the baked span, independent of the current plane scale.
 const PITCH := 11.1
 const SPAN_SCALE := 2.15
@@ -50,13 +53,35 @@ func _place(id: StringName, at: Vector3, size: Vector3, yaw := 0.0, parent: Node
 	piece.scale = size
 	parent.add_child(piece)
 
+## The baked kit and the ruin kit's materials made on the main thread, a
+## little a call (IsleKit.warm), so a build on a worker only reads them:
+## true once all are.
+static func warm() -> bool:
+	Stone.Build.materials()
+	return Kit.warm()
+
+static var _look: ShaderMaterial
+
+## On the main thread, before a build on a worker: the kits warm, and a
+## headland's stone look (a material's duplicate, which on a worker waits on
+## the main thread) and flowers made, into `site`. False while warming.
+static func prepare(site: Dictionary) -> bool:
+	if not warm(): return false
+	if HEADLANDS.has(site.handle):
+		site["stone_look"] = _stone_look()
+		Dress.warm_flowers(HEADLANDS[site.handle])
+	return true
+
+static func _stone_look() -> ShaderMaterial:
+	if _look == null: _look = Growth.lifted(Color(1.3,1.15,0.98),10.0,0.14)
+	return _look
+
 # The headland walls follow the slope beyond each broken support.
 static func headland(site: Dictionary) -> Node3D:
-	const Growth = preload("res://scripts/gothic_growth.gd")
 	var north: bool = site.handle == "park/north_tip"
 	var b := Stone.Build.new(725 if north else 4820,0.37,"Remnants")
 	b.stone = Color("a79984")
-	b.stone_look = Growth.lifted(Color(1.3,1.15,0.98),10.0,0.14)
+	b.stone_look = site["stone_look"] if site.has("stone_look") else _stone_look()
 	var piers := new()
 	if north:
 		var west := Vector2(-12,3)

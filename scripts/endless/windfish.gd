@@ -160,11 +160,22 @@ func _make_ribbons() -> ArrayMesh:
 	strips.generate_normals()
 	return strips.commit()
 
-func _build(fish: Node3D, species: int) -> void:
+## The shared meshes made now (placed_sites.gd, at boot) rather than in the
+## first fish's build, in flight.
+static func warm() -> void:
+	if _body_mesh != null: return
+	var w = new()
+	w._shared_meshes()
+	w.free()
+
+func _shared_meshes() -> void:
 	if _body_mesh == null:
 		_body_mesh = _make_body()
 		_ribbon_mesh = _make_ribbons()
 		_binding_mesh = _make_binding()
+
+func _build(fish: Node3D, species: int) -> void:
+	_shared_meshes()
 	var mat := ShaderMaterial.new()
 	mat.shader = CLOTH
 	mat.set_shader_parameter("species",species)
