@@ -4,10 +4,9 @@ extends Node3D
 
 func prepare(game: Node3D) -> void:
 	position.z = -4.0
-	_sample(game.coast.pier)
 	_sample(game.coast._sock)
 	_sample(game.coast.get_node_or_null("MeadowFall"))
-	_sample(game.placed.node_of("park/strand_gate"))
+	_sample(game.placed.node_of("park/fold_piers"))
 	_arch_plants(game.placed.node_of("park/fold_arch"))
 	if game.isle_bridges != null and game.isle_bridges.spans.has("fold"):
 		var keeper = game.isle_bridges.spans.fold.keeper

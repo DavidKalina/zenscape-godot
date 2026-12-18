@@ -40,6 +40,13 @@ func _init() -> void:
 	paint.sea["skylight"] = Vector2(1500,1400)
 	paint.sea["strand_bay"] = Vector3(3840,4270,850)
 	paint.ground["strand_bay"] = paint.sea.strand_bay
+	# A fresh, spruce-shaded brook above the much bluer sea.
+	paint["river"] = {
+		"river_tint_shallow":Color("78a999"), "river_tint_mid":Color("407869"),
+		"river_tint_deep":Color("254854"), "river_tint_low_sun":Color("72a493"),
+		"river_light":1.45, "river_low_sun":Vector3(1.9,0.2,0.45),
+		"river_bank_foam":Vector3(0.30,1.15,0.55), "river_bank_rim":Vector2(0.9,3.0),
+	}
 	paint.ground["fort_track"] = Vector2(1650.0,1230.0)
 	paint["alpine_lift"] = 180.0
 	(paint.ground as Dictionary).merge({"alpine_lift":180.0,"turf_high":Vector2(215,245),
@@ -60,9 +67,16 @@ func _init() -> void:
 	if preload("res://scripts/endless/look_nahanni.gd").wanted() and "--old-isles-light" not in LaunchArgs.user_args():
 		_isles_light()
 	var flowers: Array = flora.get("flower_fields",[])
-	# The native grower and the turf shader share 16 spans. The Split
-	# and the Meadow use seven, leaving three for each planting below.
 	flowers.append_array([
+		# High Falls, on the downhill side of the granite.
+		{"kind":"pink","heart":1.12,"feather":7.0,"keep":0.58,"spine":[Vector3(3562,2424,7),Vector3(3605,2420,8),Vector3(3640,2401,7)]},
+		{"kind":"lupine","heart":1.1,"feather":6.0,"keep":0.54,"spine":[Vector3(3652,2438,8),Vector3(3695,2406,8),Vector3(3748,2393,7)]},
+		{"kind":"daisy","heart":1.12,"feather":9.0,"keep":0.54,"spine":[Vector3(3746,2357,6),Vector3(3790,2352,7)]},
+		# Hidden Valley. The colours follow the outside of each bend.
+		{"kind":"lupine","heart":1.08,"feather":8.0,"keep":0.46,"spine":[Vector3(3115,3522,8),Vector3(3180,3526,11),Vector3(3240,3516,6)]},
+		{"kind":"pink","heart":1.18,"feather":9.0,"keep":0.58,"spine":[Vector3(3330,3452,8),Vector3(3400,3446,13),Vector3(3460,3459,6)]},
+		{"kind":"buttercup","heart":1.04,"feather":7.0,"keep":0.50,"spine":[Vector3(3550,3536,9),Vector3(3625,3578,10)]},
+		{"kind":"daisy","heart":1.10,"feather":7.0,"keep":0.54,"spine":[Vector3(3760,3589,8),Vector3(3840,3572,12),Vector3(3890,3557,6)]},
 		# Strand. A pink seam in the lee of the dunes, white near the sand.
 		{"kind":"pink","heart":1.12,"feather":7.0,"keep":0.54,"spine":[Vector3(3372,4343,10),Vector3(3418,4292,8)]},
 		{"kind":"daisy","heart":1.16,"feather":6.0,"keep":0.56,"spine":[Vector3(3418,4253,10),Vector3(3446,4259,7)]},

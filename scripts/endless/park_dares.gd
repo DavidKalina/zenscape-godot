@@ -35,7 +35,7 @@ func setup(park, open_isles: bool) -> void:
 	add(park,park._person("the naturalist",Vector2(1510,2195),GRASS,Color("d25435")),"meadow skim",5.0)
 	add(park,park._person("the rambler",Vector2(1810,2400),GRASS,Color("e59b39")),"ridge skim")
 
-# These people are already posed by their bridge, pier or balloon.
+# These people are already posed by their bridge or balloon.
 func invite(park, who: Person, glyph: String, caption: String) -> void:
 	who.ask.assign([glyph])
 	add(park,who,caption)
@@ -93,8 +93,6 @@ func step(park, dt: float, events: Dictionary, move: Dictionary) -> void:
 			if move.get("of","") == "barrel roll": at = p
 		"bridge":
 			if was.is_finite() and game.isle_bridges.passed("west",was,p): at = p
-		"pier":
-			if was.is_finite() and game.coast.pier.passed(was,p): at = p
 		"flyby":
 			if not was.is_finite(): return
 			var eye := who.home+Vector3.UP*1.65

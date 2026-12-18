@@ -474,7 +474,7 @@ var last_river_w: float:
 var last_river_y: float:
 	get: return _p_y if _p_on else _impl.last_river_y
 var last_river_flow: Vector2:
-	get: return Vector2.ZERO if _p_on else _impl.last_river_flow
+	get: return _brook_flow if _m_on and _p_on else (Vector2.ZERO if _p_on else _impl.last_river_flow)
 
 ## Ponds (scripts/endless/land_ponds.gd): a layer over either field, cut
 ## in here after it. `ponds` their density (--ponds=X; 0 none).
@@ -545,6 +545,7 @@ var _massif: RefCounted = null
 const PeakTunnel = preload("res://scripts/endless/peak_tunnel.gd")
 var ice_tunnel: RefCounted = null
 var _m_on := false
+var _brook_flow := Vector2.ZERO
 ## The coast's islands (coast_isles.gd), or null: a stamp like the massif.
 const CoastIsles = preload("res://scripts/endless/coast_isles.gd")
 ## The regions' placed sites' clear footprints (scripts/endless/
@@ -865,14 +866,32 @@ func _piece(got: Vector2, x: float, z: float) -> Vector2:
 func pieces() -> RefCounted:
 	return _pieces
 
-## Vector2(height, meadow) `got` with the islands on it at (x, z); they count
-## as the massif's land for the rivers (`_m_on`).
+## Islands suppress the underlying rivers via _m_on. Local channels
+## supply their own bank, level and current via the pond layer.
 func _isle(got: Vector2, x: float, z: float) -> Vector2:
 	if _isles == null or not _isles.reaches(x,z): return got
 	got = _isles.apply(got,x,z)
 	if float(_isles.last_lift) > 0.0:
 		_m_on = true
 		_p_on = false
+		_brook_flow = Vector2.ZERO
+		if _isles.brook_on and CoastIsles.Falls.TARN.has_point(Vector2(x,z)):
+			var water := CoastIsles.Falls.channel(x,z)
+			if water.y > 0.0:
+				_p_r = water.x
+				_p_w = water.y
+				_p_out = absf(_p_r)-_p_w
+				_p_y = SEA_Y+CoastIsles.Falls.DROP
+				_brook_flow = CoastIsles.Falls.FLOW
+				_p_on = true
+		elif _isles.brook_on and x > CoastIsles.Valley.SOURCE and x <= CoastIsles.Valley.LIP and CoastIsles.Valley.BOUNDS.has_point(Vector2(x,z)):
+			var channel := CoastIsles.Valley.brook(x)
+			_p_r = z-channel.x
+			_p_w = channel.y
+			_p_out = absf(_p_r)-_p_w
+			_p_y = SEA_Y+channel.z
+			_brook_flow = CoastIsles.Valley.flow(x)
+			_p_on = true
 	return got
 
 ## The world's edge line from the knobs `k`, where they have one.
@@ -1281,15 +1300,18 @@ func _piece_shape(s: Dictionary, x: float, z: float) -> Dictionary:
 		s.river_r = 1000.0
 	return s
 
-## `shape`'s dictionary `s` with the islands on it at (x, z): no river there.
+## Apply the islands and their local water to the shape at (x, z).
 func _isle_shape(s: Dictionary, x: float, z: float) -> Dictionary:
 	if _isles == null or not _isles.reaches(x,z): return s
 	var got := _isle(Vector2(float(s.height),float(s.meadow)),x,z)
 	if float(_isles.last_lift) <= 0.0: return s
 	s.height = got.x
 	s.meadow = got.y
-	s.river = 1000.0
-	s.river_r = 1000.0
+	s.river = last_river
+	s.river_r = last_river_r
+	if _p_on:
+		s.river_w = _p_w
+		s.river_y = _p_y
 	s.inland = maxf(float(s.get("inland",0.0)),1.0)
 	# The strips stay open: read as a valley's floor, no tree stands there.
 	if _isles.open_at(x,z):
@@ -1326,7 +1348,7 @@ func river_y(x: float, z: float) -> float:
 		if absf(float(_pieces.last_lift)) > LandPieces.LIFTED: return NAN
 	if _isles != null and _isles.reaches(x,z):
 		sample(x,z)
-		if _m_on and not _p_on: return NAN
+		if _m_on: return _p_y if _p_on and _p_out < 0.0 else NAN
 	if _massif != null and _massif.reaches(x,z):
 		sample(x,z)
 		if _m_on: return (_p_y if _p_out < 0.0 else NAN) if _p_on else NAN

@@ -341,6 +341,22 @@ func reach(x: float, z: float, s: Dictionary, up: float) -> float:
 ## well trees suit it. Clearings and lanes open the woods.
 func mask(field: RefCounted, x: float, z: float, s: Dictionary, up: float) -> Vector3:
 	if share <= 0.0: return Vector3.ZERO
+	# The Isles normally suppress forests across the landing meadows.
+	# Use the regular tree plan in wooded valleys so crowns and hits agree.
+	const Isles = preload("res://scripts/endless/world/stunt_park/western_isles.gd")
+	const Valley = preload("res://scripts/endless/world/stunt_park/hidden_valley.gd")
+	const Falls = preload("res://scripts/endless/world/stunt_park/high_falls.gd")
+	var valley := Valley.BOUNDS.has_point(Vector2(x,z))
+	var falls := Falls.BOUNDS.has_point(Vector2(x,z))
+	if (falls or valley or Isles.GLEN.has_point(Vector2(x,z))) and field.world.id == "stunt_park" and field.isles() != null:
+		last_scatter = 0.0
+		last_base = 0.0
+		last_wild = 0.0
+		if valley: return Vector3(Valley.woods(x,z,up),0,0)
+		if falls:
+			if float(s.height) < Field.SEA_Y+2.0: return Vector3.ZERO
+			return Vector3(Falls.woods(x,z,up),0,0)
+		return Vector3(Isles.spruce(x,z)*smoothstep(0.64,0.84,up),0,0)
 	var k := suits(field,x,z,s,up)
 	# The open ground's share of the point: the scatter's.
 	var bare := maxf(last_base-k,0.0)
@@ -651,6 +667,7 @@ func area(field: RefCounted, x0: float, z0: float, size: float) -> PackedFloat32
 		var pz := float(c[1])
 		if px < x0 or px >= x0+size or pz < z0 or pz >= z0+size: continue
 		var y: float = field.height(px,pz)
+		if y < Field.SEA_Y+1.0 and field.world.id == "stunt_park": continue
 		var hx: float = field.height(px+1.0,pz)
 		var hz: float = field.height(px,pz+1.0)
 		var tilt := Vector2(hx-y,hz-y).length()
@@ -720,6 +737,7 @@ func far_cell(field: RefCounted, cx: int, cz: int) -> Dictionary:
 			var sc := lerpf(size.x,size.y,_hash01(si,sj,15))
 			var grow := FAR_GROW if kind != LONE else Vector2.ONE
 			var y: float = field.height(px,pz)
+			if y < Field.SEA_Y+1.0 and field.world.id == "stunt_park": continue
 			out.append_array([px,y-SINK,pz,sc*grow.y,grow.x/grow.y*(WIDE_LONE.x if kind == LONE else 1.1),_hash01(si,sj,16)*TAU,float(_variant(_hash01(si,sj,14))),float(kind)])
 	got.trees = out
 	got.h = hs

@@ -424,12 +424,32 @@ static func _fold(x: float,z: float,h: float,broad: float,fold: float,fine: floa
 		rise += 19.0*(1.0-smoothstep(6.0,86.0,brow))
 		var rock := _fin(ridge-5.0,v+27.0,29.0,64.0,50.0)
 		rise += maxf(rock,_fin(ridge+13.0,v-42.0,23.0,38.0,27.0))
+		# A scooped-out glen below Saddle Bridge. The west wall breaks
+		# early so the evening light can cross the meadow at the mouth.
+		var floor_d := Vector2(u+5.0+0.14*v+3.0*fold,(v-72.0)*0.55).length()
+		rise -= 29.0*(1.0-smoothstep(18.0,99.0,floor_d))
+		var west := u+87.0+0.08*v+6.0*fold+1.5*fine
+		rise += 18.0*(1.0-smoothstep(8.0,61.0,Vector2(west,(v-26.0)*0.48).length()))
+		rise += maxf(_fin(west,v-9.0,23.0,42.0,32.0),_fin(west-11.0,v-62.0,16.0,29.0,16.0))
 		turf = 191.0+rise*smoothstep(16.0,63.0,landing)
 	y += 29.0*(1.0-smoothstep(175.0,334.0,r))
 	y += (28.0+14.0*broad)*(1.0-smoothstep(239.0,262.0,r+fold*16.0))
 	y += 24.0*(1.0-smoothstep(198.0,217.0,r+7.2*fine-17.0*broad))
 	y = lerpf(y,turf,1.0-smoothstep(166.0,190.0,r))
 	return lerpf(h,y,envelope)
+
+# The spruce stands hug the two scree slopes, with a smaller group
+# catching the light below the mouth. Leave the bridge approach open.
+const GLEN := Rect2(2660,2090,300,300)
+static func spruce(x: float,z: float) -> float:
+	var u := x-2836.0+0.4*(z-2190.0)
+	var v := z-2190.0-0.3*(x-2836.0)
+	var east := Vector2(u-53.0+0.16*v,(v-35.0)*0.36).length()
+	var west := Vector2(u+62.0+0.11*v,(v-24.0)*0.51).length()
+	var lower := Vector2(u+70.0,(v-132.0)*0.80).length()
+	var stand := maxf(1.0-smoothstep(25.0,49.0,east),1.0-smoothstep(16.0,42.0,west))
+	stand = maxf(stand,1.0-smoothstep(17.0,35.0,lower))
+	return stand*smoothstep(18.0,26.0,absf(u+5.0+0.14*v))
 
 static func _fin(u: float,v: float,w: float,l: float,height: float) -> float:
 	var d := maxf(absf(u)/w,absf(v+u*0.41)/l)

@@ -37,6 +37,19 @@ void fragment() {
 		rocky = 1.0 - smoothstep(0.44, 0.70, slope + 0.20 * ledge + 0.06 * mid + 0.10 * fine);
 	}
 	float turf = (1.0 - rocky) * smoothstep(beach - 0.5, beach + 0.8, over);
+	// Follow the higher dune edge in the baked colour. Wind sheen on
+	// the bare landing strip looks like a second water surface.
+	float dune_bay = strand_weight(p.xz);
+	turf *= mix(1.0, smoothstep(3.15, 4.55, over), dune_bay);
+	// The colour page resolves the big sweeps of sand. Bring back a
+	// little wind-combed grain for the last few metres of a low pass.
+	if (dune_bay > 0.0 && over < 4.55 && over > -0.6 && fp < 1.8) {
+		float dry = smoothstep(-0.6, 0.6, over) * (1.0 - smoothstep(3.15, 4.55, over));
+		vec2 drift = vec2(p.x + 0.32 * p.z + mid * 3.0, p.z);
+		float shell = zs_fade(drift * vec2(2.1, 0.58), 3.0, fp * 2.1);
+		float grit = zs_fade(p.xz, 0.36, fp);
+		albedo *= 1.0 + dry * dune_bay * (0.19 * shell + 0.23 * grit);
+	}
 	if (turf > 0.0) {
 		// Tiles built on either side of a change in hour must agree.
 		vec2 to_sun = zs_sun_direction.xz / max(length(zs_sun_direction.xz), 0.001);
@@ -88,7 +101,7 @@ void fragment() {
 	float sun = (1.0 - shade * cloud_shade) * horizon.x;
 	ALBEDO = albedo * sun;
 	NORMAL = normalize((VIEW_MATRIX * vec4(lit_n, 0.0)).xyz);
-	float damp = max(soak, smoothstep(-0.5, 0.0, over) * (1.0 - smoothstep(0.0, 0.7, over)));
+	float damp = max(soak, smoothstep(-0.5, 0.0, over) * (1.0 - smoothstep(0.0, 0.7, over)) * (1.0 - 0.52 * dune_bay));
 	ROUGHNESS = mix(mix(0.92, 0.82, rocky), 0.42, damp);
 	SPECULAR = mix(mix(0.25, 0.35, rocky), 0.45, damp) * sun;
 	land_specular_share = 1.0;

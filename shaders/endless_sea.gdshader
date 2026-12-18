@@ -1724,9 +1724,11 @@ void fragment() {
 		column = mix(column, marine, shelf);
 	}
 	float lagoon = 0.0;
+	float strand = 0.0;
 	if (shell_bay.z > 0.0 || strand_bay.z > 0.0) {
 		if (shell_bay.z > 0.0) lagoon = 1.0 - smoothstep(0.68, 1.0, length((rest_xz - shell_bay.xy) * vec2(1.14, 0.87)) / shell_bay.z);
-		if (strand_bay.z > 0.0) lagoon = max(lagoon, 1.0 - smoothstep(0.68, 1.0, length((rest_xz - strand_bay.xy) * vec2(1.14, 0.87)) / strand_bay.z));
+		if (strand_bay.z > 0.0) strand = 1.0 - smoothstep(0.68, 1.0, length((rest_xz - strand_bay.xy) * vec2(1.14, 0.87)) / strand_bay.z);
+		lagoon = max(lagoon, strand);
 		float clear = lagoon * (1.0 - smoothstep(6.0, 25.0, water_depth));
 		// Keep the turquoise along the sandbars, with blue between them.
 		clear *= 1.0 - shelf * smoothstep(1.5, 14.0, water_depth);
@@ -1879,6 +1881,13 @@ void fragment() {
 			float crest = smoothstep(0.81,0.99,surge_lift)*smoothstep(0.24,0.54,1.0-jac);
 			foamed = max(foamed, foam*reef*max(froth,churn + crest*flecks*0.66));
 		}
+	}
+	// A broken wash at the foot of the Strand. Use the rendered depth
+	// here so even narrow channels follow the actual sand, not the map.
+	if (strand > 0.0 && bed_depth < 0.85 && depth > 0.0) {
+		float tide = 0.34 + 0.11 * sin(band_phase) + 0.13 * (fleck - 0.5);
+		float swash = 1.0 - smoothstep(0.015, 0.21, abs(bed_depth - tide));
+		foamed = max(foamed, strand * foam * swash * smoothstep(0.24, 0.74, fleck) * 0.66);
 	}
 	foamed = clamp(foamed, 0.0, 1.0) * float(depth > 0.0 || known > 0.0 || waked > 0.0);
 	float lip = (1.0 - smoothstep(0.0, 0.15, bed_depth)) * float(depth > 0.0) * (1.0 - still) * (1.0 - max(swim_over, swim_hit));
@@ -2124,7 +2133,9 @@ void fragment() {
 	ALBEDO = scene_linear_for_display(clamp(display_color, vec3(0.0), vec3(1.0)));
 	// The rainbow in the rain before the far sea (shaders/weather_bow.gdshaderinc).
 	ALBEDO += zs_bow_far(-eye, distance_to, clamp(display_color, vec3(0.0), vec3(1.0)));
-	ALPHA = depth > 0.0 ? max(smoothstep(0.0, mix(0.05, river_calm_fade, still), bed_depth), swim_hit) : 1.0;
+	// Feather the last few centimetres of water across the shallow sandbars.
+	float wash_edge = mix(0.05, 0.28 + 0.14 * fleck, strand);
+	ALPHA = depth > 0.0 ? max(smoothstep(0.0, mix(wash_edge, river_calm_fade, still), bed_depth), swim_hit) : 1.0;
 	if (debug_view == 17) { ALBEDO = bed; ALPHA = 1.0; }
 	if (debug_view == 20) { ALBEDO = vec3(dbg_hid, known, clamp(water_depth / 30.0, 0.0, 1.0)); ALPHA = 1.0; }
 	if (debug_view == 19) { float wv = (waver - 0.8) / 0.45; ALBEDO = vec3(wv, fract(wv * 8.0), fract(rest_xz.x / 8.0)); ALPHA = 1.0; }

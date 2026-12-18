@@ -52,9 +52,6 @@ func step(dt: float, p: Vector3, velocity: Vector3, who, floor_at: Callable, app
 		if who.ask == ["bridge"] and p.y < home.y:
 			perch.y = float(floor_at.call(home))
 		_place(velocity,perch,p,lead,floor_at)
-		# The pier deck sits above the water returned by floor_at.
-		if who.ask == ["pier"]:
-			_approach_eye.y = maxf(_approach_eye.y,home.y+SEATED_HEIGHT)
 		placed = true
 	if event < 0.0 and (who.reacting() or lead <= 0.0 or velocity.length()<10.0 or offset.length()>320.0):
 		event = clock

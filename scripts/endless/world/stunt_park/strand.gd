@@ -91,13 +91,11 @@ func _coast(x: float,z: float,broad: float,fold: float,rough: float) -> Vector2:
 	var strip := maxf(absf(x-3550.0)-24.0,absf(s)-262.0)
 	var free := smoothstep(0.0,34.0,strip)
 	y = lerpf(2.12-0.009*(x-3550.0),y,free)
-	# Shallow tongues of water reach inland between the runway and
-	# the surf. Taper to zero depth where the land meets the sea.
+	# Round the foreshore into one continuous slope. A flat lip here
+	# exposed pools of nearly dry sand for tens of metres at low tide.
 	if x > 3574.0 and absf(s) < 440.0:
-		var tongue := absf(d-14.0-broad*9.0-5.0*sin(s*0.047))
-		var wet := smoothstep(3574.0,3596.0,x)*smoothstep(0.0,8.0,d)
-		wet *= 1.0-smoothstep(300.0,440.0,absf(s))
-		y -= wet*(0.47+0.28*fold)*(1.0-smoothstep(0.0,18.0,tongue))
+		var beach := smoothstep(3574.0,3596.0,x)*(1.0-smoothstep(300.0,440.0,absf(s)))
+		y += beach*0.74*smoothstep(0.0,24.0,d)*(1.0-smoothstep(25.0,92.0,d))
 	grass *= free
 	# Ease the entire hillside down to a single pasture. The windsock stands on a small level pad.
 	var home := Vector2(x-3420.0,(z-4192.0)*0.64)
@@ -142,6 +140,7 @@ func _shallows(x: float, z: float, d: float, bluff: float, broad: float, fold: f
 		# folds over in the middle of the sound and would fork the bars.
 		var s := z-4280.0
 		var runnel := absf(deep-87.0-fold*10.0-broad*19.0)
+		y -= 0.94*smoothstep(0.0,25.0,deep)*(1.0-smoothstep(45.0,105.0,deep))
 		y -= (2.8+1.9*broad)*(1.0-smoothstep(0.0,65.0,runnel))*smoothstep(0.0,35.0,deep)
 		var u := x-3770.0-57.0*sin((s+105.0)*0.012)-0.18*s
 		var v := x-4050.0+66.0*sin((s-64.0)*0.009)+0.14*s
@@ -149,7 +148,7 @@ func _shallows(x: float, z: float, d: float, bluff: float, broad: float, fold: f
 		var outer := Vector2(v+broad*24.0+fold*8.0,(s-30.0)*0.21).length()
 		var bar := minf(inner,outer+9.0)
 		if bar < 102.0:
-			var top := 1.27+fold*0.26-6.4*smoothstep(10.0,102.0,bar)
+			var top := 0.96+fold*0.15-7.6*smoothstep(10.0,102.0,bar)
 			var taper := smoothstep(0.0,39.0,deep)*(1.0-smoothstep(74.0,102.0,bar))
 			y = lerpf(y,maxf(y,top),taper)
 		# Long axes all follow the bedding of each rib. The shallower,

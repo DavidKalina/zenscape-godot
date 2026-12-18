@@ -35,11 +35,14 @@ const Ridge = preload("res://scripts/endless/world/stunt_park/western_isles.gd")
 const Strand = preload("res://scripts/endless/world/stunt_park/strand.gd")
 const Tide = preload("res://scripts/endless/world/stunt_park/low_tide.gd")
 const Headland = preload("res://scripts/endless/world/stunt_park/flight_headland.gd")
-# Keep the park formulas here and in the four scripts above in sync with
+const Valley = preload("res://scripts/endless/world/stunt_park/hidden_valley.gd")
+const Falls = preload("res://scripts/endless/world/stunt_park/high_falls.gd")
+# Keep the park formulas here and in the scripts above in sync with
 # native/terrain_kernels/western_isles.h. Bump both versions after edits
 # so older extensions fall back to the script surface.
-const NATIVE_VERSION := 6
+const NATIVE_VERSION := 10
 var _native: RefCounted
+var brook_on := false
 var _ridge: RefCounted
 var _strand: RefCounted
 const DRUMS_SITE := ["coast/drums",DRUMS,2450.0,7350.0,0.0,192.0]
@@ -112,6 +115,7 @@ func _init(sound := false, park := false) -> void:
 		spots = [SOUND_SITE,MEADOW_SITE,PARK_DRUMS]
 		_ridge = Ridge.new()
 		_strand = Strand.new()
+		brook_on = "--no-rivers" not in LaunchArgs.user_args()
 	for s: Array in spots:
 		var a := deg_to_rad(float(s[4]))
 		var coded := Transform3D(Basis(Vector3.UP,a),Vector3(float(s[2]),0.0,float(s[3])))
@@ -142,6 +146,7 @@ func _native_surface() -> RefCounted:
 		sites.append({"x":_cx[i], "z":_cz[i], "c":_ca[i], "s":_sa[i], "radius":_r[i], "meadow":_kind[i] == MEADOW})
 	var data := {
 		"sites":sites, "terraces":_terraces, "box":PARK_BOX, "sea_y":SEA_Y,
+		"brook_on":brook_on, "tarn":Falls.TARN, "valley":Valley.BOUNDS,
 		"shore":_ridge.sections, "bands":_ridge.bands, "skerries":_ridge.skerries, "ridge_seed":Ridge._noise.seed,
 		"cave":_ridge.cave,
 		"coast_rocks":SKERRIES, "meadow_reefs":MEADOW_REEFS, "fall_s":FALL_S, "fall_u":FALL_U, "fall_height":FALL_HEIGHT,
@@ -204,9 +209,15 @@ func apply(got: Vector2, x: float, z: float) -> Vector2:
 	last_lift = 0.0
 	if _ridge != null and PARK_BOX.has_point(Vector2(x,z)):
 		var h: Vector2 = _ridge.surface(x,z)
+		if Falls.BOUNDS.has_point(Vector2(x,z)):
+			h = Falls.surface(h,x,z,_strand._wind.get_noise_2d(x*0.005,z*0.005),
+				_strand._wind.get_noise_2d(x*0.018,z*0.018),_strand._wind.get_noise_2d(x*0.079,z*0.079))
 		if x > 2890.0 and z > 3000.0 and z < 5600.0:
 			var beach: Vector2 = _strand.surface(x,z)
 			if beach.x > h.x: h = beach
+			if Valley.BOUNDS.has_point(Vector2(x,z)):
+				h = Valley.surface(h,x,z,_strand._wind.get_noise_2d(x*0.005,z*0.005),
+					_strand._wind.get_noise_2d(x*0.018,z*0.018),_strand._wind.get_noise_2d(x*0.079,z*0.079))
 		if h.x+SEA_Y > got.x:
 			last_lift = h.x+SEA_Y-got.x
 			got = Vector2(h.x+SEA_Y,h.y)
@@ -590,6 +601,17 @@ func apply_chunk(field: Object, impl: Object, made: Dictionary, x0: float, z0: f
 	var colours: PackedColorArray = made.colours
 	var carved: PackedByteArray = made.carved
 	var river: PackedFloat32Array = made.river
+	# All vertices of one column share the same channel and current.
+	var channels := PackedVector3Array()
+	var currents := PackedVector2Array()
+	var tarn := brook_on and Falls.TARN.intersects(Rect2(x0,z0,cells*step,cells*step))
+	if brook_on and Valley.BOUNDS.intersects(Rect2(x0,z0,cells*step,cells*step)):
+		for i in n:
+			var x := clampf(x0+i*step,Valley.SOURCE,Valley.LIP)
+			var channel := Valley.brook(x)
+			if x0+i*step > Valley.LIP: channel.y = 0.0
+			channels.append(channel)
+			currents.append(Valley.flow(x))
 	# The vertices the paint is asked for: all that moved or touch one that did.
 	var xs := PackedFloat64Array()
 	var zs := PackedFloat64Array()
@@ -615,10 +637,24 @@ func apply_chunk(field: Object, impl: Object, made: Dictionary, x0: float, z0: f
 			ups.append(nrm.y)
 			mds.append(ms[k])
 			ids.append(v)
-			# No river; the rock's groove and crest from the slope.
-			river[v*3] = 1000.0
-			river[v*3+1] = 0.0
-			river[v*3+2] = SEA_Y-100.0
+			if tarn and Falls.TARN.has_point(Vector2(x0+i*step,z0+j*step)):
+				var water := Falls.channel(x0+i*step,z0+j*step)
+				river[v*3] = water.x
+				river[v*3+1] = water.y
+				river[v*3+2] = SEA_Y+Falls.DROP
+				carved[v*4+2] = int((0.5+Falls.FLOW.x/8.0)*255.0)
+				carved[v*4+3] = int((0.5+Falls.FLOW.y/8.0)*255.0)
+			elif channels.is_empty():
+				river[v*3] = 1000.0
+				river[v*3+1] = 0.0
+				river[v*3+2] = SEA_Y-100.0
+			else:
+				var channel := channels[i]
+				river[v*3] = z0+j*step-channel.x
+				river[v*3+1] = channel.y
+				river[v*3+2] = SEA_Y+channel.z
+				carved[v*4+2] = int((0.5+currents[i].x/8.0)*255.0)
+				carved[v*4+3] = int((0.5+currents[i].y/8.0)*255.0)
 			var rough := _n((x0+i*step)*0.07,(z0+j*step)*0.07)
 			carved[v*4] = int(clampf(rough*1.4-0.2,0.0,1.0)*255.0)
 			carved[v*4+1] = int(clampf(1.2-rough*1.4,0.0,1.0)*255.0)
@@ -677,7 +713,14 @@ func apply_grid(got: Dictionary, x0: float, z0: float, step: float, nx: int, nz:
 			if last_lift <= 0.0: continue
 			hs[k] = y.x
 			if not ms.is_empty(): ms[k] = y.y
-			if not rs.is_empty(): rs[k] = 1000.0
+			if not rs.is_empty():
+				rs[k] = 1000.0
+				if brook_on and Falls.TARN.has_point(Vector2(x,z)):
+					var water := Falls.channel(x,z)
+					if water.y > 0.0: rs[k] = absf(water.x)-water.y
+				elif brook_on and x > Valley.SOURCE and x <= Valley.LIP and Valley.BOUNDS.has_point(Vector2(x,z)):
+					var channel := Valley.brook(x)
+					rs[k] = absf(z-channel.x)-channel.y
 	got.heights = hs
 	if not ms.is_empty(): got.meadows = ms
 	if not rs.is_empty(): got.river = rs

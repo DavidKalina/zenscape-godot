@@ -116,6 +116,7 @@ const PARK_PLACES := [
 	{"name":"The Ravine","kind":"coast","glyph":"arch","at":Vector2(1840,3120)},
 	{"name":"Southern Arch","kind":"coast","glyph":"arch","at":Vector2(2130,5660)},
 	{"name":"The Fold","kind":"coast","glyph":"peak","at":Vector2(2550,2260)},
+	{"name":"High Falls","kind":"falls","glyph":"falls","at":Vector2(3930,2320)},
 	{"name":"The Drums","kind":"coast","glyph":"peak","at":Vector2(950,1300)},
 	{"name":"The Split Headland","kind":"coast","glyph":"arch","at":Vector2(1460,3900)},
 	{"name":"The Abbey at Low Tide","kind":"coast","glyph":"ruin","at":Vector2(2600,6960)},

@@ -10,6 +10,21 @@ const ARCH := {"y":-40.0,"off":["--isles=0"],"clear":100.0,"reach":18000.0}
 const CAVE := preload("res://scripts/endless/world/stunt_park/western_isles.gd").CAVE
 
 const SITES := preload("res://scripts/endless/world/wilderness/placed.gd").COAST + [
+	# High Falls. The arch straddles the tidal cut, with the broken
+	# north aisle climbing the bank. The pool stays open on the west.
+	["park/falls_arcade","gorge_ruin","",4080,2425,0,
+	 {"off":["--isles=0","--ruins=0"],"y":0.0,"compact":true,"reach":1550.0,
+	  "clear_line":[32.0,[[4010,2417],[4080,2425],[4160,2415]]],
+	  "items":[
+		["gothic_arch_b",4080,-51,2425,90,0,3.1],
+		["gothic_buttress_a",4076,-43,2400,180,0,2.0],
+		["gothic_lancet_wall_a",4080,-32,2382,90,0,2.15],
+		["gothic_wall_c",4062,-31,2377,8,0,1.72],
+		["gothic_turret_a",4051,-29,2371,18,0,2.35],
+		["gothic_fallen_pier_a",4039,-35,2385,27,0,1.65],
+		["gothic_wall_b",4081,-42,2450,85,0,2.0],
+		["gothic_fallen_pier_a",4095,-34,2453,9,0,1.65],
+	 ]}],
 	# Last Meadow. Four bays of the Nahanni ridge cathedral on the southbound
 	# climb. The portals start 10 m west of the nave axis and span 20 m.
 	["park/meadow_cathedral","gorge_ruin","",1838.0,6728.0,0.0,
@@ -141,7 +156,6 @@ const SITES := preload("res://scripts/endless/world/wilderness/placed.gd").COAST
 	["park/summit","flight_gate","sock",2315,3410,45,OPEN_FLAG],
 	["park/inlet","flight_gate","lean",2490,4050,40,STONE],
 	["park/split_overlook","flight_gate","posts",1720,4150,0,FLAG],
-	["park/strand_gate","flight_gate","piers",3455,4225,0,STONE],
 	["park/south_weave","flight_gate","weave",3130,4820,12,SLALOM],
 	["park/west_peak","flight_gate","sock",1780,4820,5,FLAG],
 	# South Elbow. The hilltop faces the meadow, the ribs and the
@@ -174,5 +188,4 @@ const SITES := preload("res://scripts/endless/world/wilderness/placed.gd").COAST
 
 	# Each anchor is the start of the approach, 155 m before the first mouth.
 	["park/lone_koi","windfish","",990,4400,0,{"seed":1,"off":"--isles=0","y":24.0,"count":1}],
-	["park/festival","windfish","",4050,4600,0,{"seed":1,"off":"--isles=0","y":68.0,"count":3}],
 ]

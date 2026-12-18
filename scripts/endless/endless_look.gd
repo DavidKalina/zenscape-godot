@@ -717,7 +717,7 @@ const RIVER_LOOK := {"river_body_shade":0.2,"river_light":1.7,"river_calm":1.0,"
 ## Off with the land's rivers (--no-rivers).
 func _river_water(land_seed: int) -> void:
 	var field := Field.new(land_seed)
-	var on := field.rivers > 0.0
+	var on: bool = field.rivers > 0.0 or (field.isles() != null and field.isles().brook_on)
 	ground.set_shader_parameter("river_on",1.0 if on else 0.0)
 	if not on: return
 	# The mouths (river-mouths-handoff.md): --river-mouth=0 as before.
@@ -767,12 +767,14 @@ func _river_water(land_seed: int) -> void:
 		ground.set_shader_parameter("river_bank_grit",1.0)
 		# A rim of it at every shore, and the beach's sand with grain.
 		ground.set_shader_parameter("river_bank_rim",Vector2(2.6,10.0))
-		ground.set_shader_parameter("sand_grit",1.0)
+		if field.rivers > 0.0: ground.set_shader_parameter("sand_grit",1.0)
 	# The water look (EndlessSea.water_look; --water-look=0 the old): the
 	# ripples lit only by the mirror, not as a lumpy solid, drawn out down the
 	# current, a dimmer body and the banks darker in the mirror.
 	if EndlessSea.water_look() > 0:
 		for k: String in RIVER_LOOK: ground.set_shader_parameter(k,RIVER_LOOK[k])
+	var river_paint: Dictionary = field.world.paint.get("river",{})
+	for k: String in river_paint: ground.set_shader_parameter(k,river_paint[k])
 	# The rush (the ground shader's river_rush): the river drawn as the falls
 	# are, laid flat. On where the world's paint asks it (Nahanni);
 	# --river-look=rush on any map, --river-look=mirror (or =old) without.

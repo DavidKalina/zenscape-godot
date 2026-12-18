@@ -13,6 +13,8 @@ class ZenScapeWesternIsles : public RefCounted {
 	zswestern::Surface surface;
 	double lift = 0;
 	bool ready = false;
+	bool brook_on = false;
+	Rect2 tarn, valley;
 	static zsland::V2 point(const Vector2 &v) { return zsland::V2(v.x, v.y); }
 	template <typename T> static std::vector<T> copy_table(const Array &rows) {
 		std::vector<T> result;
@@ -39,7 +41,7 @@ protected:
 	}
 
 public:
-	int64_t version() const { return 6; }
+	int64_t version() const { return 10; }
 	bool setup(const Dictionary &d) {
 		auto &s = surface;
 		s.shore = d["shore"];
@@ -65,6 +67,9 @@ public:
 		s.sea_y = d["sea_y"];
 		s.terraces = d["terraces"];
 		s.box = d["box"];
+		brook_on = d["brook_on"];
+		tarn = d["tarn"];
+		valley = d["valley"];
 		noise(s.ridge_noise, int(int64_t(d["ridge_seed"])));
 		noise(s.strand_noise, int(int64_t(d["strand_seed"])));
 		const Array sites = d["sites"];
@@ -99,7 +104,17 @@ public:
 				if (rise <= 0) continue;
 				heights[k] = h.x;
 				if (meadows) meadows[k] = h.y;
-				if (river) river[k] = 1000.0f;
+				if (river) {
+					river[k] = 1000.0f;
+					if (!brook_on) continue;
+					if (tarn.has_point(Vector2(x, z))) {
+						const auto water = surface.falls_channel(x, z);
+						if (water.y > 0) river[k] = float(std::abs(water.x) - water.y);
+					} else if (x > surface.SOURCE && x <= surface.LIP && valley.has_point(Vector2(x, z))) {
+						const auto channel = surface.brook(x);
+						river[k] = float(std::abs(z - channel.x) - channel.y);
+					}
+				}
 			}
 		grid["heights"] = hs;
 		if (meadows) grid["meadows"] = ms;

@@ -10,7 +10,6 @@ const PAINTS := {
 	"the bridge keeper": "paint/pennant",
 	"the watcher": "paint/barnstormer",
 	"the balloonist": "paint/koi",
-	"the beachcomber": "paint/kingfisher",
 	"the west keeper": "paint/harbour",
 	"the saddle keeper": "paint/gold",
 }

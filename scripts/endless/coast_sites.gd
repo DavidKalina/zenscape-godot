@@ -42,9 +42,7 @@ const LIGHT_BOXES := [
 	[-15.0,-3.0,-4.0, -5.0,11.4,7.0],
 ]
 
-const Pier = preload("res://scripts/endless/world/stunt_park/strand_pier.gd")
 const FishingBoat = preload("res://scripts/endless/world/stunt_park/fishing_boat.gd")
-var pier: Pier
 var fishing_boat: FishingBoat
 var _boat_solid: Dictionary
 var _moorings: Dictionary[FishingBoat,Dictionary] = {}
@@ -77,6 +75,31 @@ func _meadow_fall(isles: RefCounted) -> void:
 		{"handle":"coast/meadow_fall","params":{"spread":2.0,"thread_gaps":0.32,
 			"fall":{"base_mist_height":9.0,"base_mist_reach":9.0,"wall_lean":4.0}}})
 
+func _valley_fall(field: RefCounted) -> void:
+	const Waterfall = preload("res://scripts/endless/world/wilderness/waterfall.gd")
+	const Valley = Isles.Valley
+	var foot := Vector3(Valley.LIP,SEA_Y,Valley.axis(Valley.LIP))
+	var fall := Node3D.new()
+	fall.name = "ValleyFall"
+	add_child(fall)
+	Waterfall.dress(fall,{"lip":foot+Vector3.UP*Valley.DROP,"out":Vector3.RIGHT,
+		"pool":foot,"drop":Valley.DROP,"half":Valley.brook(Valley.LIP).y},
+		{"handle":"coast/valley_fall","params":{"spread":2.5,"thread_gaps":0.26,
+			"fall":{"base_mist_height":8.0,"base_mist_reach":11.0,"wall_lean":4.0}}})
+	preload("res://scripts/endless/world/stunt_park/valley_banks.gd").place(fall,field)
+
+func _high_falls() -> void:
+	const Waterfall = preload("res://scripts/endless/world/wilderness/waterfall.gd")
+	const Falls = Isles.Falls
+	var foot := Vector3(Falls.LIP.x,SEA_Y,Falls.LIP.y)
+	var fall := Node3D.new()
+	fall.name = "HighFalls"
+	add_child(fall)
+	Waterfall.dress(fall,{"lip":foot+Vector3.UP*Falls.DROP,"out":Falls.OUT.normalized(),
+		"pool":foot,"drop":Falls.DROP,"half":15.0},
+		{"handle":"coast/high_falls","params":{"spread":4.0,"chute_width":0.53,"thread_gaps":0.23,
+			"fall":{"base_mist_height":19.0,"base_mist_reach":21.0,"wall_lean":4.5}}})
+
 func setup(game: Node) -> void:
 	_game = game
 	var isles: RefCounted = game.field.isles()
@@ -95,13 +118,10 @@ func setup(game: Node) -> void:
 	mat.shader = preload("res://shaders/coast_paint.gdshader")
 	if game.world.id == "stunt_park":
 		_strand(game.field)
+		if isles.brook_on:
+			_valley_fall(game.field)
+			_high_falls()
 		if game.seed == 1 and "--park-people=0" not in LaunchArgs.user_args():
-			pier = Pier.new()
-			add_child(pier)
-			var pier_boxes := pier.build(mat)
-			_add_solid(pier.transform,pier_boxes,pier)
-			if game.park_people != null:
-				game.park_people.dares.invite(game.park_people,pier.keeper,"pier","pier flags")
 			fishing_boat = FishingBoat.new()
 			add_child(fishing_boat)
 			fishing_boat.build(game,mat)
@@ -140,7 +160,6 @@ func _sail(game: Node, at: Vector2, label: String, leg: float, turn: float) -> N
 
 ## One turn of the beam, the lamp's flash as it comes round on the eye.
 func step(delta: float, game: Node) -> void:
-	if pier != null: pier.step(game,delta)
 	if _breakers != null:
 		var mouth := _breakers.global_position
 		_breakers.visible = game.camera.global_position.distance_squared_to(mouth) < 1800.0*1800.0

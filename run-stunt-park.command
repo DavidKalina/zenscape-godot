@@ -3,6 +3,7 @@
 set -eu
 cd "${0:A:h}"
 case "${1:-}" in
+    falls) shift; set -- --open-isles --at=3490,2428 --alt=12 --heading=99 --hour=15.2 "$@" ;;
     crossing) shift; exec ./run-endless-flight.command --no-title --world=three_regions --seed=1 --bush-plane --at=-537,7800 --heading=0 --alt=48 "$@" ;;
     buttresses) shift; set -- --at=3650,5040 --alt=16 --heading=90 "$@" ;;
     elbow) shift; set -- --at=2530,5520 --alt=64 --heading=0 "$@" ;;

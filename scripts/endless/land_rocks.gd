@@ -53,6 +53,9 @@ var on := false
 var peak_cells := {}
 var _peak_only := false
 var _coast_rocks := false
+const FallsRocks = preload("res://scripts/endless/rocks/falls_boulders.gd")
+var _falls_rocks := false
+var _falls_only := false
 ## The Peak's hero towers (scripts/endless/rocks/peak_towers.gd), or null:
 ## their solid answers through these same calls.
 var extra: Node3D
@@ -87,6 +90,7 @@ func setup(land_seed: int, ground: Material = null, peak: RefCounted = null) -> 
 	densities = Plan.flags()
 	# The coastal kit shares the boulder switch, but needs no massif.
 	_coast_rocks = "--split-coast" in LaunchArgs.user_args() and densities.get("boulders",0.0) > 0.0
+	_falls_rocks = Plan.WorldProfile.current().id == "stunt_park" and densities.get("boulders",0.0) > 0.0
 	var peaked := false
 	for k: String in Plan.ON_PEAK:
 		if peak == null: densities[k] = 0.0
@@ -95,6 +99,8 @@ func setup(land_seed: int, ground: Material = null, peak: RefCounted = null) -> 
 		for k: String in Plan.ON_PEAK:
 			if float(densities.get(k,0.0)) > 0.0: peak_cells.merge((Plan.KINDS[k] as Script).call("cells",peak))
 	on = _coast_rocks or Plan.any(densities)
+	_falls_only = _falls_rocks and not on
+	on = on or _falls_rocks
 	_peak_only = peaked and not _coast_rocks
 	for k: String in Plan.KINDS:
 		if not k in Plan.ON_PEAK and float(densities.get(k,0.0)) > 0.0: _peak_only = false
@@ -208,6 +214,10 @@ func _add_bodies(began: int) -> bool:
 ## `reach` is REACH), the Peak's first, then nearest first.
 func _wanted(at: Vector3, reach: float) -> Array:
 	var out: Array = []
+	if _falls_only:
+		var key := Plan.cell_of(FallsRocks.CENTRE.x,FallsRocks.CENTRE.y)
+		if _cell_distance(key,at) <= reach: out.append(key)
+		return out
 	if not _peak_only:
 		var c := Plan.cell_of(at.x,at.z)
 		var r := int(ceil(reach/Plan.CELL))+1
@@ -259,6 +269,9 @@ func _build_cell(key: Vector2i, field: RefCounted) -> Dictionary:
 	var built: Array = []
 	var specs := Plan.plan(field,key.x,key.y,densities)
 	var isles: RefCounted = field.isles()
+	if _falls_rocks and isles != null and Plan.cell_of(FallsRocks.CENTRE.x,FallsRocks.CENTRE.y) == key:
+		specs.append(FallsRocks.bank(field,true))
+		specs.append(FallsRocks.bank(field,false))
 	if isles != null and _coast_rocks:
 		var drums: Vector2 = isles.centre("coast/drums")
 		if drums != Vector2.INF and Plan.cell_of(drums.x,drums.y) == key:

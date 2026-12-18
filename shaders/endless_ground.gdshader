@@ -1199,6 +1199,12 @@ float hidden_mirror(vec3 ray, vec2 at) {
 	return cover;
 }
 
+// The Strand has an unusually wide, almost level stretch of shell sand.
+float strand_weight(vec2 xz) {
+	if (strand_bay.z <= 0.0) return 0.0;
+	return 1.0 - smoothstep(0.72, 1.0, length((xz - strand_bay.xy) * vec2(1.14, 0.87)) / strand_bay.z);
+}
+
 #ifdef ZS_ISLES_CACHED
 #include "res://shaders/isles_cached.gdshaderinc"
 #else
@@ -1459,8 +1465,9 @@ void fragment() {
 		sand_soft += 0.38;
 		sand_edge += 0.85 * zs_fade(p.xz, 1.35, fp) + 0.42 * zs_fade(p.xz, 0.48, fp);
 	}
-	float shells = 0.0;
-	if (strand_bay.z > 0.0) shells = 1.0-smoothstep(0.72,1.0,length((p.xz-strand_bay.xy)*vec2(1.14,0.87))/strand_bay.z);
+	float dune_bay = strand_weight(p.xz);
+	float shells = dune_bay;
+	sand_soft += 0.66 * dune_bay;
 	if (shell_bay.z > 0.0) shells = max(shells,1.0-smoothstep(0.72,1.0,length((p.xz-shell_bay.xy)*vec2(1.14,0.87))/shell_bay.z));
 	float sand_limit = mix(beach * 0.7,3.83,shells);
 	float sandy = 1.0 - smoothstep(sand_limit - sand_soft, sand_limit + sand_soft, over + sand_edge);
@@ -2082,6 +2089,15 @@ void fragment() {
 		}
 	}
 	sand = mix(sand, SAND_WET, smoothstep(0.7, -0.1, over));
+	// Wind-blown shell sand above the tide, darker sandy shallows below.
+	// Keep the colour change gradual across the very shallow slope.
+	if (dune_bay > 0.0 && sandy > 0.0 && over > -2.0) {
+		float drift = zs_fade(p.xz * vec2(1.7, 0.65), 8.0, fp) + 0.55 * mid;
+		float dry = smoothstep(-0.32, 1.46, over + 0.46 * drift);
+		vec3 shell = mix(vec3(0.63, 0.61, 0.50), vec3(0.92, 0.87, 0.74), dry);
+		sand = mix(sand, shell * (1.0 + 0.16 * drift + 0.14 * fine + 0.08 * wide),
+			0.86 * dune_bay * smoothstep(-2.0, -0.38, over));
+	}
 	// On the two shell beaches the ebb leaves a shallow film. The
 	// high-water mark breaks into ponds along narrow bands of sand.
 	float film = 0.0;
@@ -2090,6 +2106,7 @@ void fragment() {
 		float line = over + 1.02 * streak + 0.15 * sin(over * 14.0 + mid * 3.0);
 		film = shells * sandy * smoothstep(-1.0,-0.04,over)
 			* (1.0 - smoothstep(0.86,2.44,line)) * smoothstep(0.88,0.995,n.y);
+		film *= mix(1.0, 0.26 * (1.0 - smoothstep(0.0, 0.68, over + streak * 0.36)), dune_bay);
 		sand = mix(sand,vec3(0.67,0.52,0.39) * (1.0+0.16*streak),film * 0.77);
 	}
 	// The seabed: the sand darkening and greying with depth.
@@ -2269,7 +2286,7 @@ void fragment() {
 			vec3 strand = mix(vec3(1.16, 1.08, 0.94), vec3(0.48, 0.62, 0.67), wet * (1.0 - film));
 			strand *= 1.0 + drift * 0.28 + gravel * (chips * 0.54 - 0.14);
 			strand = mix(strand, vec3(0.33, 0.43, 0.52) + 0.65 * smoothstep(0.26, 0.43, chips), stones);
-			sand *= mix(vec3(1.0), strand, smoothstep(-3.0, -0.5, over) * (1.0 - smoothstep(4.0, 6.0, over)));
+			sand *= mix(vec3(1.0), strand, smoothstep(-3.0, -0.5, over) * (1.0 - smoothstep(4.0, 6.0, over)) * (1.0 - 0.84 * dune_bay));
 			bank_c *= 1.0 + gravel * chips * 0.55;
 		}
 	}

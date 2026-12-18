@@ -366,6 +366,11 @@ struct Surface {
 			rise += 19.0 * (1.0 - smoothstep(6.0, 86.0, brow));
 			double rock = _fin(ridge - 5.0, v + 27.0, 29.0, 64.0, 50.0);
 			rise += maxf(rock, _fin(ridge + 13.0, v - 42.0, 23.0, 38.0, 27.0));
+			double floor_d = V2(u + 5.0 + 0.14 * v + 3.0 * fold, (v - 72.0) * 0.55).length();
+			rise -= 29.0 * (1.0 - smoothstep(18.0, 99.0, floor_d));
+			double west = u + 87.0 + 0.08 * v + 6.0 * fold + 1.5 * fine;
+			rise += 18.0 * (1.0 - smoothstep(8.0, 61.0, V2(west, (v - 26.0) * 0.48).length()));
+			rise += maxf(_fin(west, v - 9.0, 23.0, 42.0, 32.0), _fin(west - 11.0, v - 62.0, 16.0, 29.0, 16.0));
 			turf = 191.0 + rise * smoothstep(16.0, 63.0, landing);
 		}
 		y += 29.0 * (1.0 - smoothstep(175.0, 334.0, r));
@@ -492,6 +497,133 @@ struct Surface {
 		return V2(h, grass);
 	}
 
+	// high_falls.gd
+	static double falls_axis(double x) {
+		return 2391.0 + 46.0 * sin((x - 3400.0) * 0.0106) + 28.0 * smoothstep(3690.0, 3900.0, x) - 50.0 * smoothstep(3940.0, 4180.0, x);
+	}
+
+	static double falls_width(double t) {
+		return (15.0 + 13.0 * smoothstep(8.0, 47.0, -t)) * smoothstep(-92.0, -62.0, t);
+	}
+	static V2 falls_channel(double x, double z) {
+		double u = x - 3930.0, v = z - 2320.0;
+		double t = (2.0 * v - u) / sqrt(5.0);
+		return V2((2.0 * u + v) / sqrt(5.0), t <= 0.0 ? falls_width(t) : 0.0);
+	}
+
+	V2 high_falls(V2 land, double x, double z) const {
+		double broad = wind(x * 0.005, z * 0.005);
+		double fold = wind(x * 0.018, z * 0.018);
+		double fine = wind(x * 0.079, z * 0.079);
+		double u = x - 3930.0;
+		double v = z - 2320.0;
+		double side = z - falls_axis(x);
+		double edge = 1.0 - pow((u + 40.0) / 490.0, 2.0) - pow((v - 8.0) / 283.0, 2.0);
+		double shore = 188.0 * edge + 31.0 * broad + 13.0 * fold + 4.0 * fine;
+		if (shore <= -48.0) return land;
+		double noise = 7.0 * broad + 3.7 * fold + 0.65 * fine;
+		double q = absf(side) + noise;
+		double downhill = 1.0 - smoothstep(3460.0, 3860.0, x);
+		double h = 6.0 + 23.0 * downhill + 0.52 * noise + smoothstep(12.0, 85.0, q) * 12.0;
+		// Lower ledges and rock outcrops enclose the grass without shading it all.
+		double k = side + noise + 8.0 * sin(u * 0.031);
+		double shelf = smoothstep(44.0, 126.0, q);
+		h += shelf * (28.0 + 18.0 * sin(0.024 * u + 0.012 * v) + noise);
+		double fin = _fin(k + 97.0, u + 309.0, 58.0, 111.0, 90.0);
+		fin = maxf(fin, _fin(k - 96.0, u + 224.0, 55.0, 86.0, 63.0));
+		fin = maxf(fin, _fin(k - 117.0, u - 74.0, 72.0, 102.0, 86.0));
+		fin = maxf(fin, _fin(k + 126.0, u - 235.0, 59.0, 99.0, 89.0));
+		h += fin;
+		// A sea - level plunge pool tapering to a narrow, open sound.
+		double pool = sqrt(pow(u + 19.0, 2.0) + pow((v - 44.0) * 1.24, 2.0)) - 91.0;
+		double sound = maxf(-u, absf(side) - 24.0 - 0.12 * maxf(0.0, u - 225.0));
+		double bank = minf(pool, sound) + noise * 0.67;
+		h = lerpf(-13.0, h, smoothstep(-22.0, 18.0, bank));
+		// Local axes across and out from the southwest - facing cliff. A low
+		// saddle in the crest feeds the fall between two tilted buttresses.
+		double s = (2.0 * u + v) / sqrt(5.0);
+		double t = (2.0 * v - u) / sqrt(5.0);
+		double outside = smoothstep(17.0, 66.0, absf(s));
+		double face = t + outside * (0.64 * maxf(0.0, s - 20.0) + noise * 1.7 + 9.0 * sin(s * 0.053));
+		double cap = 156.0 + outside * (12.0 + noise * 2.0 + 14.0 * cos(0.042 * s));
+		cap += _fin(s + 62.0 + fold * 7.0, t + 53.0, 43.0, 86.0, 55.0);
+		cap += _fin(s - 91.0 + fold * 7.0, t + 94.0, 61.0, 87.0, 83.0);
+		cap += _fin(s + 133.0, t + 103.0, 35.0, 67.0, 35.0);
+		double width = falls_width(t);
+		double rim = absf(s) - width;
+		double bed = 156.0 - 2.5 * smoothstep(0.0, 4.0, -rim) + 3.7 * smoothstep(0.0, 9.0, rim);
+		cap = lerpf(bed, cap, smoothstep(0.0, 16.0, rim));
+		double crest = 1.0 - smoothstep(0.0, 6.0 + outside * 43.0, face);
+		crest *= (1.0 - smoothstep(104.0, 225.0, absf(s) + noise)) * smoothstep(-228.0, -95.0, t + noise);
+		h = lerpf(h, cap, crest);
+		h = lerpf(-28.0, h, smoothstep(-14.0, 45.0, shore));
+		double grass = (1.0 - smoothstep(3.0, 25.0, fin)) * (1.0 - 0.82 * crest);
+		grass *= 1.0 - crest * (1.0 - smoothstep(0.0, 4.0, rim));
+		if (h <= land.x) return land;
+		return V2(h, grass);
+	}
+
+	// hidden_valley.gd. The brook feeds a hanging lip on the east coast.
+	static constexpr double LIP = 3940.0, SOURCE = 3150.0, DROP = 42.0;
+	static double axis(double x) {
+		return 3506.0 + 0.104 * (x - 3440.0) + 34.0 * sin((x - 2970.0) * TAU / 590.0);
+	}
+	static zsland::V3 brook(double x) {
+		double reach = 1.0 - smoothstep(3860.0, LIP, x);
+		double bend = 12.0 * sin((x - 3180.0) * 0.029) + 4.0 * sin((x - 3310.0) * 0.057);
+		double centre = lerpf(axis(LIP), axis(x) + bend, reach);
+		double width = 6.4 + reach * (1.65 * sin(x * 0.038) + 0.62 * sin(x * 0.108) + 4.5 * exp(-pow((x - 3460.0) / 46.0, 2.0)));
+		double level = DROP + 0.022 * (LIP - x) + 4.0 * (1.0 - smoothstep(3260.0, 3380.0, x));
+		return zsland::V3(centre, width * smoothstep(SOURCE, SOURCE + 20.0, x), level);
+	}
+
+	V2 hidden_valley(V2 land, double x, double z) const {
+		double side = z - axis(x);
+		double q = absf(side);
+		if (q >= 184.0) return land;
+		double mix_in = smoothstep(2960.0, 3060.0, x) * (1.0 - smoothstep(3970.0, 4050.0, x));
+		mix_in *= 1.0 - smoothstep(98.0, 184.0, q);
+		if (mix_in <= 0.0) return land;
+		double broad = wind(x * 0.005, z * 0.005);
+		double fold = wind(x * 0.018, z * 0.018);
+		double fine = wind(x * 0.079, z * 0.079);
+		auto channel = brook(x);
+		double bank = absf(z - channel.x) - channel.y;
+		double apron = smoothstep(0.0, 26.0, bank);
+		double terrain = channel.z + (1.12 + 0.45 * fold + 0.18 * fine) * smoothstep(0.0, 6.0, bank);
+		terrain += apron * (2.7 + 2.8 * broad + 1.25 * fold + 0.28 * fine + 0.041 * q);
+		terrain -= 1.38 * smoothstep(0.0, 4.8, -bank);
+		terrain += 12.0 * (1.0 - smoothstep(3060.0, 3160.0, x));
+		double face = q + 10.0 * broad + 5.0 * fold + 1.9 * fine + 11.0 * sin(x * 0.023 + side * 0.014);
+		double wall = smoothstep(38.0, 108.0, face);
+		double peak = 0.5 + 0.5 * sin(x * 0.017 + side * 0.019);
+		double height = 20.0 + 18.0 * peak + 9.0 * broad;
+		if (side < 0.0) height += 27.0;
+		double ribs = 0.0;
+		if (q > 24.0) {
+			double t = x + side * 0.34 + 6.0 * fold + 2.0 * fine;
+			if (side < 0.0) {
+				ribs = maxf(_fin(side + 88.0, t - 3175.0, 35.0, 81.0, 54.0), _fin(side + 108.0, t - 3400.0, 39.0, 96.0, 87.0));
+				ribs = maxf(ribs, _fin(side + 71.0, t - 3500.0, 24.0, 49.0, 44.0));
+				ribs = maxf(ribs, _fin(side + 85.0, t - 3745.0, 32.0, 92.0, 82.0));
+			} else {
+				ribs = maxf(_fin(side - 91.0, t - 3330.0, 35.0, 72.0, 57.0), _fin(side - 77.0, t - 3680.0, 24.0, 53.0, 37.0));
+				ribs = maxf(ribs, _fin(side - 95.0, t - 3920.0, 35.0, 73.0, 59.0));
+			}
+		}
+		double ledge = smoothstep(69.0, 83.0, face + 7.0 * fold) * (6.0 + 14.0 * peak);
+		double notch = 1.0;
+		if (side > 0.0) {
+			double gap = minf(absf(x - 3150.0), absf(x - 3520.0));
+			notch = 0.13 + 0.87 * smoothstep(35.0, 172.0, gap);
+		}
+		terrain += (height * wall + ledge + ribs) * notch * smoothstep(14.0, 34.0, bank);
+		double edge = x - LIP - smoothstep(8.0, 59.0, q) * (19.0 + 15.0 * broad + 5.0 * fold);
+		terrain = lerpf(terrain, -10.0 - 0.29 * maxf(edge, 0.0), smoothstep(0.0, 6.0 + 0.16 * q, edge));
+		double grass = smoothstep(0.2, 2.7, bank) * (1.0 - smoothstep(0.0, 24.0, ribs));
+		return land.lerp(V2(terrain, grass), mix_in);
+	}
+
 	// strand.gd
 
 	V2 strand(double x, double z) const {
@@ -546,13 +678,10 @@ struct Surface {
 		double strip = maxf(absf(x - 3550.0) - 24.0, absf(s) - 262.0);
 		double free = smoothstep(0.0, 34.0, strip);
 		y = lerpf(2.12 - 0.009 * (x - 3550.0), y, free);
-		// Shallow tongues of water reach inland between the runway and
-		// the surf. Taper to zero depth where the land meets the sea.
+		// Round the foreshore into one continuous slope.
 		if (x > 3574.0 && absf(s) < 440.0) {
-			double tongue = absf(d - 14.0 - broad * 9.0 - 5.0 * sin(s * 0.047));
-			double wet = smoothstep(3574.0, 3596.0, x) * smoothstep(0.0, 8.0, d);
-			wet *= 1.0 - smoothstep(300.0, 440.0, absf(s));
-			y -= wet * (0.47 + 0.28 * fold) * (1.0 - smoothstep(0.0, 18.0, tongue));
+			double beach = smoothstep(3574.0, 3596.0, x) * (1.0 - smoothstep(300.0, 440.0, absf(s)));
+			y += beach * 0.74 * smoothstep(0.0, 24.0, d) * (1.0 - smoothstep(25.0, 92.0, d));
 		}
 		grass *= free;
 		// Ease the entire hillside down to a single pasture. Individual
@@ -581,6 +710,7 @@ struct Surface {
 			// folds over in the middle of the sound and would fork the bars.
 			double s = z - 4280.0;
 			double runnel = absf(deep - 87.0 - fold * 10.0 - broad * 19.0);
+			y -= 0.94 * smoothstep(0.0, 25.0, deep) * (1.0 - smoothstep(45.0, 105.0, deep));
 			y -= (2.8 + 1.9 * broad) * (1.0 - smoothstep(0.0, 65.0, runnel)) * smoothstep(0.0, 35.0, deep);
 			double u = x - 3770.0 - 57.0 * sin((s + 105.0) * 0.012) - 0.18 * s;
 			double v = x - 4050.0 + 66.0 * sin((s - 64.0) * 0.009) + 0.14 * s;
@@ -588,7 +718,7 @@ struct Surface {
 			double outer = V2(v + broad * 24.0 + fold * 8.0, (s - 30.0) * 0.21).length();
 			double bar = minf(inner, outer + 9.0);
 			if (bar < 102.0) {
-				double top = 1.27 + fold * 0.26 - 6.4 * smoothstep(10.0, 102.0, bar);
+				double top = 0.96 + fold * 0.15 - 7.6 * smoothstep(10.0, 102.0, bar);
 				double taper = smoothstep(0.0, 39.0, deep) * (1.0 - smoothstep(74.0, 102.0, bar));
 				y = lerpf(y, maxf(y, top), taper);
 			}
@@ -861,9 +991,11 @@ struct Surface {
 		lift = 0;
 		if (box.has_point(godot::Vector2(x, z))) {
 			V2 h = ridge(x, z);
+			if (x >= 3330.0 && x < 4450.0 && z >= 1980.0 && z < 2680.0) h = high_falls(h, x, z);
 			if (x > 2890.0 && z > 3000.0 && z < 5600.0) {
 				V2 beach = strand(x, z);
 				if (beach.x > h.x) h = beach;
+				if (x >= 2960.0 && x < 4050.0 && z >= 3230.0 && z < 3765.0) h = hidden_valley(h, x, z);
 			}
 			if (h.x + sea_y > base.x) {
 				lift = h.x + sea_y - base.x;
