@@ -481,6 +481,27 @@ var last_river_flow: Vector2:
 const Ponds = preload("res://scripts/endless/land_ponds.gd")
 var ponds := 1.0
 var _pond_local := {}
+
+## Meadow pools depend on the configured terrain alone. Keep one recipe
+## across streaming jobs. Each field adds procedural ponds to its own copy.
+static var _meadow_lock := Mutex.new()
+static var _meadow_key := []
+static var _meadow_pools := {}
+
+func _init_meadows(k: Dictionary) -> void:
+	var side: bool = world.layer("side_meadow",false)
+	if _blend:
+		# The region recipes aren't part of k.
+		Ponds.meadows(_impl,_pond_local,k.meadow_ponds,side)
+		return
+	var key := [seed,_native,side,k]
+	_meadow_lock.lock()
+	if key != _meadow_key:
+		_meadow_pools = {}
+		Ponds.meadows(_impl,_meadow_pools,k.meadow_ponds,side)
+		_meadow_key = key.duplicate(true)
+	_pond_local = _meadow_pools.duplicate()
+	_meadow_lock.unlock()
 ## The square the last sample asked about, and its pond.
 var _pond_cell := Vector2i(1 << 30,0)
 var _pond_here := PackedFloat32Array()
@@ -589,7 +610,7 @@ func _init(land_seed := 0, profile: RefCounted = null) -> void:
 	else:
 		_impl = GDField.new(land_seed,k)
 	if ponds > 0.0 and k.has("meadow_ponds"):
-		Ponds.meadows(_impl,_pond_local,k.meadow_ponds,world.layer("side_meadow",false))
+		_init_meadows(k)
 	tunnels = 0.0 if k.get("old_land",false) else Tunnels.wanted(float(world.layer("tunnels",0.0)))
 	if tunnels > 0.0 and Tunnels.test_wanted():
 		_tunnel_sites = [Tunnels.test_site(_impl,land_seed,world)]

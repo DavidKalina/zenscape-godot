@@ -554,15 +554,16 @@ void vertex() {
 	if (grass_blades && grass_ring.y > 0.0) {
 		float ring_d = endless_ring_d(CAMERA_POSITION_WORLD, MODEL_MATRIX[3].xyz, VIEWPORT_SIZE.y);
 		float ring_rank = fract(sin(dot(MODEL_MATRIX[3].xz - look_shift.xz, vec2(19.31, 71.87))) * 43758.5453);
-		if (grass_study && UV.x > 1.5) {
+		float ring_at = mix(grass_ring.x, grass_ring.y, ring_rank);
+		float ring_keep = 1.0 - smoothstep(ring_at - grass_ring.z, ring_at, ring_d);
+		// Let fully collapsed oats skip the same wind and lighting work as faded tufts.
+		if (grass_study && UV.x > 1.5 && ring_keep > 0.0) {
 			vec2 field_root = MODEL_MATRIX[3].xz - look_shift.xz;
 			float patch = trial_field(field_root / 5.0);
 			float rank = fract(ring_rank * 17.0);
-			VERTEX *= smoothstep(rank, rank + 0.07, 0.042 + 0.35 * patch * patch);
+			ring_keep *= smoothstep(rank, rank + 0.07, 0.042 + 0.35 * patch * patch);
 			VERTEX.y *= 0.86 + 0.19 * fract(ring_rank * 9.0);
 		}
-		float ring_at = mix(grass_ring.x, grass_ring.y, ring_rank);
-		float ring_keep = 1.0 - smoothstep(ring_at - grass_ring.z, ring_at, ring_d);
 		float ring_grow = smoothstep(grass_ring_grow.x, grass_ring_grow.y, ring_d);
 		VERTEX.xz *= ring_keep * mix(1.0, grass_ring_grow.z, ring_grow);
 		VERTEX.y *= ring_keep * mix(1.0, grass_ring_grow.w, ring_grow);

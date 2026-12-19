@@ -171,18 +171,19 @@ func prime(at: Vector3) -> void:
 	stats.slowest_commit_ms = 0.0
 	stats.slowest_body_ms = 0.0
 
-func step(at: Vector3) -> void:
+func step(at: Vector3, forecast := Vector3.ZERO, max_new := TASKS) -> void:
 	if not on: return
 	_eye = at
 	if _planned_at == Vector3.INF or Vector2(at.x-_planned_at.x,at.z-_planned_at.z).length() > REPLAN:
 		_planned_at = at
-		_plan(at)
+		_plan(at,forecast)
 	for key: Vector2i in _pending.keys():
 		var id: int = _pending[key]
 		if WorkerThreadPool.is_task_completed(id):
 			WorkerThreadPool.wait_for_task_completion(id)
 			_pending.erase(key)
-	while _pending.size() < TASKS and not _queue.is_empty():
+	var limit := mini(TASKS,_pending.size()+max_new)
+	while _pending.size() < limit and not _queue.is_empty():
 		var key: Vector2i = _queue.pop_front()
 		if _cells.has(key) or _pending.has(key): continue
 		_pending[key] = WorkerThreadPool.add_task(_task.bind(key))
@@ -230,7 +231,7 @@ func _add_bodies(began: int) -> bool:
 
 ## The cells within `reach` of `at` (the Peak's within PEAK_REACH when
 ## `reach` is REACH), the Peak's first, then nearest first.
-func _wanted(at: Vector3, reach: float) -> Array:
+func _wanted(at: Vector3, reach: float, forecast := Vector3.ZERO) -> Array:
 	var out: Array = []
 	if _falls_only:
 		var key := Plan.cell_of(FallsRocks.CENTRE.x,FallsRocks.CENTRE.y)
@@ -247,11 +248,12 @@ func _wanted(at: Vector3, reach: float) -> Array:
 	for key: Vector2i in peak_cells:
 		if not key in out and _cell_distance(key,at) <= far: out.append(key)
 	# The Peak's few cells first (its towers show from far off), then by
-	# distance.
+	# distance from the predicted track. Keep selection centred on the eye.
+	var focus := at+forecast
 	out.sort_custom(func(p: Vector2i, q: Vector2i) -> bool:
 		var pp := peak_cells.has(p)
 		if pp != peak_cells.has(q): return pp
-		return _cell_distance(p,at) < _cell_distance(q,at))
+		return _cell_distance(p,focus) < _cell_distance(q,focus))
 	return out
 
 func _reach_of(key: Vector2i) -> float:
@@ -260,9 +262,9 @@ func _reach_of(key: Vector2i) -> float:
 func _cell_distance(key: Vector2i, at: Vector3) -> float:
 	return Vector2((key.x+0.5)*Plan.CELL-at.x,(key.y+0.5)*Plan.CELL-at.z).length()
 
-func _plan(at: Vector3) -> void:
+func _plan(at: Vector3, forecast := Vector3.ZERO) -> void:
 	_queue.clear()
-	for key: Vector2i in _wanted(at,REACH):
+	for key: Vector2i in _wanted(at,REACH,forecast):
 		if not _cells.has(key) and not _pending.has(key): _queue.append(key)
 	if StreamLog.on:
 		var keys := {}

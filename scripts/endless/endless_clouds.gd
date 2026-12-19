@@ -209,6 +209,8 @@ var weather: RefCounted
 ## The march's quality this run (QUALITY; --cloud-full-res marches every
 ## pixel, --cloud-steps=N sets the steps).
 var quality: Array = QUALITY.duplicate()
+## Keep the full march near the camera. --cloud-lod=0 restores it at all distances.
+var distance_lod := true
 ## The grain treatment (--cloud-grain=old turns it off) and the blends.
 var grain := true
 var marched_blend := GRAIN_MARCHED_BLEND
@@ -354,6 +356,7 @@ func setup(seed_value: int, sky: RefCounted, haze: Vector4, sun_scatter: float) 
 		if a.begins_with("--cloud-cover="): cover = clampf(a.get_slice("=",1).to_float(),0.0,3.0)
 		elif a == "--cloud-full-res": quality[2] = 1
 		elif a == "--cloud-half-res": quality[2] = 2
+		elif a == "--cloud-lod=0": distance_lod = false
 		elif a == "--cloud-field=old": organic = false
 		elif a == "--cloud-stack=old": stack_yield = false
 		elif a == "--cloud-puffs=old": puff_lobes = false
@@ -1204,7 +1207,7 @@ func _fill() -> void:
 	_put4(p,16,Vector4(tan_x,tan_y,camera.near,camera.far))
 	_put4(p,20,Vector4(eye.x,eye.y,eye.z,motion_time))
 	_put4(p,24,Vector4(sun.x,sun.y,sun.z,0.0))
-	_put4(p,28,Vector4(key.x,key.y,key.z,0.0))
+	_put4(p,28,Vector4(key.x,key.y,key.z,1.0 if distance_lod else 0.0))
 	_put4(p,32,Vector4(Field.SEA_Y,Field.SEA_Y+TOP,REACH*_view,1.0))
 	var lifed := life and organic
 	var low_at := drift_lo if lifed else drift

@@ -399,7 +399,7 @@ const CULL_SLACK := 2.0
 const CULL_SPREAD := 4
 const CULL_SPREAD_NEAR := 2
 const SUB := 4.0
-const FAR_LOD := 100.0
+const FAR_LOD := 68.0
 const FAR_LOD_BACK := 6.0
 const FAR_MORPH := 30.0
 const FAR_LOD_SAFE := 5.0
@@ -408,7 +408,7 @@ const FAR_LOD_SAFE := 5.0
 ## where a tuft is a few pixels and the ring's ground is widest), each tuft
 ## easing into it over FAR_MORPH2 m as into the first (endless_tuft_far
 ## `far_morph2`). --grass-far-lod2=M (0: off).
-const FAR_LOD2 := 125.0
+const FAR_LOD2 := 96.0
 const FAR_MORPH2 := 25.0
 var far_lod2 := FAR_LOD2
 var cull := true
@@ -417,10 +417,15 @@ var prefetch := PREFETCH
 var _prefetch_limit := PREFETCH_MOST
 var _land: Node3D
 var _isles_stream := false
+var _share_grids := false
 ## The prefetch's offset now (world, level; `lead_with`), and the climb or
 ## descent over it (m: a descent asks for the near ring before it shows).
 var ahead := Vector3.ZERO
 var ahead_y := 0.0
+var _forecast := Vector2.ZERO
+var _forecast_planned := Vector2.ZERO
+var _extra_near := {}
+var _fixed_prefetch := false
 ## The cell being stood over several frames: [result, node, groups, count,
 ## next part, cull data], or empty.
 var _standing: Array = []
@@ -569,6 +574,7 @@ func setup(land_seed: int, ground_material: ShaderMaterial = null, land: Node3D 
 	world = field.world
 	_land = land
 	_isles_stream = world.flora.get("isles_stream",world.id == "stunt_park") and not "--old-isles-stream" in LaunchArgs.user_args()
+	_share_grids = _isles_stream or world.id == "nahanni"
 	if _isles_stream:
 		prefetch = ISLES_PREFETCH
 		_prefetch_limit = ISLES_MOST
@@ -663,7 +669,9 @@ func setup(land_seed: int, ground_material: ShaderMaterial = null, land: Node3D 
 		elif a.begins_with("--grass-sub="): sub = clampf(a.get_slice("=",1).to_float(),0.0,64.0)
 		elif a.begins_with("--grass-far-lod="): far_lod = maxf(a.get_slice("=",1).to_float(),0.0)
 		elif a.begins_with("--grass-far-lod2="): far_lod2 = maxf(a.get_slice("=",1).to_float(),0.0)
-		elif a.begins_with("--grass-prefetch="): prefetch = maxf(a.get_slice("=",1).to_float(),0.0)
+		elif a.begins_with("--grass-prefetch="):
+			prefetch = maxf(a.get_slice("=",1).to_float(),0.0)
+			_fixed_prefetch = true
 		elif a.begins_with("--grass-alpine="): alp_share = maxf(a.get_slice("=",1).to_float(),0.0)
 		elif a.begins_with("--grass-alpine-far="): alp_far = maxf(a.get_slice("=",1).to_float(),0.0)
 		elif a.begins_with("--grass-alpine-tall="): alp_tall = clampf(a.get_slice("=",1).to_float(),0.1,2.0)
@@ -1343,13 +1351,14 @@ func _pin_tiles(node: Node3D, disc: PackedFloat32Array) -> void:
 				_swap_mesh(b as MultiMeshInstance3D,_tier_mesh(str(b.get_meta("part","")),0 if pin else cc.state[i]>>1))
 
 ## Look along the flight vector, even when the camera turns to the side.
-func lead_with(velocity: Vector3) -> void:
+func lead_with(velocity: Vector3, forecast := Vector3.ZERO) -> void:
 	ahead = (Vector3(velocity.x,0.0,velocity.z)*prefetch).limit_length(_prefetch_limit)
 	ahead_y = clampf(velocity.y*prefetch,-_prefetch_limit,_prefetch_limit)
+	_forecast = Vector2.ZERO if _fixed_prefetch else Vector2(forecast.x,forecast.z)
 
 ## One frame: the cells round `eye` (the camera that draws) asked for,
 ## finished ones stood within the budget, far ones freed.
-func step(eye: Vector3, forward := Vector3.ZERO) -> void:
+func step(eye: Vector3, forward := Vector3.ZERO, max_new := MAX_TASKS, tick_start := 0) -> void:
 	# On the cut back, every retained tile needs the new view on frame one.
 	var returning := _returning
 	_returning = false
@@ -1364,11 +1373,18 @@ func step(eye: Vector3, forward := Vector3.ZERO) -> void:
 	# Replanned as the eye moves, and now and then anyway, so a cell that
 	# finished while it wasn't wanted is asked for again once it is.
 	_since_plan += 1
-	if _planned_at == Vector3.INF or eye.distance_to(_planned_at) > 4.0 or _since_plan > PLAN_INTERVAL or lead_now.distance_to(_lead_planned) > 0.06: _plan()
+	if _planned_at == Vector3.INF or eye.distance_to(_planned_at) > 4.0 or _since_plan > PLAN_INTERVAL \
+			or lead_now.distance_to(_lead_planned) > 0.06 or _forecast.distance_to(_forecast_planned) > 16.0:
+		_plan()
 	FrameLog.mark(&"g_plan")
-	_ask()
+	_ask(max_new)
 	FrameLog.mark(&"g_ask")
-	_stand()
+	# Faster workers can deliver several cells together. Spread their uploads
+	# over more frames if other streamers already spent most of this tick.
+	var budget := STAND_BUDGET
+	if tick_start > 0:
+		budget = clampf(5.0-(Time.get_ticks_usec()-tick_start)/1000.0,0.35,1.0)
+	_stand(false,budget)
 	FrameLog.mark(&"g_stand")
 	if cull: _cull(returning)
 
@@ -1459,6 +1475,8 @@ func _over(eye: Vector3) -> float:
 
 func _plan() -> void:
 	_planned_at = _eye
+	_forecast_planned = _forecast
+	_extra_near.clear()
 	_lead_planned = lead_now
 	_since_plan = 0
 	# Planned for the lowest of the eye now and where the prefetch has it,
@@ -1482,10 +1500,23 @@ func _plan() -> void:
 		var centres := [centre]
 		var offset := Vector2(ahead.x,ahead.z)
 		if layer == mini_layer or layer.bloom: offset = offset.limit_length(CELL)
+		# The Isles already look three seconds ahead. Bend that strip into
+		# the turn instead of adding a second one along the old heading.
+		if layer == near_layer and _isles_stream and _forecast.length() > CELL*0.5:
+			var bend := smoothstep(0.08,0.4,absf(offset.angle_to(_forecast))) * smoothstep(CELL*0.5,CELL,_forecast.length())
+			offset = offset.lerp(_forecast,bend)
 		if offset != Vector2.ZERO:
 			var steps := ceili(offset.length()/maxf(CELL,reach))
 			for i in range(1,steps+1): centres.append(centre+offset*(float(i)/steps))
-		for at: Vector2 in centres:
+		# Only extend the small, expensive carpet. The far ring already
+		# covers the path.
+		var regular := centres.size()
+		if layer == near_layer and not _isles_stream and reach > 0.0 and _forecast.length() > offset.length():
+			var count := ceili(_forecast.distance_to(offset)/CELL)
+			for i in range(1,count+1):
+				centres.append(centre+offset.lerp(_forecast,float(i)/count))
+		for index in centres.size():
+			var at: Vector2 = centres[index]
 			if reach <= 0.0: break
 			var r := ceili((reach+CELL)/CELL)
 			var cx := floori(at.x/CELL)
@@ -1499,6 +1530,7 @@ func _plan() -> void:
 					# Recheck nearby cells at full resolution for small islets.
 					if _isles_stream and _land != null and not layer.cells.has(key) and _land.grass_cell_underwater(key) and _cell_d(key) > PRIME_FAR: continue
 					layer.wanted[key] = true
+					if index >= regular and not layer.pinned.has(key): _extra_near[key] = true
 		for key: Vector2i in layer.pinned: layer.wanted[key] = true
 		var keep := _disc(layer.reach+KEEP)
 		for key: Vector2i in layer.cells.keys():
@@ -1520,6 +1552,9 @@ func _plan() -> void:
 
 func _priority_d(layer: Layer, key: Vector2i) -> float:
 	var d := _cell_d(key)
+	# Keep the ordinary near carpet first, but don't wait for the entire
+	# horizon to finish uploading before standing the next strip.
+	if layer == near_layer and _extra_near.has(key): return d+2.0*CELL
 	if _isles_stream and ahead != Vector3.ZERO:
 		# Protect the grass at the eye, then favour the next landfall over
 		# the flanks. Use the same ordering for uploads and worker requests.
@@ -1553,7 +1588,15 @@ func _tasks() -> int:
 	for layer: Layer in layers: n += layer.pending.size()
 	return n
 
-func _ask() -> void:
+## Pause new builds while a full batch is waiting for upload.
+func worker_demand(growing: int) -> int:
+	if not enabled or _ready.size() >= MAX_TASKS: return 0
+	var queued := 0
+	for layer: Layer in layers: queued += layer.queue.size()
+	return mini(queued,MAX_TASKS-growing)
+
+func _ask(max_new := MAX_TASKS) -> void:
+	var ceiling := _tasks()+max_new
 	for layer: Layer in layers:
 		# Leave two workers available for the outline of the next island
 		# even while the dense carpet is still filling in.
@@ -1563,7 +1606,11 @@ func _ask() -> void:
 		# the near grass and flowers both need a fresh strip of coastline.
 		if mini_layer.reach > 0.0 and (layer == near_layer or layer == bloom_layer) and not far_layer.queue.is_empty():
 			limit -= maxi(0,1-far_layer.pending.size())
-		while _tasks() < limit and not layer.queue.is_empty():
+		while _tasks() < mini(limit,ceiling) and not layer.queue.is_empty():
+			# At most two of the existing slots can go to the extra strip.
+			# Stop feeding it when uploads fall behind.
+			if layer == near_layer and _extra_near.has(layer.queue.front()) \
+					and (layer.pending.size() >= 2 or _ready.size() >= MAX_TASKS): break
 			var key: Vector2i = layer.queue.pop_front()
 			if layer.cells.has(key) or layer.pending.has(key) or _waiting(layer,key): continue
 			var mix := {}
@@ -1574,7 +1621,7 @@ func _ask() -> void:
 				if layer.native == null: one[1] = null
 			# Share the first outer layer's masked grid on the way in.
 			# Each worker still owns its dictionary and output.
-			if _isles_stream:
+			if _share_grids:
 				var outer: Node = mini_layer.cells.get(key,far_layer.cells.get(key))
 				if outer != null: mix.grid = (outer.get_meta("grid") as Dictionary).duplicate()
 			layer.pending[key] = WorkerThreadPool.add_task(_grow.bind(layer,key,seed,mix,lod),false,"grass cell")
@@ -1592,7 +1639,7 @@ func _reap() -> void:
 ## Finished cells' batches stood, nearest first, within the budget (a cell's
 ## batches over as many frames as that takes, the cell in the tree from its
 ## first); a cell no longer wanted is dropped.
-func _stand(all := false) -> void:
+func _stand(all := false, budget := STAND_BUDGET) -> void:
 	_lock.lock()
 	var fresh := _done
 	_done = []
@@ -1608,7 +1655,7 @@ func _stand(all := false) -> void:
 		_ready.append(r)
 	if _ready.is_empty() and _standing.is_empty(): return
 	var began := Time.get_ticks_usec()
-	while all or (Time.get_ticks_usec()-began)/1000.0 <= STAND_BUDGET:
+	while all or (Time.get_ticks_usec()-began)/1000.0 <= budget:
 		if _standing.is_empty():
 			var r := _next_ready()
 			if r.is_empty(): break
@@ -1617,7 +1664,7 @@ func _stand(all := false) -> void:
 			node.name = "%s_%d_%d" % [tier,r.key.x,r.key.y]
 			add_child(node)
 			_standing = [r,node,{},0,0,CullCell.new() if cull else null]
-		_stand_some(all,began)
+		_stand_some(all,began,budget)
 	stats.slowest_stand_ms = maxf(stats.slowest_stand_ms,(Time.get_ticks_usec()-began)/1000.0)
 
 ## The nearest waiting cell still wanted, taken off the list ({}: none); the
@@ -1661,7 +1708,7 @@ func _forget_done() -> void:
 
 ## The standing cell's next batches, until the budget is spent (`all`: every
 ## one); the cell is the layer's once its last is stood.
-func _stand_some(all: bool, began: int) -> void:
+func _stand_some(all: bool, began: int, budget: float) -> void:
 	var r: Dictionary = _standing[0]
 	var node: Node3D = _standing[1]
 	var groups: Dictionary = _standing[2]
@@ -1669,7 +1716,7 @@ func _stand_some(all: bool, began: int) -> void:
 	var layer: Layer = r.layer
 	var parts: Array = r.parts
 	while int(_standing[4]) < parts.size():
-		if not all and (Time.get_ticks_usec()-began)/1000.0 > STAND_BUDGET: return
+		if not all and (Time.get_ticks_usec()-began)/1000.0 > budget: return
 		var part: Dictionary = parts[_standing[4]]
 		# Release each large placement buffer within the batch budget.
 		parts[_standing[4]] = null
@@ -2315,7 +2362,7 @@ func _grow(layer: Layer, key: Vector2i, land_seed: int, mix: Dictionary, rings: 
 	var took := (Time.get_ticks_usec()-began)/1000.0
 	_lock.lock()
 	_done.append({"layer":layer,"banks":banks,"key":key,"parts":parts,"ms":took,"ended":Time.get_ticks_usec(),
-		"grid":got if _isles_stream and layer.far else null,"clocks":got.get("clocks",PackedFloat32Array())})
+		"grid":got if _share_grids and layer.far else null,"clocks":got.get("clocks",PackedFloat32Array())})
 	_lock.unlock()
 
 ## One cell's grass (and, for the near layer, flowers) as plain batches, one

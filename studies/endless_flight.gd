@@ -293,6 +293,8 @@ var walk_ready := false
 var seed := 1
 ## The world profile in play (--world=; scripts/endless/world/world_profile.gd).
 var world: RefCounted
+const StreamWorkers := preload("res://scripts/endless/stream_workers.gd")
+var _workers: StreamWorkers
 var land: Node3D
 var field: RefCounted
 var camera: Camera3D
@@ -857,6 +859,7 @@ func _ready() -> void:
 	var western_isles: bool = world.id == "stunt_park" and seed == 1 and field.isles() != null
 	var painter: LandPaint
 	var land_args := preload("res://scripts/launch_args.gd").user_args()
+	if "--adaptive-workers=0" not in land_args: _workers = StreamWorkers.new()
 	var pacing_test := western_isles and "--pacing-test" in land_args
 	# Western Isles uses streamed paint by default. --land-cache=0 runs
 	# the original shader without allocating or updating the cache.
@@ -1869,25 +1872,60 @@ func tick(delta: float) -> void:
 	FrameLog.mark(&"lines")
 	if burrower != null: burrower.step(delta,self)
 	FrameLog.mark(&"burrower")
-	_stream_world(delta)
+	_stream_world(delta,_workers,tick_from)
 	_show_hud()
 	FrameLog.mark(&"hud")
 	if FrameLog.on and GroundTally.on: _tally_row()
 	var pacing_mode := 0
 	if _pacing != null:
 		pacing_mode = _pacing.sample(overlay == null and (stage == null or not stage.holding()))
-	if FrameLog.on: FrameLog.end((Time.get_ticks_usec()-tick_from)/1000.0,plane.position,float(plane.speed),delta,pacing_mode)
+	var tick_ms := (Time.get_ticks_usec()-tick_from)/1000.0
+	if _workers != null: _workers.observe(tick_ms)
+	if FrameLog.on:
+		if _workers != null:
+			FrameLog.add(&"w_limit",float(_workers.limit))
+			FrameLog.add(&"w_active",float(_workers.active))
+		FrameLog.end(tick_ms,plane.position,float(plane.speed),delta,pacing_mode)
 	if FlightTape.on and stage == null: FlightTape.frame(self,delta,input,events)
 	if touch_log != null and stage == null: touch_log.frame(self,delta,input,events)
 
-func _stream_world(delta: float) -> void:
+## Project a short arc from the actual track, independent of where the pilot
+## looks. Shorten it on hard turns rather than loading a wide fan of cells.
+var _predict_stream := not "--predict-stream=0" in preload("res://scripts/launch_args.gd").user_args()
+var _last_track := Vector2.ZERO
+var _turn_rate := 0.0
+
+func _stream_offset(velocity: Vector3, delta: float) -> Vector3:
+	var track := Vector2(velocity.x,velocity.z)
+	var speed := track.length()
+	if not _predict_stream or speed < 30.0 or delta <= 0.0 or not hand_landing.flying():
+		_last_track = Vector2.ZERO
+		_turn_rate = 0.0
+		return Vector3.ZERO
+	var angle := _last_track.angle_to(track) if _last_track != Vector2.ZERO else 0.0
+	_last_track = track
+	if absf(angle) > 0.5 or delta > 0.15:
+		_turn_rate = 0.0
+		return Vector3.ZERO
+	_turn_rate = lerpf(_turn_rate,angle/delta,1.0-exp(-delta*7.0))
+	var horizon := minf(2.4,160.0/speed)
+	horizon /= 1.0+0.8*absf(_turn_rate)
+	# The chord points along the heading halfway through the turn.
+	var half_turn := _turn_rate*horizon*0.5
+	var offset := track.rotated(half_turn)*horizon*smoothstep(30.0,50.0,speed)
+	if absf(half_turn) > 0.001: offset *= sin(half_turn)/half_turn
+	return Vector3(offset.x,0.0,offset.y)
+
+func _stream_world(delta: float, workers: StreamWorkers = null, tick_start := 0) -> void:
+	if workers != null: workers.plan(land,rocks,trees,grass)
 	var lead: Vector3 = plane.velocity if grass_reel == null else Vector3.ZERO
+	var forecast := _stream_offset(lead,delta)
 	land.lead_with(lead)
-	land.step(camera.global_position)
+	land.step(camera.global_position,workers.grants[StreamWorkers.LAND] if workers != null else -1)
 	FrameLog.mark(&"land")
 	arches.step(camera.global_position)
 	FrameLog.mark(&"arches")
-	rocks.step(camera.global_position)
+	rocks.step(camera.global_position,forecast,workers.grants[StreamWorkers.ROCKS] if workers != null else rocks.TASKS)
 	FrameLog.mark(&"rocks")
 	if towers != null: towers.step(camera.global_position)
 	FrameLog.mark(&"towers")
@@ -1900,7 +1938,7 @@ func _stream_world(delta: float) -> void:
 	FrameLog.mark(&"placed")
 	if doors != null: doors.late(camera.global_position)
 	FrameLog.mark(&"doors_late")
-	trees.step(camera.global_position,plane.position)
+	trees.step(camera.global_position,plane.position,forecast,workers.grants[StreamWorkers.TREES] if workers != null else trees.TASKS)
 	FrameLog.mark(&"trees")
 	knock.step(delta,self)
 	FrameLog.mark(&"knock")
@@ -1934,8 +1972,11 @@ func _stream_world(delta: float) -> void:
 	if grass != null:
 		var view := get_viewport().get_camera_3d()
 		var eye: Camera3D = view if view != null else camera
-		grass.lead_with(lead)
-		grass.step(eye.global_position,-eye.global_basis.z)
+		grass.lead_with(lead,forecast if eye == camera else Vector3.ZERO)
+		if workers != null:
+			grass.step(eye.global_position,-eye.global_basis.z,workers.grants[StreamWorkers.GRASS],tick_start)
+		else:
+			grass.step(eye.global_position,-eye.global_basis.z)
 		FrameLog.mark(&"grass")
 	if look != null: look.plane_at = plane.position
 	# Another passer's wake on the sea (scripts/endless/passers.gd): the first one flying.

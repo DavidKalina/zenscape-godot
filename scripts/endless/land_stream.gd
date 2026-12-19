@@ -133,6 +133,7 @@ var river_live := false
 var crest_cut := not "--crest-cut=0" in preload("res://scripts/launch_args.gd").user_args()
 var _chunks := {}          # key -> {node, heights, faces, tops}
 var _pending := {}         # key -> true (a task is making it)
+var _queued_near := 0
 var _queue: Array = []     # keys wanted, not yet asked
 var _done: Array = []      # finished task results
 var _done_lock := Mutex.new()
@@ -203,14 +204,14 @@ func centre() -> Vector3:
 
 ## One frame: the tree replanned if the eye has moved, tasks asked, finished
 ## chunks turned into meshes within the budget, what is drawn swapped.
-func step(at: Vector3) -> void:
+func step(at: Vector3, max_new := -1) -> void:
 	eye = at
 	var t0 := Time.get_ticks_usec()
 	var c := centre()
 	if _planned_at == Vector3.INF or Vector2(c.x-_planned_at.x,c.z-_planned_at.z).length() > REPLAN or absf(c.y-_planned_at.y) > REPLAN:
 		_plan()
 	var t1 := Time.get_ticks_usec()
-	_ask()
+	_ask(max_new)
 	var t2 := Time.get_ticks_usec()
 	if _commit(): _show()
 	var t3 := Time.get_ticks_usec()
@@ -241,8 +242,11 @@ func _plan() -> void:
 		for dx in range(-root_reach,root_reach+1):
 			_split(TOP_LEVEL,cx+dx,cz+dz)
 	_queue.clear()
+	_queued_near = 0
 	for key: Vector3i in _wanted.keys():
-		if not _chunks.has(key) and not _pending.has(key): _queue.append(key)
+		if not _chunks.has(key) and not _pending.has(key):
+			_queue.append(key)
+			if key.x == 0: _queued_near += 1
 	# Nearest first; at the start the coarse ones first, so the view fills.
 	var first := _chunks.is_empty()
 	_queue.sort_custom(func(a: Vector3i, b: Vector3i) -> bool:
@@ -362,7 +366,7 @@ static func _tops_of(key: Vector3i, heights: PackedFloat32Array) -> Dictionary:
 		level += 1
 	return out
 
-func _ask() -> void:
+func _ask(max_new := -1) -> void:
 	var most := max_tasks() if max_tasks() > 0 else maxi(OS.get_processor_count()-2,1)
 	# The colliders' chunks (level 0) go as high priority tasks, at most
 	# NEAR_TASKS at once, and wait in the queue for a slot: low priority
@@ -372,10 +376,13 @@ func _ask() -> void:
 	# keep the engine's own tasks waiting (frames stall).
 	var held: Array = []
 	while _tasks.size() < most and not _queue.is_empty():
+		if max_new == 0 and (_queued_near == 0 or _high.size() >= NEAR_TASKS): break
 		var key: Vector3i = _queue.pop_front()
+		if key.x == 0: _queued_near -= 1
 		if _chunks.has(key) or _pending.has(key) or not _wanted.has(key): continue
 		var high := key.x == 0
-		if high and _high.size() >= NEAR_TASKS:
+		if (high and _high.size() >= NEAR_TASKS) or (not high and max_new == 0):
+			if high: _queued_near += 1
 			held.append(key)
 			continue
 		_pending[key] = true
@@ -383,6 +390,7 @@ func _ask() -> void:
 		var id := WorkerThreadPool.add_task(_build.bind(key,seed),high)
 		_tasks[id] = key
 		if high: _high[id] = true
+		elif max_new > 0: max_new -= 1
 		if StreamLog.on: StreamLog.ask(&"land",key)
 	if not held.is_empty(): _queue = held+_queue
 	# Tasks done: their ids let go.
