@@ -197,6 +197,50 @@ similar but not identical path. Short sample; the same cautions apply.
   been rerun on this branch.
 - No script errors.
 
+## GPU by layer on this branch at b7523b186
+
+Frozen stops at 100% scale (`--render-scale=1 --uncapped`), 2560x1438,
+layers removed back to front in the order listed, one run per stop. The
+high stop is the one in the Nahanni table above (camera (-160.7, 96.4,
+-797), hour phase 0.467); the low stop is camera (-123.2, 109.5, 618),
+hour phase 0.374. Whole frame A-B-A at the high stop: 22.76, 22.11, 22.11.
+
+| Layer (ms) | High stop | Low stop |
+|---|---|---|
+| Grass | 8.10 | 7.52 |
+| Land | 5.79 | 4.83 |
+| Clouds | 4.06 | 3.02 |
+| Sun shadows | 1.42 | 2.26 |
+| Trees | 1.11 | 0.63 |
+| Placed pieces | 0.40 | 2.03 |
+| Sea plane | 0.20 | 0.28 |
+| Everything else | 1.68 | 1.96 |
+| Whole frame | 22.76 | 22.53 |
+
+Each layer hidden alone, against the full frame beside it:
+
+| Hidden alone (ms saved) | High stop | Low stop |
+|---|---|---|
+| Land | 4.9 | 4.0 |
+| Grass | 1.2 | 1.3 |
+| Trees | -0.4 | -0.3 |
+| Pollen | 0.0 | 0.1 |
+
+- Against main 790afc387 at the high stop: whole frame 21.72 -> 22.76,
+  grass 8.12 -> 8.10, land 5.34 -> 5.79, clouds 3.18 -> 4.06, shadows
+  1.98 -> 1.42 (clouds and shadows are removed one after the other, and
+  their sum went 5.16 -> 5.48). The cloud and distant grass reductions in
+  b04a1d703 do not show at this stop.
+- Grass and land cover each other: grass removed after the land reads
+  8.1 ms, but hidden alone it saves 1.2-1.3 ms, because the land under it
+  is then painted in full. The earlier tables in this doc use the
+  back-to-front figure and so overstate what thinning grass alone would
+  save. Grass is about 5.05M of the frame's 6.8M triangles.
+- Placed pieces cost 2.0 ms at the low stop against 0.4 ms at the high one.
+  Which pieces was not split.
+- Two fixed stops, one run each; not where the user flies. Differences
+  under 0.4 ms are noise.
+
 ## Open, in rough order of size
 
 1. Nahanni grass at 8.1 ms and clouds at 3.2 ms on the GPU (the 14 December
