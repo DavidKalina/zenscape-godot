@@ -1,0 +1,37 @@
+# Nahanni, commit d39fb4162, saved settings (V-Sync off by G-Sync, dynamic resolution on)
+# python tools/frame_report.py <full log> --skip 20
+== flight-2-d39fb4162
+  frames=4366 seconds=63.8 fps=68.5 median=14.0 p95=17.62 p99=37.89 p99.9=50.9 worst=122.1 jitter_p50=1.27 jitter_p95=4.28 over_16.7=372 over_25=124 over_33=90 over_50=6 hitches_per_min=7.5
+  main: tick 5.61 (p99 9.21), physics 0.15, render_cpu 1.70, gpu 13.15, outside tick 9.00; pipelines 204; draws 1635, objects 2182
+  pipelines by type: draw 85, specialization 101, surface 11, mesh 5, canvas 2
+  simulation step ms: median 14.02, p99 36.43, worst 50.00
+  focused: 4366 frames, p95 17.62 ms, over 25 ms 124
+  3D scale %: mean 50, lowest 50, 100% of frames under the highest (58)
+  parts, mean / worst ms: g_stand 0.70/3.6, land 0.46/3.5, grass 0.38/1.7, r_eddies 0.37/1.2, near 0.37/1.5, traffic 0.27/3.4, birds 0.26/8.5, canary_self 0.25/0.4, look 0.25/1.8, figure 0.24/0.6, canary 0.24/0.4, c_clear 0.21/0.9, s_march 0.20/0.8, m_pollen 0.17/1.2, flower_pollen 0.15/2.2, landing 0.15/0.9
+  8 hitches, worst 8:
+   t=  22.5  122.1 ms (around 31.5) at -202,3280 alt 380: outside tick 115.1 (render cpu 1.9 gpu 14.7) [pipelines specialization 2, 7 physics steps, next sample render cpu 2.0 gpu 14.4]
+   t=  72.5  106.1 ms (around 14.2) at 237,1143 alt 173: outside tick 95.7 (render cpu 1.8 gpu 12.8) [pipelines draw 35, specialization 37, canvas 1, 5 physics steps, next sample render cpu 3.2 gpu 12.4]
+   t=  22.6  104.6 ms (around 31.4) at -203,3277 alt 379: outside tick 96.4 (render cpu 2.0 gpu 14.4) [pipelines specialization 2, 7 physics steps, next sample render cpu 2.1 gpu 15.4]
+   t=  20.5   93.6 ms (around 34.4) at -159,3379 alt 417: outside tick 86.2 (render cpu 2.2 gpu 15.9) [pipelines mesh 5, 5 physics steps, next sample render cpu 2.5 gpu 15.7]
+   t=  78.8   50.9 ms (around 14.2) at 117,895 alt 209: tick: spectators 37.3, grass 0.7
+   t=  74.1   37.9 ms (around 14.6) at 212,1055 alt 181: tick: spectators 15.8, near 0.6 [pipelines draw 2, specialization 2]
+   t=  86.8   33.8 ms (around 13.8) at 35,675 alt 203: outside tick 28.6 (render cpu 1.5 gpu 14.7) [2 physics steps, next sample render cpu 1.6 gpu 13.8]
+   t=  74.3   30.4 ms (around 14.7) at 209,1045 alt 180: outside tick 24.2 (render cpu 1.5 gpu 12.7) [pipelines draw 4, specialization 4, next sample render cpu 1.8 gpu 11.4]
+
+# python tools/stream_report.py <stream log>
+== flight-2-d39fb4162
+layer      lvl     n  med s  p90 s  max s  queue  pool build commit  hold  build ms want m drawn m
+grass        0   259   0.32   0.70   3.39    15%    0%   18%     2%   65%      77.9    105      89
+grass_bloom   0   311   0.12   0.77   3.20    38%    0%   10%     2%   50%      27.7    134     123
+grass_far    1   665   0.23   2.06  25.92    73%    0%    2%     0%   24%      38.1    261     247
+land         0   572   0.06   0.13  24.80    83%    0%    2%    11%    4%      34.0    236     233
+land         1   432   0.08   0.60  25.38    93%    0%    3%     1%    4%      38.7    371     365
+land         2   205   0.11   1.04  26.44    93%    0%    3%     1%    4%      51.4    710     703
+land         3    93   0.13   0.17  26.58    92%    0%    6%     1%    1%      78.1   1397    1392
+land         4    48   0.07   0.12   0.14    29%    0%   47%     8%   16%      37.1   2829    2829
+land         5    24   0.10   0.14   0.15    33%    0%   36%     7%   24%      29.3   5660    5653
+land         6    12   0.15   0.17   0.67    44%    0%   46%     4%    6%      97.7  11429   11419
+land         7     7   0.21   0.23   0.23    21%    0%   74%     5%    1%     175.1  16614   16602
+rocks        0    14  25.31  25.88  26.22    99%    0%    1%     1%    0%     126.3   5218    5131
+trees        0   178   0.09   0.21   1.94    56%    0%   36%     7%    0%      47.8   1484    1477
+trees        1    82   0.36   0.52   1.72    22%    0%   75%     3%    0%     304.2  12380   12363

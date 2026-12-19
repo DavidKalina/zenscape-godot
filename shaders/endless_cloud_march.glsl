@@ -43,12 +43,12 @@ layout(set = 0, binding = 0, std430) restrict readonly buffer Params {
 	vec4 lens;          // 16 tan half fov x, y, near, far
 	vec4 eye;           // 20 xyz, motion time
 	vec4 sun;           // 24 xyz, unused
-	vec4 key;           // 28 xyz the light on the cloud (sun, moon at night), unused
+	vec4 key;           // 28 xyz the light on the cloud (sun, moon at night), w distance LOD
 	vec4 band;          // 32 sea y, slab top y, reach (m), on
 	vec4 drift;         // 36 drift xz (m, the field's offset), seed salt, cover
 	vec4 ground_at;     // 40 the ground map: corner xz, side, has one
 	vec4 shade_sq;      // 44 the shade's square: corner xz, side, unused
-	vec4 frame;         // 48 frame, unused, unused, deep night
+	vec4 frame;         // 48 frame, block offset xy, deep night
 	vec4 knobs;         // 52 small puffs' cover, low share, tower share, meadow clearance (m)
 	vec4 fog_at;        // 56 the valley fog's map: corner xz, side, has one
 	vec4 fog_knobs;     // 60 density scale, depth (m), steps, slab top (world y)
@@ -205,11 +205,6 @@ bool g_high = false;
 // this weather pass draws (spare[21] xy the map read, zw a slice's;
 // scripts/cloud_volume_effect.gd LAYER_PHASE).
 vec2 g_phase = vec2(0.0);
-
-ivec2 zs_block_offset(int frame) {
-	int k = frame & 3;
-	return k == 0 ? ivec2(0, 0) : (k == 1 ? ivec2(1, 1) : (k == 2 ? ivec2(1, 0) : ivec2(0, 1)));
-}
 
 float sstep(float a, float b, float x) {
 	float t = clamp((x - a) / (b - a), 0.0, 1.0);
@@ -1349,9 +1344,11 @@ Sample cloud_at(vec3 p, float t, float immersed, bool fine) {
 }
 
 // The light taps' form: the density, one noise octave.
-float density_cheap_layers(vec3 p) {
+float density_cheap_layers(vec3 p, bool distant) {
 	if (p.y < P.band.x - 1.0 || p.y > P.band.y + OVER) return 0.0;
-	vec4 w = weather_smooth(p.xz);
+	// Distant light probes use one bilinear sample per layer. The silhouette
+	// and the normal at first contact still use the smoothed weather map.
+	vec4 w = distant ? weather_map(p.xz) : weather_smooth(p.xz);
 	bool low_on = p.y > w.y - 6.0 && p.y < w.x + OVER;
 	bool high_on = p.y > w.w - 6.0 && p.y < w.z + OVER;
 	if (!low_on && !high_on) return 0.0;
@@ -1363,8 +1360,12 @@ float density_cheap_layers(vec3 p) {
 	return sstep(-4.0, 12.0, inside);
 }
 
+float density_cheap(vec3 p, bool distant) {
+	return max(density_cheap_layers(p, distant), collar_cheap(p));
+}
+
 float density_cheap(vec3 p) {
-	return max(density_cheap_layers(p), collar_cheap(p));
+	return density_cheap(p, false);
 }
 
 // The coarse form's distance into the cloud, for the face a ray first meets.
@@ -1596,7 +1597,7 @@ void march_pass() {
 	if (any(greaterThanEqual(pixel, size))) return;
 	ivec2 full_size = textureSize(scene_depth, 0);
 	int scale = max(int(P.quality.z), 1);
-	ivec2 full = scale > 1 ? min(pixel * 2 + zs_block_offset(int(P.frame.x)), full_size - 1) : min(pixel, full_size - 1);
+	ivec2 full = min(pixel * scale + ivec2(P.frame.yz), full_size - 1);
 	vec2 uv = (vec2(full) + 0.5) / vec2(full_size);
 	vec3 view_dir = normalize(vec3((uv.x * 2.0 - 1.0) * P.lens.x, (1.0 - uv.y * 2.0) * P.lens.y, -1.0));
 	vec3 rd = normalize(mat3(P.camera) * view_dir);
@@ -1755,6 +1756,8 @@ void march_pass() {
 			continue;
 		}
 		float step = clamp(STEP.x + t * STEP_GROW, STEP.x, STEP.y);
+		float lod = P.key.w * sstep(800.0, 2700.0, t);
+		step = min(step * (1.0 + 1.25 * lod), 75.0);
 		// Just past where the ray first met cloud, finer steps, so the
 		// surface's place never shows the steps as contours.
 		if (fine_left > 0) {
@@ -1782,6 +1785,9 @@ void march_pass() {
 		}
 		if (s.density > 0.002) {
 			float od = 0.0;
+			// Switch with the shorter lighting kernel so adjacent rays through
+			// the same bank take the same texture path.
+			bool distant = P.key.w > 0.0 && t >= 1500.0;
 			// Far off, fewer taps over a longer cone, so a far cloud still
 			// shades itself.
 			int taps = T > 0.15 ? (t < 1500.0 ? taps_full : 4) : 2;
@@ -1790,7 +1796,7 @@ void march_pass() {
 			float reach = mix(1.0, 2.6, sstep(700.0, 3000.0, t)) * (0.8 + 0.4 * fract(jitter + float(i) * 0.618));
 			for (int k = 0; k < TAPS_MAX; k++) {
 				if (k >= taps) break;
-				od += density_cheap(p + key * TAP_AT[k] * reach) * TAP_LEN[k] * reach;
+				od += density_cheap(p + key * TAP_AT[k] * reach, distant) * TAP_LEN[k] * reach;
 			}
 			if (!faced) {
 				faced = true;
@@ -1805,7 +1811,7 @@ void march_pass() {
 			}
 			od += (1.0 - turned) * FACE_SHADE;
 			if (T > 0.1) {
-				for (int k = 0; k < LONG_TAPS; k++) od += density_cheap(p + key * LONG_AT[k]) * LONG_LEN;
+				for (int k = 0; k < LONG_TAPS; k++) od += density_cheap(p + key * LONG_AT[k], distant) * LONG_LEN;
 			}
 			float tau = od * SUN_SIGMA;
 			float sky_open = 1.0;
@@ -1814,7 +1820,7 @@ void march_pass() {
 				// wx_sky): no probes (the collar keeps them).
 				float by_h = wx_form_k * (1.0 - s.collar);
 				if (by_h < 1.0) {
-					float up = density_cheap(p + vec3(0.0, 14.0, 0.0)) * 14.0 + density_cheap(p + vec3(0.0, 40.0, 0.0)) * 28.0;
+					float up = density_cheap(p + vec3(0.0, 14.0, 0.0), distant) * 14.0 + density_cheap(p + vec3(0.0, 40.0, 0.0), distant) * 28.0;
 					sky_open = mix(mix(CREASE, 1.0, exp(-up * UP_SIGMA * 2.0)), 1.0, by_h);
 				}
 			}

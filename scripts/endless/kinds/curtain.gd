@@ -42,6 +42,12 @@ const SKINS := {
 }
 const THROW := 2.0
 
+## Only the cave data is worker-safe. Dressing, audio and the boulder
+## registry stay on the main thread.
+static func bake(site: Dictionary) -> Dictionary:
+	var c := Land.shape_of(site,site.xform)
+	return Cave.bake(site,c) if Land.has_cave(c) else {}
+
 static func build(site: Dictionary) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Curtain"

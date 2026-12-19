@@ -1,0 +1,25 @@
+view,block,shader,n,before_ms,after_ms,frame_ms,saved_frame_ms,saved_metal_ms,kept
+finalstop,1,optimized,89,34.617,34.617,33.972,0.645,0.733,True
+finalstop,2,Dec 10,88,34.617,34.617,34.161,0.456,0.513,True
+finalstop,4,Dec 10,88,34.617,34.6,34.126,0.485,0.487,True
+finalstop,5,optimized,88,34.617,34.6,34.043,0.563,0.646,True
+finalstop,7,optimized,88,34.6,34.695,33.992,0.64,0.71,True
+finalstop,8,Dec 10,88,34.6,34.695,34.085,0.578,0.568,True
+finalstop,10,Dec 10,88,34.695,34.638,34.159,0.517,0.528,True
+finalstop,11,optimized,88,34.695,34.638,34.029,0.628,0.609,True
+airpairs,1,optimized,75,28.835,26.966,22.413,5.499,,False
+airpairs,3,Dec 10,63,26.966,28.653,26.987,0.921,0.272,False
+airpairs,5,Dec 10,63,28.653,28.147,27.026,1.458,,False
+airpairs,6,optimized,68,28.653,28.147,25.08,3.238,,False
+airpairs,8,optimized,75,28.147,23.262,22.37,4.141,,False
+airpairs,9,Dec 10,74,28.147,23.262,22.862,2.023,,False
+airpairs,11,Dec 10,73,23.262,23.294,23.176,0.097,0.204,True
+airpairs,12,optimized,84,23.262,23.294,20.232,3.051,3.106,True
+airpairs,14,optimized,84,23.294,23.39,20.181,3.145,3.069,True
+airpairs,15,Dec 10,74,23.294,23.39,22.918,0.44,0.571,True
+airpairs,17,Dec 10,73,23.39,23.942,23.012,0.563,0.592,False
+airpairs,18,optimized,83,23.39,23.942,20.247,3.509,3.308,False
+airpairs,20,optimized,76,23.942,27.512,22.333,2.771,,False
+airpairs,21,Dec 10,61,23.942,27.512,27.46,-1.162,,False
+airpairs,23,optimized,66,27.512,26.3,25.702,1.218,,False
+airpairs,25,Dec 10,69,26.3,24.926,24.348,1.267,1.14,False

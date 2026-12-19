@@ -1,6 +1,10 @@
 # Wilderness cloud formations
 
-The default includes long banks, occasional towers and sunbeams. `--cloud-rays` selects the same result explicitly. Use `--cloud-lighting` for the same formations without shafts or `--cloud-classic` for the original clouds.
+The default uses `--cloud-lighting` with long banks, occasional towers and cirrus. Add `--cloud-rays` for sunbeams or use `--cloud-classic` for the original clouds.
+
+On devices that normally march at half resolution, `--cloud-budget-ms=2` targets the average GPU time for weather, shade, march and resolve, including history copies. The final transparent composite and optional sunbeams are separate. At 1080 internal lines or above, sustained overruns move the march from one sample per 2×2 block to one per 3×3 block. The full-resolution history stays in place. Without GPU timestamps the 3×3 grid starts at 1350 lines. Below 1080 lines the march stays at half resolution.
+
+Use `--cloud-timing` to print GPU averages and grid sizes. Compare against the previous desktop settings with `--cloud-rays --cloud-budget-ms=0`. Use `--cloud-full-res`, `--cloud-half-res` or `--cloud-third-res` to lock the grid. The budget is a target. A heavy view can still exceed it at the coarsest setting.
 
 Run `python3 tools/play.py --no-pull -- --no-title --world=wilderness --seed=1 --at=696,449 --hour=15.65 --day=0 --cloud-formations`. Use `--cloud-study` alone for the previous pass or omit both for the full version.
 

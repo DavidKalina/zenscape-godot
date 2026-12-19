@@ -1,0 +1,55 @@
+# Nahanni, commit da8e9436e, saved settings (V-Sync off by G-Sync, dynamic resolution on)
+# python tools/frame_report.py <full log> --skip 20
+== flight-4-da8e9436e
+  frames=5550 seconds=78.3 fps=70.9 median=13.86 p95=17.61 p99=21.6 p99.9=40.47 worst=107.3 jitter_p50=1.31 jitter_p95=4.5 over_16.7=463 over_25=38 over_33=26 over_50=2 hitches_per_min=24.5
+  main: tick 5.72 (p99 9.47), physics 0.13, render_cpu 1.71, gpu 13.06, outside tick 8.39; pipelines 266; draws 1636, objects 2237
+  pipelines by type: draw 115, specialization 135, surface 11, mesh 0, canvas 5
+  spectator window visible 2183/5550 frames, 3D requests: portrait 623, flyby 383, both 9
+  simulation step ms: median 13.89, p99 19.70, worst 50.00
+  focused: 5550 frames, p95 17.61 ms, over 25 ms 38
+  3D scale %: mean 51, lowest 50, 86% of frames under the highest (58)
+  parts, mean / worst ms: g_stand 0.74/2.4, land 0.46/3.7, grass 0.39/3.2, near 0.36/1.2, r_eddies 0.36/1.2, traffic 0.29/5.5, birds 0.28/8.2, look 0.25/2.0, canary_self 0.24/0.4, canary 0.24/0.4, figure 0.24/1.6, c_clear 0.21/0.5, s_march 0.20/0.5, spectators 0.18/12.2, m_pollen 0.17/1.0, landing 0.16/0.6
+  32 hitches, worst 25:
+   t=  60.5  107.3 ms (around 12.0) at 231,1118 alt 176: outside tick 98.7 (render cpu 2.1 gpu 9.9) [portrait requested last tick, pipelines draw 36, specialization 38, canvas 1, 6 physics steps, next sample render cpu 2.8 gpu 9.8]
+   t=  20.5   51.7 ms (around 15.2) at -118,3011 alt 295: outside tick 41.8 (render cpu 1.7 gpu 14.7) [3 physics steps, next sample render cpu 2.6 gpu 15.1]
+   t=  20.8   43.0 ms (around 15.1) at -120,2998 alt 289: outside tick 34.6 (render cpu 1.7 gpu 15.0) [2 physics steps, next sample render cpu 2.2 gpu 15.3]
+   t=  62.2   42.3 ms (around 12.0) at 180,1032 alt 183: outside tick 36.1 (render cpu 2.2 gpu 10.8) [portrait requested last tick, pipelines draw 6, specialization 6, 2 physics steps, next sample render cpu 1.8 gpu 10.3]
+   t=  20.8   42.2 ms (around 15.1) at -121,2995 alt 288: outside tick 34.8 (render cpu 2.2 gpu 15.3) [2 physics steps, next sample render cpu 1.9 gpu 14.9]
+   t=  20.6   40.5 ms (around 15.2) at -118,3009 alt 294: outside tick 33.2 (render cpu 2.6 gpu 15.1) [2 physics steps, next sample render cpu 1.9 gpu 15.2]
+   t=  20.9   38.8 ms (around 15.1) at -121,2988 alt 285: outside tick 31.8 (render cpu 1.6 gpu 15.3) [pipelines draw 2, specialization 3, 2 physics steps, next sample render cpu 3.7 gpu 14.9]
+   t=  20.9   38.1 ms (around 15.1) at -122,2986 alt 284: outside tick 31.5 (render cpu 3.7 gpu 14.9) [pipelines draw 3, specialization 4, 2 physics steps, next sample render cpu 3.3 gpu 14.9]
+   t=  21.0   38.0 ms (around 15.1) at -122,2983 alt 283: outside tick 31.5 (render cpu 3.3 gpu 14.9) [pipelines draw 1, specialization 1, 3 physics steps, next sample render cpu 1.6 gpu 15.2]
+   t=  20.2   37.0 ms (around 15.2) at -114,3033 alt 305: outside tick 30.1 (render cpu 1.7 gpu 13.1) [2 physics steps, next sample render cpu 1.7 gpu 14.4]
+   t=  98.3   36.9 ms (around 14.6) at 596,449 alt 121: outside tick 29.9 (render cpu 2.2 gpu 13.9) [portrait requested last tick, 2 physics steps, next sample render cpu 1.7 gpu 12.6]
+   t=  20.2   36.7 ms (around 15.2) at -115,3031 alt 304: outside tick 28.8 (render cpu 1.7 gpu 14.4) [3 physics steps, next sample render cpu 2.4 gpu 14.0]
+   t=  20.6   36.5 ms (around 15.2) at -119,3004 alt 292: outside tick 27.6 (render cpu 1.6 gpu 15.9) [2 physics steps, next sample render cpu 1.6 gpu 14.7]
+   t=  20.0   36.3 ms (around 15.2) at -113,3042 alt 308: outside tick 28.7 (render cpu 2.4 gpu 14.2) [2 physics steps, next sample render cpu 1.8 gpu 13.8]
+   t=  20.1   35.9 ms (around 15.2) at -113,3037 alt 306: outside tick 30.1 (render cpu 1.5 gpu 12.6) [2 physics steps, next sample render cpu 1.5 gpu 11.8]
+   t=  20.5   35.8 ms (around 15.2) at -118,3013 alt 296: outside tick 26.1 (render cpu 2.8 gpu 14.9) [2 physics steps, next sample render cpu 1.7 gpu 14.7]
+   t=  20.9   35.6 ms (around 15.1) at -121,2991 alt 286: outside tick 29.4 (render cpu 1.8 gpu 15.2) [2 physics steps, next sample render cpu 1.6 gpu 15.3]
+   t=  20.1   35.6 ms (around 15.2) at -113,3040 alt 307: outside tick 28.6 (render cpu 1.8 gpu 13.8) [2 physics steps, next sample render cpu 1.5 gpu 12.6]
+   t=  20.1   35.3 ms (around 15.2) at -114,3035 alt 306: outside tick 28.3 (render cpu 1.5 gpu 11.8) [2 physics steps, next sample render cpu 1.7 gpu 13.1]
+   t=  20.8   35.0 ms (around 15.1) at -121,2993 alt 287: outside tick 28.9 (render cpu 1.9 gpu 14.9) [3 physics steps, next sample render cpu 1.8 gpu 15.2]
+   t=  20.6   34.9 ms (around 15.2) at -119,3006 alt 293: outside tick 27.8 (render cpu 1.9 gpu 15.2) [2 physics steps, next sample render cpu 1.6 gpu 15.9]
+   t=  20.4   34.3 ms (around 15.2) at -116,3022 alt 300: outside tick 26.8 (render cpu 1.6 gpu 14.5) [2 physics steps, next sample render cpu 1.7 gpu 14.2]
+   t=  20.3   34.3 ms (around 15.2) at -116,3024 alt 301: outside tick 27.4 (render cpu 1.7 gpu 14.4) [2 physics steps, next sample render cpu 1.6 gpu 14.5]
+   t=  20.4   33.9 ms (around 15.2) at -117,3015 alt 297: outside tick 26.1 (render cpu 1.7 gpu 14.7) [2 physics steps, next sample render cpu 2.8 gpu 14.9]
+   t=  20.3   33.8 ms (around 15.2) at -115,3026 alt 302: outside tick 27.4 (render cpu 1.8 gpu 14.6) [2 physics steps, next sample render cpu 1.7 gpu 14.4]
+
+# python tools/stream_report.py <stream log>
+== flight-4-da8e9436e
+layer      lvl     n  med s  p90 s  max s  queue  pool build commit  hold  build ms want m drawn m
+grass        0   341   0.33   0.66   1.36    16%    0%   21%     2%   61%      80.5    106      89
+grass_bloom   0   425   0.16   0.98   3.06    61%    0%    9%     2%   28%      30.7    133     121
+grass_far    1   830   0.32   3.14  22.05    76%    0%    2%     1%   21%      35.2    260     239
+land         0   728   0.06   0.13  21.15    82%    0%    3%    11%    4%      32.6    237     233
+land         1   529   0.12   1.02  21.50    88%    0%    3%     1%    8%      38.3    372     360
+land         2   274   0.12   2.73  22.10    86%    0%    4%     1%    9%      50.7    710     706
+land         3   107   0.18  11.58  22.22    78%    0%    3%     0%   19%      80.1   1373    1265
+land         4    51   0.09   0.69  12.45    94%    0%    3%     1%    2%      37.1   2706    2695
+land         5    29   0.12  13.35  13.35    96%    0%    1%     0%    3%      29.8   5616    5349
+land         6    12   0.14   0.14   4.37    80%    0%   16%     1%    2%      86.9  11382   11380
+land         7     7   0.30  11.38  11.38    91%    0%    8%     0%    0%     186.8  16645   16633
+rocks        0    14  21.82  22.53  22.65    98%    0%    1%     1%    0%     125.7   5218    5134
+trees        0   211   0.10   0.42   2.42    70%    0%   26%     5%    0%      47.7   1481    1475
+trees        1    96   0.36   0.55   1.79    27%    0%   70%     3%    0%     292.3  12383   12363

@@ -1,0 +1,220 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nahanni • Terrain shader comparison</title>
+<style>:root { color-scheme: dark; --mint: #99e2c3 }
+* { box-sizing: border-box }
+body { background: #10191a; color: #f1f3ef; margin: 5vh auto 8vh; font: 16px/1.5 system-ui; max-width: 1060px; padding: 0 clamp(14px, 4vw, 28px) }
+h1 { font-size: clamp(1.8rem, 5vw, 3rem); letter-spacing: -.045em; margin: .3em 0 }
+h2 { margin: 1.9em 0 .25em; letter-spacing: -.03em }
+a, small, b, output { color: var(--mint) }
+small { letter-spacing: .11em; text-transform: uppercase; font-weight: 650 }
+p { max-width: 80ch; color: #c9d4ce }
+figure { position: relative; padding: 0; margin: 0; aspect-ratio: 1.6; overflow: hidden; border-radius: 8px; background: #172626 }
+img { position: absolute; inset: 0; width: 100%; height: 100%; display: block }
+.choose { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 12px 0; font-size: 14px }
+.choose span { margin-right: 6px }
+button { color: #d3e6dd; background: #1b2b2a; border: 1px solid #436059; padding: 7px 13px; border-radius: 24px; font: inherit; font-weight: 600; cursor: pointer }
+button[aria-pressed=true] { background: var(--mint); color: #102e24; border-color: var(--mint) }
+button:disabled { opacity: .45; cursor: default }
+button:hover { border-color: var(--mint) }
+.split { --split: 50%; cursor: ew-resize; user-select: none; touch-action: pan-y; -webkit-user-select: none }
+.split > * { pointer-events: none }
+.reference { clip-path: inset(0 calc(100% - var(--split)) 0 0) }
+.divider { position: absolute; left: var(--split); top: 0; height: 100%; width: 2px; transform: translateX(-50%); background: white; box-shadow: 0 0 3px #000b }
+.grip { position: absolute; top: 50%; left: clamp(21px, var(--split), 100% - 21px); transform: translate(-50%,-50%); width: 40px; height: 40px; border: 2px solid white; border-radius: 50%; background: #081b19dc; color: white; box-shadow: 0 2px 10px #0006; display: grid; place-items: center }
+.split:hover .grip, .active .grip { color: #102e24; background: var(--mint) }
+.badge { position: absolute; top: 10px; padding: 4px 10px; font-size: 13px; font-weight: 600; border-radius: 5px; background: #0c191bde; color: white }
+.left { left: 10px } .right { right: 10px }
+.controls { display: flex; gap: .8em; align-items: center; padding: 9px 0; font-size: 14px }
+.controls output { min-width: 3em; text-align: right; font-variant-numeric: tabular-nums }
+input[type=range] { flex: 1; min-width: 45px; height: 30px; margin: 0; accent-color: var(--mint); cursor: ew-resize; touch-action: pan-y }
+:focus-visible { outline: 2px solid var(--mint); outline-offset: 3px }
+table { width: 100%; font-variant-numeric: tabular-nums; border-collapse: collapse; text-align: right }
+th,td { padding: 9px 0 9px 7px; border-bottom: 1px solid #34504b }
+td:first-child, th:first-child { text-align: left }
+summary { cursor: pointer; color: var(--mint); padding-bottom: 12px }
+hr { border: none; border-top: 1px solid #34504b; margin: 2em 0 }
+@media (max-width: 520px) { table, .controls { font-size: 13px } .controls { gap: 6px } .choose span { width: 100% } }
+</style>
+<small>Endless Flight &nbsp; / &nbsp; Nahanni &nbsp; / &nbsp; Mac</small><h1>Terrain shading in flight</h1>
+<p>These are whole-frame times with only the wet and dry ground shaders swapped. The reference is the draft PR at 0c95884f. The optimized shader is from f418d222. The older shader includes its December 10 dependencies from 42d8878c2. All three shaders ran against the same scene within each comparison.</p>
+<p>Fixed views at 1440 × 900, 100% 3D scale, full preset, ultra grass, morning mist and natural wind. Camera headings at the logged flight positions are estimates. Each figure below is the mean saving across repeated blocks, relative to the surrounding reference blocks. Positive values mean less time per frame.</p>
+<p id="local">The measurements below are available on every checkout. The interactive comparisons use the original Mac captures in <code>scratch/landcost/</code>. Those PNGs stay on the machine that recorded them.</p>
+<p id="help" hidden><b>Drag anywhere on an image</b> or use the slider below it. The draft and optimized captures look nearly identical. Choose <b>December 10</b> on the left to compare the older terrain.</p>
+<h2>Sunlit meadow · Z 614</h2>
+<section hidden class="comparison" aria-label="Sunlit meadow · Z 614 comparison">
+  <div class="choose" role="group" aria-label="Sunlit meadow · Z 614 reference">
+    <span>Left image</span>
+    <button type="button" aria-pressed="true" data-src="../../../../scratch/landcost/finalstop-b.png">Draft PR</button>
+    <button type="button" aria-pressed="false" data-src="../../../../scratch/landcost/finalstop-d.png">December 10</button>
+  </div>
+  <figure class="split">
+    <img src="../../../../scratch/landcost/finalstop-h.png" draggable="false" alt="Optimized Sunlit meadow · Z 614">
+    <img class="reference" src="../../../../scratch/landcost/finalstop-b.png" draggable="false" alt="Draft PR">
+    <span class="badge left">Draft PR</span><span class="badge right">Optimized</span>
+    <span class="divider" aria-hidden="true"></span>
+    <span class="grip" aria-hidden="true"><svg width="24" height="20" viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5l-5 5 5 5m8-10 5 5-5 5"/></svg></span>
+  </figure>
+  <div class="controls">
+    <span class="source">Draft PR</span>
+    <input id="finalstop-range" type="range" min="0" max="100" value="50" aria-label="Sunlit meadow · Z 614 comparison split">
+    <span>Optimized</span><output for="finalstop-range">50%</output>
+  </div>
+  <noscript><a href="../../../../scratch/landcost/finalstop-b.png">Open draft</a> · <a href="../../../../scratch/landcost/finalstop-h.png">Open optimized</a></noscript>
+ </section>
+<table><tr><th>Shader</th><th>Stable runs</th><th>Frame time saved</th><th>GPU time saved</th></tr>
+<tr><td>Optimized</td><td>4 / 4</td><td>+0.62 ms</td><td>+0.67 ms</td></tr>
+<tr><td>Dec 10</td><td>4 / 4</td><td>+0.51 ms</td><td>+0.52 ms</td></tr>
+</table>
+<p>Pixels changing by more than 5 out of 255 in any channel, rounded to 0.001% &nbsp; <b>0.014%</b> with the optimization and 0.015% between two reference captures.</p>
+<h2>Above the waterfall · 260 m</h2>
+<section hidden class="comparison" aria-label="Above the waterfall · 260 m comparison">
+  <div class="choose" role="group" aria-label="Above the waterfall · 260 m reference">
+    <span>Left image</span>
+    <button type="button" aria-pressed="true" data-src="../../../../scratch/landcost/airpairs-b.png">Draft PR</button>
+    <button type="button" aria-pressed="false" data-src="../../../../scratch/landcost/airpairs-d.png">December 10</button>
+  </div>
+  <figure class="split">
+    <img src="../../../../scratch/landcost/airpairs-h.png" draggable="false" alt="Optimized Above the waterfall · 260 m">
+    <img class="reference" src="../../../../scratch/landcost/airpairs-b.png" draggable="false" alt="Draft PR">
+    <span class="badge left">Draft PR</span><span class="badge right">Optimized</span>
+    <span class="divider" aria-hidden="true"></span>
+    <span class="grip" aria-hidden="true"><svg width="24" height="20" viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5l-5 5 5 5m8-10 5 5-5 5"/></svg></span>
+  </figure>
+  <div class="controls">
+    <span class="source">Draft PR</span>
+    <input id="airpairs-range" type="range" min="0" max="100" value="50" aria-label="Above the waterfall · 260 m comparison split">
+    <span>Optimized</span><output for="airpairs-range">50%</output>
+  </div>
+  <noscript><a href="../../../../scratch/landcost/airpairs-b.png">Open draft</a> · <a href="../../../../scratch/landcost/airpairs-h.png">Open optimized</a></noscript>
+ </section>
+<table><tr><th>Shader</th><th>Stable runs</th><th>Frame time saved</th><th>GPU time saved</th></tr>
+<tr><td>Optimized</td><td>2 / 8</td><td>+3.10 ms</td><td>+3.09 ms</td></tr>
+<tr><td>Dec 10</td><td>2 / 8</td><td>+0.27 ms</td><td>+0.39 ms</td></tr>
+</table>
+<p>Pixels changing by more than 5 out of 255 in any channel, rounded to 0.001% &nbsp; <b>0.000%</b> with the optimization and 0.000% between two reference captures.</p>
+<h2>Shaded meadow · Z −797</h2><p>Visual comparison only. Three pixels out of 1,296,000 differed in the RGB captures. The run stopped drawing during the December 10 swap, so its timings are excluded.</p>
+
+<section hidden class="comparison" aria-label="Shaded meadow comparison">
+  <div class="choose" role="group" aria-label="Shaded meadow reference">
+    <span>Left image</span>
+    <button type="button" aria-pressed="true" data-src="../../../../scratch/landcost/finalhigh-b.png">Draft PR</button>
+    <button type="button" aria-pressed="false" data-src="../../../../scratch/landcost/finalhigh-d.png">December 10</button>
+  </div>
+  <figure class="split">
+    <img src="../../../../scratch/landcost/finalhigh-h.png" draggable="false" alt="Optimized Shaded meadow">
+    <img class="reference" src="../../../../scratch/landcost/finalhigh-b.png" draggable="false" alt="Draft PR">
+    <span class="badge left">Draft PR</span><span class="badge right">Optimized</span>
+    <span class="divider" aria-hidden="true"></span>
+    <span class="grip" aria-hidden="true"><svg width="24" height="20" viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5l-5 5 5 5m8-10 5 5-5 5"/></svg></span>
+  </figure>
+  <div class="controls">
+    <span class="source">Draft PR</span>
+    <input id="finalhigh-range" type="range" min="0" max="100" value="50" aria-label="Shaded meadow comparison split">
+    <span>Optimized</span><output for="finalhigh-range">50%</output>
+  </div>
+  <noscript><a href="../../../../scratch/landcost/finalhigh-b.png">Open draft</a> · <a href="../../../../scratch/landcost/finalhigh-h.png">Open optimized</a></noscript>
+ </section>
+<h2>Low pass · Riverbank</h2><p>Same bank and vegetation at the end of a low flight. The camera followed the river for 150 frames at a simulated 75 m/s, between 5.5 and 6.9 m above the surface. This comparison checks the shoreline and carries no timing estimate.</p>
+ <section hidden class="comparison" aria-label="Riverbank comparison">
+
+  <figure class="split">
+    <img src="../../../../scratch/landcost/river-h.png" draggable="false" alt="Optimized Riverbank">
+    <img class="reference" src="../../../../scratch/landcost/river-b.png" draggable="false" alt="Draft PR">
+    <span class="badge left">Draft PR</span><span class="badge right">Optimized</span>
+    <span class="divider" aria-hidden="true"></span>
+    <span class="grip" aria-hidden="true"><svg width="24" height="20" viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5l-5 5 5 5m8-10 5 5-5 5"/></svg></span>
+  </figure>
+  <div class="controls">
+    <span class="source">Draft PR</span>
+    <input id="river-range" type="range" min="0" max="100" value="50" aria-label="Riverbank comparison split">
+    <span>Optimized</span><output for="river-range">50%</output>
+  </div>
+  <noscript><a href="../../../../scratch/landcost/river-b.png">Open draft</a> · <a href="../../../../scratch/landcost/river-h.png">Open optimized</a></noscript>
+ </section>
+ <p>Pixels changing by more than 5 out of 255 in any channel &nbsp; <b>0.041%</b> with the optimization and 0.066% between two reference captures.</p>
+ <details hidden><summary>Inspect the low pass</summary><figure><img id="motion" src="../../../../scratch/landcost/river-86.png" alt="Selected frame of low flight"></figure>
+ <div class="controls"><span>Start</span><input id="frames" type="range" min="0" max="7" value="4" aria-label="Low flight frames"><span>Finish</span><output id="frameNumber" for="frames">Frame 86</output></div></details>
+<hr><p>Each timed block uses the median frame interval, compared with a time-weighted estimate between the previous and next reference. Blocks are excluded if the draw count or primitive count changes, or the references differ by more than 0.5 ms. GPU figures use complete Metal intervals inside each block. A dash indicates fewer than two usable comparisons. These measurements do not establish Windows performance or frame spikes on a moving flight.</p><a href="comparisons.csv">Open individual measurements</a>
+<script>
+// Captures are git-ignored. Keep the timing tables usable without them.
+function showWhenReady(container) {
+  const images = Array.from(container.querySelectorAll('img'));
+  function update() {
+    container.hidden = !images.every(image => image.naturalWidth > 0);
+    document.querySelector('#help').hidden = !document.querySelector('.comparison:not([hidden])');
+    document.querySelector('#local').hidden = !document.querySelector('.comparison[hidden], details[hidden]');
+  }
+  for (const image of images) {
+    image.addEventListener('load', update);
+    image.addEventListener('error', update);
+  }
+  update();
+}
+for (const panel of document.querySelectorAll('.comparison')) {
+  showWhenReady(panel);
+  const view = panel.querySelector('.split');
+  const input = panel.querySelector('input');
+  const reference = view.querySelector('.reference');
+  const left = view.querySelector('.left');
+  const right = view.querySelector('.right');
+  const buttons = panel.querySelectorAll('button');
+  function draw() {
+    const value = input.valueAsNumber;
+    view.style.setProperty('--split', value + '%');
+    left.hidden = value < 20;
+    right.hidden = value > 80;
+    panel.querySelector('output').value = value + '%';
+    input.setAttribute('aria-valuetext', value + '% ' + left.textContent + ', ' + (100 - value) + '% optimized');
+  }
+  for (const button of buttons) {
+    if (button.dataset.src !== reference.getAttribute('src')) {
+      const preview = new Image();
+      button.disabled = true;
+      preview.onload = () => { button.disabled = false; };
+      preview.src = button.dataset.src;
+    }
+    button.addEventListener('click', () => {
+      reference.src = button.dataset.src;
+      reference.alt = button.textContent;
+      left.textContent = button.textContent;
+      panel.querySelector('.source').textContent = button.textContent;
+      for (const option of buttons) option.setAttribute('aria-pressed', String(option === button));
+      if (input.valueAsNumber === 0) input.value = 50;
+      draw();
+    });
+  }
+  function move(event) {
+    const bounds = view.getBoundingClientRect();
+    input.value = Math.round(100 * (event.clientX - bounds.left) / bounds.width);
+    draw();
+  }
+  view.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    view.setPointerCapture(event.pointerId);
+    view.classList.add('active');
+    input.focus({preventScroll: true});
+    move(event);
+  });
+  view.addEventListener('pointermove', event => {
+    if (view.hasPointerCapture(event.pointerId)) move(event);
+  });
+  view.addEventListener('lostpointercapture', () => view.classList.remove('active'));
+  input.addEventListener('input', draw);
+  input.addEventListener('change', draw);
+  draw();
+}
+const frameSlider = document.querySelector('#frames');
+if (frameSlider) {
+  showWhenReady(frameSlider.closest('details'));
+  const numbers = [0,21,46,66,86,106,126,149];
+  function showFrame() {
+    const n = numbers[frameSlider.valueAsNumber];
+    document.querySelector('#motion').src = '../../../../scratch/landcost/river-' + n + '.png';
+    document.querySelector('#frameNumber').value = 'Frame ' + n;
+  }
+  frameSlider.addEventListener('input', showFrame);
+  frameSlider.addEventListener('change', showFrame);
+  showFrame();
+}
+</script>
+</html>

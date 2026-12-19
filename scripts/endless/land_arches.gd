@@ -238,7 +238,7 @@ func prime(at: Vector3) -> void:
 	_lock.unlock()
 	while not done.is_empty(): _commit_one(done.pop_back())
 
-func step(at: Vector3) -> void:
+func step(at: Vector3, budget: StreamBudget = null) -> void:
 	if density <= 0.0: return
 	_eye = at
 	if _planned_at == Vector3.INF or Vector2(at.x-_planned_at.x,at.z-_planned_at.z).length() > REPLAN:
@@ -249,30 +249,34 @@ func step(at: Vector3) -> void:
 		if WorkerThreadPool.is_task_completed(id):
 			WorkerThreadPool.wait_for_task_completion(id)
 			_pending.erase(key)
-	while _pending.size() < TASKS and not _queue.is_empty():
+	# Reaped cells may still be waiting for a main-thread slice. Don't
+	# schedule them again on a replan, or let the upload queue grow.
+	_lock.lock()
+	var waiting := not _done.is_empty()
+	_lock.unlock()
+	while not waiting and _pending.size() < TASKS and not _queue.is_empty():
 		var key: Vector2i = _queue.pop_front()
 		if _cells.has(key) or _pending.has(key): continue
 		_pending[key] = WorkerThreadPool.add_task(_task.bind(key))
-	var began := Time.get_ticks_usec()
-	while true:
+	var deadline := StreamBudget.deadline(budget,Time.get_ticks_usec(),COMMIT_BUDGET,StreamBudget.ARCHES)
+	while Time.get_ticks_usec() < deadline:
 		_lock.lock()
 		var next: Variant = _done.front() if not _done.is_empty() else null
 		_lock.unlock()
 		if next == null: break
 		# A cell part done (its budget spent) stays first, for the next frame.
-		if _commit_one(next,not _whole_cells,began):
+		if _commit_one(next,not _whole_cells,deadline):
 			_lock.lock()
 			_done.pop_front()
 			_lock.unlock()
-		if (Time.get_ticks_usec()-began)/1000.0 > COMMIT_BUDGET: break
-	_feed_bodies(began)
+	_feed_bodies(deadline)
 
 ## Each body joining the space has Jolt build its shape there and then, so a big
-## rock's go in over frames: at least one a frame, then while the budget from
-## `began` (µs) lasts. A rock freed meanwhile takes its waiting bodies with it.
-func _feed_bodies(began: int) -> void:
+## rock's go in over frames: at least one a frame, then until the shared
+## deadline (µs). A rock freed meanwhile takes its waiting bodies with it.
+func _feed_bodies(deadline: int) -> void:
 	var first := true
-	while not _feed.is_empty() and (first or (Time.get_ticks_usec()-began)/1000.0 <= COMMIT_BUDGET):
+	while not _feed.is_empty() and (first or Time.get_ticks_usec() < deadline):
 		var next: Array = _feed.pop_front()
 		if is_instance_valid(next[0]):
 			(next[0] as Node).add_child(next[1])
@@ -344,10 +348,10 @@ var _whole_cells := "--arch-commit=cell" in LaunchArgs.user_args()
 var _feed: Array = []
 
 ## Commits `done`'s arches from where it stopped: all of them, or with
-## `sliced` until the budget from `began` (µs) is spent. True once the cell
+## `sliced` until the deadline (µs). True once the cell
 ## is done (or dropped); the cell's records stand in `_cells` from its
 ## first arch on.
-func _commit_one(done: Dictionary, sliced := false, began := 0) -> bool:
+func _commit_one(done: Dictionary, sliced := false, deadline := 0) -> bool:
 	var key: Vector2i = done.key
 	var t0 := Time.get_ticks_usec()
 	var arches: Array = done.arches
@@ -368,7 +372,7 @@ func _commit_one(done: Dictionary, sliced := false, began := 0) -> bool:
 			if (arches[i] as Dictionary).has("node"): (arches[i].node as Node).free()
 		return true
 	while int(done.at) < arches.size():
-		if sliced and int(done.at) > 0 and (Time.get_ticks_usec()-began)/1000.0 > COMMIT_BUDGET:
+		if sliced and int(done.at) > 0 and Time.get_ticks_usec() >= deadline:
 			stats.slowest_commit_ms = maxf(stats.slowest_commit_ms,(Time.get_ticks_usec()-t0)/1000.0)
 			return false
 		var b: Dictionary = arches[int(done.at)]

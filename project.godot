@@ -1073,3 +1073,7 @@ zs_lightning={
 "type": "vec4",
 "value": Vector4(0, 0, 1e+06, 0)
 }
+
+[threading]
+
+worker_pool/low_priority_thread_ratio=0.75

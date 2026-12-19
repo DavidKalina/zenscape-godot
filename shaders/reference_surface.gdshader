@@ -155,6 +155,7 @@ uniform vec4 fish_wave = vec4(0.07, -0.21, 0.042, 11.0);
 // tuft lights, how much of it goes to straw, and how its tips glow.
 uniform bool grass_blades = false;
 uniform bool grass_study = false;
+uniform vec2 grass_oat_lod = vec2(0.0); // tile error (m), main output height
 uniform sampler2D meadow_map : filter_linear_mipmap, repeat_disable;
 uniform float grass_round = 0.55;
 uniform float grass_dry = 0.25;
@@ -554,15 +555,23 @@ void vertex() {
 	if (grass_blades && grass_ring.y > 0.0) {
 		float ring_d = endless_ring_d(CAMERA_POSITION_WORLD, MODEL_MATRIX[3].xyz, VIEWPORT_SIZE.y);
 		float ring_rank = fract(sin(dot(MODEL_MATRIX[3].xz - look_shift.xz, vec2(19.31, 71.87))) * 43758.5453);
-		if (grass_study && UV.x > 1.5) {
+		float ring_at = mix(grass_ring.x, grass_ring.y, ring_rank);
+		float ring_keep = 1.0 - smoothstep(ring_at - grass_ring.z, ring_at, ring_d);
+		// Let fully collapsed oats skip the same wind and lighting work as faded tufts.
+		if (grass_study && UV.x > 1.5 && ring_keep > 0.0) {
+			// Use the eye and root, independent of wind and the forward-led grass ring.
+			// Finish before the closest point of the tile reaches its one-pixel LOD.
+			if (grass_oat_lod.x > 0.0) {
+				float lines = distance(CAMERA_POSITION_WORLD, zs_camera_position) < 0.05 ? grass_oat_lod.y : VIEWPORT_SIZE.y;
+				float end = min(14.0, 0.45 * grass_oat_lod.x * lines * abs(PROJECTION_MATRIX[1][1]));
+				ring_keep *= 1.0 - smoothstep(end * 0.45, end, distance(CAMERA_POSITION_WORLD, MODEL_MATRIX[3].xyz));
+			}
 			vec2 field_root = MODEL_MATRIX[3].xz - look_shift.xz;
 			float patch = trial_field(field_root / 5.0);
 			float rank = fract(ring_rank * 17.0);
-			VERTEX *= smoothstep(rank, rank + 0.07, 0.042 + 0.35 * patch * patch);
+			ring_keep *= smoothstep(rank, rank + 0.07, 0.042 + 0.35 * patch * patch);
 			VERTEX.y *= 0.86 + 0.19 * fract(ring_rank * 9.0);
 		}
-		float ring_at = mix(grass_ring.x, grass_ring.y, ring_rank);
-		float ring_keep = 1.0 - smoothstep(ring_at - grass_ring.z, ring_at, ring_d);
 		float ring_grow = smoothstep(grass_ring_grow.x, grass_ring_grow.y, ring_d);
 		VERTEX.xz *= ring_keep * mix(1.0, grass_ring_grow.z, ring_grow);
 		VERTEX.y *= ring_keep * mix(1.0, grass_ring_grow.w, ring_grow);

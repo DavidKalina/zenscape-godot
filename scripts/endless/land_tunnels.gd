@@ -686,27 +686,27 @@ func prime(at: Vector3) -> void:
 			if not _built.has(t.name) and _gap(t.box,at) <= PRIME_REACH: _commit(_make(t,field))
 		_streamed_at = Vector3.INF
 		_stream(at)
-	_stand_bodies(Time.get_ticks_usec(),true)
+	_stand_bodies(0,true)
 	halls.prime(at)
 
 ## Stands the colliders' pieces waiting, in the order the tunnels stood: one at
-## least, then while the frame's BODY_BUDGET (from `began`) lasts, or all
+## least, then until the deadline, or all
 ## of them with `all`.
-func _stand_bodies(began: int, all: bool) -> void:
+func _stand_bodies(deadline: int, all: bool) -> void:
 	var first := true
 	for b: Built in _built.values():
 		while not b.bodies.is_empty():
-			if not first and not all and (Time.get_ticks_usec()-began)/1000.0 > BODY_BUDGET: return
+			if not first and not all and Time.get_ticks_usec() >= deadline: return
 			first = false
 			b.node.add_child(b.bodies.pop_back())
 
-func step(at: Vector3) -> void:
+func step(at: Vector3, budget: StreamBudget = null) -> void:
 	var t0 := Time.get_ticks_usec()
 	_stream(at)
 	_cut_sea()
 	_hush_sea(at)
-	_stand_bodies(t0,false)
-	halls.step(at)
+	_stand_bodies(StreamBudget.deadline(budget,t0,BODY_BUDGET),false)
+	halls.step(at,budget)
 	_light_torches(at)
 	_spill(at)
 	_burn_fires(at)

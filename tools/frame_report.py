@@ -43,7 +43,8 @@ def pct(sorted_values, p):
 PIPELINES = ("pipe_draw", "pipe_specialization", "pipe_surface", "pipe_mesh", "pipe_canvas")
 FIXED = ("t", "frame", "tick", "drawn", "physics_steps", "physics_ms", "render_cpu", "render_gpu", "pipelines",
          "draws", "objects", "nodes", "vram_mb", "x", "y", "z", "speed", "scale", "delta_ms",
-         "focused", "pacing", "cap", "vsync", "unix_ms", "n_sight", "buried", "spurs_moving") + PIPELINES
+         "focused", "pacing", "cap", "vsync", "unix_ms", "n_sight", "buried", "spurs_moving",
+         "portrait_visible", "portrait_requested", "flyby_requested") + PIPELINES
 
 
 def summary(rows):
@@ -80,6 +81,10 @@ def cause(rows, i, parts):
     named = sorted(((r[p], p) for p in parts), reverse=True)[:2]
     outside = r["frame"] - r["tick"]
     bits = []
+    if i > 0 and prev.get("portrait_requested"):
+        bits.append("portrait requested last tick")
+    if i > 0 and prev.get("flyby_requested"):
+        bits.append("flyby requested last tick")
     if r["pipelines"] or prev["pipelines"]:
         if "pipe_draw" in r:
             bits.append("pipelines " + ", ".join("%s %d" % (k[5:], r[k] + prev[k])
@@ -114,6 +119,11 @@ def report(path, skip, top):
         sum(r["pipelines"] for r in rows), statistics.mean(r["draws"] for r in rows), statistics.mean(r["objects"] for r in rows)))
     if "pipe_draw" in rows[0]:
         print("  pipelines by type:", ", ".join("%s %d" % (k[5:], sum(r[k] for r in rows)) for k in PIPELINES))
+    if "portrait_visible" in rows[0]:
+        print("  spectator window visible %d/%d frames, 3D requests: portrait %d, flyby %d, both %d" % (
+            sum(r["portrait_visible"] for r in rows), n, sum(r["portrait_requested"] for r in rows),
+            sum(r["flyby_requested"] for r in rows),
+            sum(bool(r["portrait_requested"] and r["flyby_requested"]) for r in rows)))
     if "delta_ms" in rows[0]:
         delta = sorted(r["delta_ms"] for r in rows)
         print("  simulation step ms: median %.2f, p99 %.2f, worst %.2f" % (

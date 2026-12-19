@@ -1,7 +1,7 @@
 #[compute]
 #version 450
 // The valley mist's march (scripts/endless/valley_mist.gd, valley_mist_effect.gd):
-// each pixel of a half-size target marches its view ray through the mist that
+// each pixel of a reduced target marches its view ray through the mist that
 // pools on the valley floors, from where the ray first comes under the
 // highest lid to the scene's depth (so the mist stops at the land, the
 // trees and the hills behind it), and writes the light the mist scatters

@@ -1,7 +1,7 @@
 extends Node3D
 ## Valley mist at dawn (--valley-mist): a volume of mist pooled on the
 ## valley floors, along the river and over the lakes, marched per pixel at
-## half size (valley_mist_effect.gd, shaders/valley_mist_march.glsl) and
+## one-third size (valley_mist_effect.gd, shaders/valley_mist_march.glsl) and
 ## laid over the scene against the depth (shaders/valley_mist_composite.gdshader).
 ## The plane's trail carves a tube through it that widens and closes; as the
 ## morning goes on the lid drops and the layer breaks into patches, first
@@ -19,7 +19,7 @@ extends Node3D
 ## --valley-mist uses the original pools, =always holds them at full, =0 disables mist.
 ## --valley-mist-depth=M sets the layer's depth over its floor (DEPTH); --valley-mist-density=X (1);
 ## --valley-mist-hours=A,B,C,D: in from A, full at B, burning from C, gone at D
-## (HOURS); --valley-mist-res=full marches every pixel (half by default);
+## (HOURS). --valley-mist-res=third (default), half or full sets the march grid.
 ## --valley-mist-steps=N the most steps in the mist a ray takes (STEPS_IN);
 ## --valley-mist-clear=R[,K]: the plane thins the mist within R m of it and
 ## for a few seconds behind, by K (0..1) at most (CLEAR; off by default,
@@ -86,7 +86,7 @@ var depth := DEPTH
 var density_k := 1.0
 var clear := CLEAR
 var patch_cut := PATCH_CUT
-var march_scale := 2
+var march_scale := Effect.DEFAULT_SCALE
 var steps_in := STEPS_IN
 ## The hour's state now: amount (0..1, coming in) and burn (0..1, going).
 var amount := 0.0
@@ -150,7 +150,11 @@ func setup(land_seed: int, world: RefCounted, game: Node) -> void:
 		elif a.begins_with("--valley-mist-patch="):
 			var c := a.get_slice("=",1).split(",")
 			if c.size() == 2: patch_cut = Vector2(float(c[0]),float(c[1]))
-		elif a.begins_with("--valley-mist-res="): march_scale = 1 if a.get_slice("=",1) == "full" else 2
+		elif a.begins_with("--valley-mist-res="):
+			match a.get_slice("=",1):
+				"full": march_scale = 1
+				"half": march_scale = 2
+				"third": march_scale = 3
 		elif a.begins_with("--valley-mist-steps="): steps_in = clampi(int(a.get_slice("=",1)),4,96)
 		elif a.begins_with("--valley-mist-hours="):
 			var p := a.get_slice("=",1).split(",")

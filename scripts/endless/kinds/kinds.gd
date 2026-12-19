@@ -45,6 +45,10 @@ const KINDS := {
 ## The kinds built on a worker in flight.
 const THREADED := ["flight_gate"]
 
+## Some kinds bake data only, then build their nodes on the main thread.
+static func bake_only(s: Dictionary) -> bool:
+	return s.kind == "curtain" and bool(s.params.get("cave",false))
+
 ## Whether site `s` is built on a worker in flight.
 static func threaded(s: Dictionary) -> bool:
 	return str(s.get("kind","")) in THREADED

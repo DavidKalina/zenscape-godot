@@ -1,0 +1,42 @@
+# Nahanni, commit b1a4ce938, saved settings (V-Sync off by G-Sync, dynamic resolution on)
+# python tools/frame_report.py <full log> --skip 20
+== flight-5-b1a4ce938
+  frames=7324 seconds=98.9 fps=74.0 median=13.36 p95=16.84 p99=19.05 p99.9=39.93 worst=107.6 jitter_p50=1.26 jitter_p95=4.36 over_16.7=418 over_25=14 over_33=10 over_50=1 hitches_per_min=7.3
+  main: tick 5.66 (p99 9.11), physics 0.13, render_cpu 1.66, gpu 12.61, outside tick 7.85; pipelines 274; draws 1611, objects 2219
+  pipelines by type: draw 116, specialization 143, surface 11, mesh 0, canvas 4
+  spectator window visible 2319/7324 frames, 3D requests: portrait 642, flyby 384, both 2
+  simulation step ms: median 13.33, p99 17.78, worst 50.00
+  focused: 7324 frames, p95 16.84 ms, over 25 ms 14
+  3D scale %: mean 54, lowest 50, 99% of frames under the highest (67)
+  parts, mean / worst ms: g_stand 0.64/2.2, r_eddies 0.44/1.6, land 0.42/3.7, grass 0.36/1.8, near 0.34/1.8, traffic 0.31/5.6, birds 0.27/18.2, canary_self 0.24/0.4, look 0.24/1.9, canary 0.24/0.4, figure 0.23/0.7, c_clear 0.22/0.9, s_march 0.21/0.8, spectators 0.16/14.8, landing 0.16/1.0, m_pollen 0.16/1.0
+  12 hitches, worst 12:
+   t=  71.8  107.6 ms (around 13.4) at 266,1092 alt 185: outside tick 96.3 (render cpu 1.8 gpu 12.9) [portrait requested last tick, pipelines draw 35, specialization 37, canvas 1, 6 physics steps, next sample render cpu 3.4 gpu 12.2]
+   t=  73.1   47.5 ms (around 13.5) at 226,1028 alt 186: outside tick 27.2 (render cpu 1.9 gpu 13.1) [portrait requested last tick, pipelines draw 6, specialization 6, 2 physics steps, next sample render cpu 1.8 gpu 13.0]
+   t= 103.3   42.6 ms (around 14.4) at 537,363 alt 121: tick: hud 25.4, land 1.3
+   t= 103.5   41.6 ms (around 14.4) at 551,364 alt 121: tick: hud 25.4, land 1.2
+   t= 104.0   41.5 ms (around 14.5) at 579,365 alt 121: tick: hud 26.5, grass 0.5 [portrait requested last tick]
+   t= 102.8   41.1 ms (around 14.5) at 508,362 alt 122: tick: hud 26.5, traffic 0.6 [portrait requested last tick]
+   t= 103.0   40.6 ms (around 14.4) at 523,363 alt 121: tick: hud 26.3, g_stand 1.5
+   t= 103.8   39.9 ms (around 14.5) at 565,364 alt 121: tick: hud 25.0, land 1.6
+   t= 118.9   39.3 ms (around 16.0) at 421,262 alt 99: outside tick 34.2 (render cpu 1.4 gpu 15.1) [2 physics steps, next sample render cpu 1.7 gpu 14.5]
+   t=  73.3   37.2 ms (around 13.5) at 221,1020 alt 186: outside tick 26.5 (render cpu 2.0 gpu 13.0) [portrait requested last tick, pipelines draw 4, specialization 4, 2 physics steps, next sample render cpu 2.0 gpu 12.1]
+   t=  57.7   30.6 ms (around 12.6) at 352,1910 alt 204: tick: birds 18.2, trees 1.1
+   t=  78.0   26.2 ms (around 12.1) at 71,775 alt 227: outside tick 19.0 (render cpu 1.4 gpu 5.9) [portrait requested last tick, 2 physics steps, next sample render cpu 1.3 gpu 6.3]
+
+# python tools/stream_report.py <stream log>
+== flight-5-b1a4ce938
+layer      lvl     n  med s  p90 s  max s  queue  pool build commit  hold  build ms want m drawn m
+grass        0   378   0.31   0.59   1.09    20%    0%   22%     2%   56%      79.1    109      93
+grass_bloom   0   440   0.16   1.16   3.93    74%    0%    8%     2%   16%      29.8    132     117
+grass_far    1   877   0.29   3.96  21.73    82%    0%    2%     0%   16%      35.6    258     236
+land         0   812   0.05   0.12  20.78    82%    0%    4%    11%    4%      32.3    231     229
+land         1   583   0.11   1.25  21.21    86%    0%    3%     1%   10%      36.7    370     350
+land         2   284   0.18   3.73  21.82    83%    0%    3%     0%   14%      48.9    709     696
+land         3   113   0.22   5.28  22.13    91%    0%    5%     0%    3%      77.2   1373    1339
+land         4    58   0.10   8.00   8.56    93%    0%    3%     0%    4%      41.9   2873    2814
+land         5    45   0.11   1.88   3.78    86%    0%    6%     1%    8%      32.9   6798    6796
+land         6    17   0.61   1.35   1.35    48%    0%   10%     1%   41%      58.2   5323    5332
+land         7    27   0.11   0.23   0.51    41%    0%   53%     5%    1%      71.6  17114   17114
+rocks        0    14  21.27  22.02  22.15    98%    0%    1%     1%    0%     123.1   5218    5137
+trees        0   223   0.09   0.58   2.73    76%    0%   21%     3%    0%      47.4   1485    1475
+trees        1    95   0.37   0.83   2.40    40%    0%   59%     1%    0%     284.7  12379   12358

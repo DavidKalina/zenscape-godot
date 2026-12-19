@@ -638,6 +638,7 @@ instance uniform vec2 paint_origin;
 #endif
 
 void vertex() {
+#ifndef ZS_NAHANNI
 	// Local origin of each instance is a point on the intact wall. Collapse
 	// the whole cluster there before the camera can come alongside it.
 	if (isles_outcrop) {
@@ -648,6 +649,7 @@ void vertex() {
 		mat3 axes = mat3(MODEL_MATRIX);
 		NORMAL /= vec3(dot(axes[0], axes[0]), dot(axes[1], axes[1]), dot(axes[2], axes[2]));
 	}
+#endif
 #ifdef ZS_ISLES_BAKE
 	world_position = VERTEX + vec3(paint_origin.x, 0.0, paint_origin.y);
 	world_normal = NORMAL;
@@ -1212,6 +1214,35 @@ float strand_weight(vec2 xz) {
 #ifdef ZS_ISLES_CACHED
 #include "res://shaders/isles_cached.gdshaderinc"
 #else
+// Keep all uniforms above for material copies and EndlessLook._sync_dry.
+// In Nahanni these switches never change from their defaults. Make that
+// visible to the compiler so the unused paint costs no fragment work.
+#ifdef ZS_NAHANNI
+#define upland_from_x 0.0
+#define isles_sward false
+#define crag_basalt false
+#define crag_weathering false
+#define peak_zone vec4(0.0)
+#define peak_tarn vec4(0.0)
+#define peak_ice_on 0.0
+// Only Wilderness uses the bank study. Painted cliffs, shell beaches
+// and the fort track belong to the stunt park.
+#define bank_study false
+#define zs_painted_cliffs false
+#define shell_bay vec3(0.0)
+#define tidal_rocks vec3(0.0)
+#define fort_track vec2(0.0)
+#ifdef ZS_DRY_LAND
+// Only streamed terrain uses this variant. The shared material is also
+// copied onto rock meshes, including the limestone spurs.
+#define sod_mask false
+#define drums_bake false
+#define crag_vertex_ao false
+#define channel_basalt false
+#define spur_limestone false
+#endif
+#endif
+
 void fragment() {
 	vec3 p = world_position;
 	// The paint's tones: this spot's regions' in a world of regions, else the material's.
@@ -1248,7 +1279,11 @@ void fragment() {
 	vec3 face_cross = cross(dFdx(p), dFdy(p));
 	float shear = old_rock ? 0.0 : smoothstep(0.93, 0.55, n.y);
 	// (The Peak's paint share, here for the shear below.)
+#ifdef ZS_NAHANNI
+	vec4 pk = vec4(0.0);
+#else
 	vec4 pk = peak_paint(p);
+#endif
 	// Sheared by the height over the sea, not the world's y: where the slope
 	// turns (a bank's lip) the shear changes across a triangle, and the point
 	// moves by that change times the height, so at y -37 the noise raced past
@@ -1374,10 +1409,17 @@ void fragment() {
 	// river is wide, so its two sides seldom match (no kerb down both).
 	// (endless_patch's noise, which the grass mirrors (EndlessPatch.river_bank),
 	// so the tufts stop where the stones start.)
-	float bank_noise = ep_noise(p.xz / 55.0 + 11.0) * 0.45 + ep_noise(p.xz / 19.0 + 5.0) * 0.55;
-	float bank_w = river_bank.x * mix(0.0, 1.8, smoothstep(0.42, 0.62, bank_noise));
-	bank_w = max(bank_w, mix(river_bank_rim.x, river_bank_rim.y, smoothstep(18.0, 30.0, r_w)) * mix(0.5, 1.6, zs_noise(p.xz / 4.7 + 9.0)));
-	if (bank_study) bank_w *= mix(0.14, 0.89, bar);
+	// Outside the widest possible bank, plus its AA and 2.5 m of ragged
+	// edge, the paint cannot reach. The Isles have wider shingle bars below.
+	float bank_noise = 0.0;
+	float bank_w = 0.0;
+	float bank_max = max(1.8 * river_bank.x, 1.6 * max(river_bank_rim.x, river_bank_rim.y));
+	if (upland_from_x > 0.0 || (r_here > 0.0 && r_out < bank_max + r_aa + 2.5)) {
+		bank_noise = ep_noise(p.xz / 55.0 + 11.0) * 0.45 + ep_noise(p.xz / 19.0 + 5.0) * 0.55;
+		bank_w = river_bank.x * mix(0.0, 1.8, smoothstep(0.42, 0.62, bank_noise));
+		bank_w = max(bank_w, mix(river_bank_rim.x, river_bank_rim.y, smoothstep(18.0, 30.0, r_w)) * mix(0.5, 1.6, zs_noise(p.xz / 4.7 + 9.0)));
+		if (bank_study) bank_w *= mix(0.14, 0.89, bar);
+	}
 	// Long Narrows left shore. Keep the turf boundary in sync with EndlessPatch.
 	float narrows_bar = 0.0;
 	if (upland_from_x > 0.0 && p.z > 4540.0 && p.z < 4694.0 - 0.25 * (p.x - 7300.0)) {
@@ -1432,7 +1474,11 @@ void fragment() {
 	float rocky = smoothstep(rock_up + 0.04, rock_up - 0.05, n.y + rock_edge);
 	// The colour wash is regional. The shelf slope applies wherever the
 	// Western Isles turf grows, right down to the waterline.
+#ifdef ZS_NAHANNI
+	vec3 headlands = vec3(0.0);
+#else
 	vec3 headlands = drums_bake ? vec3(0.0) : isles_headlands(p.xz);
+#endif
 	float headland_area = isles_coverage(headlands) * smoothstep(0.5, 6.0, over);
 	vec3 bed_normal = n;
 	if (isles_sward && !drums_bake && !sod_mask && rock_up <= 1.0) {
@@ -1470,19 +1516,28 @@ void fragment() {
 	// stand MEADOW_ABOVE over the sea, and stay turf).
 	// (The exact hash: the sine hash breaks on its lattice's lines out here,
 	// and stepped the sand's edge in metre-wide stairs.)
-	float sand_fine = (zs_noise_exact((gxz + vec2(17.0, 3.0)) / 5.5) - 0.5) * (1.0 - smoothstep(1.0, 3.3, fp));
-	float sand_edge = (zs_noise_exact(gxz / 7.0) - 0.5) * 0.7 + wide * 0.8 + sand_fine * 0.3;
-	float sand_soft = 0.08 + min(fp * 0.2, 0.4);
-	if (terrain_trial && over < beach + 3.0) {
-		sand_soft += 0.38;
-		sand_edge += 0.85 * zs_fade(p.xz, 1.35, fp) + 0.42 * zs_fade(p.xz, 0.48, fp);
-	}
-	float dune_bay = strand_weight(p.xz);
+	float dune_bay = 0.0;
+#ifndef ZS_NAHANNI
+	dune_bay = strand_weight(p.xz);
+#endif
 	float shells = dune_bay;
-	sand_soft += 0.66 * dune_bay;
-	if (shell_bay.z > 0.0) shells = max(shells,1.0-smoothstep(0.72,1.0,length((p.xz-shell_bay.xy)*vec2(1.14,0.87))/shell_bay.z));
-	float sand_limit = mix(beach * 0.7,3.83,shells);
-	float sandy = 1.0 - smoothstep(sand_limit - sand_soft, sand_limit + sand_soft, over + sand_edge);
+	float sandy = 0.0;
+	float sand_edge = 0.0;
+	// At most 1.535 m of displacement plus 1.52 m of feathering.
+	// This also covers the tidal stain (2.8 m + 1.6 times the displacement).
+	if (over < max(beach * 0.7, 3.83) + 4.0) {
+		float sand_fine = (zs_noise_exact((gxz + vec2(17.0, 3.0)) / 5.5) - 0.5) * (1.0 - smoothstep(1.0, 3.3, fp));
+		sand_edge = (zs_noise_exact(gxz / 7.0) - 0.5) * 0.7 + wide * 0.8 + sand_fine * 0.3;
+		float sand_soft = 0.08 + min(fp * 0.2, 0.4);
+		if (terrain_trial && over < beach + 3.0) {
+			sand_soft += 0.38;
+			sand_edge += 0.85 * zs_fade(p.xz, 1.35, fp) + 0.42 * zs_fade(p.xz, 0.48, fp);
+		}
+		sand_soft += 0.66 * dune_bay;
+		if (shell_bay.z > 0.0) shells = max(shells,1.0-smoothstep(0.72,1.0,length((p.xz-shell_bay.xy)*vec2(1.14,0.87))/shell_bay.z));
+		float sand_limit = mix(beach * 0.7,3.83,shells);
+		sandy = 1.0 - smoothstep(sand_limit - sand_soft, sand_limit + sand_soft, over + sand_edge);
+	}
 	// Bare rock meshes share the beach material. Leave sand on the
 	// flatter shelves and let the stone darken in the splash zone.
 	float tidal_wet = 0.0;
@@ -1725,7 +1780,7 @@ void fragment() {
 		// (From well above, `simple`, their mean.)
 		float crest_near = 0.35;
 		float crest_far = 0.35;
-		if (simple < 1.0 && turf_motion > 0.0) {
+		if (simple < 1.0 && turf_motion > 0.0 && rp_swell.x != 1.0) {
 			crest_near = zs_grass_crest(gxz, wave_lengths.x, ZS_GRASS_WAVE_SPEED, zs_grass_offset);
 			crest_far = zs_grass_crest(gxz * 0.97 + 50.0, wave_lengths.y, ZS_GRASS_WAVE_SPEED * 1.3, zs_grass_offset + 7.0);
 			crest_near = mix(0.35, crest_near, (1.0 - smoothstep(wave_lengths.x * 0.08, wave_lengths.x * 0.3, fp)) * (1.0 - simple));
@@ -1912,23 +1967,36 @@ void fragment() {
 				grass = mix(grass, coarse, under);
 			}
 		}
-		// The grass's silvery underside where the breeze bows it (grass_silver,
-		// off by default): the tufts' own bands, carried on over the paint.
-		if (grass_silver.x > 0.0 && turf_motion > 0.0) {
-			// (From high up the lattice-free drive; near, the tufts' own, so the two meet.)
-			float silver_flip = zs_silver_drive(gxz, fp);
-			if (high_paint_old < 0.5 && wc_up > 0.0) silver_flip = mix(silver_flip, zs_silver_drive_smooth(gxz, fp), wc_up);
-			if (rp_swell.x > 0.0) silver_flip = mix(silver_flip, zs_swell_silver(zs_sheen_field_here(gxz, fp, rp_swell.x, wind_h)), rp_swell.x * zs_wind_silver_here(wind_h));
-			grass = zs_silver_paint_hue(grass, silver_flip, turf_motion * (1.0 - thin * 0.6), 0.8, rp_silver);
-		}
-		// The wind's sheen: light and dark swells rolling over the far meadow (grass_sheen).
-		float sward_gust = 0.0;
-		if (grass_sheen.x > 0.0 && simple < 1.0 && turf_motion > 0.0) {
+		// Moss already took its grass colour above. Solid rock needs no sheen.
+		// The silver underside and the distant sheen both ride the same four
+		// wind waves. Sample them once, even where both effects are visible.
+		bool silver_on = rocky < 1.0 && grass_silver.x > 0.0 && turf_motion > 0.0;
+		bool sheen_active = rocky < 1.0 && grass_sheen.x > 0.0 && simple < 1.0 && turf_motion > 0.0;
+		float sheen_on = 0.0;
+		if (sheen_active) {
 			// From high up the paint's washes take over, but where the field's wind
 			// rolls the grass its swells keep reading (zs_wind_up_sheen).
-			float sheen_on = turf_motion * (1.0 - simple) * tuft_turf * smoothstep(grass_sheen.y, grass_sheen.z, ring_d) * (1.0 - thin * 0.6) * (1.0 - 0.85 * wc_up * (1.0 - zs_wind_up_sheen_here(wind_h, rp_swell.x)));
-			float sheen_s = 0.0;
-			if (sheen_on > 0.0 || grass_lawn.x > 0.0) sheen_s = zs_sheen_field_here(gxz, fp, rp_swell.x, wind_h);
+			sheen_on = turf_motion * (1.0 - simple) * tuft_turf * smoothstep(grass_sheen.y, grass_sheen.z, ring_d) * (1.0 - thin * 0.6) * (1.0 - 0.85 * wc_up * (1.0 - zs_wind_up_sheen_here(wind_h, rp_swell.x)));
+		}
+		bool need_sheen = sheen_active && (sheen_on > 0.0 || grass_lawn.x > 0.0);
+		float sheen_s = 0.0;
+		if (need_sheen || (silver_on && rp_swell.x > 0.0)) {
+			sheen_s = zs_sheen_field_here(gxz, fp, rp_swell.x, wind_h);
+		}
+		if (silver_on) {
+			// Inside a wind field even a full swell can leave some of the
+			// original silver visible. Only skip a drive at its exact endpoint.
+			float swell_share = rp_swell.x > 0.0 ? rp_swell.x * zs_wind_silver_here(wind_h) : 0.0;
+			float silver_flip = 0.0;
+			if (swell_share != 1.0) {
+				if (high_paint_old >= 0.5 || wc_up != 1.0) silver_flip = zs_silver_drive(gxz, fp);
+				if (high_paint_old < 0.5 && wc_up > 0.0) silver_flip = mix(silver_flip, zs_silver_drive_smooth(gxz, fp), wc_up);
+			}
+			if (rp_swell.x > 0.0) silver_flip = mix(silver_flip, zs_swell_silver(sheen_s), swell_share);
+			grass = zs_silver_paint_hue(grass, silver_flip, turf_motion * (1.0 - thin * 0.6), 0.8, rp_silver);
+		}
+		float sward_gust = 0.0;
+		if (need_sheen) {
 			sward_gust = sheen_s * turf_motion;
 			if (sheen_on > 0.0) grass *= mix(vec3(1.0), zs_sheen_tone(sheen_s * rp_swell.z, gxz, CAMERA_POSITION_WORLD, ring_d, zs_key_irradiance), sheen_on);
 			if (grass_wind_study && sheen_on > 0.0) {
@@ -1959,7 +2027,7 @@ void fragment() {
 		// Gone where a pixel is wider than a small patch's share (the horizon),
 		// so it doesn't shimmer.
 		float bloom_on = carpet_turf * (1.0 - smoothstep(4.0, 12.0, fp));
-		if (bloom_amount > 0.0 && bloom_on > 0.0) {
+		if (rocky < 1.0 && bloom_amount > 0.0 && bloom_on > 0.0) {
 			vec2 field_w;
 			vec2 bloom = ep_bloom_field(gxz, bloom_amount, region_offset, field_w);
 			float bloom_w = bloom.x * bloom_on;
@@ -1993,7 +2061,7 @@ void fragment() {
 	// --- Rock, sand, snow -----------------------------------------------------
 	vec3 rock = vec3(0.0);
 	bool shaped_rock = !old_rock && rocky > 0.002;
-	if (!shaped_rock) {
+	if (!shaped_rock && rocky > 0.0) {
 		// Its beds: bands by height, waved, hard pale ones among dark.
 		float bed_y = p.y + sin(p.x * 0.013 + p.z * 0.008) * 6.0 + (zs_tnoise(gxz / 40.0) - 0.5) * 8.0;
 		float bed = zs_tnoise(vec2(bed_y / 3.5, 0.5));
@@ -2263,7 +2331,7 @@ void fragment() {
 		snow *= mix(vec3(1.0), vec3(0.94, 0.955, 0.985) * (1.0 + sm_tone * 0.30 * summit_tone), sm_use);
 	}
 
-	if (terrain_trial && !skip_grass) {
+	if (terrain_trial && !skip_grass && rocky < 1.0) {
 		grass *= trial_turf(p.xz, p.y, painted_turf);
 		// Parallel worn strips through the gate, with grass in the middle.
 		// Same bend as western_isles.gd. Weather the edges in world space.
