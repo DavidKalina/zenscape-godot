@@ -407,6 +407,18 @@ In ten-second pieces (median frame ms / p95 / GPU / tick / scale):
 - No script errors. Whether the grass looks its old height again was not
   confirmed by the user.
 
+## Flight logs in the repo
+
+`docs/perf/2026-12-18/` holds the flown flights as per-frame csv (time,
+position, speed, frame, tick and GPU ms, pipelines, draws, 3D scale) with
+their hitch and streaming reports, and a README listing the spots that
+repeat. A second flight on da8e9436e (flight 4, 78 s): 70.9 fps, GPU
+13.06 ms, scale 50-58%, 38 frames over 25 ms and 2 over 50 (133 and 17 in
+flight 3), worst 107 ms with 75 pipelines after a portrait request at
+(231, 1118). The 100 ms frames near z 3200-3300 did not appear; a run of
+38-52 ms frames did at (-118, 3011) to (-122, 2983). Near grass p90 0.66 s,
+far grass p90 3.14 s.
+
 ## Open, in rough order of size
 
 1. Nahanni grass at 8.1 ms and clouds at 3.2 ms on the GPU (the 14 December
