@@ -359,6 +359,54 @@ d39fb4162 runs to a few centimetres (high (-160.67, 96.26, -796.92), low
   triangles in the frame.
 - The sea plane reads 0.4 ms cheaper now at both stops.
 
+## Flight on this branch at da8e9436e
+
+One flown Nahanni flight, saved settings, 80 seconds (after 6db0054f6
+grass restore, 2eef5b901 spectator pacing, da8e9436e Nahanni terrain shader
+specialisation). The frozen stops were not rerun on this commit, so the
+land shader's saving at 100% scale is unmeasured.
+
+| | 42d8878c2 (10 Dec) | d39fb4162 | da8e9436e |
+|---|---|---|---|
+| Flight length (s) | 85 | 64 | 80 |
+| Average frame rate | 81.1 | 68.5 | 68.8 |
+| 3D scale once flying fast | 58-75% | 50% | 50% |
+| GPU per frame at that scale (ms) | 11.99 | 13.15 | 13.11 |
+| Tick (ms) | 4.52 | 5.61 | 5.69 |
+| Frames over 25 ms | 4 | 124 | 133 |
+| Frames over 50 ms | 0 | 6 | 17 |
+| Worst frame (ms) | 43 | 122 | 121 |
+| Pipelines compiled in flight | 23 | 204 | 263 |
+| Near grass wait, median / p90 (s) | 0.20 / 0.98 | 0.32 / 0.70 | 0.34 / 0.87 |
+| Near grass drawn at (m) | 72 | 89 | 98 |
+| Far grass wait, p90 (s) | 1.22 | 2.06 | 5.01 |
+
+In ten-second pieces (median frame ms / p95 / GPU / tick / scale):
+
+| Flight time | da8e9436e | where |
+|---|---|---|
+| 0-30 s | 12.7-15.0 / 14-17 / 12.6-14.9 / 3.3-4.3 / 75-85% | slow, near the start, 410-425 m up |
+| 30-40 s | 16.7 / 49.5 / 15.3 / 6.7 / 50% | 57 m/s, z 3370 to 3160, 426 to 350 m |
+| 40-110 s | 12.4-14.5 / 15.6-21 / 11.1-14.3 / 4.2-6.2 / 50% | 55-63 m/s, descending the valley |
+
+- No change in flight from d39fb4162: same frame rate, same GPU time at
+  the same 50% floor. The scale dropped to the floor as soon as the plane
+  flew fast and never recovered; on 42d8878c2 a similar path held 58-75%.
+- A repeating bad stretch: frames of 121, 108 and 102 ms outside the tick
+  at (-110, 3159) to (-94, 3293), 350-390 m, with 0-5 pipelines, local pace
+  22-34 ms. The d39fb4162 flight had 122, 105 and 94 ms frames at
+  (-202, 3280) and (-159, 3379). The 42d8878c2 flight crossed z 3430 to
+  3060 with p95 under 18 ms. Untraced; outside the tick and not shader
+  compiles, on the render side or the GPU.
+- Spectators: no spectators step among the worst frames (it was 37-40 ms on
+  the two flights before). A portrait request was followed by a 79 ms frame
+  with 67 pipelines, and a flyby request by a 38 ms frame.
+- Far grass p90 wait rose to 5.01 s with the 100 m and 125 m transitions
+  restored (queue share 82%).
+- The tick is 1.1-1.2 ms above 42d8878c2 in every PR flight.
+- No script errors. Whether the grass looks its old height again was not
+  confirmed by the user.
+
 ## Open, in rough order of size
 
 1. Nahanni grass at 8.1 ms and clouds at 3.2 ms on the GPU (the 14 December
