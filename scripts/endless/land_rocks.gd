@@ -75,6 +75,8 @@ var stats := {"cells":0,"groups":0,"pillars":0,"tris":0,"slowest_build_ms":0.0,"
 
 var _cells := {}        # Vector2i -> Array of records (committed)
 var _pending := {}      # Vector2i -> task id
+# A reaped result can wait several frames for a main-thread slice.
+var _submitted := {} # keys from submission through first commit
 var _done: Array = []
 var _lock := Mutex.new()
 var _queue: Array = []
@@ -171,7 +173,7 @@ func prime(at: Vector3) -> void:
 	stats.slowest_commit_ms = 0.0
 	stats.slowest_body_ms = 0.0
 
-func step(at: Vector3, forecast := Vector3.ZERO, max_new := TASKS) -> void:
+func step(at: Vector3, forecast := Vector3.ZERO, max_new := TASKS, budget: StreamBudget = null) -> void:
 	if not on: return
 	_eye = at
 	if _planned_at == Vector3.INF or Vector2(at.x-_planned_at.x,at.z-_planned_at.z).length() > REPLAN:
@@ -183,31 +185,36 @@ func step(at: Vector3, forecast := Vector3.ZERO, max_new := TASKS) -> void:
 			WorkerThreadPool.wait_for_task_completion(id)
 			_pending.erase(key)
 	var limit := mini(TASKS,_pending.size()+max_new)
-	while _pending.size() < limit and not _queue.is_empty():
+	while _pending.size() < limit and _submitted.size() < TASKS and not _queue.is_empty():
 		var key: Vector2i = _queue.pop_front()
 		if _cells.has(key) or _pending.has(key): continue
+		if _submitted.has(key): continue
+		_submitted[key] = true
 		_pending[key] = WorkerThreadPool.add_task(_task.bind(key))
 		if StreamLog.on: StreamLog.ask(&"rocks",key)
 	var began := Time.get_ticks_usec()
-	if _add_bodies(began): return
-	while true:
+	var deadline := StreamBudget.deadline(budget,began,COMMIT_BUDGET,StreamBudget.ROCKS)
+	if _add_bodies(began,deadline): return
+	while Time.get_ticks_usec() < deadline:
 		_lock.lock()
 		var next: Variant = _done.pop_front() if not _done.is_empty() else null
 		_lock.unlock()
 		if next == null: break
 		# A cell of several groups may land over several frames: the
 		# rest goes back first in line.
-		if not _commit_one(next,began+int(COMMIT_BUDGET*1000.0)):
+		_submitted.erase(next.key)
+		if not _commit_one(next,deadline):
 			_lock.lock()
 			_done.push_front(next)
 			_lock.unlock()
 			break
-		if (Time.get_ticks_usec()-began)/1000.0 > COMMIT_BUDGET: break
 
 ## The colliders waiting, a pillar's trimesh at a time within half the
 ## frame's budget (at least one a frame); true when that left no time for
 ## a commit.
-func _add_bodies(began: int) -> bool:
+func _add_bodies(began: int, deadline := 0) -> bool:
+	var stop := began+int(COMMIT_BUDGET*500.0)
+	if deadline > 0: stop = mini(stop,deadline)
 	while not _bodies.is_empty():
 		var e: Array = _bodies[0]
 		# Checked untyped: a freed body can't be held in a typed variable, and
@@ -226,7 +233,7 @@ func _add_bodies(began: int) -> bool:
 		body.add_child(cs)
 		e[2] = i+1
 		stats.slowest_body_ms = maxf(stats.slowest_body_ms,(Time.get_ticks_usec()-t0)/1000.0)
-		if (Time.get_ticks_usec()-began)/1000.0 > COMMIT_BUDGET*0.5: return true
+		if Time.get_ticks_usec() >= stop: return true
 	return false
 
 ## The cells within `reach` of `at` (the Peak's within PEAK_REACH when

@@ -28,9 +28,11 @@ func plan(land: Node, rocks: Node, trees: Node, grass: Node) -> void:
 	# cells can wait one tick for credit. Level-zero terrain never needs it.
 	var urgent: int = land._high.size()
 	active = land._tasks.size()-urgent + rocks._pending.size() + trees._pending.size()
-	_wanted[LAND] = land._queue.size()-land._queued_near
-	_wanted[ROCKS] = mini(rocks._queue.size(),rocks.TASKS-rocks._pending.size()) if rocks.on else 0
-	_wanted[TREES] = mini(trees._queue.size(),trees.TASKS-trees._pending.size()) if trees.enabled else 0
+	# Don't let distant meshes accumulate while uploads are budget-limited.
+	var waiting: int = land._pending.size()-land._tasks.size()
+	_wanted[LAND] = mini(land._queue.size()-land._queued_near,maxi(0,limit-waiting))
+	_wanted[ROCKS] = mini(rocks._queue.size(),rocks.TASKS-rocks._submitted.size()) if rocks.on else 0
+	_wanted[TREES] = mini(trees._queue.size(),trees.TASKS-trees._submitted.size()) if trees.enabled else 0
 	_wanted[GRASS] = 0
 	if grass != null:
 		var growing: int = grass._tasks()

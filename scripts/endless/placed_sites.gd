@@ -94,11 +94,12 @@ static func xform_of(s: Dictionary, land: RefCounted) -> Transform3D:
 func prime(at: Vector3) -> void:
 	_stream(at,1 << 20,false)
 
-func step(at: Vector3) -> void:
+func step(at: Vector3, budget: StreamBudget = null) -> void:
 	_land()
-	_warm()
-	_stream(at,BUILDS_PER_FRAME,true)
-	_slice()
+	var deadline := StreamBudget.deadline(budget,Time.get_ticks_usec(),SLICE_USEC/1000.0,StreamBudget.SITES)
+	if Time.get_ticks_usec() < deadline: _warm()
+	_stream(at,BUILDS_PER_FRAME if Time.get_ticks_usec() < deadline else 0,true)
+	_slice(deadline)
 	_take_solids()
 
 func _stream(at: Vector3, most: int, threaded: bool) -> void:
@@ -120,7 +121,7 @@ func _stream(at: Vector3, most: int, threaded: bool) -> void:
 			# then, kept if it came back.
 			_job.drop = d > reach+SLACK
 		elif d <= reach and builds < most and not _unbuilt.has(handle) and not LayoutOverrides.deleted(handle):
-			if threaded and Kinds.threaded(s):
+			if threaded and (Kinds.threaded(s) or Kinds.bake_only(s)):
 				# One worker build at a time; the next waits its turn.
 				if _job.is_empty() and not _quit and _start(s): builds += 1
 			elif _build(s): builds += 1
@@ -210,15 +211,18 @@ func _start(s: Dictionary) -> bool:
 	var handle: String = s.handle
 	var coded := coded_xform(s,field)
 	var site := _site_of(s,coded)
-	if not Kinds.prepare(site): return false
+	if not Kinds.bake_only(site) and not Kinds.prepare(site): return false
 	if _worker_field == null: _worker_field = LandField.new(int(field.get("seed")),field.get("world"))
 	site["field"] = _worker_field
-	_job ={"handle":handle,"site":site,"coded":coded,"drop":false,"quit":false,"node":null,"shapes":[]}
+	_job ={"handle":handle,"site":site,"coded":coded,"drop":false,"quit":false,"node":null,"shapes":[],"baked":null}
 	_task = WorkerThreadPool.add_task(Callable(get_script(),"_make").bind(_job),false,"PlacedSite")
 	return true
 
 ## On a worker: the kind's build, its bodies' shapes taken off.
 static func _make(job: Dictionary) -> void:
+	if Kinds.bake_only(job.site):
+		job.baked = (Kinds.KINDS[job.site.kind] as GDScript).bake(job.site)
+		return
 	var node := Kinds.build(job.site)
 	job.node = node
 	if node == null: return
@@ -242,20 +246,23 @@ func _land() -> void:
 	_task = -1
 	_job = {}
 	var handle: String = job.handle
-	var node: Node3D = job.node
-	if node == null:
-		_unbuilt[handle] = true
-		return
 	if job.drop or _quit:
 		_free_job(job)
+		return
+	var node: Node3D = job.node
+	if job.baked != null:
+		job.site["baked"] = job.baked
+		job.site.field = field
+		node = Kinds.build(job.site)
+	if node == null:
+		_unbuilt[handle] = true
 		return
 	_add(handle,node,job.site,job.coded)
 	if not (job.shapes as Array).is_empty():
 		_slices.append({"handle":handle,"items":job.shapes,"at":0})
 
 ## Shapes put back, in order, under SLICE_USEC a frame (one at least).
-func _slice() -> void:
-	var t0 := Time.get_ticks_usec()
+func _slice(deadline: int) -> void:
 	while not _slices.is_empty():
 		var q: Dictionary = _slices[0]
 		var items: Array = q.items
@@ -266,7 +273,7 @@ func _slice() -> void:
 			body.add_child(shape)
 			body.move_child(shape,mini(int(it[2]),body.get_child_count()-1))
 			q.at = int(q.at)+1
-			if Time.get_ticks_usec()-t0 > SLICE_USEC: return
+			if Time.get_ticks_usec() >= deadline: return
 		_slices.pop_front()
 
 ## The shapes of `q` not yet put back, freed.

@@ -146,7 +146,7 @@ func prime(at: Vector3, near := 700.0) -> void:
 				while _stand_body(sec): pass
 	_planned_at = Vector3.INF
 
-func step(at: Vector3) -> void:
+func step(at: Vector3, budget: StreamBudget = null) -> void:
 	if density <= 0.0: return
 	_eye = at
 	if _planned_at == Vector3.INF or Vector2(at.x-_planned_at.x,at.z-_planned_at.z).length() > REPLAN:
@@ -157,20 +157,24 @@ func step(at: Vector3) -> void:
 		if WorkerThreadPool.is_task_completed(id):
 			WorkerThreadPool.wait_for_task_completion(id)
 			_pending.erase(key)
-	while _pending.size() < TASKS and not _queue.is_empty():
+	# Reaped cells may still be waiting for a main-thread slice. Don't
+	# schedule them again on a replan, or let the upload queue grow.
+	_lock.lock()
+	var waiting := not _done.is_empty()
+	_lock.unlock()
+	while not waiting and _pending.size() < TASKS and not _queue.is_empty():
 		var key: Vector2i = _queue.pop_front()
 		if _halls.has(key) or _pending.has(key): continue
 		# The info goes with the task: `fixed` changes on this thread.
 		_pending[key] = WorkerThreadPool.add_task(_task.bind(key,fixed.get(key)))
-	var began := Time.get_ticks_usec()
-	while true:
+	var deadline := StreamBudget.deadline(budget,Time.get_ticks_usec(),COMMIT_BUDGET,StreamBudget.HALLS)
+	while Time.get_ticks_usec() < deadline:
 		_lock.lock()
-		var next: Variant = _done.pop_back() if not _done.is_empty() else null
+		var next: Variant = _done.pop_front() if not _done.is_empty() else null
 		_lock.unlock()
 		if next == null: break
 		_commit(next)
-		if (Time.get_ticks_usec()-began)/1000.0 > COMMIT_BUDGET: break
-	_advance_near(at,began)
+	_advance_near(at,deadline)
 
 func _wanted(at: Vector3, reach: float) -> Array:
 	var out: Array = []
@@ -359,7 +363,7 @@ func _distance(r: Dictionary, sec: Dictionary, at: Vector3) -> float:
 
 ## Near detail: the nearest sections built, made ones stood within the
 ## frame's budget, shown or let go by distance.
-func _advance_near(at: Vector3, began: int) -> void:
+func _advance_near(at: Vector3, deadline: int) -> void:
 	var best := INF
 	var nearest: Array = []
 	for key: Vector2i in _halls:
@@ -368,12 +372,12 @@ func _advance_near(at: Vector3, began: int) -> void:
 		for sec: Dictionary in r.sections:
 			var d := _distance(r,sec,at)
 			if int(sec.task) >= 0 and WorkerThreadPool.is_task_completed(int(sec.task)):
-				if (Time.get_ticks_usec()-began)/1000.0 < COMMIT_BUDGET:
+				if Time.get_ticks_usec() < deadline:
 					WorkerThreadPool.wait_for_task_completion(int(sec.task))
 					sec.task = -1
 					_near_tasks -= 1
 					_stand_near(r,sec)
-			if not (sec.bodies as Array).is_empty() and (Time.get_ticks_usec()-began)/1000.0 < COMMIT_BUDGET: _stand_body(sec)
+			if not (sec.bodies as Array).is_empty() and Time.get_ticks_usec() < deadline: _stand_body(sec)
 			if sec.near != null:
 				var show := d < NEAR_SHOW
 				(sec.near as Node3D).visible = show

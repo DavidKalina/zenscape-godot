@@ -204,16 +204,17 @@ func centre() -> Vector3:
 
 ## One frame: the tree replanned if the eye has moved, tasks asked, finished
 ## chunks turned into meshes within the budget, what is drawn swapped.
-func step(at: Vector3, max_new := -1) -> void:
+func step(at: Vector3, max_new := -1, budget: StreamBudget = null) -> void:
 	eye = at
 	var t0 := Time.get_ticks_usec()
 	var c := centre()
-	if _planned_at == Vector3.INF or Vector2(c.x-_planned_at.x,c.z-_planned_at.z).length() > REPLAN or absf(c.y-_planned_at.y) > REPLAN:
-		_plan()
+	var replan := _planned_at == Vector3.INF or Vector2(c.x-_planned_at.x,c.z-_planned_at.z).length() > REPLAN or absf(c.y-_planned_at.y) > REPLAN
+	if replan: _plan()
 	var t1 := Time.get_ticks_usec()
 	_ask(max_new)
 	var t2 := Time.get_ticks_usec()
-	if _commit(): _show()
+	# A plan and a commit in one tick only need one coverage traversal.
+	if _commit(budget) or replan: _show()
 	var t3 := Time.get_ticks_usec()
 	_collide()
 	var t4 := Time.get_ticks_usec()
@@ -255,7 +256,6 @@ func _plan() -> void:
 	if StreamLog.on:
 		for key: Vector3i in _queue: StreamLog.want(&"land",key,_distance_flat(key))
 		StreamLog.keep(&"land",_wanted,_pending)
-	_show()
 
 ## Keep a patch of full-detail ground under the parked plane during title cuts.
 var parked_at := Vector2.INF
@@ -792,16 +792,26 @@ func set_dry_split(on: bool) -> void:
 		if mi != null and mi.mesh != null: mi.mesh.surface_set_material(0,material_dry if on and c.get("dry",false) and material_dry != null else material)
 
 ## Finished chunks into meshes within the budget; true if any stood.
-func _commit() -> bool:
+func _commit(budget: StreamBudget = null) -> bool:
 	_done_lock.lock()
 	var ready := _done
 	_done = []
 	_done_lock.unlock()
 	if ready.is_empty(): return false
 	var began := Time.get_ticks_usec()
+	var deadline := StreamBudget.deadline(budget,began,COMMIT_BUDGET,StreamBudget.LAND)
+	# Do not leave ground under the aircraft waiting behind distant meshes.
+	var urgent := 0
+	if budget != null:
+		for i in ready.size():
+			var k: Vector3i = ready[i].key
+			if k.x == 0 and _distance_flat(k) <= COLLIDE:
+				var result: Dictionary = ready.pop_at(i)
+				ready.insert(urgent,result)
+				urgent += 1
 	var made := 0
 	while not ready.is_empty():
-		if made > 0 and (Time.get_ticks_usec()-began)/1000.0 > COMMIT_BUDGET: break
+		if made >= urgent and Time.get_ticks_usec() >= deadline: break
 		var r: Dictionary = ready.pop_front()
 		var key: Vector3i = r.key
 		_pending.erase(key)

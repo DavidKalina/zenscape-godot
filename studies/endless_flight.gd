@@ -295,6 +295,7 @@ var seed := 1
 var world: RefCounted
 const StreamWorkers := preload("res://scripts/endless/stream_workers.gd")
 var _workers: StreamWorkers
+var _stream_budget: StreamBudget
 var land: Node3D
 var field: RefCounted
 var camera: Camera3D
@@ -860,6 +861,7 @@ func _ready() -> void:
 	var painter: LandPaint
 	var land_args := preload("res://scripts/launch_args.gd").user_args()
 	if "--adaptive-workers=0" not in land_args: _workers = StreamWorkers.new()
+	if "--stream-budget=0" not in land_args: _stream_budget = StreamBudget.new()
 	var pacing_test := western_isles and "--pacing-test" in land_args
 	# Western Isles uses streamed paint by default. --land-cache=0 runs
 	# the original shader without allocating or updating the cache.
@@ -1917,28 +1919,30 @@ func _stream_offset(velocity: Vector3, delta: float) -> Vector3:
 	return Vector3(offset.x,0.0,offset.y)
 
 func _stream_world(delta: float, workers: StreamWorkers = null, tick_start := 0) -> void:
+	var budget := _stream_budget if tick_start > 0 else null
+	if budget != null: budget.begin(tick_start,grass.upload_backlog() if grass != null else 0)
 	if workers != null: workers.plan(land,rocks,trees,grass)
 	var lead: Vector3 = plane.velocity if grass_reel == null else Vector3.ZERO
 	var forecast := _stream_offset(lead,delta)
 	land.lead_with(lead)
-	land.step(camera.global_position,workers.grants[StreamWorkers.LAND] if workers != null else -1)
+	land.step(camera.global_position,workers.grants[StreamWorkers.LAND] if workers != null else -1,budget)
 	FrameLog.mark(&"land")
-	arches.step(camera.global_position)
+	arches.step(camera.global_position,budget)
 	FrameLog.mark(&"arches")
-	rocks.step(camera.global_position,forecast,workers.grants[StreamWorkers.ROCKS] if workers != null else rocks.TASKS)
+	rocks.step(camera.global_position,forecast,workers.grants[StreamWorkers.ROCKS] if workers != null else rocks.TASKS,budget)
 	FrameLog.mark(&"rocks")
 	if towers != null: towers.step(camera.global_position)
 	FrameLog.mark(&"towers")
-	halls.step(camera.global_position)
+	halls.step(camera.global_position,budget)
 	FrameLog.mark(&"halls")
-	tunnels.step(camera.global_position)
+	tunnels.step(camera.global_position,budget)
 	ice.step(camera.global_position)
 	FrameLog.mark(&"tunnels")
-	placed.step(camera.global_position)
+	placed.step(camera.global_position,budget)
 	FrameLog.mark(&"placed")
 	if doors != null: doors.late(camera.global_position)
 	FrameLog.mark(&"doors_late")
-	trees.step(camera.global_position,plane.position,forecast,workers.grants[StreamWorkers.TREES] if workers != null else trees.TASKS)
+	trees.step(camera.global_position,plane.position,forecast,workers.grants[StreamWorkers.TREES] if workers != null else trees.TASKS,budget)
 	FrameLog.mark(&"trees")
 	knock.step(delta,self)
 	FrameLog.mark(&"knock")
@@ -1973,11 +1977,11 @@ func _stream_world(delta: float, workers: StreamWorkers = null, tick_start := 0)
 		var view := get_viewport().get_camera_3d()
 		var eye: Camera3D = view if view != null else camera
 		grass.lead_with(lead,forecast if eye == camera else Vector3.ZERO)
-		if workers != null:
-			grass.step(eye.global_position,-eye.global_basis.z,workers.grants[StreamWorkers.GRASS],tick_start)
-		else:
-			grass.step(eye.global_position,-eye.global_basis.z)
+		var grants: int = workers.grants[StreamWorkers.GRASS] if workers != null else grass.MAX_TASKS
+		grass.step(eye.global_position,-eye.global_basis.z,grants,tick_start if workers != null else 0,budget)
 		FrameLog.mark(&"grass")
+	if FrameLog.on and budget != null:
+		FrameLog.add(&"w_stream_ms",(Time.get_ticks_usec()-budget.started)/1000.0)
 	if look != null: look.plane_at = plane.position
 	# Another passer's wake on the sea (scripts/endless/passers.gd): the first one flying.
 	if look != null and look.water != null and "passer_at" in look.water:

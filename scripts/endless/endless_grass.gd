@@ -1358,7 +1358,7 @@ func lead_with(velocity: Vector3, forecast := Vector3.ZERO) -> void:
 
 ## One frame: the cells round `eye` (the camera that draws) asked for,
 ## finished ones stood within the budget, far ones freed.
-func step(eye: Vector3, forward := Vector3.ZERO, max_new := MAX_TASKS, tick_start := 0) -> void:
+func step(eye: Vector3, forward := Vector3.ZERO, max_new := MAX_TASKS, tick_start := 0, shared: StreamBudget = null) -> void:
 	# On the cut back, every retained tile needs the new view on frame one.
 	var returning := _returning
 	_returning = false
@@ -1382,9 +1382,9 @@ func step(eye: Vector3, forward := Vector3.ZERO, max_new := MAX_TASKS, tick_star
 	# Faster workers can deliver several cells together. Spread their uploads
 	# over more frames if other streamers already spent most of this tick.
 	var budget := STAND_BUDGET
-	if tick_start > 0:
+	if shared == null and tick_start > 0:
 		budget = clampf(5.0-(Time.get_ticks_usec()-tick_start)/1000.0,0.35,1.0)
-	_stand(false,budget)
+	_stand(false,budget,shared)
 	FrameLog.mark(&"g_stand")
 	if cull: _cull(returning)
 
@@ -1588,6 +1588,9 @@ func _tasks() -> int:
 	for layer: Layer in layers: n += layer.pending.size()
 	return n
 
+func upload_backlog() -> int:
+	return _ready.size()+int(not _standing.is_empty())
+
 ## Pause new builds while a full batch is waiting for upload.
 func worker_demand(growing: int) -> int:
 	if not enabled or _ready.size() >= MAX_TASKS: return 0
@@ -1639,7 +1642,7 @@ func _reap() -> void:
 ## Finished cells' batches stood, nearest first, within the budget (a cell's
 ## batches over as many frames as that takes, the cell in the tree from its
 ## first); a cell no longer wanted is dropped.
-func _stand(all := false, budget := STAND_BUDGET) -> void:
+func _stand(all := false, budget := STAND_BUDGET, shared: StreamBudget = null) -> void:
 	_lock.lock()
 	var fresh := _done
 	_done = []
@@ -1653,25 +1656,35 @@ func _stand(all := false, budget := STAND_BUDGET) -> void:
 		if layer.cells.has(r.key) or not layer.wanted.has(r.key) or _waiting(layer,r.key): continue
 		layer.ready[r.key] = true
 		_ready.append(r)
-	if _ready.is_empty() and _standing.is_empty(): return
+	var waiting := upload_backlog()
 	var began := Time.get_ticks_usec()
-	while all or (Time.get_ticks_usec()-began)/1000.0 <= budget:
+	var oldest := 0
+	if not all and (shared != null or FrameLog.on):
+		if not _standing.is_empty(): oldest = began-int(_standing[0].ended)
+		for cell: Dictionary in _ready: oldest = maxi(oldest,began-int(cell.ended))
+	if FrameLog.on and not all:
+		FrameLog.add(&"w_grass_waiting",float(waiting))
+		FrameLog.add(&"w_grass_oldest_ms",oldest/1000.0)
+	if waiting == 0: return
+	var deadline := shared.grass_deadline(began,oldest) if shared != null else began+int(budget*1000.0)
+	while all or Time.get_ticks_usec() < deadline:
 		if _standing.is_empty():
-			var r := _next_ready()
+			var r := _next_ready(shared != null)
 			if r.is_empty(): break
 			var node := Node3D.new()
 			var tier := "Mini" if r.layer == mini_layer else ("Far" if (r.layer as Layer).far else "Near")
 			node.name = "%s_%d_%d" % [tier,r.key.x,r.key.y]
 			add_child(node)
 			_standing = [r,node,{},0,0,CullCell.new() if cull else null]
-		_stand_some(all,began,budget)
+		_stand_some(all,deadline)
 	stats.slowest_stand_ms = maxf(stats.slowest_stand_ms,(Time.get_ticks_usec()-began)/1000.0)
 
 ## The nearest waiting cell still wanted, taken off the list ({}: none); the
 ## ones no longer wanted let go on the way. One pass, no sort: a sort of the
 ## whole backlog each frame once cost more than the budget, and then nothing
 ## stood again.
-func _next_ready() -> Dictionary:
+func _next_ready(age_queue := false) -> Dictionary:
+	var now := Time.get_ticks_usec() if age_queue else 0
 	var best := -1
 	var best_d := INF
 	var i := _ready.size()-1
@@ -1684,7 +1697,12 @@ func _next_ready() -> Dictionary:
 			if best > i: best -= 1
 		else:
 			var d := _priority_d(layer,r.key)
-			if d < best_d:
+			# Keep the next cell under the plane first. Beyond it, a
+			# long-waiting outer layer can overtake fresh distant work.
+			if age_queue and d > CELL:
+				var waited := maxi(0,now-int(r.ended)-250000)
+				d = maxf(CELL,d-CELL*waited/250000.0)
+			if d < best_d or (age_queue and d == best_d and best >= 0 and r.ended < _ready[best].ended):
 				best_d = d
 				best = i
 		i -= 1
@@ -1708,7 +1726,7 @@ func _forget_done() -> void:
 
 ## The standing cell's next batches, until the budget is spent (`all`: every
 ## one); the cell is the layer's once its last is stood.
-func _stand_some(all: bool, began: int, budget: float) -> void:
+func _stand_some(all: bool, deadline: int) -> void:
 	var r: Dictionary = _standing[0]
 	var node: Node3D = _standing[1]
 	var groups: Dictionary = _standing[2]
@@ -1716,7 +1734,7 @@ func _stand_some(all: bool, began: int, budget: float) -> void:
 	var layer: Layer = r.layer
 	var parts: Array = r.parts
 	while int(_standing[4]) < parts.size():
-		if not all and (Time.get_ticks_usec()-began)/1000.0 > budget: return
+		if not all and Time.get_ticks_usec() >= deadline: return
 		var part: Dictionary = parts[_standing[4]]
 		# Release each large placement buffer within the batch budget.
 		parts[_standing[4]] = null

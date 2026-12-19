@@ -63,6 +63,38 @@ static var _bare := {}
 ## the site's: origin the foot, -Z its heading).
 static func build(root: Node3D, site: Dictionary, c: PackedFloat32Array) -> void:
 	if not Land.has_cave(c): return
+	var data: Dictionary = site.baked if site.has("baked") else bake(site,c)
+	var arrays: Array = data.arrays
+	var faces: PackedVector3Array = data.faces
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],{},RockShape.format(arrays))
+	mesh.surface_set_material(0,_material(site))
+	var mi := MeshInstance3D.new()
+	mi.name = "Cave"
+	mi.mesh = mesh
+	# Both sides: the hill over it is the chunks', so the cave's own rock
+	# keeps the sun out.
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+	root.add_child(mi)
+	var body := StaticBody3D.new()
+	body.name = "CaveBody"
+	body.collision_layer = LAYER
+	body.collision_mask = 0
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(faces)
+	# The rays meet its faces from inside (their back, to physics).
+	shape.backface_collision = true
+	var cs := CollisionShape3D.new()
+	cs.shape = shape
+	body.add_child(cs)
+	root.add_child(body)
+	_throat(root,c,c[Land.I_CAVE_FLOOR]-c[Land.I_Y])
+	root.set_meta("solid",data.solid)
+	root.set_meta("cave",data.stats)
+
+## Pure geometry and collision data. The mesh, material and physics objects
+## are created only once the result has landed on the main thread.
+static func bake(site: Dictionary, c: PackedFloat32Array) -> Dictionary:
 	var field: Object = site.get("field")
 	var foot_y := c[Land.I_Y]
 	var section := _section(c)
@@ -110,31 +142,8 @@ static func build(root: Node3D, site: Dictionary, c: PackedFloat32Array) -> void
 	colours.fill(ROCK)
 	arrays[Mesh.ARRAY_COLOR] = colours
 	RockShape.bake(arrays)
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],{},RockShape.format(arrays))
-	mesh.surface_set_material(0,_material(site))
-	var mi := MeshInstance3D.new()
-	mi.name = "Cave"
-	mi.mesh = mesh
-	# Both sides: the hill over it is the chunks', so the cave's own rock
-	# keeps the sun out.
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
-	root.add_child(mi)
-	var body := StaticBody3D.new()
-	body.name = "CaveBody"
-	body.collision_layer = LAYER
-	body.collision_mask = 0
-	var shape := ConcavePolygonShape3D.new()
-	shape.set_faces(faces)
-	# The rays meet its faces from inside (their back, to physics).
-	shape.backface_collision = true
-	var cs := CollisionShape3D.new()
-	cs.shape = shape
-	body.add_child(cs)
-	root.add_child(body)
-	_throat(root,c,floor_y)
-	root.set_meta("solid",_solid(c,surface,floor_y))
-	root.set_meta("cave",{"tris":faces.size()/3,"rings":rings.size(),"length":length})
+	return {"arrays":arrays,"faces":faces,"solid":_solid(c,surface,floor_y),
+		"stats":{"tris":faces.size()/3,"rings":rings.size(),"length":length}}
 
 ## The dark veils in the mouth behind the sheet (THROAT): each the cave's
 ## section (its walls and arch: curtain_land.gd `cave_roof`).

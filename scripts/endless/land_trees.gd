@@ -229,6 +229,8 @@ var _crown_band: Array = []   # variant -> the full crown's, likewise (with spri
 var _blocks := {}             # Vector2i -> {node, cells: {Vector2i: {trees, buckets}}}
 var _far := {}                # Vector2i -> node
 var _pending := {}            # String key -> task id
+# A reaped result can wait several frames for a main-thread slice.
+var _submitted := {} # keys from submission through first commit
 var _done: Array = []
 var _lock := Mutex.new()
 var _queue: Array = []
@@ -728,7 +730,7 @@ func _in_band(field: RefCounted, kind: String, key: Vector2i) -> bool:
 
 ## One frame: replanned if the eye has moved, tasks asked, finished blocks
 ## stood within the budget, colliders round `plane_at`.
-func step(at: Vector3, plane_at: Vector3, forecast := Vector3.ZERO, max_new := TASKS) -> void:
+func step(at: Vector3, plane_at: Vector3, forecast := Vector3.ZERO, max_new := TASKS, budget: StreamBudget = null) -> void:
 	if not enabled: return
 	_eye = at
 	if _planned_at == Vector3.INF or Vector2(at.x-_planned_at.x,at.z-_planned_at.z).length() > REPLAN:
@@ -740,28 +742,31 @@ func step(at: Vector3, plane_at: Vector3, forecast := Vector3.ZERO, max_new := T
 			WorkerThreadPool.wait_for_task_completion(id)
 			_pending.erase(key)
 	var limit := mini(TASKS,_pending.size()+max_new)
-	while _pending.size() < limit and not _queue.is_empty():
+	while _pending.size() < limit and _submitted.size() < TASKS and not _queue.is_empty():
 		var job: Array = _queue.pop_front()
 		var key: Vector2i = job[1]
 		var name := "%s%d_%d" % [job[0],key.x,key.y]
 		if _pending.has(name): continue
 		if job[0] == "b" and _blocks.has(key): continue
 		if job[0] == "f" and _far.has(key): continue
+		if _submitted.has(name): continue
+		_submitted[name] = true
 		_pending[name] = WorkerThreadPool.add_task(_task.bind(String(job[0]),key))
 		if StreamLog.on: StreamLog.ask(&"trees",name)
 	var began := Time.get_ticks_usec()
-	while true:
+	var deadline := StreamBudget.deadline(budget,began,COMMIT_BUDGET,StreamBudget.TREES)
+	while Time.get_ticks_usec() < deadline:
 		_lock.lock()
 		var next: Variant = _done.pop_front() if not _done.is_empty() else null
 		_lock.unlock()
 		if next == null: break
+		_submitted.erase("%s%d_%d" % [next.kind,next.key.x,next.key.y])
 		var t0 := Time.get_ticks_usec()
 		_commit(next)
 		var took := (Time.get_ticks_usec()-t0)/1000.0
 		if took > stats.slowest_commit_ms:
 			stats.slowest_commit_ms = took
 			stats.slowest_commit = "%s %s, %d trees" % [next.kind,next.key,int(next.n)]
-		if (Time.get_ticks_usec()-began)/1000.0 > COMMIT_BUDGET: break
 	if _detail >= 0.0: _detail_tiles(at)
 	if _wood != null: _wood.flush()
 	_collide(plane_at)
