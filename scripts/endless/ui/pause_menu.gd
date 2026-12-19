@@ -75,7 +75,8 @@ func open_menu() -> void:
 	if host.get("ghost_lines") != null and rows.all(func(r: Dictionary) -> bool: return str(r.id) != "lines"):
 		rows.insert(3,{"id":"lines","label":"Lines"})
 	# The park's photos, after the logbook.
-	if host.get("park_people") != null and rows.all(func(r: Dictionary) -> bool: return str(r.id) != "scrapbook"):
+	var photographers := host.get("park_people") != null or host.get("nahanni_stops") != null
+	if photographers and rows.all(func(r: Dictionary) -> bool: return str(r.id) != "scrapbook"):
 		rows.insert(2,{"id":"scrapbook","label":"Scrapbook"})
 	host.overlay = self
 	host.key_line_under(true)

@@ -1,5 +1,6 @@
 extends Node3D
 ## Seed 1's river crossing, falls camp and photographers.
+const Hair = preload("res://scripts/endless/bridge_visitor.gd").Hair
 const Perch = preload("res://scripts/endless/park_perch.gd")
 const Person = preload("res://scripts/endless/park_person.gd")
 const Bridges = preload("res://scripts/endless/isle_bridges.gd")
@@ -18,14 +19,27 @@ var visit := preload("res://scripts/endless/park_visit.gd").new()
 const Portrait = preload("res://scripts/endless/park_portrait.gd")
 const Album = preload("res://scripts/endless/scrapbook.gd")
 const FlybyPrint = preload("res://scripts/endless/world/nahanni/flyby_print.gd")
-const CAPTIONS := {"arch":"Arch pass","near":"Near miss","flyby":"Overhead pass",
-		"bridge":"Under the bridge","water":"Water skim"}
+const CAPTIONS := {"arch":"Arch pass","near":"Near miss",
+		"bridge":"Under the bridge","water":"Water skim","low_arch":"Low arch",
+		"crooked":"Crooked Mile","wings":"Stone Wings","drift":"Golden Drift"}
+const West = preload("res://scripts/endless/world/nahanni/west_play.gd")
+const East = preload("res://scripts/endless/world/nahanni/east_play.gd")
+const South = preload("res://scripts/endless/world/nahanni/south_play.gd")
+var _lines: Dictionary[String,Node3D] = {}
+var _completed := ""
+var _since_finish := INF
 var window: Portrait
 const Callout = preload("res://scripts/endless/world/nahanni/spectator_call.gd")
 const Print = preload("res://scripts/endless/photo_handover.gd")
 var _call: Callout
 var _print: Print
 var _skim := preload("res://scripts/endless/skim_pass.gd").new()
+const CampLife = preload("res://scripts/endless/world/nahanni/camp_life.gd")
+var _camp_life: CampLife
+var _gestures := preload("res://scripts/endless/world/nahanni/visitor_reactions.gd").new()
+const Cathedral = preload("res://scripts/endless/world/nahanni/cathedral_lens.gd")
+var _cathedral: Cathedral
+var _highlight := preload("res://scripts/endless/world/nahanni/pass_highlight.gd").new()
 var _watching: Person
 var _won := false
 var _shot: FlybyPrint
@@ -43,6 +57,14 @@ func setup(host: Node3D, spectators: bool) -> void:
 	add_child(camp)
 	camp.setup_island(game.field,CAMP)
 	_camp_ground()
+	_lines["drift"] = South.new()
+	if "--east-rock=0" not in preload("res://scripts/launch_args.gd").user_args():
+		_lines["wings"] = East.new()
+	for site: Dictionary in game.placed.sites:
+		if site.handle == West.HANDLE: _lines["crooked"] = West.new()
+	for line in _lines.values():
+		add_child(line)
+		line.setup(game)
 	if not spectators: return
 	window = Portrait.new()
 	window.souvenirs = true
@@ -59,6 +81,13 @@ func setup(host: Node3D, spectators: bool) -> void:
 	var flags := preload("res://scripts/endless/peak_flags.gd").new()
 	add_child(flags)
 	for s: Dictionary in game.placed.sites:
+		if s.handle == "nahanni/gorge_bridge4":
+			var fan := preload("res://scripts/endless/world/nahanni/gorge_fan.gd").new()
+			add_child(fan)
+			var daredevil := Person.new()
+			add_child(daredevil)
+			fan.setup(game,daredevil)
+			people.append(daredevil)
 		if not s.params.has("visitors"): continue
 		var frame := PlacedSites.xform_of(s,game.field)
 		if s.handle == "nahanni/meadow_gate":
@@ -74,6 +103,7 @@ func setup(host: Node3D, spectators: bool) -> void:
 			flags.add_pole(foot,{"height":10.0,"wear":0.16,"lean":1.5})
 		var request := "arch"
 		match s.handle:
+			"nahanni/ridge_cathedral": request = "low_arch"
 			"nahanni/fin_falls": request = "near"
 			"nahanni/lake_falls": request = "water"
 		for row: Array in s.params.get("perches",[]):
@@ -82,31 +112,69 @@ func setup(host: Node3D, spectators: bool) -> void:
 			perch.rise_at = row[5]
 			perch.setup(who)
 			_perches[who] = perch
+		var first := people.size()
 		for row: Array in s.params.visitors:
 			var at := frame*Vector3(row[1],0,row[2])
 			_walker(row[0],Vector2(at.x,at.z),Color(row[3]),request)
+		if request == "low_arch":
+			_cathedral = Cathedral.new()
+			add_child(_cathedral)
+			_cathedral.setup(game,people.slice(first))
 	flags.commit()
+	var campers := people.size()
 	_walker("the camper",CAMP+Vector2(3,4),Color("ffc737"))
 	_walker("the hiker",CAMP+Vector2(5,6),Color("249ca9"))
 	_walker("the trail runner",CAMP+Vector2(17,3),Color("dc4938"))
+	_camp_life = CampLife.new()
+	add_child(_camp_life)
+	_camp_life.setup(game,people.slice(campers))
 	# The bridge poses the keeper and passes their reaction to the crowd.
 	if span.has("keeper"):
 		span.keeper.ask.assign(["bridge"])
 		people.append(span.keeper)
 		window.flyby.bridge_keeper = span.keeper
+	_person("the seed collector",_lines.drift.spot,Color("d15247"),"drift").skim_gap = South.HEIGHT
+	if _lines.has("wings"):
+		_person("the kayaker",_lines.wings.spot,Color("20868b"),"wings")
+	if _lines.has("crooked"):
+		_person("the acrobat",_lines.crooked.spot,Color("6557b9"),"crooked")
+	preload("res://scripts/endless/world/nahanni/visitor_outfits.gd").dress(people)
+	_gestures.setup(people)
 
 func _person(label: String, at: Vector3, coat: Color, request: String) -> Person:
 	var who := Person.new()
 	add_child(who)
 	who.visitor.shell_color = coat
 	who.visitor.trim_color = coat.darkened(0.38)
+	# Keep faces recognisable between visits, including when a hat flies off.
+	match label:
+		"the trail guide","the scrambler","the painter","the hiker","the climber","the kayaker":
+			who.visitor.skin_color = Color("c67c50")
+		"the ranger","the rambler","the surveyor","the fisher","the trail runner","the acrobat":
+			who.visitor.skin_color = Color("784334")
+		"the gatekeeper","the birder","the naturalist","the ferryman","the camper","the seed collector":
+			who.visitor.skin_color = Color("de9c73")
+	match label:
+		"the ranger","the gatekeeper","the ferryman","the botanist","the seed collector":
+			who.visitor.hair_color = Color("b1a695")
+		"the scrambler","the hiker","the painter","the guide","the kayaker":
+			who.visitor.hair_color = Color("87402a")
+		"the backpacker","the climber","the lookout":
+			who.visitor.hair_color = Color("bf894e")
+	match label:
+		"the gatekeeper","the lookout","the painter": who.visitor.hairstyle = Hair.MOUSTACHE
+		"the ferryman","the backpacker","the ranger": who.visitor.hairstyle = Hair.BEARD
+		"the guide","the photographer","the naturalist","the acrobat": who.visitor.hairstyle = Hair.BOB
+		"the rambler","the birder","the botanist","the seed collector": who.visitor.hairstyle = Hair.BRAIDS
 	who.setup_person(label,at,[request])
+	if request.is_empty(): who.ask.clear()
+	if request == "low_arch": who.skim_gap = Cathedral.HEIGHT
 	if request == "water": who.skim_gap = 1.5
 	who.hide()
 	people.append(who)
 	return who
 
-func _walker(label: String, at: Vector2, coat: Color, request := "flyby") -> void:
+func _walker(label: String, at: Vector2, coat: Color, request := "") -> void:
 	_ground.append(_person(label,Vector3(at.x,game.field.height(at.x,at.y),at.y),coat,request))
 	if game.grass != null:
 		game.grass.clear_walk(at-Vector2(1.5,1),at+Vector2(1.5,1),2.7)
@@ -145,31 +213,48 @@ func _exit_tree() -> void:
 
 func reset_flight() -> void:
 	_last = Vector3.INF
+	_reset_lines()
 	if window == null: return
 	_finish()
 	_watching = null
 	_call.hide()
 	window.reset_flight()
 	visit.reset()
+	_gestures.reset()
 	audience.reset(people)
 	for who in people: who.calm()
 	for perch in _perches.values(): perch.approach = 0.0
 
+func _reset_lines() -> void:
+	_completed = ""
+	_since_finish = INF
+	for line in _lines.values(): line.reset()
+
 func step(dt: float, events: Dictionary) -> void:
 	var p: Vector3 = game.plane.position
 	camp.step(p,game.look.celestial.daylight if game.look != null else 1.0,dt)
-	if window == null: return
 	var flying: bool = game.hand_landing.flying() and not events.has("crash") and not events.has("lost")
 	if events.has("crash") or (_last != Vector3.INF and _last.distance_to(p)>30.0): reset_flight()
+	var previous := _last
+	_last = p if flying else Vector3.INF
+	# A line can start before its photographer comes into view.
+	if flying:
+		_since_finish += dt
+		for key in _lines:
+			if _lines[key].step(dt,previous,p,events):
+				_completed = key
+				_since_finish = 0.0
+	elif previous.is_finite():
+		_reset_lines()
+	if window == null: return
 	var move: Dictionary = events.get("near",{})
-	var under: bool = flying and _last != Vector3.INF and game.isle_bridges.passed(CROSSING,_last,p)
+	var under: bool = flying and previous.is_finite() and game.isle_bridges.passed(CROSSING,previous,p)
 	if flying:
 		if under and (move.is_empty() or move.kind == "pass"):
 			move = {"kind":"thread","band":"near","under":true}
 		audience.step(dt,game.plane,move,people)
 	elif audience.excitement > 0.0:
 		audience.reset(people)
-	_last = p if flying else Vector3.INF
 	visit.step(dt,game,_ground)
 	window.view.seat_weight = 0.0
 	for who in people:
@@ -190,6 +275,8 @@ func step(dt: float, events: Dictionary) -> void:
 		elif who.visible:
 			who.calm()
 			who.hide()
+	_camp_life.step(dt,flying)
+	_gestures.step(dt,game,flying)
 	if flying:
 		window.step(dt,game,people,visit)
 	else:
@@ -200,8 +287,13 @@ func step(dt: float, events: Dictionary) -> void:
 		_watching = window.subject
 		_won = false
 		_skim.reset()
+		_highlight.reset()
 	if _watching != null:
-		_score(dt,events,move,under,p)
+		var beats := _highlight.count
+		_highlight.watch(dt,move,_watching.home)
+		if beats == 1 and _highlight.count == 2 and _watching.ask == ["freestyle"]:
+			_watching.play_flourish()
+		_score(dt,events,move,under,p,previous)
 		if _wait >= 0.0:
 			_wait -= dt
 			if _wait <= 0.0: _finish()
@@ -217,10 +309,11 @@ func step(dt: float, events: Dictionary) -> void:
 			speaker = who
 			best = d
 	if game.overlay != null or game.stage != null or game.binoculars_active(): speaker = null
+	if speaker != null and speaker.ask.is_empty(): speaker = null
 	_call.follow(dt,game,speaker)
 
-func _score(dt: float, events: Dictionary, move: Dictionary, under: bool, p: Vector3) -> void:
-	if _won: return
+func _score(dt: float, events: Dictionary, move: Dictionary, under: bool, p: Vector3, previous: Vector3) -> void:
+	if _won or _watching.ask.is_empty(): return
 	var home := _watching.home
 	var kind: String = move.get("of",move.get("kind",""))
 	var at: Vector3 = move.get("at",p)
@@ -229,13 +322,17 @@ func _score(dt: float, events: Dictionary, move: Dictionary, under: bool, p: Vec
 		"near": _won = kind in ["graze","thread","pull-out"] and at.distance_to(home) < 90.0
 		"bridge": _won = under
 		"water": _won = _skim.step(game,dt,events,"water",_watching.skim_gap,p.distance_to(home)<90.0)
-		"flyby": _won = p.y > home.y and p.distance_to(home) < 22.0
+		"low_arch": _won = previous.is_finite() and _cathedral.crossed(p,previous)
+		"freestyle": _won = _highlight.count > 0
+		"crooked","wings","drift": _won = _since_finish < 1.5 and _completed == _watching.ask[0]
 	if _won and _wait >= 0.0:
 		_watching.celebrate(false)
 		# When the opening comes after the photographer, keep the frame
 		# from the actual thread instead of the approach to the arch.
-		if _watching.ask[0] == "arch" and _shot != null:
-			var delay := p.distance_to(at)/maxf(game.plane.speed,1.0)
+		if _watching.ask[0] in ["arch","low_arch"] and _shot != null:
+			# The cathedral is photographed from the side. Leave a
+			# plane length in front of the jamb before it hides the nose.
+			var delay := (6.5 if _watching.ask[0] == "low_arch" else p.distance_to(at))/maxf(game.plane.speed,1.0)
 			var frame := window.flyby.delayed(maxf(0.05,delay))
 			if frame != null: _capture(frame)
 
@@ -252,7 +349,9 @@ func _snap(who: Person) -> void:
 	var film := window.flyby
 	# Prefer the approach just before the crossing, while the wings still
 	# fit. A last-second turn may only have the live source available.
-	var frame := film.delayed(0.10)
+	# From the acrobat's angle the near pillar lines up with the plane
+	# after it exits. Keep the crossing framed inside the arch.
+	var frame := film.delayed(_since_finish if _won and who.ask == ["crooked"] else 0.10)
 	if frame == null:
 		film.request_source()
 		await RenderingServer.frame_post_draw
@@ -267,7 +366,14 @@ func _finish() -> void:
 	_shot = null
 	shot.finish(true)
 	if shot.image == null or shot.image.is_empty(): return
-	var caption: String = CAPTIONS[_watching.ask[0]] if _won else "Flyby"
+	var caption := _caption()
 	var label := _watching.label.capitalize()
 	Album.open().add(shot.image,label,caption,shot.png)
 	_print.show_photo(shot.image,label,caption)
+
+func _caption() -> String:
+	if _watching.ask.is_empty(): return _camp_life.caption()
+	var request := _watching.ask[0]
+	if _won and request != "freestyle": return CAPTIONS[request]
+	if _highlight.title != "": return _highlight.caption()
+	return "Flyby"

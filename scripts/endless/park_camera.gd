@@ -1,9 +1,6 @@
 extends Node3D
 ## A folding camera on the visitor rig. Positions below are centimetres in
 ## torso space. The gloves follow the two grips through the whole lift.
-const INK := Color("252639")
-const CREAM := Color("ffedbc")
-const BRASS := Color("ffad32")
 var lift := 0.0
 var _hold := 0.0
 var _pending := false
@@ -13,22 +10,7 @@ var _flash := MeshInstance3D.new()
 func build(v: Node3D) -> void:
 	v.torso.add_child(self)
 	name = "FieldCamera"
-	# Leather case, metal top plate, shutter and flash housing.
-	v._shape(INK,[[-13,23,10,0,0],[-10,25,12,0,0],[9,25,12,0,0]],4)
-	v._shape(CREAM,[[9,25,12,0,0],[14,25,12,0,0]],4)
-	v._shape(BRASS,[[14,3,3,12,0],[17,3,3,12,0]])
-	v._shape(INK,[[14,8,5,-6,0],[23,8,5,-6,0]],4)
-	v._shape(CREAM,[[16,6,2,-6,4],[21,6,2,-6,4]],4)
-	v._finish(self)
-	var lens := Node3D.new()
-	add_child(lens)
-	lens.rotation.x = PI*0.5
-	v._shape(INK,[[8,13,13,0,0],[17,13,13,0,0]],16)
-	v._shape(BRASS,[[17,12,12,0,0],[21,12,12,0,0]],16)
-	v._shape(INK,[[21,9,9,0,0],[22,9,9,0,0]],16)
-	v._shape(Color("33758c"),[[22,6,6,0,0],[23,6,6,0,0]],12)
-	v._shape(Color.WHITE,[[23,2.6,2.6,2,-3],[24,2.6,2.6,2,-3]])
-	v._finish(lens)
+	preload("res://scripts/endless/field_camera_mesh.gd").mount(self)
 	var star := SurfaceTool.new()
 	star.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in 16:

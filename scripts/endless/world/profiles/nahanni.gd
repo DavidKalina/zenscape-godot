@@ -241,7 +241,7 @@ func _init() -> void:
 	# mouth and in the narrows' river, the slide at the bend and its
 	# outrun, boulders in the lake's shallows); --east-rock=0 none.
 	if "--east-rock=0" not in preload("res://scripts/launch_args.gd").user_args():
-		land["vale_blocks"] = _block_rows(EastRock.ALL)
+		land["vale_blocks"] = _block_rows(EastRock.ALL + [preload("res://scripts/endless/world/nahanni/east_play.gd").BLOCKS])
 	# The gorge's fall at its head: the floor's fall over 50 m each side of
 	# it gathered into one face.
 	if gorge:
@@ -340,6 +340,7 @@ func _init() -> void:
 	balloons = {"vale":vale,"appear":Vector2(650.0,1500.0),"gap":55.0,"first":Vector2(2.0,6.0),"room":3,"fields":false,"odd":false,"low_first":0.5}
 	# The start: in the pass at the valley's head, facing down it.
 	spawn = {"at":Vector2(-80.0,4000.0),"alt":70.0,"heading":0.0}
+	preload("res://scripts/endless/world/nahanni/south_play.gd").apply(land,flora)
 	# (The fin ridge and the scarp stood here as greybox pieces,
 	# scripts/endless/land_pieces.gd; they are rows of FINS and SCARPS now.)
 

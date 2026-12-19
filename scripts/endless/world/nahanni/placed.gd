@@ -8,6 +8,10 @@ extends RefCounted
 ## circles [m right, m ahead, r]). Visitors stand at local x,z. A perch
 ## adds a height over the site origin and the distance at which to stand.
 const Falls = preload("res://scripts/endless/world/nahanni/falls.gd")
+
+static func extra_sites() -> Array:
+	return preload("res://scripts/endless/world/nahanni/west_play.gd").sites()
+
 const SITES := [
 	# Enter Fin Falls from the main meadow heading west. The exit
 	# drops into the slot between the two rock fins. Keep both pools
