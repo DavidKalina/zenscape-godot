@@ -1212,6 +1212,28 @@ float strand_weight(vec2 xz) {
 #ifdef ZS_ISLES_CACHED
 #include "res://shaders/isles_cached.gdshaderinc"
 #else
+// Keep all uniforms above for material copies and EndlessLook._sync_dry.
+// In Nahanni these switches never change from their defaults. Make that
+// visible to the compiler so the unused paint costs no fragment work.
+#ifdef ZS_NAHANNI
+#define upland_from_x 0.0
+#define isles_sward false
+#define crag_basalt false
+#define crag_weathering false
+#define peak_zone vec4(0.0)
+#define peak_tarn vec4(0.0)
+#define peak_ice_on 0.0
+#ifdef ZS_DRY_LAND
+// Only streamed terrain uses this variant. The shared material is also
+// copied onto rock meshes, including the limestone spurs.
+#define sod_mask false
+#define drums_bake false
+#define crag_vertex_ao false
+#define channel_basalt false
+#define spur_limestone false
+#endif
+#endif
+
 void fragment() {
 	vec3 p = world_position;
 	// The paint's tones: this spot's regions' in a world of regions, else the material's.
@@ -1248,7 +1270,11 @@ void fragment() {
 	vec3 face_cross = cross(dFdx(p), dFdy(p));
 	float shear = old_rock ? 0.0 : smoothstep(0.93, 0.55, n.y);
 	// (The Peak's paint share, here for the shear below.)
+#ifdef ZS_NAHANNI
+	vec4 pk = vec4(0.0);
+#else
 	vec4 pk = peak_paint(p);
+#endif
 	// Sheared by the height over the sea, not the world's y: where the slope
 	// turns (a bank's lip) the shear changes across a triangle, and the point
 	// moves by that change times the height, so at y -37 the noise raced past
@@ -1432,7 +1458,11 @@ void fragment() {
 	float rocky = smoothstep(rock_up + 0.04, rock_up - 0.05, n.y + rock_edge);
 	// The colour wash is regional. The shelf slope applies wherever the
 	// Western Isles turf grows, right down to the waterline.
+#ifdef ZS_NAHANNI
+	vec3 headlands = vec3(0.0);
+#else
 	vec3 headlands = drums_bake ? vec3(0.0) : isles_headlands(p.xz);
+#endif
 	float headland_area = isles_coverage(headlands) * smoothstep(0.5, 6.0, over);
 	vec3 bed_normal = n;
 	if (isles_sward && !drums_bake && !sod_mask && rock_up <= 1.0) {

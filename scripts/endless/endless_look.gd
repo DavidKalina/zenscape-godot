@@ -262,15 +262,21 @@ static func reset_season_globals() -> void:
 ## docs/design/endless-flight/handoff-land-paint.md), its own variant so the new path pays nothing.
 ## `dry`: the same compiled with ZS_DRY_LAND, without the river's water (for
 ## the chunks no river reaches: `ground_dry`).
-static func land_shader(old := "--land-paint=old" in LaunchArgs.user_args(), dry := false) -> Shader:
+## Nahanni has neither the Western Isles nor the Peak. Compile their paint out
+## of both materials, keeping the shared ground's rock treatments for LandRocks.
+static func land_shader(old := "--land-paint=old" in LaunchArgs.user_args(), dry := false, nahanni := false) -> Shader:
 	var base: Shader = preload("res://shaders/endless_ground.gdshader")
-	if not old and not dry: return base
-	var key := int(old)+2*int(dry)
+	if not old and not dry and not nahanni: return base
+	var key := int(old)+2*int(dry)+4*int(nahanni)
 	if not _land_variants.has(key):
 		var sh := Shader.new()
 		var code := base.code
 		var at := code.find("\n")
-		sh.code = code.substr(0,at+1)+("#define ZS_LAND_OLD\n" if old else "")+("#define ZS_DRY_LAND\n" if dry else "")+code.substr(at+1)
+		var defines := ""
+		if old: defines += "#define ZS_LAND_OLD\n"
+		if dry: defines += "#define ZS_DRY_LAND\n"
+		if nahanni: defines += "#define ZS_NAHANNI\n"
+		sh.code = code.substr(0,at+1)+defines+code.substr(at+1)
 		_land_variants[key] = sh
 	return _land_variants[key]
 static var _land_variants := {}
@@ -459,11 +465,18 @@ func setup(land_seed: int) -> void:
 	environment.fog_sun_scatter = SUN_SCATTER
 	environment.fog_light_energy = 1.0
 	_wind_angle = float(absi(hash(land_seed))%6283)/1000.0
+	var args := LaunchArgs.user_args()
+	var old_paint := "--land-paint=old" in args
+	var nahanni: bool = (world.id == "nahanni" and not bool(world.layer("peak",true))
+			and not old_paint and "--full-terrain-shader" not in args)
+	# A paint study can explicitly enable any of the otherwise unused uniforms.
+	for arg: String in args:
+		if arg.begins_with("--ground-set="): nahanni = false
 	ground = ShaderMaterial.new()
-	ground.shader = land_shader()
+	ground.shader = land_shader(old_paint,false,nahanni)
 	if dry_land_wanted():
 		ground_dry = ShaderMaterial.new()
-		ground_dry.shader = land_shader("--land-paint=old" in LaunchArgs.user_args(),true)
+		ground_dry.shader = land_shader(old_paint,true,nahanni)
 		if not RenderingServer.frame_pre_draw.is_connected(_sync_dry): RenderingServer.frame_pre_draw.connect(_sync_dry)
 	# The paint's noise lattices (tools/bake_land_noise.py), read in place of
 	# per-pixel hashes (er_tnoise, zs_tnoise).
