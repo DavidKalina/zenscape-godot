@@ -301,15 +301,28 @@ func _init() -> void:
 	paint["morning_mist"] = {"haze_end":0.92,"haze_curve":0.50}
 	paint["haze_end"] = 0.95
 	paint["haze_curve"] = 0.59
+	# The flooded basins use the sea sheet. Keep the short wind ripples and
+	# wakes, with enough still water to carry the far shore's reflection.
+	(paint.sea as Dictionary).merge({
+		"sea_body":0,"sea_foam":0,"swell":0.075,"chop":0.26,
+		"tint_shallow":Color(0.44,0.75,0.69),"tint_mid":Color(0.14,0.52,0.54),
+		"tint_deep":Color(0.07,0.28,0.36),"tint_abyss":Color(0.045,0.17,0.24),
+		"tint_depths":Vector4(0.8,5.0,16.0,38.0),"bed_fade":2.7,
+		"fresnel_floor":0.16,"fresnel_power":2.65,"mirror_calm":0.48,
+		"mirror_steps":16,"mirror_march":Vector2(2.4,1.42),
+		"wash_depth":0.42,"shore_foam":0.085,"crest_foam":0.0,
+		"glitter":0.36,"glint_share":0.5,"calm_share":0.58},true)
 	# The rivers drawn as the falls are, laid flat: white streaks rushing down
 	# (EndlessLook river_rush_wanted; --river-look=mirror the water before).
 	paint["river_rush"] = 1.0
 	paint["river_silt"] = 1.0
 	paint["river"] = {
 		"river_run_width":9.0,
+		"river_calm":0.48,"river_fresnel":Vector2(0.20,2.1),
+		"river_bank_mirror":Vector2(5.0,0.84),
 		"river_rush_size":Vector4(0.8,9.5,0.31,4.1),
 		"river_rush_flow":Vector4(1.47,2.7,1.3,15.0),
-		"river_rush_grade":Vector4(0.022,0.117,0.12,0.85),
+		"river_rush_grade":Vector4(0.032,0.135,0.05,0.69),
 		"river_shear":Vector4(0.18,1.2,0.51,3.6),
 		"river_eddy":Vector4(0.88,1.32,4.6,0.32),
 		"river_depth":Vector2(0.53,4.7)}

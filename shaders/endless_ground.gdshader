@@ -1327,6 +1327,14 @@ void fragment() {
 		vec2 r_zd = vec2(dFdx(river.z), dFdy(river.z));
 		vec2 r_zg = abs(r_bdet) > 1e-9 ? vec2(r_zd.x * dpy.y - dpx.y * r_zd.y, dpx.x * r_zd.y - r_zd.x * dpy.x) / r_bdet : vec2(0.0);
 		r_grade = length(r_zg);
+		if (river_run_width > 0.0 && stream > 0.0) {
+			// The terrain derivative is constant per triangle. Use it for
+			// steep drops, with gentler riffles following the channel width.
+			float neck = 1.0 - smoothstep(0.8, 1.9, r_w / river_run_width);
+			float riffle = smoothstep(0.27, 0.74, zs_tnoise(p.xz / 34.0));
+			float run = 0.012 + neck * (0.024 + 0.057 * riffle);
+			r_grade = mix(run, r_grade, 0.12 + 0.88 * smoothstep(0.13, 0.25, r_grade));
+		}
 		// The Falls step is packed into a few metres of relief. A
 		// triangle's slope there produces bars across the full river.
 		if (upland_from_x > 0.0) {
@@ -2938,7 +2946,9 @@ void fragment() {
 				// follow the bend, then dissolve in the widening channel.
 				float seam = smoothstep(0.20,0.42,drift_bands.y+0.48*drift_bands.x) * (0.3+0.7*flecks);
 				float current = smoothstep(0.6,2.9,length(live_vel)) * smoothstep(0.0,1.9,d_in);
-				rush_white = rush_white*(1.0-0.8*pool) + (1.0-rush_white)*seam*current*(0.27+0.5*aerated);
+				// Flecks collect in the fast runs and dissolve across the pools.
+				float carry = mix(0.12,0.78,aerated) * (1.0-0.72*pool);
+				rush_white = rush_white*(1.0-0.8*pool) + (1.0-rush_white)*seam*current*carry;
 				rush *= 1.0-0.65*pool;
 			}
 			rush_white = max(rush_white, braid_foam);
@@ -2988,8 +2998,8 @@ void fragment() {
 			vec3 silt = mix(vec3(0.126, 0.225, 0.19), vec3(0.023, 0.128, 0.123), smoothstep(0.0, 1.45, depth));
 			silt = mix(silt, vec3(0.013, 0.076, 0.088), smoothstep(1.2, 4.5, depth));
 			if (river_run_width > 0.0) {
-				vec3 mineral = mix(vec3(0.08,0.32,0.26),vec3(0.013,0.134,0.163),smoothstep(0.5,4.6,depth));
-				silt = mix(silt,mineral*(1.0+0.66*drift_bands.x+0.24*drift_bands.y),smoothstep(0.0,1.6,d_in)*(0.46+0.3*pool));
+				vec3 mineral = mix(vec3(0.092,0.35,0.305),vec3(0.012,0.118,0.158),smoothstep(0.4,3.8,depth));
+				silt = mix(silt,mineral*(1.0+0.46*drift_bands.x+0.17*drift_bands.y),smoothstep(0.0,1.6,d_in)*(0.62+0.25*pool));
 			}
 			if (braid_reach > 0.0) {
 				vec3 glacier = mix(vec3(0.108, 0.397, 0.397), vec3(0.036, 0.241, 0.294), smoothstep(0.0, 2.45, depth));
@@ -3003,6 +3013,14 @@ void fragment() {
 			light = mix(light, (ambient + key * 0.86) * 1.65, stream);
 			seen *= exp(-stream * (1.35 * through + 0.64 * depth));
 			bed_c = mix(bed_c, bank_c * (ambient + key), stream * banked);
+		}
+		// The shelter of a meadow pond. Keep the gravel in a narrow
+		// shallows band and let the deeper water take on the sky colour.
+		float pond = river_run_width > 0.0 ? (1.0 - smoothstep(0.04, 0.38, spd)) * (1.0 - r_sea) : 0.0;
+		if (pond > 0.0) {
+			float deep_pool = smoothstep(0.0, 4.0, d_in);
+			column = mix(column, mix(vec3(0.09,0.31,0.26),vec3(0.018,0.106,0.131),deep_pool) * zs_palette_water, pond);
+			seen *= 1.0 - pond * smoothstep(0.0, 2.8, d_in);
 		}
 		vec3 water = column * light * (vec3(1.0) - seen) + bed_c * seen;
 		dbg_b = depth;
@@ -3148,7 +3166,10 @@ void fragment() {
 			float reach = min(d_in / max(toward, 0.05), max(2.0 * r_w - d_in, 0.0) / max(-toward, 0.05));
 			float tall = river_bank_mirror.x * mix(0.5, 1.5, zs_tnoise(p.xz / 11.0 + 5.1));
 			float in_bank = 1.0 - smoothstep(0.6, 1.4, refl.y / flat_len * reach / tall);
-			sky = mix(sky, shore_tone, in_bank * river_bank_mirror.y);
+			// On a small still pool the nearest bank changes abruptly
+			// across the middle. Reflect the rim by distance instead.
+			float pond_rim = 1.0 - smoothstep(0.1, 2.8, d_in + refl.y * 1.6);
+			sky = mix(sky, shore_tone, mix(in_bank, pond_rim, pond) * river_bank_mirror.y);
 		}
 		// The cloud field mirrored, as the sea has it (endless_sea.gdshader):
 		// where the reflected ray meets the clouds' height, the shade map's
@@ -3178,7 +3199,8 @@ void fragment() {
 		float fres = river_fresnel.x + (1.0 - river_fresnel.x) * pow(1.0 - max(dot(eye, calm), 0.0), river_fresnel.y);
 		fres = clamp(fres * (1.0 + sl * river_slick.z), 0.0, 1.0);
 		fres *= 1.0 - river_paws.z * paw;
-		fres *= 1.0 - stream * (0.55 + 0.21 * broken);
+		// Recover the reflected bank between riffles, especially in wide bends.
+		fres *= 1.0 - stream * mix(0.55 + 0.21 * broken, 0.16, pool * (1.0 - broken));
 		// Sunlight in suspended glacial flour, strongest in the deep runs.
 		if (valley_run > 0.0) {
 			float silt = valley_run * smoothstep(0.0,9.0,d_in) * (1.0-skin);

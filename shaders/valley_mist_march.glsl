@@ -31,7 +31,7 @@ layout(set = 0, binding = 0, std430) restrict readonly buffer Params {
 	vec4 fill;      // the sky's fill (rgb); its share low in the mist
 	vec4 map_at;    // the pool map's corner x, z, side (m); the highest lid (world y)
 	vec4 mist;      // depth (m), density (/m), burn (0..1), reach (m)
-	vec4 drift;     // the noise's drift x, z (m); the lowest floor (world y); frame
+	vec4 drift;     // the noise's drift x, z (m); the lowest floor (world y); march scale
 	vec4 size;      // march w, h; render w, h
 	vec4 trail_on;  // points, life (s), radius (m), widening (m/s)
 	vec4 trail_box; // x0, z0, x1, z1 (m)
@@ -149,7 +149,10 @@ float density(vec3 p, vec4 pl, out float hfrac, out float lid) {
 		float ribbon = wisp(q + vec3(0.0, broad * 7.0, 0.0), 540.0, 46.0);
 		float band = (p.y - pl.r) / max(thick, 1.0);
 		float center = 0.31 + 0.25 * (broad - 0.5) + 0.14 * (billow - 0.5);
-		float strand = 1.0 - smoothstep(0.04, 0.31, abs(band - center));
+		// Feather the strand into the air above the water. Fine wisps
+		// soften its upper edge without moving the entire bank of fog.
+		center += 0.09 * (ribbon - 0.5);
+		float strand = 1.0 - smoothstep(0.025, 0.36, abs(band - center));
 		float gaps = smoothstep(0.27, 0.67, 0.50 * broad + 0.30 * billow + 0.20 * ribbon);
 		float veil = 0.14 * smoothstep(0.25, 0.68, n);
 		// Fade the last shaded pockets before the morning pass switches off.
@@ -164,7 +167,7 @@ void main() {
 	if (any(greaterThanEqual(px, msize))) return;
 	ivec2 full = ivec2(P.size.zw);
 	// The full-size pixel this one stands for (its top left).
-	ivec2 fp = min(px * 2, full - 1);
+	ivec2 fp = min(px * int(P.drift.w), full - 1);
 	vec2 uv = (vec2(fp) + 0.5) / vec2(full);
 	vec3 vd = vec3((uv.x * 2.0 - 1.0) * P.lens.x, (1.0 - uv.y * 2.0) * P.lens.y, -1.0);
 	float per_z = length(vd);
@@ -192,14 +195,15 @@ void main() {
 	float phase = (hg(mu, P.sun_col.w) * 0.75 + hg(mu, -0.15) * 0.25) * 0.9;
 	vec3 sun_l = P.sun_col.rgb * P.sun.w;
 	float flat_rd = length(rd.xz);
-	float jit = interleaved(vec2(px) + P.drift.w * 5.588238);
+	// There is no temporal accumulation. Keep a stable offset within
+	// each segment and let the wind move the density field.
+	float sample_at = mix(0.25, 0.75, interleaved(vec2(px)));
 
 	vec3 col = vec3(0.0);
 	float T = 1.0;
 	int max_steps = int(P.steps.x);
 	int inside = 0;
 	int inside_max = int(P.steps.y);
-	bool first_in = true;
 	for (int i = 0; i < max_steps; i++) {
 		if (t >= t_end || T < 0.02 || inside >= inside_max) break;
 		vec3 p = eye + rd * t;
@@ -217,17 +221,16 @@ void main() {
 		// In the layer: steps sized to cross it in about a dozen, longer far off.
 		float across = P.mist.x * 1.2 / max(abs(rd.y), 0.03);
 		float dt = clamp(across / 12.0, 1.0, min(8.0 + t * 0.035, 1.0 + t * 0.2));
-		if (first_in) {
-			t += dt * jit;
-			first_in = false;
-			if (t >= t_end) break;
-			p = eye + rd * t;
-		}
 		float seg = min(dt, t_end - t);
-		vec3 ps = p + rd * seg * 0.5;
+		vec3 ps = p + rd * seg * sample_at;
+		pl = pool_at(ps.xz);
 		float hfrac;
 		float lid;
 		float sigma = density(ps, pl, hfrac, lid);
+		// A near wisp crossing the ray can take a step away from a
+		// distant bank. Ease out before either loop limit cuts it off.
+		sigma *= smoothstep(0.0, 5.0, float(inside_max - inside));
+		sigma *= smoothstep(0.0, 6.0, float(max_steps - i));
 		inside++;
 		// Thins out toward the reach, so a far pocket comes in softly.
 		sigma *= 1.0 - smoothstep(P.mist.w * 0.7, P.mist.w, t);

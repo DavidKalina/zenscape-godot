@@ -119,7 +119,6 @@ var _next_h_at := Vector2i.ZERO
 var _sun_baked := Vector3.ZERO
 var _next_sun := Vector3.ZERO
 var _t := 0.0
-var _frame := 0
 var _trail: Array[Vector4] = []
 var _since := 0.0
 var _drift := Vector2.ZERO
@@ -203,7 +202,6 @@ func state_at(h: float) -> Vector2:
 
 func _process(delta: float) -> void:
 	_t += delta
-	_frame += 1
 	var look: Node = _game.get("look") if _game != null else null
 	var h: float = look.hour() if look != null else 12.0
 	var st := state_at(h)
@@ -260,7 +258,7 @@ func _fill(cam: Camera3D, look: Node, eye: Vector3) -> void:
 	_put4(p,4,Vector4(xf.basis.x.x,xf.basis.x.y,xf.basis.x.z,1.0 if ribbons else 0.0))
 	_put4(p,8,Vector4(xf.basis.y.x,xf.basis.y.y,xf.basis.y.z,0.0))
 	_put4(p,12,Vector4(xf.basis.z.x,xf.basis.z.y,xf.basis.z.z,0.0))
-	_put4(p,16,Vector4(eye.x,eye.y,eye.z,fmod(_t,1000.0)))
+	_put4(p,16,Vector4(eye.x,eye.y,eye.z,_t))
 	var sun_dir := _sun_dir(look)
 	var sun_col := Vector3(1.0,0.9,0.75)
 	var sun_on := smoothstep(-0.03,0.06,sun_dir.y)
@@ -282,7 +280,7 @@ func _fill(cam: Camera3D, look: Node, eye: Vector3) -> void:
 	_put4(p,36,Vector4(depth,DENSITY*density_k*amount*smoothstep(0.0,1.0,_reveal),burn,REACH))
 	var wind: Vector2 = look.get("wind_direction") if look != null else Vector2.RIGHT
 	_drift += wind*1.6*get_process_delta_time()
-	_put4(p,40,Vector4(_drift.x,_drift.y,Field.SEA_Y,float(_frame%64)))
+	_put4(p,40,Vector4(_drift.x,_drift.y,Field.SEA_Y,float(march_scale)))
 	_put4(p,56,Vector4(float(STEPS),float(steps_in),clear.x,clear.y))
 	_put_trail(p)
 	_effect.pool = RenderingServer.texture_get_rd_texture(_tex.get_rid())
