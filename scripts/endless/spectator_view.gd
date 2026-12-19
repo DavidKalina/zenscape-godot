@@ -70,7 +70,7 @@ func dismiss() -> void:
 
 var seat_weight := 0.0
 
-func follow(dt: float, at: Vector3, yaw: float, t: float, active: bool, running: float, group: bool, head: Node3D, age: float, surprise: bool, film: Texture2D = null, scenic := false) -> void:
+func follow(dt: float, at: Vector3, yaw: float, t: float, active: bool, running: float, group: bool, head: Node3D, age: float, surprise: bool, film: Texture2D = null, scenic := false, live_mode := SubViewport.UPDATE_ALWAYS) -> void:
 	fade = move_toward(fade,1.0 if active else 0.0,dt*(4.8 if active else 3.1))
 	if fade <= 0.0:
 		if visible: dismiss()
@@ -86,7 +86,7 @@ func follow(dt: float, at: Vector3, yaw: float, t: float, active: bool, running:
 	modulate.a = smoothstep(0.0,0.82,fade)
 	if not wide:
 		bearing = lerp_angle(bearing,yaw,(1.0-exp(-dt*4.8))*(1.0-running))
-	view.render_target_update_mode = SubViewport.UPDATE_DISABLED if film else SubViewport.UPDATE_ALWAYS
+	view.render_target_update_mode = SubViewport.UPDATE_DISABLED if film else live_mode
 	circle.texture = film if film else view.get_texture()
 	var pop := 0.76+0.24*smoothstep(0.0,1.0,fade)
 	if active: pop += 0.16*sin(fade*PI)*smoothstep(0.0,0.6,fade)

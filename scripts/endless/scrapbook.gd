@@ -41,15 +41,20 @@ func _load() -> void:
 			_list.append({"file":str(e.file),"who":str(e.get("who","")),"stunt":str(e.get("stunt","")),"when":int(e.get("when",0))})
 
 ## Keeps `image` with who took it and the stunt; written at once.
-func add(image: Image, who: String, stunt: String) -> void:
+func add(image: Image, who: String, stunt: String, png := PackedByteArray()) -> void:
 	if image == null or image.is_empty(): return
 	DirAccess.make_dir_recursive_absolute(dir)
 	var when := int(Time.get_unix_time_from_system())
 	var file := "photo_%d_%d.png" % [when,_list.size()]
 	while FileAccess.file_exists(dir.path_join(file)): file = "photo_%d_%d_%d.png" % [when,_list.size(),randi()%10000]
 	var tmp := dir.path_join(file+".tmp")
-	if image.save_png(tmp) != OK: return
-	DirAccess.rename_absolute(tmp,dir.path_join(file))
+	if png.is_empty():
+		if image.save_png(tmp) != OK: return
+	else:
+		var f := FileAccess.open(tmp,FileAccess.WRITE)
+		if f == null or not f.store_buffer(png): return
+		f.close()
+	if DirAccess.rename_absolute(tmp,dir.path_join(file)) != OK: return
 	_list.append({"file":file,"who":who,"stunt":stunt,"when":when})
 	_save()
 

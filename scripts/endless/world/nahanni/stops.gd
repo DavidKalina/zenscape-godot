@@ -17,6 +17,7 @@ var audience := preload("res://scripts/endless/park_audience.gd").new()
 var visit := preload("res://scripts/endless/park_visit.gd").new()
 const Portrait = preload("res://scripts/endless/park_portrait.gd")
 const Album = preload("res://scripts/endless/scrapbook.gd")
+const FlybyPrint = preload("res://scripts/endless/world/nahanni/flyby_print.gd")
 const CAPTIONS := {"arch":"Arch pass","near":"Near miss","flyby":"Overhead pass",
 		"bridge":"Under the bridge","water":"Water skim"}
 var window: Portrait
@@ -27,7 +28,7 @@ var _print: Print
 var _skim := preload("res://scripts/endless/skim_pass.gd").new()
 var _watching: Person
 var _won := false
-var _shot: Image
+var _shot: FlybyPrint
 var _wait := -1.0
 var _ground: Array[Person] = []
 var _perches: Dictionary[Person,Perch] = {}
@@ -45,6 +46,7 @@ func setup(host: Node3D, spectators: bool) -> void:
 	if not spectators: return
 	window = Portrait.new()
 	window.souvenirs = true
+	window.pace_portrait = "--full-rate-portraits" not in preload("res://scripts/launch_args.gd").user_args()
 	window.meet_lead = 5.5
 	window.shutter.connect(_snap)
 	var hud: Node = game.pause_menu.get_parent() if game.pause_menu != null else self
@@ -137,6 +139,9 @@ func _camp_ground() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PAUSED and window != null: window.clear()
+
+func _exit_tree() -> void:
+	if _shot != null: _shot.finish(false)
 
 func reset_flight() -> void:
 	_last = Vector3.INF
@@ -232,7 +237,11 @@ func _score(dt: float, events: Dictionary, move: Dictionary, under: bool, p: Vec
 		if _watching.ask[0] == "arch" and _shot != null:
 			var delay := p.distance_to(at)/maxf(game.plane.speed,1.0)
 			var frame := window.flyby.delayed(maxf(0.05,delay))
-			if frame != null: _shot = frame.get_image()
+			if frame != null: _capture(frame)
+
+func _capture(frame: Texture2D) -> void:
+	if _shot != null: _shot.finish(false)
+	_shot = FlybyPrint.new(frame)
 
 func _snap(who: Person) -> void:
 	_call.flash = 0.25
@@ -245,16 +254,20 @@ func _snap(who: Person) -> void:
 	# fit. A last-second turn may only have the live source available.
 	var frame := film.delayed(0.10)
 	if frame == null:
-		film.source.render_target_update_mode = SubViewport.UPDATE_ONCE
+		film.request_source()
 		await RenderingServer.frame_post_draw
+		if _watching != who or _wait < 0.0: return
 		frame = film.source.get_texture()
-	_shot = frame.get_image()
+	_capture(frame)
 
 func _finish() -> void:
 	_wait = -1.0
-	if _shot == null or _shot.is_empty(): return
+	if _shot == null: return
+	var shot := _shot
+	_shot = null
+	shot.finish(true)
+	if shot.image == null or shot.image.is_empty(): return
 	var caption: String = CAPTIONS[_watching.ask[0]] if _won else "Flyby"
 	var label := _watching.label.capitalize()
-	Album.open().add(_shot,label,caption)
-	_print.show_photo(_shot,label,caption)
-	_shot = null
+	Album.open().add(shot.image,label,caption,shot.png)
+	_print.show_photo(shot.image,label,caption)

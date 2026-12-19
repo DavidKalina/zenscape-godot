@@ -102,7 +102,7 @@ func step(dt: float, p: Vector3, velocity: Vector3, who, floor_at: Callable, app
 		# The copy viewport reads the previous draw. Prime it first so
 		# the cut never opens on black or on the last visitor's flight.
 		if opening:
-			source.render_target_update_mode = SubViewport.UPDATE_ONCE
+			request_source()
 		else:
 			record()
 	var frame := delayed(delay)

@@ -14,6 +14,7 @@ var clock := 0.0
 var next := 0.0
 var cursor := 0
 var event := -10.0
+var _requested_frame := -1
 
 func _ready() -> void:
 	stamps.resize(SLOTS)
@@ -43,8 +44,16 @@ func clear() -> void:
 	stamps.fill(-10.0)
 	next = clock
 
-func record() -> void:
+func request_source() -> void:
+	_requested_frame = Engine.get_process_frames()
 	source.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+func requested_this_frame() -> bool:
+	# The viewport property can still read UPDATE_ONCE after the draw.
+	return _requested_frame == Engine.get_process_frames()
+
+func record() -> void:
+	request_source()
 	frames[cursor].render_target_update_mode = SubViewport.UPDATE_ONCE
 	stamps[cursor] = clock
 	cursor = (cursor+1)%SLOTS
