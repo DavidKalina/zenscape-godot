@@ -28,6 +28,8 @@ const PICKUP: Array[String] = ["land","camera"]
 
 signal shutter(who: Person)
 var souvenirs := false
+var pace_portrait := false
+var _until_portrait := 0.0
 var meet_lead := MEET_LEAD
 var view := SignalView.new()
 var flyby := Flyby.new()
@@ -131,6 +133,28 @@ func in_sight(game: Node3D, eye: Vector3, p: Vector3) -> bool:
 		if game.field.height(q.x,q.z) > q.y+0.4: return false
 	return true
 
+# Only the inset's 3D texture needs a new render. Keep the lens, cue, flash
+# and fade on the flight clock, and leave the flyby recording untouched.
+func _portrait_mode(dt: float, recording: bool) -> SubViewport.UpdateMode:
+	if not pace_portrait:
+		# The original lead-in alternates the portrait with the recorder.
+		if recording and dt <= 1.0/40.0 and view.view.render_target_update_mode == SubViewport.UPDATE_ALWAYS:
+			return SubViewport.UPDATE_DISABLED
+		return SubViewport.UPDATE_ALWAYS
+	const INTERVAL := 1.0/Flyby.RATE
+	if not view.visible or view.wide:
+		# Opening, or cutting back from a film. Never show an old subject.
+		_until_portrait = INTERVAL
+		return SubViewport.UPDATE_ONCE
+	_until_portrait -= dt
+	if _until_portrait > 0.00001: return SubViewport.UPDATE_DISABLED
+	# Defer a due portrait by at most one tick to avoid two world draws.
+	if recording and dt <= 1.0/40.0 and _until_portrait > -dt+0.00001:
+		return SubViewport.UPDATE_DISABLED
+	# Carry fractional time across frames without catching up after a hitch.
+	_until_portrait = maxf(_until_portrait+INTERVAL,INTERVAL*0.5)
+	return SubViewport.UPDATE_ONCE
+
 func step(dt: float, game: Node3D, people: Array[Person], visit: Visit) -> void:
 	if view.get_parent() == self and game.get("pause_menu") != null:
 		var menu: Control = game.pause_menu
@@ -233,13 +257,9 @@ func step(dt: float, game: Node3D, people: Array[Person], visit: Visit) -> void:
 	else:
 		cue.hide()
 	view.compose_pass(dt,flyby.placed or film != null,cue.words.size() if cue.visible else 0)
-	# During the short lead-in, alternate the live portrait with the
-	# recorder when possible. Always draw the first frame, never hold two
-	# frames in a row, and keep updating the HUD and lens every tick.
-	var live := view.view.render_target_update_mode == SubViewport.UPDATE_ALWAYS
-	view.follow(dt,who.position,who.facing,maxf(0.0,who.cheer),active,0.0,film!=null,who.visitor.head,_age,false,film)
-	if live and film == null and flyby.cursor != previous_slot and dt <= 1.0/40.0:
-		view.view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	var recording := flyby.requested_this_frame() if pace_portrait else flyby.cursor != previous_slot
+	var mode := SubViewport.UPDATE_DISABLED if film else _portrait_mode(dt,recording)
+	view.follow(dt,who.position,who.facing,maxf(0.0,who.cheer),active,0.0,film!=null,who.visitor.head,_age,false,film,false,mode)
 	if not view.visible:
 		clear()
 		return

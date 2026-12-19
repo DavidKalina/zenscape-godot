@@ -1884,6 +1884,13 @@ func tick(delta: float) -> void:
 	var tick_ms := (Time.get_ticks_usec()-tick_from)/1000.0
 	if _workers != null: _workers.observe(tick_ms)
 	if FrameLog.on:
+		# Sample requests before the renderer consumes UPDATE_ONCE. A visible
+		# window can also be showing a held portrait or buffered film.
+		var hosts := nahanni_stops if nahanni_stops != null else park_people
+		var portrait = hosts.window if hosts != null else null
+		FrameLog.add(&"portrait_visible",float(portrait != null and portrait.view.visible))
+		FrameLog.add(&"portrait_requested",float(portrait != null and portrait.view.view.render_target_update_mode != SubViewport.UPDATE_DISABLED))
+		FrameLog.add(&"flyby_requested",float(portrait != null and portrait.flyby.requested_this_frame()))
 		if _workers != null:
 			FrameLog.add(&"w_limit",float(_workers.limit))
 			FrameLog.add(&"w_active",float(_workers.active))
