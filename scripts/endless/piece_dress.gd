@@ -20,6 +20,7 @@ const FIN_POOL_UNDER := 0.8
 ## half-width (m, about the river's).
 const VALE_FALL_ROW := 5
 const VALE_FALL_HALF := 8.0
+const Falls = preload("res://scripts/endless/world/nahanni/falls.gd")
 const Gorge = preload("res://scripts/endless/world/nahanni/gorge.gd")
 
 ## Whether the world's land has fins with a waterfall, or falls down its
@@ -89,6 +90,7 @@ func setup(game: Node) -> void:
 		var rapid := preload("res://scripts/endless/world/nahanni/rapid.gd").new()
 		add_child(rapid)
 		rapid.setup(game)
+		preload("res://scripts/endless/world/nahanni/river_surface.gd").build(self,field,game.look.ground)
 
 func _fall(field: RefCounted, ps: RefCounted, i: int, d: Dictionary) -> void:
 	var tall: float = ps.tall_of(i)
@@ -158,7 +160,8 @@ func _fin_fall(field: RefCounted, rows: PackedFloat32Array, i: int) -> void:
 	add_child(root)
 	var out := Vector2(ca,sa)*side
 	Waterfall.dress(root,{"lip": lip, "out": Vector3(out.x,0.0,out.y), "pool": pool,
-		"drop": lip.y-pool.y, "half": FIN_FALL_HALF},{})
+		"drop": lip.y-pool.y, "half": FIN_FALL_HALF},
+		{"params":Falls.MEADOW} if field.world.id == "nahanni" and field.seed == 1 else {})
 	_pool_water("FinPoolWater%d" % i,pool,pool_r*0.8)
 
 ## Fall `i` down a valley's line (LandField `vale_falls`): its middle found on
@@ -212,7 +215,8 @@ func _vale_fall(field: RefCounted, falls: PackedFloat32Array, i: int) -> void:
 	root.name = "ValeFall%d" % i
 	add_child(root)
 	Waterfall.dress(root,{"lip": lip, "out": Vector3(down.x,0.0,down.y), "pool": pool,
-		"drop": lip.y-pool.y, "half": VALE_FALL_HALF},{})
+		"drop": lip.y-pool.y, "half": VALE_FALL_HALF},
+		{"params":Falls.GORGE} if field.world.id == "nahanni" and field.seed == 1 else {})
 
 func _pool_water(name: String, at: Vector3, r: float) -> void:
 	var water := MeshInstance3D.new()

@@ -205,6 +205,8 @@ static func dress(root: Node3D, sheet: Dictionary, site: Dictionary) -> void:
 	pm.set_shader_parameter("mound_reach",2.6)
 	pm.set_shader_parameter("world_light",1.0)
 	pm.set_shader_parameter("world_gain",LIGHT_GAIN)
+	var foam_settings: Dictionary = p.get("pool_foam",{})
+	for key: String in foam_settings: pm.set_shader_parameter(key,foam_settings[key])
 	var pl := PlaneMesh.new()
 	pl.size = FOAM_SIZE
 	pl.material = pm
@@ -214,3 +216,31 @@ static func dress(root: Node3D, sheet: Dictionary, site: Dictionary) -> void:
 	foam.position = at
 	foam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	frame.add_child(foam)
+	if p.get("wind_spray",false): _spray(frame,drop,half)
+
+## One batch for the outer threads of the fall and the low drifting spray.
+static func _spray(frame: Node3D, drop: float, half: float) -> void:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/waterfall_spray.gdshader")
+	mat.render_priority = 2
+	mat.set_shader_parameter("drop_m",drop)
+	mat.set_shader_parameter("lip_half",half)
+	mat.set_shader_parameter("front",FRONT)
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.use_custom_data = true
+	batch.mesh = QuadMesh.new()
+	batch.instance_count = clampi(roundi(half*10.0),72,180)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 285
+	for i in batch.instance_count:
+		batch.set_instance_transform(i,Transform3D.IDENTITY)
+		batch.set_instance_custom_data(i,Color(rng.randf(),rng.randf(),rng.randf(),rng.randf()))
+	var spray := MultiMeshInstance3D.new()
+	spray.name = "WindSpray"
+	spray.multimesh = batch
+	spray.material_override = mat
+	spray.custom_aabb = AABB(Vector3(-half-24,-12,-16),Vector3(half*2+48,drop+20,64))
+	spray.visibility_range_end = 575.0
+	spray.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	frame.add_child(spray)

@@ -7,6 +7,7 @@ extends RefCounted
 ## and the reader's (clear: trees and rock groups kept off; clears: more
 ## circles [m right, m ahead, r]). Visitors stand at local x,z. A perch
 ## adds a height over the site origin and the distance at which to stand.
+const Falls = preload("res://scripts/endless/world/nahanni/falls.gd")
 const SITES := [
 	# Enter Fin Falls from the main meadow heading west. The exit
 	# drops into the slot between the two rock fins. Keep both pools
@@ -14,7 +15,9 @@ const SITES := [
 	["nahanni/fin_falls","curtain","waterfall",-270,208,-90,
 		{"world_seed":1,"fin":0,"y":76.0,"back":65.0,"lip":118.0,"half_back":36.0,
 		"half_front":44.0,"round":29.0,"pool_r":21.0,"pool_rf":19.0,"pool_depth":2.4,"out_under":1.6,
-		"lip_half":18.0,"lip_seed":95,"thread_gaps":0.26,"fan":15.0,"throw":2.6,
+		"lip_half":18.0,"lip_seed":95,"thread_gaps":0.30,"fan":15.0,"throw":2.6,
+		"wind_spray":true,"spread":4.7,"chute_width":0.29,
+		"fall":Falls.CURTAIN,"pool_foam":Falls.POOL,
 		"stream":[[34,-87,122,4],[12,-83,120,6],[0,-65,118,18]],
 		"outflow":[[0,-47,0,5],[-4,-26,0,4],[7,-4,0,3],[2,15,0,2]],
 		"cave":true,"cave_in":36.0,"cave_turn":0.0,"cave_out":31.0,
@@ -27,6 +30,8 @@ const SITES := [
 		{"world_seed":1,"off":"--old-nahanni-sites","y":-18.5,"back":64.0,"lip":99.0,"half_back":43.0,
 		"half_front":45.0,"round":31.0,"pool_r":24.0,"pool_rf":21.0,"pool_depth":2.4,"out_under":1.6,
 		"lip_half":21.0,"lip_seed":52,"thread_gaps":0.22,"fan":22.0,"throw":2.2,
+		"wind_spray":true,"spread":4.2,"chute_width":0.36,
+		"fall":Falls.CURTAIN,"pool_foam":Falls.POOL,
 		"stream":[[-76,-106,106,5],[-45,-99,104,4],[-12,-90,102,7],[0,-64,99,21]],
 		"outflow":[[0,-46,0,5],[6,-20,0,5],[-2,-6,0,4],[6,6,0,4],[38,14,0,3],[72,10,0,2]],
 		"cave":true,"cave_in":56.0,"cave_turn":0.0,"cave_out":37.0,
