@@ -314,6 +314,51 @@ today.
   or a second flown flight. The save data was written by today's build;
   untested as a cause.
 
+## GPU by layer: 2026-12-10 (42d8878c2) against this branch at d39fb4162
+
+42d8878c2 measured today at the same two frozen stops, same driver, 100%
+scale, kernels built at that commit, one run per stop. Cameras match the
+d39fb4162 runs to a few centimetres (high (-160.67, 96.26, -796.92), low
+(-124.94, 114.40, 613.58)). Whole frame A-B-A on 42d8878c2: high 18.07,
+18.29, 18.23; low 16.20, 16.14, 16.07.
+
+| Layer (ms) | High, 10 Dec | High, d39fb4162 | Low, 10 Dec | Low, d39fb4162 |
+|---|---|---|---|---|
+| Grass | 7.31 | 7.57 | 4.98 | 5.62 |
+| Land | 4.31 | 5.42 | 4.87 | 5.64 |
+| Clouds | 2.04 | 2.77 | 2.17 | 2.53 |
+| Sun shadows | 1.76 | 2.02 | 1.68 | 1.75 |
+| Placed pieces | 0.26 | 0.02 | 0.19 | 1.97 |
+| Trees | 0.59 | 0.86 | 0.53 | 0.76 |
+| Sea plane | 0.54 | 0.14 | 0.54 | 0.15 |
+| Everything else | 1.26 | 1.69 | 1.24 | 1.83 |
+| Whole frame | 18.07 | 20.49 | 16.20 | 20.25 |
+| Triangles | 6.57M | 5.14M | 5.41M | 4.46M |
+| Draw calls | 998 | 1,173 | 863 | 1,104 |
+
+| Hidden alone (ms saved) | High, 10 Dec | High, d39fb4162 | Low, 10 Dec | Low, d39fb4162 |
+|---|---|---|---|---|
+| Land | 4.9 | 5.2 | 4.3 | 5.1 |
+| Grass | 5.0 | 1.1 | 2.6 | -0.5 |
+
+- Growth since 10 December: +2.4 ms at the high stop, +4.1 ms at the low
+  one.
+- Placed pieces are the largest single rise at the low stop (+1.8 ms, from
+  0.2). Which pieces was not split.
+- Land is up 1.1 ms (high) and 0.8 ms (low).
+- Grass hidden alone saved 5.0 ms (high) and 2.6 ms (low) on 10 December
+  and saves 1.1 ms and nothing now, with the land's back-to-front figure
+  up only about 1 ms. So the ground under the grass costs far more to
+  paint when exposed than it did then. Not traced to a commit or to a
+  part of `endless_ground.gdshader`.
+- "Everything else" is up 0.4-0.6 ms, and the emptied scene itself reads
+  0.76-0.77 ms on 10 December against 1.14-1.27 ms now: sky or post
+  processing, not objects.
+- Clouds remain 0.4-0.7 ms above 10 December after d39fb4162.
+- Grass is within 0.3-0.6 ms of its 10 December figure, with fewer
+  triangles in the frame.
+- The sea plane reads 0.4 ms cheaper now at both stops.
+
 ## Open, in rough order of size
 
 1. Nahanni grass at 8.1 ms and clouds at 3.2 ms on the GPU (the 14 December
