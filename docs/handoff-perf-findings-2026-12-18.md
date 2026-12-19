@@ -241,6 +241,79 @@ Each layer hidden alone, against the full frame beside it:
 - Two fixed stops, one run each; not where the user flies. Differences
   under 0.4 ms are noise.
 
+## GPU by layer on this branch at d39fb4162
+
+Same two frozen stops and method as the b7523b186 table, one run each.
+Whole frame A-B-A at the high stop: 20.49, 20.12, 20.02.
+
+| Layer (ms) | High, b7523b186 | High, d39fb4162 | Low, b7523b186 | Low, d39fb4162 |
+|---|---|---|---|---|
+| Grass | 8.10 | 7.57 | 7.52 | 5.62 |
+| Land | 5.79 | 5.42 | 4.83 | 5.64 |
+| Clouds | 4.06 | 2.77 | 3.02 | 2.53 |
+| Sun shadows | 1.42 | 2.02 | 2.26 | 1.75 |
+| Trees | 1.11 | 0.86 | 0.63 | 0.76 |
+| Placed pieces | 0.40 | 0.02 | 2.03 | 1.97 |
+| Sea plane | 0.20 | 0.14 | 0.28 | 0.15 |
+| Everything else | 1.68 | 1.69 | 1.96 | 1.83 |
+| Whole frame | 22.76 | 20.49 | 22.53 | 20.25 |
+
+- Triangles in the frame: 6.82M -> 5.14M (high), 6.58M -> 4.46M (low), from
+  18f0398bf (fine blades drop a bend by screen size).
+- Clouds plus shadows: 5.48 -> 4.79 (high), 5.28 -> 4.28 (low), from
+  d39fb4162. The frame was steady across the three full readings, but the
+  march resolution the adaptive pass chose under a frozen clock was not
+  read, so the cloud figure may differ in flight.
+- The low stop's camera settled about 5 m higher than in the earlier run
+  ((-124.9, 114.4, 613.6) against (-123.2, 109.5, 618.0)), so its land
+  figure is not an exact pair.
+- High stop against main 790afc387 (21.72) and 2026-12-03 (18.98): 20.49.
+
+## Flights: this branch at d39fb4162 against 2026-12-10 (42d8878c2)
+
+Both flown by the user on Nahanni, saved settings (dynamic resolution on),
+different paths, both short. 42d8878c2 was run in this worktree with
+kernels built at that commit (`native_stamp.py` current). It compares the
+whole game then and now, not one change: the valley has far more in it
+today.
+
+| | 42d8878c2 (10 Dec) | d39fb4162 |
+|---|---|---|
+| Flight length (s) | 85 | 64 |
+| Average frame rate | 81.1 | 68.5 |
+| Median frame (ms) | 12.2 | 14.0 |
+| 3D scale | 58-75%, mean 65% | 50% throughout |
+| GPU per frame at that scale (ms) | 11.99 | 13.15 |
+| Tick (ms) | 4.52 | 5.61 |
+| Worst frame (ms) | 43 | 122 |
+| Frames over 25 ms | 4 | 124 |
+| Frames over 50 ms | 0 | 6 |
+| Draw calls / objects | 1,322 / 1,812 | 1,635 / 2,182 |
+| Pipelines compiled in flight | 23 | 204 |
+| Near grass wait, median / p90 (s) | 0.20 / 0.98 | 0.32 / 0.70 |
+| Near grass drawn at (m) | 72 | 89 |
+
+- The d39fb4162 flight against b7523b186's: 68.5 fps against 69.6, GPU
+  13.15 ms against 13.40, still at the 50% scale floor. The 2.2 ms saved at
+  the frozen stops at 100% scale did not lift the scale off its floor in
+  this flight.
+- Frames over 25 ms on d39fb4162: 124 in 64 s. The worst were outside the
+  tick with few or no pipelines (122, 105 and 94 ms around (-200, 3280),
+  20-23 s into the flight), one with 73 pipelines (106 ms at (237, 1143)),
+  and spectators steps of 37 and 16 ms.
+- On 42d8878c2 near-grass waits were already about what they are now (pool
+  share 46% then), so streaming latency is not what regressed since
+  10 December; frame cost, scale and hitches are.
+- The user reported the grass looking shorter on d39fb4162. Not verified.
+  Candidates: 18f0398bf (the simpler fine blade at distance) and
+  b04a1d703 (`FAR_LOD` 100 -> 68 m, `FAR_LOD2` 125 -> 96 m).
+  `--grass-fine-lod=0` turns the first off.
+- The first launch of 42d8878c2 hung 18.7 s into the flight at about
+  (-91, 429, 3358): main thread stopped, about three threads busy. It did
+  not repeat in a headless 2,500-frame run, a windowed replay of that route
+  or a second flown flight. The save data was written by today's build;
+  untested as a cause.
+
 ## Open, in rough order of size
 
 1. Nahanni grass at 8.1 ms and clouds at 3.2 ms on the GPU (the 14 December
