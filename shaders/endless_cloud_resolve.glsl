@@ -46,15 +46,40 @@ vec4 safe(vec4 v, vec4 most) {
 const vec4 MOST_A = vec4(4.0, 8.0, 2.0, 1.0);
 const vec4 MOST_B = vec4(1.0, 1e5, 1.0, 64.0);
 
+// An 8x8 group shares the same march samples. With the 1-texel border
+// the footprint is at most 7x7 at half/third scale, 10x10 at full scale.
+shared vec4 tile_a[100];
+shared vec4 tile_b[100];
+shared float tile_depth[100];
+shared uint occupied;
+
 void main() {
 	ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
 	ivec2 size = imageSize(out_a);
-	if (any(greaterThanEqual(pixel, size))) return;
 	int scale = max(int(P.planes.w), 1);
 	// A 3x3 march can reuse the half-size textures. Never sample the
 	// unused margin, which may still contain an earlier frame.
 	ivec2 low = (size + scale - 1) / scale;
 	ivec2 offset = ivec2(P.prev_lens.w, P.eye.w);
+	bool smooth_on = P.prev_lens.z > 0.5;
+	int side = scale == 1 ? 10 : 7;
+	ivec2 first = ivec2(gl_WorkGroupID.xy) * 8;
+	ivec2 origin = ivec2(floor(vec2(first - offset) / float(scale) + 0.5)) - 1;
+	if (smooth_on) {
+		if (gl_LocalInvocationIndex == 0u) occupied = 0u;
+		barrier();
+		for (int i = int(gl_LocalInvocationIndex); i < side * side; i += 64) {
+			ivec2 q = clamp(origin + ivec2(i % side, i / side), ivec2(0), low - 1);
+			tile_a[i] = safe(texelFetch(march_a, q, 0), MOST_A);
+			tile_b[i] = safe(texelFetch(march_b, q, 0), MOST_B);
+			tile_depth[i] = texelFetch(march_depth, q, 0).r;
+			if (any(notEqual(tile_a[i], vec4(0.0))) || any(notEqual(tile_b[i], vec4(0.0))))
+				atomicOr(occupied, 1u);
+		}
+		barrier();
+	}
+	// Even lanes past the screen edge must help fill the tile first.
+	if (any(greaterThanEqual(pixel, size))) return;
 	vec2 uv = (vec2(pixel) + 0.5) / vec2(size);
 	vec3 view_dir = normalize(vec3((uv.x * 2.0 - 1.0) * P.lens.x, (1.0 - uv.y * 2.0) * P.lens.y, -1.0));
 	float d = texelFetch(scene_depth, min(pixel, textureSize(scene_depth, 0) - 1), 0).r;
@@ -67,11 +92,14 @@ void main() {
 	// Use one reconstruction per frame. Both produce the colour and
 	// the bounds for the same history clamp below.
 	vec2 lp = vec2(pixel - offset) / float(scale);
-	bool smooth_on = P.prev_lens.z > 0.5;
+	int center = 0;
 	vec4 a = vec4(0.0), b = vec4(0.0);
 	vec4 lo_a, hi_a, lo_b, hi_b;
 	float wsum = 0.0;
-	if (!smooth_on) {
+	if (smooth_on && occupied == 0u) {
+		// All nine samples are zero. Keep the usual history reprojection.
+		lo_a = hi_a = lo_b = hi_b = vec4(0.0);
+	} else if (!smooth_on) {
 		// Four nearest samples, weighted by distance and scene depth.
 		ivec2 base = ivec2(floor(lp));
 		vec2 f = lp - vec2(base);
@@ -104,17 +132,19 @@ void main() {
 		// 3x3 of the march round the pixel's own spot, gaussian by distance
 		// (sigma ~0.9 march pixel), kept off other solids by the depth match.
 		ivec2 mid = ivec2(floor(lp + 0.5));
+		ivec2 local_mid = mid - origin;
+		center = local_mid.y * side + local_mid.x;
 		vec4 m2_a = vec4(0.0), m2_b = vec4(0.0);
 		for (int k = 0; k < 9; k++) {
 			ivec2 o = ivec2(k % 3 - 1, k / 3 - 1);
-			ivec2 q = clamp(mid + o, ivec2(0), low - 1);
+			int index = center + o.y * side + o.x;
 			vec2 dv = vec2(mid + o) - lp;
-			float ld = texelFetch(march_depth, q, 0).r;
+			float ld = tile_depth[index];
 			float rel = abs(ld - t_solid) / max(min(ld, t_solid), 1.0);
 			float near = exp(-rel * 8.0);
 			float w = exp(-dot(dv, dv) / 1.6) * near + 1e-6;
-			vec4 na = safe(texelFetch(march_a, q, 0), MOST_A);
-			vec4 nb = safe(texelFetch(march_b, q, 0), MOST_B);
+			vec4 na = tile_a[index];
+			vec4 nb = tile_b[index];
 			a += na * w; b += nb * w; wsum += w;
 			m2_a += na * na * w;
 			m2_b += nb * nb * w;
@@ -126,18 +156,15 @@ void main() {
 		lo_b = b - 1.5 * sb; hi_b = b + 1.5 * sb;
 	}
 	// Marched this frame: its own sample, exactly.
-	vec4 a_f = a, b_f = b;
 	bool marched = scale == 1 || all(equal(pixel % scale, offset));
-	if (marched) {
+	if (marched && smooth_on) {
+		// Half its own, half the filtered neighbourhood.
+		a = mix(tile_a[center], a, 0.5);
+		b = mix(tile_b[center], b, 0.5);
+	} else if (marched) {
 		ivec2 q = min((pixel - offset) / scale, low - 1);
 		a = safe(texelFetch(march_a, q, 0), MOST_A);
 		b = safe(texelFetch(march_b, q, 0), MOST_B);
-		if (smooth_on) {
-			// Half its own, half the filtered round it: the raw jittered
-			// march never goes to the screen by itself.
-			a = mix(a, a_f, 0.5);
-			b = mix(b, b_f, 0.5);
-		}
 	}
 	if (P.lens.w < 0.5) {
 		imageStore(out_a, pixel, a);
