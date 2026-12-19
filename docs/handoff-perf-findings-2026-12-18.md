@@ -114,6 +114,52 @@ Headless real-time replay of that flight with timers in the worker builds:
 - Rock cell (5,14) takes 2.9 s on its worker now that its mesh is made
   there.
 
+## Flight on this branch at b04a1d703 (after "Stream ahead of the plane...")
+
+One flown Nahanni flight on the user's saved settings, 92 seconds, against
+the previous flight on main 790afc387 (605 seconds). Not a clean A/B of
+b04a1d703: the branch also merged new Nahanni content from main (river
+surfaces, waterfall spray, spectators, osprey), and the sample is short.
+
+| | main 790afc387 | b04a1d703 |
+|---|---|---|
+| Average frame rate | 76.0 fps | 66.3 fps |
+| Median frame (ms) | 12.86 | 14.21 |
+| GPU per frame (ms) | 12.42 | 13.50 |
+| 3D scale | 50-54% | 50% throughout |
+| Draw calls | 1,449 | 1,657 |
+| Hitches per minute | 5.8 | 9.2 |
+
+Streaming (`tools/stream_report.py`):
+
+| Near grass | main 790afc387 | b04a1d703 |
+|---|---|---|
+| Asked for at / drawn at (m) | 85 / 71 | 109 / 83 |
+| Wait, median / p90 (s) | 0.28 / 0.97 | 0.50 / 1.26 |
+| Pool share of the wait | 39% | 0% |
+| Hold share of the wait | 27% | 60% |
+| Queue share of the wait | 8% | 26% |
+| Build per cell (ms) | 108 | 82 |
+
+- The wait for a worker is gone on every layer (pool 0%), and builds are
+  faster: near grass 108 -> 82 ms, bloom 64 -> 32 ms, far grass 43 -> 37 ms,
+  land level 0 42 -> 31 ms.
+- Near grass is drawn about 12 m farther out, but the total wait rose. The
+  wait moved to "hold" (finished, waiting to be drawn): near grass 60%,
+  bloom 35%, far grass 26%. Far grass p90 went 1.50 s -> 4.96 s and bloom
+  p90 0.85 s -> 2.02 s. The standing budget (`STAND_BUDGET`, shared by all
+  grass layers) is now the bottleneck; that it is the cause is inferred
+  from the shares, not timed.
+- A 1,192 ms frame at (-114, 2912), 28 s into the flight: outside the tick,
+  on the main thread's render side (the next sample's render CPU reads
+  1,181 ms), 3 pipelines compiled. New; not reproduced or traced.
+- Still present: the placed piece built in one frame at about (-32, 2786),
+  166 ms; a 98 ms frame with 77 pipelines compiling at (463, 681); a pair of
+  104-129 ms frames outside the tick at (-135, 3228).
+- No script errors. The frozen-stop GPU table was not rerun on this commit,
+  so whether the cloud and distant grass changes lowered GPU cost at 100%
+  scale is unmeasured.
+
 ## Open, in rough order of size
 
 1. Nahanni grass at 8.1 ms and clouds at 3.2 ms on the GPU (the 14 December
