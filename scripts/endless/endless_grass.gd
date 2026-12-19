@@ -62,8 +62,8 @@ extends Node3D
 ## --flower-head=X (the heads' growth, FLOWER_HEAD), --dandelions=0 (no
 ## dandelions or seed clocks among the meadow's flowers; see `dandelions`),
 ## --grass-fine=X (the near ring's FINE tuft at X of the isle's density;
-## 0: the isle's own tuft at its own), --grass-fine-lod=0 (keep both bends
-## on the twisted blades at all distances), --grass-patches=X (how much of the
+## 0: the isle's own tuft at its own), --grass-fine-lod=1 (simplify small
+## twisted blades by one bend), --grass-patches=X (how much of the
 ## ground's patches the tufts carry, 1), --grass-set=, --far-set=,
 ## --ground-set= (name=value: a shader setting, for tuning by hand),
 ## --flower-drifts=X (how many flower drifts and patches, 1; 0 or
@@ -403,7 +403,7 @@ const CULL_SLACK := 2.0
 const CULL_SPREAD := 4
 const CULL_SPREAD_NEAR := 2
 const SUB := 4.0
-const FAR_LOD := 68.0
+const FAR_LOD := 100.0
 const FAR_LOD_BACK := 6.0
 const FAR_MORPH := 30.0
 const FAR_LOD_SAFE := 5.0
@@ -412,7 +412,7 @@ const FAR_LOD_SAFE := 5.0
 ## where a tuft is a few pixels and the ring's ground is widest), each tuft
 ## easing into it over FAR_MORPH2 m as into the first (endless_tuft_far
 ## `far_morph2`). --grass-far-lod2=M (0: off).
-const FAR_LOD2 := 96.0
+const FAR_LOD2 := 125.0
 const FAR_MORPH2 := 25.0
 var far_lod2 := FAR_LOD2
 var cull := true
@@ -476,7 +476,7 @@ var flowers := true
 var patches := 1.0
 ## The near ring draws the FINE tuft (--grass-fine=0: the isles' own).
 var fine := true
-var fine_lod := true
+var fine_lod := false
 const Banks = preload("res://scripts/endless/bank_details.gd")
 var bank_details: Banks
 var grass_study := false
@@ -612,7 +612,7 @@ func setup(land_seed: int, ground_material: ShaderMaterial = null, land: Node3D 
 			var w := maxf(a.get_slice("=",1).to_float(),20.0)
 			lod = LOD*(w/LOD.w)
 		elif a == "--no-flowers": flowers = false
-		elif a == "--grass-fine-lod=0": fine_lod = false
+		elif a.begins_with("--grass-fine-lod="): fine_lod = a.get_slice("=",1) == "1"
 		elif a.begins_with("--grass-fine="):
 			fine = a.get_slice("=",1) != "0"
 			if fine and a.get_slice("=",1).to_float() > 0.0: _fine_share = a.get_slice("=",1).to_float()
