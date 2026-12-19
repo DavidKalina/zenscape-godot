@@ -610,6 +610,9 @@ func setup(land_seed: int, ground_material: ShaderMaterial = null, land: Node3D 
 			tier.merge(washes)
 	var stock := {"share":share,"tall":tall,"flowers":flowers}
 	share = float(world.flora_value("grass",share))
+	var far_distances: Vector2 = world.flora_value("grass_far_lods",Vector2(far_lod,far_lod2))
+	far_lod = far_distances.x
+	far_lod2 = far_distances.y
 	flowers = bool(world.flora_value("flowers",flowers))
 	tall = clampf(float(world.flora_value("grass_tall",tall)),0.25,6.0)
 	for a: String in LaunchArgs.user_args():

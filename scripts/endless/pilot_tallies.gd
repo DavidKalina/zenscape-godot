@@ -58,9 +58,39 @@ var _skim_for := 0.0
 var _skimmed := false
 var _flushed := -1
 var _try := 0.0
-var _near_clouds: Variant = null
-var _next_clouds: Array = []
-var _clouds_task := -1
+
+# The HUD normally samples the plane's worker result. A parked plane or
+# detached camera may need its own list, never a synchronous rebuild.
+class CloudList extends RefCounted:
+	var ready: Variant = null
+	var centre := Vector2.INF
+	var started_ms := -1
+	var _task := -1
+	var _next: Array = []
+	var _at := Vector2.INF
+
+	func covers(at: Vector2) -> bool:
+		return ready != null and centre.distance_squared_to(at) <= CLOUDS_MARGIN*CLOUDS_MARGIN
+
+	func poll() -> void:
+		if _task < 0 or not WorkerThreadPool.is_task_completed(_task): return
+		finish()
+		ready = _next
+		centre = _at
+
+	func request(clouds: Variant, at: Vector2) -> bool:
+		if _task >= 0: return false
+		_at = at
+		started_ms = Time.get_ticks_msec()
+		_task = WorkerThreadPool.add_task(func() -> void: _next = clouds.clouds_near(at,CLOUDS_MARGIN))
+		return true
+
+	func finish() -> void:
+		if _task >= 0: WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+
+var _plane_list := CloudList.new()
+var _camera_list := CloudList.new()
 var _clouds_age := 99.0
 var _cloud_test := 0.0
 
@@ -139,28 +169,36 @@ func _clouds(delta: float, game: Node, book: PilotBook, p: Vector3) -> void:
 	var clouds: Variant = game.look.clouds if game.look != null else null
 	if clouds == null or not bool(clouds.enabled): return
 	_clouds_age += delta
-	if _clouds_task >= 0 and WorkerThreadPool.is_task_completed(_clouds_task):
-		WorkerThreadPool.wait_for_task_completion(_clouds_task)
-		_clouds_task = -1
-		_near_clouds = _next_clouds
-	if _clouds_task < 0 and _clouds_age >= CLOUDS_EVERY:
+	_plane_list.poll()
+	if _clouds_age >= CLOUDS_EVERY and _plane_list.request(clouds,Vector2(p.x,p.z)):
 		_clouds_age = 0.0
-		var at := Vector2(p.x,p.z)
-		_clouds_task = WorkerThreadPool.add_task(func() -> void: _next_clouds = clouds.clouds_near(at,CLOUDS_MARGIN))
 	_cloud_test -= delta
-	if _near_clouds == null or _cloud_test > 0.0: return
+	if _plane_list.ready == null or _cloud_test > 0.0: return
 	var since := CLOUD_TEST-_cloud_test
 	_cloud_test = CLOUD_TEST
-	var inside := float(clouds.cloud_depth(p,_near_clouds)) > 0.0
+	var inside := float(clouds.cloud_depth(p,_plane_list.ready)) > 0.0
 	if inside and not _in_cloud and _out_for >= CLOUD_OUT: book.count("clouds")
 	_out_for = 0.0 if inside else _out_for+since
 	_in_cloud = inside
 
-## Waits out a cloud list being built (before the clouds go: the game's
-## `_exit_tree`).
+## F1 asks about the eye, which can be outside the cloud the plane is in.
+func camera_in_cloud(clouds: Variant, eye: Vector3) -> bool:
+	var at := Vector2(eye.x,eye.z)
+	var now := Time.get_ticks_msec()
+	_camera_list.poll()
+	# Allow half a refresh interval for the plane worker to finish before
+	# assuming it stopped updating (for example after landing).
+	if _plane_list.covers(at) and now-_plane_list.started_ms < CLOUDS_EVERY*1500:
+		return clouds.cloud_depth(eye,_plane_list.ready) > 0.0
+	var covered := _camera_list.covers(at)
+	if not covered or now-_camera_list.started_ms >= CLOUDS_EVERY*1000:
+		_camera_list.request(clouds,at)
+	return covered and clouds.cloud_depth(eye,_camera_list.ready) > 0.0
+
+## Join both workers before the cloud model leaves the tree.
 func finish() -> void:
-	if _clouds_task >= 0: WorkerThreadPool.wait_for_task_completion(_clouds_task)
-	_clouds_task = -1
+	_plane_list.finish()
+	_camera_list.finish()
 
 ## Low and fast over the sea or a river: the near misses' spray test.
 func _skim(delta: float, game: Node, book: PilotBook) -> void:
