@@ -1548,6 +1548,11 @@ func cell_trees(ck: Vector2i) -> PackedFloat32Array:
 	var cell: Variant = _cell_data(ck)
 	return (cell as Dictionary).solid if cell != null else PackedFloat32Array()
 
+## The Y scale of a tree in cell_trees order, for riders of its wind bend.
+func cell_tree_scale(ck: Vector2i, index: int) -> float:
+	var cell: Dictionary = _cell_data(ck)
+	return cell.pose[index*3]
+
 ## The tallest tree solid over world XZ `p` (world y), or -INF.
 func top_at(p: Vector3) -> float:
 	if GroundTally.on: GroundTally.tick(&"trees.top_at")

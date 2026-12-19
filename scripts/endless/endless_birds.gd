@@ -1,26 +1,20 @@
 extends Node3D
 ## The endless flight's birds (docs/design/endless-flight/birds-handoff.md):
-## the game's songbirds (the isles', scripts/kit_isle/kit_birds.gd), their
-## carved bodies (scripts/songbird_body.gd's meshes and numbers) and their
-## moves: the perched life (look-about snaps, tail flicks, hops along the
+## the perched life (look-about snaps, tail flicks, hops along the
 ## boughs, short hops and pecks on the ground) and the bounding
 ## flap-and-glide of small birds.
 ##
-## Perched flocks wait in spruce crowns near where the plane is heading (the
-## trees' own plan, LandTrees `cell_trees`, no physics). The plane coming
-## within FLUSH_SPANS of its span flushes one: each bird crouches a beat and
-## bursts up and out, the flock forms up and flies alongside the plane for
-## RIDE seconds, then peels off away from it and is dropped out of sight.
+## Perched flocks wait in crowns near where the plane is heading (the
+## trees' own plan, LandTrees `cell_trees`, no physics). On approach one
+## bird springs clear, then the rest fan up and out from the branches.
+## They run ahead briefly, then peel off.
 ## On foot, flocks sit in trees round him (some foraging under them); him
 ## coming near (FIGURE_NEAR, more at a run) flushes one: out all at once,
 ## wheeling over the tree, then off to another tree away from him. A few
 ## loose flocks wheel far off over the land.
 ##
-## Drawing: per species, six MultiMeshes of the songbird's parts (a sitting
-## body with its wings folded and its head apart, so it can look about; a
-## flying body with the wings tucked, for the bounds; a flying body with no
-## wings, and each spread wing hinged at its shoulder), so every bird is
-## the isles' bird at every distance, with no LOD to pop, in 18 draw calls.
+## Trees and escorts use a single articulated starling mesh throughout.
+## Distant wheels and grass coveys use the isles' six songbird parts.
 ## Visual only: nothing collides, nothing touches the plane.
 ##
 ## Smoothness: every bird is stepped every frame at render rate; flying birds
@@ -30,7 +24,7 @@ extends Node3D
 ##
 ## Flags: --birds=0 off, --birds=X how many flocks wait in the trees (1),
 ## --bird-range=X the flush reach over its default (1), --bird-size=X (1),
-## --bird-ride=S seconds alongside (6), --ambient-birds=X the far flocks
+## --bird-ride=S seconds alongside (1.5), --ambient-birds=X the far flocks
 ## (1; 0 none). The grass flush has its own: scripts/endless/grass_birds.gd
 ## (--grass-birds=X, --flush-gap=S, --flush-size=X, --flush-sound=N); --birds=0
 ## stops it too. The escort has its own too: scripts/endless/sky_escort.gd
@@ -45,7 +39,7 @@ extends Node3D
 ## Native: with the library built, a flock whose birds all fly (wheeling,
 ## alongside, peeling off or leaving) is flown in C++ (ZenScapeBirds,
 ## native/terrain_kernels/flight_fx.h: `_fly_birds` and `_pose_air` for it,
-## the same numbers), and every bird's parts are laid out there (`_draw`).
+## the same numbers), as are the isles' bird parts (`_draw`).
 ## The flocks, the perched life and every random draw stay here.
 ## --native-birds=0 (or --gdscript-kernels) runs it all here.
 
@@ -54,6 +48,7 @@ const WorldScale = preload("res://scripts/world_scale.gd")
 const Plan = preload("res://scripts/endless/tree_plan.gd")
 const Field = preload("res://scripts/endless/land_field.gd")
 const Body = preload("res://scripts/songbird_body.gd")
+const Starling = preload("res://scripts/endless/starling.gd")
 const GrassBirds = preload("res://scripts/endless/grass_birds.gd")
 const SkyEscort = preload("res://scripts/endless/sky_escort.gd")
 const SHADER = preload("res://shaders/endless_birds.gdshader")
@@ -68,11 +63,10 @@ const SPAN_SHARE := 0.3
 const BODY_SPAN := 0.9
 ## The plane within this many of its spans of a perched flock flushes it.
 const FLUSH_SPANS := 16.0
-## Where perched flocks are put: this far ahead along the plane's way (m),
-## within this far to either side of it, not nearer its line than LANE_MIN.
-const AHEAD := Vector2(140.0,280.0)
-const LANE := 38.0
-const LANE_MIN := 5.0
+## Look a few seconds down the current line. Prefer a crown close enough
+## to stay in the chase camera through the first few wingbeats.
+const AHEAD := Vector2(60.0,175.0)
+const LANE := 23.0
 ## The plane higher than this over the ground puts no flocks in the trees.
 const LOW := 80.0
 ## Flocks waiting in the trees at once (times --birds=), and the seconds
@@ -113,10 +107,10 @@ const FLIT_TO := Vector2(45.0,95.0)
 const FLIT_SPEED := 9.0
 ## The alongside: seconds, the slot beside the plane (lateral m, from ahead
 ## to beside m, over it m), and the birds' top speed over the plane's cruise.
-const RIDE := 6.0
+const RIDE := 1.5
 const SLOT_SIDE := Vector2(6.0,9.0)
 const SLOT_AHEAD := Vector2(16.0,0.0)
-const SLOT_OVER := Vector2(0.0,2.5)
+const SLOT_OVER := Vector2(2.5,5.0)
 const TOP_SPEED := 1.08
 ## Peeled: the turn away (rad) and its seconds, the speed over cruise, and
 ## the distance from the eye they are dropped past (or PEEL_LONGEST s).
@@ -132,7 +126,7 @@ const STARTLE_SPREAD := 0.35
 const CROUCH := 0.12
 const BURST_UP := Vector2(4.5,7.0)
 const BURST_OUT := 3.0
-const BURST_TIME := 0.7
+const BURST_TIME := 1.45
 ## Wings (the songbirds'): beat rate (rad/s; 2.4 beats a second), the burst's,
 ## and the bounds (s of beating, s of wings tucked).
 const BEAT := 15.0
@@ -249,7 +243,7 @@ class Bird:
 	var angle := 0.0             # where round its crown it sits
 	var height := 0.0            # how far up the crown (0 its foot, 1 the tip)
 	# In a covey.
-	var way := Vector3.FORWARD   # its own way off
+	var way := Vector3.FORWARD   # covey direction or tree launch velocity
 	var fan := 0.0               # how far it fans from that, -1..1
 	var peak := 0.0              # the height it climbs to (m)
 	var linger := 1.0            # its stay in the air over the covey's
@@ -273,6 +267,7 @@ class Crown:
 	var height := 0.0
 	var crown := 0.0             # the crown's foot over the tree's
 	var radius := 1.0            # the crown's radius at its foot
+	var scale := 1.0             # Y scale in the tree's wind shader
 
 class Flock:
 	var state := PERCH
@@ -302,6 +297,9 @@ class Flock:
 	var chirp_in := 0.0          # seconds to its next chirp
 	var plan := {}               # a covey's flush (grass_birds.gd `_try`), an escort's
 	var loose := 0.12            # how far a bird wanders about its place, of `keep`
+
+	func close_up() -> bool:
+		return tree != null or state == ESCORT
 
 ## The flight's sound (FlightSound; the study sets it). A flock in the air by
 ## the plane (out of its tree, riding alongside, peeling off, an escort),
@@ -338,6 +336,8 @@ var _mm: Array[MultiMesh] = []
 var _mmi: Array[MultiMeshInstance3D] = []
 var _n := PackedInt32Array()
 var _data := PackedFloat32Array()
+var _starlings: MultiMesh
+var _poses := PackedFloat32Array()
 var _perch_wait := 0.0
 var _span := 0.85
 ## The bodies' scale (over songbird units), and over the isles' (for reaches).
@@ -396,6 +396,21 @@ func setup(land_seed: int, field: RefCounted, trees: Node3D) -> void:
 	_head_at = Body.HEAD_AT
 	_wing_at = [Vector3(-Body.SHOULDER.x,Body.SHOULDER.y,Body.SHOULDER.z),Body.SHOULDER]
 	if not enabled: return
+	_starlings = MultiMesh.new()
+	_starlings.transform_format = MultiMesh.TRANSFORM_3D
+	_starlings.use_colors = true
+	_starlings.use_custom_data = true
+	_starlings.mesh = Starling.new().mesh()
+	_starlings.instance_count = MAX_BIRDS
+	_starlings.visible_instance_count = 0
+	_poses.resize(MAX_BIRDS*20)
+	var stars := MultiMeshInstance3D.new()
+	stars.name = "Starlings"
+	stars.multimesh = _starlings
+	var plumage := ShaderMaterial.new()
+	plumage.shader = preload("res://shaders/starling.gdshader")
+	stars.material_override = plumage
+	add_child(stars)
 	var paint := ShaderMaterial.new()
 	paint.shader = SHADER
 	for kind: String in Body.SPECIES:
@@ -525,39 +540,40 @@ func _tree_of(list: PackedFloat32Array, q: int) -> Crown:
 	t.height = list[q+3]
 	t.crown = clampf(list[q+4],0.0,t.height*0.8)
 	t.radius = list[q+6] if list[q+6] > 0.3 else t.height*0.19
+	t.scale = _trees.cell_tree_scale(Plan.cell_of(t.x,t.z),q/8)
 	return t
 
 func _put_perched(pp: Vector3, pv: Vector3) -> void:
 	if _trees == null or not _trees.enabled or density <= 0.0: return
 	if count_in(PERCH) >= ceili(PERCHED*density): return
 	var flat := Vector3(pv.x,0.0,pv.z)
-	if flat.length() < 3.0: return
+	var speed := flat.length()
+	if speed < 3.0: return
 	if pp.y-_field.height(pp.x,pp.z) > LOW: return
 	var fwd := flat.normalized()
 	var right := fwd.cross(Vector3.UP)
-	# Cells along the way ahead; a few trees sampled from each.
-	var tried := {}
+	# Include the far bank of a cell boundary. A single centreline sample
+	# misses whole stands, especially when flying along the edge of a wood.
+	var start := pp+fwd*AHEAD.x
+	var end := pp+fwd*AHEAD.y
+	var lo := Plan.cell_of(minf(start.x,end.x)-LANE,minf(start.z,end.z)-LANE)
+	var hi := Plan.cell_of(maxf(start.x,end.x)+LANE,maxf(start.z,end.z)+LANE)
 	var best: Crown = null
-	for k in 5:
-		var along := lerpf(AHEAD.x,AHEAD.y,k/4.0)
-		var c := pp+fwd*along
-		var ck := Plan.cell_of(c.x,c.z)
-		if tried.has(ck): continue
-		tried[ck] = true
-		var list: PackedFloat32Array = _trees.cell_trees(ck)
-		var n := list.size()/8
-		if n == 0: continue
-		for s in 24:
-			var q := _rng.randi_range(0,n-1)*8
-			var d := Vector3(list[q]-pp.x,0.0,list[q+1]-pp.z)
-			var ahead := d.dot(fwd)
-			var side := absf(d.dot(right))
-			if ahead < AHEAD.x or ahead > AHEAD.y or side > LANE or side < LANE_MIN: continue
-			if list[q+3] < 4.0: continue
-			if _taken(list[q],list[q+1],60.0): continue
-			best = _tree_of(list,q)
-			break
-		if best != null: break
+	var score := INF
+	for x in range(lo.x,hi.x+1):
+		for z in range(lo.y,hi.y+1):
+			var list: PackedFloat32Array = _trees.cell_trees(Vector2i(x,z))
+			for q in range(0,list.size(),8):
+				if list[q+3] < 4.0: continue
+				var d := Vector3(list[q]-pp.x,0.0,list[q+1]-pp.z)
+				var ahead := d.dot(fwd)
+				var side := absf(d.dot(right))
+				if ahead < AHEAD.x or ahead > AHEAD.y or side > LANE: continue
+				var over := pp.y+pv.y*ahead/speed-(list[q+2]+list[q+3])
+				var cost := absf(side-6.0)+absf(over-6.0)*0.65+ahead*0.04
+				if cost >= score or _taken(list[q],list[q+1],60.0): continue
+				best = _tree_of(list,q)
+				score = cost
 	if best == null: return
 	if bird_count()+FLOCK.y > MAX_BIRDS: return
 	_perch(best,0.0)
@@ -616,7 +632,7 @@ func _taken(x: float, z: float, apart: float) -> bool:
 ## at `angle` round it: on the cone's face, a little in.
 func _crown_spot(t: Crown, h: float, angle: float) -> Vector3:
 	var y := t.foot+t.crown+(t.height-t.crown)*h
-	var r := t.radius*(1.0-h)*0.92
+	var r := t.radius*(1.0-h)*0.72
 	return Vector3(t.x+cos(angle)*r,y,t.z+sin(angle)*r)
 
 ## A flock put in tree `t`, `ground` of it foraging round its foot.
@@ -635,7 +651,7 @@ func _perch(t: Crown, ground: float) -> void:
 			_ground_spot(f,b)
 			b.mode = GROUND
 		else:
-			b.height = 1.0 if i == 0 else _rng.randf_range(0.45,0.95)
+			b.height = 0.88 if i == 0 else _rng.randf_range(0.58,0.85)
 			b.angle = _rng.randf()*TAU
 			_crown_place(f,b)
 			b.mode = SAT
@@ -729,7 +745,9 @@ func _flock_step(f: Flock, delta: float, eye: Vector3, pp: Vector3, pv: Vector3,
 	match f.state:
 		PERCH:
 			var to := pp-f.a
-			if feet == Vector3.INF and to.length() < flush_reach() and to.dot(pv) < 0.0:
+			# Leave enough lead for the last bird to clear the tree at speed.
+			var lead := flush_reach()*clampf(flat.length()/31.0,0.75,1.55)
+			if feet == Vector3.INF and to.length() < lead and to.dot(pv) < 0.0:
 				_flush(f,pp,fwd,right)
 			elif feet == Vector3.INF and not passers.is_empty() and _passer_flush(f):
 				pass
@@ -743,10 +761,13 @@ func _flock_step(f: Flock, delta: float, eye: Vector3, pp: Vector3, pv: Vector3,
 				if (f.a-eye).length() < LIFE_NEAR: _perched_life(f,delta)
 				return true
 		BURST:
-			# Up out of the tree and away ahead of the plane, toward the slot.
-			var rise := clampf((pp.y+f.over-f.a.y)*0.9,2.0,8.0)
-			var want := fwd*cruise*0.75+Vector3.UP*rise+right*f.side*2.5
-			f.av = f.av.move_toward(want,delta*14.0)
+			# Climb into the opening above the near edge of the trees. Hold
+			# the original flight line even if the plane turns away.
+			var across := f.peel_from.cross(Vector3.UP)
+			var rise := clampf((pp.y+f.over-f.a.y)*1.4,2.3,10.0)
+			var inward := clampf((f.a-pp).dot(across)-f.side*3.0,-10.0,10.0)
+			var want := f.peel_from*minf(cruise*0.6,22.0)+Vector3.UP*rise-across*inward
+			f.av = f.av.move_toward(want,delta*20.0)
 			f.a += f.av*delta
 			if f.t > BURST_TIME:
 				f.state = RIDING
@@ -863,10 +884,21 @@ func _flush(f: Flock, pp: Vector3, fwd: Vector3, right: Vector3) -> void:
 	f.side = signf(lat) if absf(lat) > 0.5 else (1.0 if _rng.randf() < 0.5 else -1.0)
 	f.lateral = clampf(absf(lat),SLOT_SIDE.x,SLOT_SIDE.y)
 	f.over = _rng.randf_range(SLOT_OVER.x,SLOT_OVER.y)
-	f.av = Vector3.UP*4.0
+	f.av = Vector3.UP*7.0
 	f.heading = fwd
-	f.spread = _rng.randf_range(0.9,1.3)
+	f.peel_from = fwd
+	f.spread = _rng.randf_range(1.35,1.8)
 	_startle(f,pp)
+	# The lookout goes first. The rest break from different levels of
+	# the same crown, keeping to their side of it as they fan out.
+	for i in f.birds.size():
+		var b: Bird = f.birds[i]
+		b.delay = 0.0 if i == 0 else 0.085+b.delay*0.87
+		b.t = -b.delay
+		var radial := Vector3(cos(b.angle),0.0,sin(b.angle))
+		b.off.x = radial.dot(right)*0.76+b.off.x*0.32
+		b.off.y += (b.height-0.75)*1.6
+		b.way = radial*5.8+fwd*3.5+Vector3.UP*_rng.randf_range(8.0,13.0)
 
 ## Others flying past (scripts/endless/passers.gd `list`, set by the game each
 ## frame): they flush a perched flock as the plane does, but it doesn't ride
@@ -1322,26 +1354,33 @@ func _fly_birds(f: Flock, delta: float, pp: Vector3) -> void:
 				b.pitch = lerpf(b.pitch,-0.3,minf(1.0,delta*20.0))
 				continue
 			# Off: up and out from the tree, wings flung up for the first stroke.
-			var out := b.p-Vector3(f.tree.x,b.p.y,f.tree.z) if f.tree != null else f.heading
-			out.y = 0.0
-			out = out.normalized() if out.length() > 0.1 else f.heading
-			b.v = Vector3.UP*_rng.randf_range(BURST_UP.x,BURST_UP.y)*0.5*(1.0+_k*0.25)+out*BURST_OUT+f.heading*2.0
+			if f.state == BURST:
+				b.v = b.way
+			else:
+				var out := b.p-Vector3(f.tree.x,b.p.y,f.tree.z) if f.tree != null else f.heading
+				out = out.normalized() if out.length() > 0.1 else f.heading
+				b.v = Vector3.UP*_rng.randf_range(BURST_UP.x,BURST_UP.y)*0.5*(1.0+_k*0.25)+out*BURST_OUT+f.heading*2.0
 			b.beat = PI*0.5
 			b.bound = 0.0
 			b.squash = 1.0
 			b.mode = FLYING
-			b.face = out
+			b.face = Vector3(b.v.x,0,b.v.z).normalized()
 			b.t = CROUCH
 		# The place on a critically damped spring: velocity eased toward the
 		# place's own plus the gap's pull (a quarter of the response), so it
 		# swings in on smooth arcs. Fresh from the burst, the pull fades in.
-		var place := f.a+_place_off(f,b)
+		var offset := _place_off(f,b)
+		var place := f.a+offset
 		var dp := place-pp
 		var lp := dp.length()
 		if lp < avoid: place += dp/maxf(lp,0.01)*(avoid-lp)
 		place.y = maxf(place.y,f.ground+1.5)
-		var gain := RESPONSE*0.25*(smoothstep(CROUCH,CROUCH+BURST_TIME*1.4,b.t) if f.state == BURST or f.state == SCATTER else 1.0)
+		var gain := RESPONSE*0.25
+		if f.state == BURST or f.state == SCATTER:
+			gain *= smoothstep(CROUCH,CROUCH+0.95,b.t)
 		var want := f.av+(place-b.p)*gain
+		if f.state == BURST:
+			want += offset*(1.0-smoothstep(0.45,BURST_TIME,f.t))
 		b.v = b.v.lerp(want,damp*(0.35 if b.t < CROUCH+0.3 else 1.0))
 		b.p += b.v*delta
 		if b.p.y < f.ground+0.5:
@@ -1450,7 +1489,69 @@ static func _turn(a: Vector3, b: Vector3, t: float) -> Vector3:
 
 # --- Drawing -------------------------------------------------------------------------
 
+## Perched and airborne poses share one mesh, so the wings can open out
+## of the crouch and ease into a glide without swapping silhouettes.
+func _draw_starlings() -> void:
+	var n := 0
+	var lo := Vector3.INF
+	var hi := -Vector3.INF
+	var dt := get_process_delta_time()
+	for f: Flock in flocks:
+		if not f.close_up(): continue
+		if f.nid >= 0: _hand_back(f,true)
+		for b: Bird in f.birds:
+			var airborne := b.mode == FLYING or b.mode == LANDING
+			var phase := PI*0.5
+			var effort := 0.0
+			var launch := 1.0 if airborne else 0.0
+			if f.state == BURST: launch = clampf((b.t-CROUCH+0.06)/0.54,0.0,1.0)
+			var accent := 0.0
+			var pitch := b.pitch
+			var lift := 0.1+0.025*b.squash
+			if airborne:
+				# Each bird has its own cadence and short rests on set wings.
+				var rush := 1.0-smoothstep(0.5,1.3,b.t)
+				phase = b.beat+sin(b.seed)*b.t*1.65
+				var cycle := sin(b.t*(3.5+0.7*cos(b.seed))+b.seed)
+				effort = maxf(rush,smoothstep(-0.88,-0.32,cycle))
+				effort = maxf(effort,smoothstep(0.8,2.4,b.v.y))
+				if b.mode == LANDING: effort = 1.0
+				accent = clampf(rush+absf(b.roll),0.0,1.0)
+				lift -= 0.016*sin(phase-0.4)*effort
+			else:
+				b.look = lerpf(b.look,b.look_goal,1.0-exp(-dt*14.0))
+				b.flick = maxf(b.flick-dt*5.0,0.0)
+				pitch += 0.42*(1.0+minf(b.squash,0.0))-0.18*b.flick
+				accent = b.look
+			var yaw := atan2(-b.face.x,-b.face.z)
+			var sz := _scale*f.size*(1.0+0.07*sin(b.seed))
+			var basis := Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,pitch)*Basis(Vector3.BACK,b.roll)
+			var at := b.p+Vector3.UP*lift*sz
+			lo = lo.min(at)
+			hi = hi.max(at)
+			var q := n*20
+			_write_transform(_poses,q,Transform3D(basis.scaled(Vector3.ONE*sz),at))
+			# Instance colour carries the perch into the same bend as the
+			# trunk. The shader lets go over the first two wingbeats.
+			if launch < 1.0 and f.tree != null and b.mode != GROUND:
+				_poses[q+12] = f.tree.x
+				_poses[q+13] = f.tree.z
+				_poses[q+14] = f.tree.scale
+				_poses[q+15] = (b.spot.y-f.tree.foot)/f.tree.scale
+			else:
+				_poses[q+14] = 0.0
+			_poses[q+16] = phase
+			_poses[q+17] = effort
+			_poses[q+18] = launch
+			_poses[q+19] = accent
+			n += 1
+	_starlings.visible_instance_count = n
+	if n == 0: return
+	_starlings.custom_aabb = AABB(lo,hi-lo).grow(_span*AMBIENT_SIZE)
+	RenderingServer.multimesh_set_buffer(_starlings.get_rid(),_poses)
+
 func _draw() -> void:
+	_draw_starlings()
 	if native != null:
 		_draw_native()
 		return
@@ -1460,6 +1561,7 @@ func _draw() -> void:
 	var drawn := 0
 	var dt := get_process_delta_time()
 	for f: Flock in flocks:
+		if f.close_up(): continue
 		var k0 := maxi(_kinds.find(f.species),0)*PARTS
 		var sz := _scale*f.size
 		for b: Bird in f.birds:
@@ -1513,6 +1615,7 @@ func _draw_native() -> void:
 	var dt := get_process_delta_time()
 	native.draw_begin()
 	for f: Flock in flocks:
+		if f.close_up(): continue
 		var k0 := maxi(_kinds.find(f.species),0)*PARTS
 		var sz := _scale*f.size
 		if f.nid >= 0:
@@ -1563,9 +1666,12 @@ func _draw_native() -> void:
 func _put(k: int, t: Transform3D) -> void:
 	var q := (k*MAX_BIRDS+_n[k])*12
 	_n[k] += 1
-	_data[q] = t.basis.x.x; _data[q+1] = t.basis.y.x; _data[q+2] = t.basis.z.x; _data[q+3] = t.origin.x
-	_data[q+4] = t.basis.x.y; _data[q+5] = t.basis.y.y; _data[q+6] = t.basis.z.y; _data[q+7] = t.origin.y
-	_data[q+8] = t.basis.x.z; _data[q+9] = t.basis.y.z; _data[q+10] = t.basis.z.z; _data[q+11] = t.origin.z
+	_write_transform(_data,q,t)
+
+static func _write_transform(data: PackedFloat32Array, q: int, t: Transform3D) -> void:
+	data[q] = t.basis.x.x; data[q+1] = t.basis.y.x; data[q+2] = t.basis.z.x; data[q+3] = t.origin.x
+	data[q+4] = t.basis.x.y; data[q+5] = t.basis.y.y; data[q+6] = t.basis.z.y; data[q+7] = t.origin.y
+	data[q+8] = t.basis.x.z; data[q+9] = t.basis.y.z; data[q+10] = t.basis.z.z; data[q+11] = t.origin.z
 
 ## The numbers line (F1).
 func note() -> String:
