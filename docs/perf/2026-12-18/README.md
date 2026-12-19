@@ -33,6 +33,7 @@ Spots that repeat across flights:
   about (-200, 3380) and (-94, 3160) at 350-420 m: flights 2 and 3. Flight
   4 had 38-52 ms frames at (-118, 3011) to (-122, 2983), 283-295 m. The
   10 December flight crossed the area with none.
-- A frame of 79-112 ms with about 70 pipelines near (231-248, 1118-1143),
-  170-180 m: flights 1, 2, 3 and 4. In flights 3 and 4 the log marks a
-  spectator portrait requested the tick before.
+- A frame of 106-112 ms with about 75 pipelines near (231-248, 1118-1143),
+  170-180 m: flights 1, 2 and 4. Flight 3 had its one (79 ms, 67
+  pipelines) at (418, 691). In flights 3 and 4 the log marks a spectator
+  portrait requested the tick before; the older logs do not record that.
