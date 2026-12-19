@@ -46,6 +46,8 @@ var _shot: FlybyPrint
 var _wait := -1.0
 var _ground: Array[Person] = []
 var _perches: Dictionary[Person,Perch] = {}
+var _casters: Dictionary[Person,Array] = {}
+var _shadow_off: Dictionary[Person,bool] = {}
 var _last := Vector3.INF
 
 func setup(host: Node3D, spectators: bool) -> void:
@@ -140,6 +142,13 @@ func setup(host: Node3D, spectators: bool) -> void:
 		_person("the acrobat",_lines.crooked.spot,Color("6557b9"),"crooked")
 	preload("res://scripts/endless/world/nahanni/visitor_outfits.gd").dress(people)
 	_gestures.setup(people)
+	for who in people:
+		if who.get_parent() != self: continue
+		var meshes: Array[MeshInstance3D] = []
+		for mesh: MeshInstance3D in who.visitor.find_children("*","MeshInstance3D",true,false):
+			if mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
+				meshes.append(mesh)
+		_casters[who] = meshes
 
 func _person(label: String, at: Vector3, coat: Color, request: String) -> Person:
 	var who := Person.new()
@@ -282,6 +291,7 @@ func step(dt: float, events: Dictionary) -> void:
 	else:
 		if window.subject != null: window.reset_flight()
 		window.flyby.source.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_update_shadows(p)
 	if _watching != window.subject:
 		_finish()
 		_watching = window.subject
@@ -311,6 +321,25 @@ func step(dt: float, events: Dictionary) -> void:
 	if game.overlay != null or game.stage != null or game.binoculars_active(): speaker = null
 	if speaker != null and speaker.ask.is_empty(): speaker = null
 	_call.follow(dt,game,speaker)
+
+# Individual visitors are only a few pixels high at the last shadow split.
+# Keep their silhouettes and animations intact, including in portrait shots.
+func _update_shadows(plane: Vector3) -> void:
+	var eye: Vector3 = game.camera.global_position
+	# A narrow lens magnifies a distant visitor.
+	var zoom := minf(1.0,tan(deg_to_rad(game.camera.fov)*0.5)/tan(deg_to_rad(35.0)))
+	for who in _casters:
+		if not who.visible: continue
+		var distance := minf(eye.distance_to(who.global_position)*zoom,plane.distance_to(who.home))
+		if window.subject != null:
+			distance = minf(distance,window.subject.global_position.distance_to(who.global_position))
+		# Leave a 30 m gap to avoid toggling while circling a stop.
+		var off: bool = _shadow_off.get(who,false)
+		var hide_shadow := distance >= (310.0 if off else 340.0)
+		if off == hide_shadow: continue
+		_shadow_off[who] = hide_shadow
+		for mesh: MeshInstance3D in _casters[who]:
+			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if hide_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 func _score(dt: float, events: Dictionary, move: Dictionary, under: bool, p: Vector3, previous: Vector3) -> void:
 	if _won or _watching.ask.is_empty(): return
