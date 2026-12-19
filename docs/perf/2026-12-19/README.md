@@ -46,3 +46,72 @@ PR 73 06b55a2c5:
   17.2 ms at (-61, 2781); `birds` 17.1 ms at (165, 2161).
 - Whether the grass looks shorter at distance with the 68 m and 96 m
   transitions (the user's remark on the earlier PR) was not confirmed.
+
+## PR 73 e5821517f (grass height restored, shared wind map for far grass)
+
+Files: `flight-pr73-e5821517f.csv`, `flight-pr73-e5821517f.report.txt`.
+
+| | PR 73 06b55a2c5 | PR 73 e5821517f |
+|---|---|---|
+| Flight length (s) | 108 | 136 |
+| Average frame rate | 73.3 | 74.8 |
+| Median frame (ms) | 13.43 | 13.24 |
+| GPU per frame at the scale flown (ms) | 13.10 | 12.62 |
+| 3D scale after the first fifth | 50% on 72%, 58% on 21%, 67-75% on 6% | 50% on 34%, 58% on 66% |
+| Tick (ms) | 5.22 | 5.69 |
+| Worst frame (ms) | 49 | 42 |
+| Frames over 25 / 33 / 50 ms | 11 / 2 / 0 | 4 / 2 / 0 |
+| Pipelines compiled in flight | 76 | 82 |
+| Draw calls | 1,655 | 1,752 |
+| Near grass wait, median / p90 / max (s) | 0.29 / 0.46 / 0.70 | 0.28 / 0.43 / 0.86 |
+| Far grass wait, p90 (s) | 0.54 | 1.52 |
+
+- Different paths, one flight each; 1.5 fps is within what a different
+  line gives. `--grass-wind-map=0` against the default was not measured
+  at the frozen stops, so the wind map's own saving is unmeasured.
+- The user paused for 193 s at t=81. It is one row in the CSV and is not
+  in any figure above.
+- Frames over 25 ms: 42 ms at (-89, -440) and 36 ms at (329, 291), both
+  outside the tick, the second the tick after a portrait request;
+  `birds` 16.4 ms at (164, 2147); `placed` 15.9 ms at (-76, 2780), the
+  same place as in the 06b55a2c5 flight.
+- The far grass wait p90 rose from 0.54 s to 1.52 s (queue 74% of it).
+  One flight each, cause not looked at.
+- No script errors.
+
+## Frozen stops: what the 14 December grass set costs (06b55a2c5)
+
+Method as in `docs/handoff-perf-findings-2026-12-18.md`: time stopped at
+two camera positions, 2560x1440, 3D scale 50%, uncapped, whole frame GPU
+ms. `--grass-oat=0` was a local switch that left the oat head quads out
+of the near tuft; it is not in the branch.
+
+| | low stop | high stop | triangles low / high |
+|---|---|---|---|
+| Default | 10.20 | 11.97 | 4.46M / 5.13M |
+| Default, repeated | 10.19 | 12.63 | |
+| Oat heads off | 10.17 | 11.85 | 5.45M / 6.28M |
+| `--no-grass-study` | 10.15 | 11.91 | 5.45M / 6.28M |
+| 10 December 42d8878c2 | 10.57 | 12.24 | |
+
+| Layer, low / high (ms) | 10 December | 06b55a2c5 |
+|---|---|---|
+| Grass | 4.5 / 5.9 | 4.87 / 6.27 |
+| Clouds | 1.2 / 1.2 | 1.67 / 1.87 |
+| Land | 2.5 / 2.3 | 1.26 / 1.27 |
+| Shadows | | 0.91 / 1.13 |
+
+- Oat heads and the whole grass study set cost nothing measurable at
+  these stops: every difference is inside the spread of the two default
+  runs. A flight with oats off ran 77.0 fps against 73.3; that was the
+  path.
+- With oats or the study off the near tuft loses its LOD chain and draws
+  a million more triangles for the same time, so triangle count is not
+  what the grass costs here.
+- At these two stops 06b55a2c5 is level with or under 10 December at 50%
+  scale. Flown, it is not: 12.6-13.1 ms at 50-58% against 12.0 ms at
+  58-75%. The difference is therefore in something the two frozen stops
+  do not show. Not measured which; candidates are the spectator views
+  (visible on 26% of frames in the e5821517f flight), content away from
+  the two stops (river, falls, gorge ruins) and work that follows the
+  plane.
