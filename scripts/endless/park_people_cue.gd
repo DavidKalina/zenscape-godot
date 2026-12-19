@@ -42,7 +42,7 @@ func layout(circle: TextureRect) -> void:
 	scale = Vector2.ONE*circle.size.y/260.0
 
 func _shape() -> void:
-	var wide := words.size() == 1 and words[0] in ["flyby","grass","water","knife"]
+	var wide := words.size() == 1 and words[0] in ["flyby","grass","water","knife","near"]
 	var half := 75.0 if wide else 41.0+34.0*(words.size()-1)
 	_outline = PackedVector2Array([Vector2(-half+36,-37)])
 	_curve(Vector2(-half+25,-37),Vector2(half-25,-39),Vector2(half-36,-37))
@@ -70,6 +70,7 @@ func _draw() -> void:
 	if words.size() == 1:
 		match words[0]:
 			"knife": _knife(t)
+			"near": _near_miss(t)
 			"flyby": _flyby(t)
 			"grass","water": _skim(t,words[0] == "water")
 	var unit := float(STRIP.get_height())
@@ -107,6 +108,19 @@ func _knife(t: float) -> void:
 	draw_circle(Vector2.ZERO,9,INK,true,-1,true)
 	draw_circle(Vector2.ZERO,6,Ink.RED,true,-1,true)
 	draw_circle(Vector2.ZERO,3,Ink.HONEY,true,-1,true)
+
+func _near_miss(t: float) -> void:
+	var rock := PackedVector2Array([Vector2(-28,25),Vector2(-12,14),Vector2(-5,1),
+		Vector2(4,1),Vector2(13,18),Vector2(26,25)])
+	draw_colored_polygon(rock,Color("ae9271"))
+	draw_polyline(rock,INK,3.5,true)
+	draw_line(rock[0],rock[-1],INK,3.5,true)
+	var x := lerpf(-42,42,smoothstep(0.03,1.04,fmod(t,1.2)))
+	_plane(Vector2(x,-11-0.006*x*x),-0.012*x)
+	if absf(x) < 18:
+		for i in 3:
+			var ray := Vector2.UP.rotated((i-1)*0.65)
+			draw_line(Vector2(0,-12)+ray*11,Vector2(0,-12)+ray*18,Ink.RED,3,true)
 
 func _flyby(t: float) -> void:
 	# A waving spectator ducks as the plane passes just over their cap.

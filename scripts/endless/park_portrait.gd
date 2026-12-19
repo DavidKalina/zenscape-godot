@@ -117,7 +117,7 @@ func _meet(game: Node3D, people: Array[Person], p: Vector3) -> void:
 	_reacting = false
 	_pickup = subject.photo and subject.cheer < 0.0
 	var words: Array[String] = []
-	if not souvenirs and not again:
+	if souvenirs or not again:
 		if _pickup: words = PICKUP
 		elif subject.done == 0: words = subject.ask
 	cue.gap = subject.skim_gap
@@ -225,8 +225,11 @@ func step(dt: float, game: Node3D, people: Array[Person], visit: Visit) -> void:
 	# A catch ends on the person. Fade on its last frame.
 	if film == null and not active and view.wide and view.visible: film = view.circle.texture
 	var speaking := who.photo if _pickup else not _reacting
-	if not souvenirs and speaking and Hud.hints_on():
-		cue.step(dt,flyby.placed)
+	if speaking and Hud.hints_on():
+		# A late Nahanni approach may already be recording when we meet.
+		# Give the request a beat on screen before cutting to the film.
+		if souvenirs and _age < 1.1: film = null
+		cue.step(dt,flyby.placed and (not souvenirs or _age >= 0.8))
 	else:
 		cue.hide()
 	view.compose_pass(dt,flyby.placed or film != null,cue.words.size() if cue.visible else 0)
