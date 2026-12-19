@@ -388,6 +388,9 @@ const FINE := {"blades":12,"rows":[0.0,0.6],"taper":[1.0,0.55],"width":0.6,"sate
 ## Screen-space LOD for the extra bend. Godot projects this error (metres)
 ## for each MultiMesh tile, so a closer or zoomed-in view keeps both bends.
 const FINE_LOD_ERROR := 0.021
+## At 900 lines and 70 degrees, a tile drops the oat past ~15 m.
+## The shader finishes shrinking each stalk and head before that switch.
+const OAT_LOD_ERROR := 0.024
 ## The near ring's tufts a square metre with the FINE tuft, a share of
 ## the isle's (its blades are narrower: more of them cover the turf alike).
 const FINE_TUFTS := 1.2
@@ -479,6 +482,7 @@ var patches := 1.0
 var fine := true
 var twisted_blades := false
 var fine_lod := false
+var oat_lod := true
 const Banks = preload("res://scripts/endless/bank_details.gd")
 var bank_details: Banks
 var grass_study := false
@@ -616,6 +620,7 @@ func setup(land_seed: int, ground_material: ShaderMaterial = null, land: Node3D 
 		elif a == "--no-flowers": flowers = false
 		elif a == "--grass-twisted": twisted_blades = true
 		elif a.begins_with("--grass-fine-lod="): fine_lod = a.get_slice("=",1) == "1"
+		elif a.begins_with("--grass-oat-lod="): oat_lod = a.get_slice("=",1) != "0"
 		elif a.begins_with("--grass-fine="):
 			fine = a.get_slice("=",1) != "0"
 			if fine and a.get_slice("=",1).to_float() > 0.0: _fine_share = a.get_slice("=",1).to_float()
@@ -2140,6 +2145,11 @@ func _calm(batch: MultiMeshInstance3D, bloom := false) -> void:
 		m.set_shader_parameter("grass_root_paint",Vector4(plain.x,plain.y,plain.z,ROOT_PAINT))
 		_silver(m,"grass_wave_sheen",SILVER_SHEEN)
 		for k: String in _sets.grass: m.set_shader_parameter(k,_sets.grass[k])
+		if grass_study and fine and oat_lod and is_inside_tree():
+			_oat_view(m)
+			get_viewport().size_changed.connect(_oat_view.bind(m))
+		else:
+			m.set_shader_parameter("grass_oat_lod",Vector2.ZERO)
 		# The sway's arm is the blade's height: taller blades bend as far.
 		var sway = m.get_shader_parameter("sway_shape")
 		if sway is Vector4 and fine: m.set_shader_parameter("sway_shape",Vector4(sway.x,sway.y*tall,sway.z,sway.w))
@@ -2159,6 +2169,11 @@ func _calm(batch: MultiMeshInstance3D, bloom := false) -> void:
 		# Their leaves and buds gone before the heads (FLOWER_DETAIL; led
 		# out ahead, they would glint a pixel across).
 		m.set_shader_parameter("flower_lod",FLOWER_DETAIL)
+
+## Mesh LOD uses output pixels. Using the internal render height here
+## would move the fade every time dynamic resolution changes scale.
+func _oat_view(m: ShaderMaterial) -> void:
+	m.set_shader_parameter("grass_oat_lod",Vector2(OAT_LOD_ERROR,get_viewport().get_visible_rect().size.y))
 
 # UV.x 4..5 marks the stalk, 2..3 the oat. Both share the blades' height
 # coordinate so wind and contact bend them together at the join.
@@ -2205,12 +2220,13 @@ func _fine(key: String) -> Mesh:
 		GrassTuft._clump(surface,rng,root,tip,int(FINE.blades),Vector2.ZERO,1.0,[0.0,0.43,0.77],[1.0,0.76,0.39],float(FINE.width),1.25)
 	else:
 		GrassTuft._clump(surface,rng,root,tip,int(FINE.blades),Vector2.ZERO,1.0,FINE.rows,FINE.taper,float(FINE.width))
-	if grass_study:
-		_oat(surface,root,tip)
 	var turn := rng.randf()*TAU
 	for satellite: Array in FINE.satellites:
 		turn += rng.randf_range(2.0,3.6)
 		GrassTuft._clump(surface,rng,root,tip,int(satellite[0]),Vector2.from_angle(turn)*float(satellite[1]),float(satellite[2]),FINE.rows,FINE.taper,float(FINE.width))
+	# Keep both oat quads last so each blade LOD can drop them as a unit.
+	if grass_study:
+		_oat(surface,root,tip)
 	surface.index()
 	var mesh := surface.commit()
 	# Without the second UV (all zero, as a mesh without one reads). (Godot's
@@ -2225,8 +2241,12 @@ func _fine(key: String) -> Mesh:
 		arrays[Mesh.ARRAY_VERTEX] = v
 	mesh = ArrayMesh.new()
 	var lods := {}
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	if grass_study and fine_lod:
-		lods[FINE_LOD_ERROR] = _fine_lod_indices(arrays[Mesh.ARRAY_INDEX])
+		indices = _fine_lod_indices(indices)
+		lods[FINE_LOD_ERROR] = indices
+	if grass_study and oat_lod:
+		lods[OAT_LOD_ERROR] = indices.slice(0,indices.size()-12)
 	(mesh as ArrayMesh).add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],lods)
 	mesh.set_meta("grass_root",root)
 	mesh.set_meta("grass_tip",tip)
