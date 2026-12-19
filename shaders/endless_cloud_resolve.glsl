@@ -8,8 +8,7 @@
 // and lets the caller pass lower blends.
 // The unified cloud volume's temporal resolve (scripts/cloud_volume_effect
 // .gd), at the render's full size. The march (shaders/cloud_volume_march
-// .glsl) takes one pixel of each 2x2 block a frame, a different one each
-// frame, so over four frames every pixel of the render is marched. Here
+// .glsl) takes one pixel per block (1x1, 2x2 or 3x3) each frame. Here
 // each pixel takes last frame's resolved cloud, reprojected to where the
 // cloud seen at it stood on screen then, and blends in this frame's: the
 // pixel marched this frame strongly, the rest gently from the march
@@ -24,9 +23,9 @@ layout(set = 0, binding = 0, std430) restrict readonly buffer Params {
 	mat4 camera;        // world from view, this frame
 	mat4 prev_view;     // view from world, last frame
 	vec4 lens;          // tan half fov x, y this frame; blend; history valid
-	vec4 prev_lens;     // tan half fov x, y last frame
-	vec4 eye;           // xyz this frame, w the march's frame index
-	vec4 planes;        // near, far, the marched pixel's blend, the march's scale (1 or 2)
+	vec4 prev_lens;     // tan half fov x, y last frame, grain, block offset x
+	vec4 eye;           // xyz this frame, w the block offset y
+	vec4 planes;        // near, far, the marched pixel's blend, the march's scale
 } P;
 
 layout(set = 0, binding = 1) uniform sampler2D march_a;
@@ -37,11 +36,6 @@ layout(set = 0, binding = 5) uniform sampler2D history_a;
 layout(set = 0, binding = 6) uniform sampler2D history_b;
 layout(rgba16f, set = 0, binding = 7) uniform restrict writeonly image2D out_a;
 layout(rgba16f, set = 0, binding = 8) uniform restrict writeonly image2D out_b;
-
-ivec2 zs_block_offset(int frame) {
-	int k = frame & 3;
-	return k == 0 ? ivec2(0, 0) : (k == 1 ? ivec2(1, 1) : (k == 2 ? ivec2(1, 0) : ivec2(0, 1)));
-}
 
 // A march sample made safe: no NaN or infinity ever reaches the history
 // (one would stay as a speck), and no light term past a sane ceiling.
@@ -56,9 +50,11 @@ void main() {
 	ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
 	ivec2 size = imageSize(out_a);
 	if (any(greaterThanEqual(pixel, size))) return;
-	ivec2 low = textureSize(march_a, 0);
 	int scale = max(int(P.planes.w), 1);
-	ivec2 offset = scale > 1 ? zs_block_offset(int(P.eye.w)) : ivec2(0);
+	// A 3x3 march can reuse the half-size textures. Never sample the
+	// unused margin, which may still contain an earlier frame.
+	ivec2 low = (size + scale - 1) / scale;
+	ivec2 offset = ivec2(P.prev_lens.w, P.eye.w);
 	vec2 uv = (vec2(pixel) + 0.5) / vec2(size);
 	vec3 view_dir = normalize(vec3((uv.x * 2.0 - 1.0) * P.lens.x, (1.0 - uv.y * 2.0) * P.lens.y, -1.0));
 	float d = texelFetch(scene_depth, min(pixel, textureSize(scene_depth, 0) - 1), 0).r;
@@ -131,7 +127,7 @@ void main() {
 	}
 	// Marched this frame: its own sample, exactly.
 	vec4 a_f = a, b_f = b;
-	bool marched = scale == 1 || (all(equal((pixel - offset) & 1, ivec2(0))) && all(greaterThanEqual(pixel - offset, ivec2(0))));
+	bool marched = scale == 1 || all(equal(pixel % scale, offset));
 	if (marched) {
 		ivec2 q = min((pixel - offset) / scale, low - 1);
 		a = safe(texelFetch(march_a, q, 0), MOST_A);

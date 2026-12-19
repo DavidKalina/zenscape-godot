@@ -48,7 +48,7 @@ layout(set = 0, binding = 0, std430) restrict readonly buffer Params {
 	vec4 drift;         // 36 drift xz (m, the field's offset), seed salt, cover
 	vec4 ground_at;     // 40 the ground map: corner xz, side, has one
 	vec4 shade_sq;      // 44 the shade's square: corner xz, side, unused
-	vec4 frame;         // 48 frame, unused, unused, deep night
+	vec4 frame;         // 48 frame, block offset xy, deep night
 	vec4 knobs;         // 52 small puffs' cover, low share, tower share, meadow clearance (m)
 	vec4 fog_at;        // 56 the valley fog's map: corner xz, side, has one
 	vec4 fog_knobs;     // 60 density scale, depth (m), steps, slab top (world y)
@@ -205,11 +205,6 @@ bool g_high = false;
 // this weather pass draws (spare[21] xy the map read, zw a slice's;
 // scripts/cloud_volume_effect.gd LAYER_PHASE).
 vec2 g_phase = vec2(0.0);
-
-ivec2 zs_block_offset(int frame) {
-	int k = frame & 3;
-	return k == 0 ? ivec2(0, 0) : (k == 1 ? ivec2(1, 1) : (k == 2 ? ivec2(1, 0) : ivec2(0, 1)));
-}
 
 float sstep(float a, float b, float x) {
 	float t = clamp((x - a) / (b - a), 0.0, 1.0);
@@ -1602,7 +1597,7 @@ void march_pass() {
 	if (any(greaterThanEqual(pixel, size))) return;
 	ivec2 full_size = textureSize(scene_depth, 0);
 	int scale = max(int(P.quality.z), 1);
-	ivec2 full = scale > 1 ? min(pixel * 2 + zs_block_offset(int(P.frame.x)), full_size - 1) : min(pixel, full_size - 1);
+	ivec2 full = min(pixel * scale + ivec2(P.frame.yz), full_size - 1);
 	vec2 uv = (vec2(full) + 0.5) / vec2(full_size);
 	vec3 view_dir = normalize(vec3((uv.x * 2.0 - 1.0) * P.lens.x, (1.0 - uv.y * 2.0) * P.lens.y, -1.0));
 	vec3 rd = normalize(mat3(P.camera) * view_dir);

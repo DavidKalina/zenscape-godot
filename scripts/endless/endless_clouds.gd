@@ -24,8 +24,8 @@ extends Node3D
 ##               read by shaders/endless_ground.gdshader and the sea's
 ##               `cloud_shade`).
 ##
-## Default is --cloud-rays (all stages). Use --cloud-classic for the
-## original clouds or select an earlier stage for comparison.
+## Default is --cloud-lighting. --cloud-rays adds the sunbeam pass.
+## --cloud-classic selects the original clouds.
 ## --cloud-lighting includes --cloud-towers and changes the daylight composite.
 ## Lighting and rays use long banks with occasional towers (--cloud-streams).
 ## Use --cloud-sweeps for the first banks or --cloud-columns for the previous shapes.
@@ -36,8 +36,11 @@ extends Node3D
 ## Flags: --no-clouds leaves them out; --cloud-cover=X scales how much sky
 ## they take (1; 0.5 sparse, 1.6 heavy); --cloud-haze=X the share of the
 ## land's haze laid on them (EndlessLook CLOUD_HAZE); --cloud-steps=N the
-## march's steps (QUALITY); every pixel is marched (--cloud-half-res: one
-## in four, as before); --cloud-grain=old the earlier grain; --cloud-blend=m,u
+## march's steps (QUALITY); --cloud-budget-ms=2 targets the volume passes
+## on half-res devices (0 disables adaptation). --cloud-full-res,
+## --cloud-half-res or --cloud-third-res locks the march resolution.
+## --cloud-timing prints the GPU cost of the volume and its march.
+## --cloud-grain=old the earlier grain; --cloud-blend=m,u
 ## the resolve's blends; --cloud-field=old the earlier field (a near-grid of
 ## four-bubble mushrooms with flat bases; docs/design/endless-flight/
 ## cloud-shape-handoff.md). --cloud-stack=old lets two clouds of one layer
@@ -89,9 +92,12 @@ const MEADOW_CLEAR := 70.0
 const SMALL_COVER := 0.34
 const LOW_SHARE := 0.3
 const TOWER_SHARE := 0.12
-## The march: steps, light taps, the march's scale (1: every pixel;
-## --cloud-half-res 2, half the render each axis), fine octaves near the eye.
+## The march: steps, light taps, the march's scale, fine octaves near the eye.
 const QUALITY := [110,5,1,1]
+## One sample per block per frame. Visit all pixels before repeating.
+const HALF_PHASE := [Vector2i(0,0),Vector2i(1,1),Vector2i(1,0),Vector2i(0,1)]
+const THIRD_PHASE := [Vector2i(0,0),Vector2i(2,1),Vector2i(1,2),
+	Vector2i(2,0),Vector2i(0,2),Vector2i(1,1),Vector2i(2,2),Vector2i(0,1),Vector2i(1,0)]
 ## The weather map and the shade redrawn every this many frames.
 const WEATHER_EVERY := 2
 const SHADE_EVERY := 2
@@ -321,8 +327,8 @@ func setup(seed_value: int, sky: RefCounted, haze: Vector4, sun_scatter: float) 
 	salt = (absi(hash(seed_value*7919+13))%100000)
 	var args := LaunchArgs.user_args()
 	var earlier := "--cloud-classic" in args or "--cloud-study" in args or "--cloud-formations" in args \
-		or "--cloud-towers" in args or "--cloud-lighting" in args
-	if not earlier or "--cloud-rays" in args:
+		or "--cloud-towers" in args
+	if "--cloud-rays" in args:
 		rays = ShaderMaterial.new()
 		rays.shader = preload("res://shaders/endless_cloud_rays.gdshader")
 		rays.render_priority = RENDER_PRIORITY+1
@@ -330,7 +336,7 @@ func setup(seed_value: int, sky: RefCounted, haze: Vector4, sun_scatter: float) 
 		rays.set_shader_parameter("shadow_map",effect.shadow)
 		rays.set_shader_parameter("sea_y",Field.SEA_Y)
 		material.next_pass = rays
-	var lighting := rays != null or "--cloud-lighting" in args
+	var lighting := not earlier or rays != null or "--cloud-lighting" in args
 	material.set_shader_parameter("cloud_lighting",lighting)
 	towers = lighting or "--cloud-towers" in args
 	var long_banks := lighting and "--cloud-sweeps" not in args and "--cloud-columns" not in args
@@ -356,6 +362,8 @@ func setup(seed_value: int, sky: RefCounted, haze: Vector4, sun_scatter: float) 
 		if a.begins_with("--cloud-cover="): cover = clampf(a.get_slice("=",1).to_float(),0.0,3.0)
 		elif a == "--cloud-full-res": quality[2] = 1
 		elif a == "--cloud-half-res": quality[2] = 2
+		elif a == "--cloud-third-res": quality[2] = 3
+		elif a.begins_with("--cloud-budget-ms="): effect.budget_ms = maxf(0.0,a.get_slice("=",1).to_float())
 		elif a == "--cloud-lod=0": distance_lod = false
 		elif a == "--cloud-field=old": organic = false
 		elif a == "--cloud-stack=old": stack_yield = false
@@ -387,6 +395,9 @@ func setup(seed_value: int, sky: RefCounted, haze: Vector4, sun_scatter: float) 
 			grain = false
 			marched_blend = MARCHED_BLEND
 			upsampled_blend = UPSAMPLED_BLEND
+	if "--cloud-full-res" in args or "--cloud-half-res" in args or "--cloud-third-res" in args:
+		effect.budget_ms = 0.0
+	effect.timing = "--cloud-timing" in args
 	for a: String in LaunchArgs.user_args():
 		if a.begins_with("--cloud-blend="):
 			var bl := a.get_slice("=",1).split(",")
@@ -1179,10 +1190,10 @@ func _before_draw() -> void:
 	var viewport := camera.get_viewport()
 	var physical := Vector2(window.size) if window != null else Vector2(1280,720)
 	var scale := viewport.scaling_3d_scale if viewport != null else 1.0
-	effect.resize(Vector2i((physical*scale).round()),int(quality[2]))
-	_fill()
+	var stride := effect.prepare_march(Vector2i((physical*scale).round()),int(quality[2]))
+	_fill(stride)
 
-func _fill() -> void:
+func _fill(stride: int) -> void:
 	var p := effect.march_params
 	p.fill(0.0)
 	var xf := camera.global_transform
@@ -1219,7 +1230,10 @@ func _fill() -> void:
 	var noise: Texture = CumulusNoise.request()
 	var shade_texel := SHADE_SIDE/Effect.SHADOW_TEXELS
 	var shade_corner := ((Vector2(eye.x,eye.z)-Vector2.ONE*SHADE_SIDE*0.5)/shade_texel).floor()*shade_texel
-	_put4(p,48,Vector4(_frame,0.0,0.0,night))
+	var phase := Vector2i.ZERO
+	if stride == 2: phase = HALF_PHASE[_frame%4]
+	if stride == 3: phase = THIRD_PHASE[_frame%9]
+	_put4(p,48,Vector4(_frame,phase.x,phase.y,night))
 	_put4(p,52,Vector4(SMALL_COVER,LOW_SHARE,TOWER_SHARE,MEADOW_CLEAR))
 	var fog_live := fog_on and fog_at.w > 0.5 and fog_top > -1e2 and fog_hush < 1.0
 	_put4(p,56,fog_at if fog_live else Vector4.ZERO)
@@ -1242,7 +1256,7 @@ func _fill() -> void:
 	if shade_due: _put4(p,44,shade_square)
 	else: _put4(p,44,Vector4(_shade_drawn.x,_shade_drawn.y,SHADE_SIDE,1.0) if _shade_drawn != Vector4.ZERO else shade_square)
 	_put4(p,164,Vector4(weather_corner.x,weather_corner.y,weather_side,Effect.WEATHER_TEXELS))
-	_put4(p,168,Vector4(quality[0],quality[1],quality[2],quality[3]))
+	_put4(p,168,Vector4(quality[0],quality[1],stride,quality[3]))
 	_put4(p,172,Vector4(1.0 if grain else 0.0,1.0 if organic else 0.0,1.0 if stack_yield else 0.0,1.0 if puff_lobes else 0.0))
 	_put4(p,176,Vector4(0.0,Effect.SHADOW_TEXELS,1.0 if weather_due else 0.0,1.0 if shade_due else 0.0))
 	_put4(p,148,Vector4(0.0 if shade_planes else 1.0,0.0,0.0,0.0))
@@ -1255,15 +1269,15 @@ func _fill() -> void:
 	# The land reads the shade map the frame after it is drawn.
 	if _shade_drawn != Vector4.ZERO: _publish_shade(true,key,_shade_drawn)
 	if shade_due: _shade_drawn = shade_square
-	_frame = (_frame+1)%4096
+	_frame = (_frame+1)%4032 # Whole cycles of the 64-frame jitter and both grids.
 	effect.set_inputs(ground,fog if fog_live else null,noise,[])
 	var r := effect.resolve_params
 	_put_transform(r,0,xf)
 	_put_projection(r,16,_prev_view)
 	_put4(r,32,Vector4(tan_x,tan_y,upsampled_blend,1.0 if _has_prev else 0.0))
-	_put4(r,36,Vector4(_prev_lens.x,_prev_lens.y,1.0 if grain else 0.0,0.0))
-	_put4(r,40,Vector4(eye.x,eye.y,eye.z,p[48]))
-	_put4(r,44,Vector4(camera.near,camera.far,marched_blend,quality[2]))
+	_put4(r,36,Vector4(_prev_lens.x,_prev_lens.y,1.0 if grain else 0.0,phase.x))
+	_put4(r,40,Vector4(eye.x,eye.y,eye.z,phase.y))
+	_put4(r,44,Vector4(camera.near,camera.far,marched_blend,stride))
 	if not _has_prev: effect.history_ok = false
 	_prev_view = Projection(xf.affine_inverse())
 	_prev_lens = Vector2(tan_x,tan_y)
