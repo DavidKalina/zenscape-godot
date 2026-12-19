@@ -46,11 +46,44 @@ var _job := {}
 var _made := {}
 var stats := {}
 
+## Parse the baked stone shader during boot. Otherwise its first material
+## pays this cost in the streaming slice, even with both maps already loaded.
+static func prepare_shader() -> void:
+	IsleKit.SHADER.get_shader_uniform_list()
+
+static func _feet(ext: Dictionary) -> Array:
+	var feet := []
+	for q: Array in ext.get("feet",[]): feet.append(Vector3(float(q[0]),float(q[1]),float(q[2])))
+	return feet
+
+## Include the exact shaft and stump variants that extend() will attach.
+static func piece_ids(params: Dictionary) -> Array:
+	var ids := {}
+	for it: Array in params.get("items",[]):
+		var id := StringName(str(it[0]))
+		if not IsleKit.has(id): continue
+		ids[id] = true
+		if it.size() > 7 and it[7] is Dictionary:
+			var ext: Dictionary = it[7]
+			for part: Dictionary in IsleKit.pier_parts(_feet(ext),int(ext.get("seed",0)),bool(ext.get("brk",false))):
+				ids[part.id] = true
+	return ids.keys()
+
+## PlacedSites starts this on approach. Its shallow site copy carries the
+## list into build() even if we start inside the ruin's reach.
+static func prepare(site: Dictionary) -> bool:
+	if site.get("ruin_ready",false): return true
+	if not site.has("ruin_pieces"): site.ruin_pieces = piece_ids(site.params)
+	if not IsleKit.warm_pieces(site.ruin_pieces): return false
+	site.ruin_ready = true
+	return true
+
 static func build(site: Dictionary) -> Node3D:
 	var node: Node3D = (load("res://scripts/endless/kinds/gorge_ruin.gd") as GDScript).new()
 	node.name = "GorgeRuin"
 	var keep := {}
-	for k in ["handle","params","xform"]: keep[k] = site.get(k)
+	for k in ["handle","params","xform","ruin_pieces","ruin_ready","full_ruin_kit"]:
+		if site.has(k): keep[k] = site[k]
 	node._site = keep
 	# The kit's shared materials made here, on the main thread (isle_ruin).
 	RuinKit.materials()
@@ -63,9 +96,11 @@ func _process(_delta: float) -> void:
 		return
 	if _task < 0:
 		if _busy or has_meta("solid"): return
-		# Every baked piece's meshes and materials made on the main thread
-		# first, so the worker only reads IsleKit's caches (IsleKit.warm).
-		if not IsleKit.warm(): return
+		# PlacedSites normally prepared these on approach. Direct builds and
+		# starts inside the reach can still be waiting for their files.
+		if _site.get("full_ruin_kit",false):
+			if not IsleKit.warm(): return
+		elif not prepare(_site): return
 		_busy = true
 		_job = {"site":_site,"quit":false,"made":{}}
 		_task = WorkerThreadPool.add_task(Callable(get_script(),"_make").bind(_job),false,"GorgeRuin")
@@ -119,8 +154,7 @@ static func _make(job: Dictionary) -> void:
 		# baked spans are, IsleKit.extend).
 		if it.size() > 7 and it[7] is Dictionary:
 			var ext: Dictionary = it[7]
-			var feet: Array = []
-			for q: Array in ext.get("feet",[]): feet.append(Vector3(float(q[0]),float(q[1]),float(q[2])))
+			var feet := _feet(ext)
 			if not feet.is_empty(): IsleKit.extend(node,feet,int(ext.get("seed",0)),bool(ext.get("brk",false)))
 		node.transform = Transform3D(local.basis*Basis.from_scale(Vector3.ONE*g),local.origin)
 		var to_site := Transform3D(local.basis*Basis.from_scale(Vector3.ONE*g),local.origin)

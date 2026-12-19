@@ -216,20 +216,25 @@ static func extensions(foot_y: float, seed_value: int) -> Array:
 ## there (the code foot is FOOTING under the lowest ground under the pier),
 ## so it stands its own STUMP height out of the land or the water, as the
 ## code kit's does, not a column down from the piece's flat ground.
-static func extend(node: Node3D, feet: Array, seed_value: int, broken := false) -> void:
+static func pier_parts(feet: Array, seed_value: int, broken := false) -> Array:
+	var parts := []
 	var k := 0
 	for f: Vector3 in feet:
 		if broken and f.x > 0.0:
-			var stump := piece(StringName("aqueduct_stump_pier_%s" % "abc"[absi(hash([seed_value,"stump"]))%3]))
-			stump.position = f+Vector3(0.0,Aqueduct.FOOTING,0.0)
-			node.add_child(stump)
+			var id := StringName("aqueduct_stump_pier_%s" % "abc"[absi(hash([seed_value,"stump"]))%3])
+			parts.append({"id":id,"position":f+Vector3(0.0,Aqueduct.FOOTING,0.0)})
 			k += 1
 			continue
 		for e: Dictionary in extensions(f.y,seed_value*31+k):
-			var ext := piece(e.id)
-			ext.position = Vector3(f.x,float(e.y),f.z)
-			node.add_child(ext)
+			parts.append({"id":e.id,"position":Vector3(f.x,float(e.y),f.z)})
 		k += 1
+	return parts
+
+static func extend(node: Node3D, feet: Array, seed_value: int, broken := false) -> void:
+	for part: Dictionary in pier_parts(feet,seed_value,broken):
+		var ext := piece(part.id)
+		ext.position = part.position
+		node.add_child(ext)
 
 ## The wedge's gothic pieces (isle_ruin's arcade skin, RuinKit.piece ids):
 ## baked as gothic_<id>_<variant> (tools/isle_kit/export.gd GOTHIC). The arch,
@@ -246,6 +251,48 @@ static func gothic(id: String, nth: int) -> StringName:
 
 static var _ids: Array = []
 static var _warm_at := 0
+
+## Hand-placed ruins know their exact pieces. Keep one model's files in flight
+## across all sites, independently of the procedural builders' full-kit cursor.
+## Only the main thread touches these fields.
+static var _loading := false
+static var _staged: StringName
+static var _resources: Array[Resource] = []
+static var _prepared := {}
+
+static func _fetch_piece(id: StringName) -> void:
+	_loading = true
+	var paths := PackedStringArray()
+	for suffix: String in [".glb","_colour.png","_normal.png","_ivy.res","_ivy_far.res"]:
+		var path := DIR+String(id)+suffix
+		if suffix.ends_with(".res") and not ResourceLoader.exists(path): continue
+		if ResourceLoader.load_threaded_request(path) == OK: paths.append(path)
+		else: push_warning("isle_kit: could not prefetch "+path)
+	# Drain the requests even if the plane turns away or the site goes away.
+	var tree := Engine.get_main_loop() as SceneTree
+	for path: String in paths:
+		while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			await tree.process_frame
+		_resources.append(ResourceLoader.load_threaded_get(path))
+	_staged = id
+	_loading = false
+
+## Called on main before dispatching the ruin worker. Keep the loaded resources
+## alive so the usual load()s below are cache hits. Scene instantiation and
+## material duplication stay on main, at most one piece per call.
+static func warm_pieces(ids: Array) -> bool:
+	if _staged != &"":
+		meshes(_staged)
+		stone_material(_staged)
+		ivy_material()
+		_prepared[_staged] = true
+		_resources.clear()
+		_staged = &""
+	for id: StringName in ids:
+		if _prepared.has(id): continue
+		if not _loading: _fetch_piece(id)
+		return false
+	return true
 
 ## Every piece's meshes and materials made, a few at a time (`budget_usec`
 ## a call), on the main thread, before isle_ruin's worker builds: true when
@@ -266,6 +313,7 @@ static func warm(budget_usec := 3000) -> bool:
 		if id != &"":
 			meshes(id)
 			stone_material(id)
+			_prepared[id] = true
 		_warm_at += 1
 		if Time.get_ticks_usec()-t0 > budget_usec: break
 	ivy_material()

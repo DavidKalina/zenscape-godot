@@ -34,12 +34,16 @@ const PlacedList = preload("res://scripts/endless/placed_list.gd")
 const LaunchArgs = preload("res://scripts/launch_args.gd")
 const FallsCrossings = preload("res://scripts/endless/world/wilderness/falls_crossings.gd")
 const Kinds = preload("res://scripts/endless/kinds/kinds.gd")
+const GorgeRuin = preload("res://scripts/endless/kinds/gorge_ruin.gd")
 const LandField = preload("res://scripts/endless/land_field.gd")
 
 ## Built within REACH m of the eye (XZ) unless a site's params.reach says
 ## otherwise; freed past its reach and SLACK.
 const REACH := 2600.0
 const SLACK := 300.0
+## At 60 m/s even a straight approach gives the loader four seconds.
+## Only the files come in early. Build and unload at the usual distances.
+const RUIN_LEAD := 240.0
 ## Sites built in one frame, at most (a lane's piece can be heavy).
 const BUILDS_PER_FRAME := 1
 
@@ -71,6 +75,14 @@ func setup(land_field: RefCounted, profile: RefCounted) -> void:
 	if "--falls-crossings" in LaunchArgs.user_args():
 		sites.append_array(FallsCrossings.crossings(sites))
 	stats.listed = sites.size()
+	# A/B with the old first-use warmup, keeping the same sites and geometry.
+	var full_kit := "--ruin-stream=0" in LaunchArgs.user_args()
+	for s: Dictionary in sites:
+		if s.kind != "gorge_ruin": continue
+		if full_kit: s.full_ruin_kit = true
+		else:
+			GorgeRuin.prepare_shader()
+			break
 	# The windfish's shared meshes (~50 ms) made at boot, not at its first
 	# build in flight.
 	for s: Dictionary in sites:
@@ -98,11 +110,11 @@ func step(at: Vector3, budget: StreamBudget = null) -> void:
 	_land()
 	var deadline := StreamBudget.deadline(budget,Time.get_ticks_usec(),SLICE_USEC/1000.0,StreamBudget.SITES)
 	if Time.get_ticks_usec() < deadline: _warm()
-	_stream(at,BUILDS_PER_FRAME if Time.get_ticks_usec() < deadline else 0,true)
+	_stream(at,BUILDS_PER_FRAME if Time.get_ticks_usec() < deadline else 0,true,deadline)
 	_slice(deadline)
 	_take_solids()
 
-func _stream(at: Vector3, most: int, threaded: bool) -> void:
+func _stream(at: Vector3, most: int, threaded: bool, deadline := 0) -> void:
 	if not wanted(): return
 	var builds := 0
 	for s: Dictionary in sites:
@@ -116,6 +128,12 @@ func _stream(at: Vector3, most: int, threaded: bool) -> void:
 		var d := Vector2(spot.x-at.x,spot.y-at.z).length()
 		if _built.has(handle):
 			if d > reach+SLACK: _free(handle)
+		elif s.kind == "gorge_ruin" and d <= reach+RUIN_LEAD and not s.get("full_ruin_kit",false):
+			if LayoutOverrides.deleted(handle): continue
+			if threaded and Time.get_ticks_usec() >= deadline: continue
+			var ready := GorgeRuin.prepare(s)
+			if threaded and (not ready or Time.get_ticks_usec() >= deadline): continue
+			if d <= reach and builds < most and _build(s): builds += 1
 		elif building:
 			# Building on the worker: dropped when it lands if out of reach by
 			# then, kept if it came back.
