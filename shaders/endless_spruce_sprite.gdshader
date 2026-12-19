@@ -12,7 +12,7 @@ shader_type spatial;
 // mips keep the crown's colour to its edge. The atlas is sRGB bytes whose
 // mips were averaged as bytes, so it is read raw, un-premultiplied, then
 // decoded (decoding first darkens every edge texel: a black rim).
-// Each tree draws while its foot is band.x..band.y m off, dithered `fade` m
+// Each tree draws while its foot is sprite_band.x..sprite_band.y m off, dithered `fade` m
 // round each end with the near crowns' noise and distance (reference_surface
 // `lod_fade`), so it takes over from them with no pop.
 // Soft (scripts/endless/spruce_sprites.gd `soft`, the default): the nearest
@@ -24,7 +24,8 @@ render_mode world_vertex_coords, cull_disabled, diffuse_lambert, specular_disabl
 // The woods alive (reference_globals' hemisphere, cloud sun and key with it):
 // each sprite leans and sways in the breeze as its near crown does, and gust
 // waves rolling through the woods light it as they lift its boughs.
-#include "res://shaders/tree_wind.gdshaderinc"
+#include "res://shaders/reference_wind.gdshaderinc"
+#include "res://shaders/conifer_wind.gdshaderinc"
 #include "res://shaders/look_fill.gdshaderinc"
 // The shade's olive turns with the shade's hue (light_leans; 0 fixed).
 #include "res://shaders/light_leans.gdshaderinc"
@@ -52,7 +53,7 @@ uniform float row_step = 0.5235988;
 uniform float cell_px = 192.0;
 // x the cell's centre up the trunk, y its size, z how far the quad stands toward the eye (m at scale 1)
 uniform vec3 fit = vec3(2.2, 5.0, 0.6);
-uniform vec2 band = vec2(0.0, 1e9);
+uniform vec2 sprite_band = vec2(0.0, 1e9);
 uniform vec2 fade = vec2(0.0);
 // Each tree's ends moved by up to half this (m), its own way, as the crowns'
 // lod_spread (reference_surface, the same hash of the foot).
@@ -97,7 +98,7 @@ const float SLACK = 25.0;
 const float ZS_SPRITE_LEAN = 0.3;
 const float ZS_SPRITE_LAG = 0.3;
 
-varying flat vec3 sprite_foot;
+varying flat vec4 sprite_foot_lod; // xyz root, w distance including the per-tree offset
 varying flat vec3 sprite_right;
 varying flat vec3 sprite_up;
 varying flat vec3 sprite_toward;
@@ -111,12 +112,6 @@ varying float sprite_sheen;
 // How much of a fresh tip this pixel is (the atlas's light against the crown's mean), for the rim.
 varying float sprite_tip;
 
-float sprite_lod_hash(vec2 p) {
-	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-	p3 += dot(p3, p3.yzx + 33.33);
-	return fract((p3.x + p3.y) * p3.z);
-}
-
 float sprite_luma(vec3 c) {
 	return dot(c, vec3(0.2126, 0.7152, 0.0722));
 }
@@ -125,17 +120,27 @@ vec3 sprite_linear(vec3 c) {
 	return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, step(c, vec3(0.04045)));
 }
 
+// The extra size and colour variation belongs to the distant forest.
+// At the switch, keep the dimensions and paint of the actual tree.
+float sprite_range(float d) {
+	float start = sprite_band.x + fade.x + spread * 0.5;
+	return smoothstep(start, start + 120.0, d);
+}
+
 void vertex() {
 	vec3 foot = MODEL_MATRIX[3].xyz;
-	sprite_foot = foot;
+	sprite_foot_lod = vec4(foot, zs_tree_distance(foot, CAMERA_POSITION_WORLD, spread));
 	float d = distance(foot, CAMERA_POSITION_WORLD);
+	float distant = sprite_range(d);
+	bool outside = d < sprite_band.x - (fade.x > 0.0 ? fade.x + SLACK : 0.0)
+		|| d >= sprite_band.y + (fade.y > 0.0 ? fade.y + SLACK : 0.0);
 	vec3 x_axis = MODEL_MATRIX[0].xyz;
 	float sc = length(MODEL_MATRIX[1].xyz);
 	float wide = length(x_axis) / max(sc, 1e-4);
 	if (far_look > 0.0) {
 		// Each tree its own size, from where the near crowns end: the plan's
 		// scales read as one at range.
-		sc *= 1.0 + (sprite_lod_hash(foot.xz + vec2(3.7, 19.1)) - 0.5) * far_vary.x * smoothstep(120.0, 300.0, d);
+		sc *= 1.0 + (zs_tree_lod_hash(foot.xz + vec2(3.7, 19.1)) - 0.5) * far_vary.x * distant;
 	}
 	vec3 centre = foot + vec3(0.0, fit.x * sc, 0.0);
 	vec3 toward = normalize(CAMERA_POSITION_WORLD - centre);
@@ -160,7 +165,7 @@ void vertex() {
 	vec2 root = foot.xz;
 	float breeze = zs_wind_breeze_at(root);
 	float air = zs_tree_air_of(breeze);
-	if (air > 0.0) {
+	if (air > 0.0 && !outside) {
 		float tall = fit.x * 2.0 * sc;
 		float k = clamp((VERTEX.y - foot.y) / max(tall, 0.1), 0.0, 1.2);
 		float phase = dot(root, vec2(0.43, 0.71));
@@ -174,10 +179,18 @@ void vertex() {
 		float stir;
 		vec2 react = zs_tree_react(root, stir);
 		motion += (zs_tree_gust(root, swing, phase, react, stir) + react) * 0.3 * tall * k * k;
+		// Nearby, follow the mesh tip through the same gust. Only evaluate
+		// the full wind field at the top of the quad near the transition.
+		if (distant < 1.0 && q.y < 0.0 && sc > 0.0) {
+			float lift;
+			vec3 tip = vec3(0.0, conifer_height, 0.0);
+			vec3 offset = mat3(MODEL_MATRIX) * zs_conifer_offset_alive(tip, MODEL_MATRIX, true, lift);
+			motion = mix(offset.xz, motion, distant);
+		}
 		VERTEX.xz += motion;
 		sprite_sheen = max(wave, stir * 0.8 * max(zs_gust_rect.w, 1.0));
 	}
-	if (d < band.x - (fade.x > 0.0 ? fade.x + SLACK : 0.0) || d >= band.y + (fade.y > 0.0 ? fade.y + SLACK : 0.0)) VERTEX = foot;
+	if (outside) VERTEX = foot;
 	NORMAL = toward;
 }
 
@@ -190,13 +203,10 @@ void sprite_sample(float col, float row, vec2 uv_in, vec2 gx, vec2 gy, out vec4 
 }
 
 void fragment() {
-	vec3 to_eye = CAMERA_POSITION_WORLD - sprite_foot;
-	float d = length(to_eye);
-	if (spread > 0.0) d += (sprite_lod_hash(sprite_foot.xz) - 0.5) * spread;
-	float h = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
-	float fin = fade.x > 0.0 ? smoothstep(band.x - fade.x, band.x + fade.x, d) : 1.0;
-	float fout = fade.y > 0.0 ? 1.0 - smoothstep(band.y - fade.y, band.y + fade.y, d) : 1.0;
-	if (1.0 - h > fin || h >= fout) discard;
+	vec3 to_eye = CAMERA_POSITION_WORLD - sprite_foot_lod.xyz;
+	float d = sprite_foot_lod.w;
+	if (!zs_tree_visible(d, sprite_band, fade, FRAGCOORD.xy)) discard;
+	vec2 root = zs_tree_root(sprite_foot_lod.xz);
 	vec2 uv_in = clamp(UV, vec2(0.002), vec2(0.998));
 	vec2 gx = dFdx(UV) / cells;
 	vec2 gy = dFdy(UV) / cells;
@@ -234,7 +244,7 @@ void fragment() {
 	} else {
 		// The cell: the nearest two heights and turns, dithered by their fractions.
 		float h2 = fract(52.9829189 * fract(dot(FRAGCOORD.xy + vec2(23.0, 7.0), vec2(0.00583715, 0.06711056))));
-		float h3 = fract(h2 * 7.31 + h * 0.61);
+		float h3 = fract(h2 * 7.31 + zs_tree_dither(FRAGCOORD.xy) * 0.61);
 		float row = floor(sprite_view.x) + (h2 < fract(sprite_view.x) ? 1.0 : 0.0);
 		row = min(row, cells.y - 1.0);
 		float col = mod(floor(sprite_view.y) + (h3 < fract(sprite_view.y) ? 1.0 : 0.0), float(yaws));
@@ -263,10 +273,10 @@ void fragment() {
 	sprite_tip = 0.0;
 	if (spruce_var.y > 0.0) {
 		// This tree's blue against the strength the atlas was baked at.
-		float rank = fract(sin(dot(sprite_foot.xz, vec2(27.17, 63.41))) * 43758.5453);
+		float rank = fract(sin(dot(root, vec2(27.17, 63.41))) * 43758.5453);
 		vec3 h = tint / max(sprite_luma(tint), 1e-3);
 		vec3 glaucous = mix(ZS_SV_GLAUCOUS, vec3(1.0), 0.06);
-		float kt = clamp(zs_sv_blue_k(sprite_foot.xz, rank, spruce_var) * blue_far, 0.0, 1.0);
+		float kt = clamp(zs_sv_blue_k(root, rank, spruce_var) * blue_far, 0.0, 1.0);
 		float kb = clamp(spruce_g.w * blue_far, 0.0, 1.0);
 		c *= mix(h, glaucous, kt) / mix(h, glaucous, kb);
 		sprite_tip = smoothstep(1.12, 1.45, sprite_luma(c) / max(mean_luma, 1e-3));
@@ -275,8 +285,8 @@ void fragment() {
 	if (spruce_tier2.y > 0.0) {
 		// The dabs in the tree's own frame, on the quad's plane, sized for this distance.
 		vec3 wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-		float rank_d = fract(sin(dot(sprite_foot.xz, vec2(27.17, 63.41))) * 43758.5453);
-		c = zs_st_dabs(c, (wp.xz - sprite_foot.xz) + vec2(wp.y * 0.61, -wp.y * 0.37) + vec2(rank_d * 91.0, rank_d * 37.0), d, zs_st_pixel(d, PROJECTION_MATRIX[1][1], VIEWPORT_SIZE.y), spruce_tier2);
+		float rank_d = fract(sin(dot(root, vec2(27.17, 63.41))) * 43758.5453);
+		c = zs_st_dabs(c, (wp.xz - root) + vec2(wp.y * 0.61, -wp.y * 0.37) + vec2(rank_d * 91.0, rank_d * 37.0), d, zs_st_pixel(d, PROJECTION_MATRIX[1][1], VIEWPORT_SIZE.y), spruce_tier2);
 	}
 	vec3 nv = sprite_linear(clamp(nb.rgb / max(nb.a, 1e-3), 0.0, 1.0)) * 2.0 - 1.0;
 	vec3 n = normalize(nv.x * sprite_right + nv.y * sprite_up + nv.z * sprite_toward);
@@ -284,19 +294,21 @@ void fragment() {
 	if (far_look > 0.0) {
 		// Weight and depth: the tone of the near crowns, the understorey dark,
 		// the side away from the sun in its shade, each tree its own.
-		float r1 = sprite_lod_hash(sprite_foot.xz + vec2(7.3, 2.9));
-		float r2 = sprite_lod_hash(sprite_foot.xz + vec2(41.7, 13.3));
+		float distant = sprite_range(length(to_eye));
+		float r1 = zs_tree_lod_hash(root + vec2(7.3, 2.9));
+		float r2 = zs_tree_lod_hash(root + vec2(41.7, 13.3));
 		float l = sprite_luma(c);
-		c *= pow(clamp(l / max(mean_luma, 1e-3), 0.3, 3.0), far_shape.w);
+		c *= pow(clamp(l / max(mean_luma, 1e-3), 0.3, 3.0), far_shape.w * distant);
 		c *= far_shape.x;
 		float low = 1.0 - smoothstep(0.0, 0.7, sprite_up_tree);
 		c *= 1.0 - far_shape.y * low * (1.0 - 0.7 * sprite_look_down);
 		float s = dot(n, zs_key_direction);
 		c *= mix(1.0 - far_shape.z, 1.0, smoothstep(-0.55, 0.4, s));
-		c *= 1.0 + (r1 - 0.5) * 2.0 * far_vary.y;
-		c *= mix(vec3(1.05, 1.0, 0.9), vec3(0.93, 1.0, 1.08), r2);
+		c *= 1.0 + (r1 - 0.5) * 2.0 * far_vary.y * distant;
+		vec3 hue = mix(vec3(1.05, 1.0, 0.9), vec3(0.93, 1.0, 1.08), r2);
+		c *= mix(vec3(1.0), hue, distant);
 	}
-	c = zs_tree_vary(c, sprite_foot.xz);
+	c = zs_tree_vary(c, root);
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);

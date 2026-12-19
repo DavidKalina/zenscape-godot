@@ -63,6 +63,37 @@ float zs_wood_tuft(float w) {
 	return 1.0 - w * zs_dread.w;
 }
 
+// Sprites, trunks and crown meshes must use the same tree for the colour
+// hashes and the same distance for the entire transition (including tips).
+vec2 zs_tree_root(vec2 p) {
+	return round(p * 64.0) / 64.0;
+}
+
+float zs_tree_lod_hash(vec2 p) {
+	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
+}
+
+float zs_tree_distance(vec3 foot, vec3 eye, float spread) {
+	float d = distance(foot, eye);
+	if (spread > 0.0) d += (zs_tree_lod_hash(zs_tree_root(foot.xz)) - 0.5) * spread;
+	return d;
+}
+
+// Interleaved gradient noise. The incoming representation draws precisely
+// the pixels the outgoing one drops, even where the silhouettes overlap.
+float zs_tree_dither(vec2 pixel) {
+	return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
+}
+
+bool zs_tree_visible(float d, vec2 band, vec2 fade, vec2 pixel) {
+	float h = zs_tree_dither(pixel);
+	float fin = fade.x > 0.0 ? smoothstep(band.x - fade.x, band.x + fade.x, d) : 1.0;
+	float fout = fade.y > 0.0 ? 1.0 - smoothstep(band.y - fade.y, band.y + fade.y, d) : 1.0;
+	return 1.0 - h <= fin && h < fout;
+}
+
 // Each spruce its own value and hue, from a hash of its foot (the same on the
 // near crown, the rings and the sprites): most a little lighter or darker,
 // a fifth near blue-black, a quarter olive, the odd one paler and greyer.

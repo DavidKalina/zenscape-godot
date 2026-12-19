@@ -120,7 +120,7 @@ func setup(parts: Array, tint: Color, knobs: Dictionary, band: Vector2, fade: Ve
 		m.set_shader_parameter("row_step",ROW_STEP)
 		m.set_shader_parameter("cell_px",float(CELL))
 		m.set_shader_parameter("fit",Vector3(centre,size,reach*0.35))
-		m.set_shader_parameter("band",band)
+		m.set_shader_parameter("sprite_band",band)
 		m.set_shader_parameter("fade",fade)
 		m.set_shader_parameter("spread",spread)
 		m.set_shader_parameter("tint",Vector3(tint.r,tint.g,tint.b))
@@ -137,7 +137,7 @@ func setup(parts: Array, tint: Color, knobs: Dictionary, band: Vector2, fade: Ve
 		materials.append(m)
 
 ## Renders the atlas (a few frames) and hands it to the materials.
-func bake() -> void:
+func bake(paint: Dictionary = {}) -> void:
 	var cols := _parts.size()*yaws
 	var vp := SubViewport.new()
 	vp.size = Vector2i(cols*CELL,CELL)
@@ -165,23 +165,10 @@ func bake() -> void:
 	cam.far = 400.0
 	vp.add_child(cam)
 	add_child(vp)
-	# The trees: a crown (its painted material, still) and a trunk a cell.
-	var crowns: Array = []
-	var trunks: Array = []
-	var still: Array = []
-	for v in _parts.size():
-		var pair: Array = []
-		for part in 2:
-			var m: Material = (_parts[v][part] as Mesh).surface_get_material(0).duplicate()
-			if m is ShaderMaterial:
-				(m as ShaderMaterial).set_shader_parameter("sway_enabled",false)
-				(m as ShaderMaterial).set_shader_parameter("conifer_sway",false)
-				if _g and part == 1:
-					# Neutral for the atlas: the mid blue; the haze and the rim are the sprite's.
-					var sg: Vector4 = (m as ShaderMaterial).get_shader_parameter("spruce_g")
-					(m as ShaderMaterial).set_shader_parameter("spruce_g",Vector4(sg.x,sg.y,0.0,G_BAKE_BLUE))
-			pair.append(m)
-		still.append(pair)
+	# Each cell has a trunk followed by one or more crown meshes.
+	var instances: Array[MultiMeshInstance3D] = []
+	var colours: Array[Material] = []
+	var normals: Array[Material] = []
 	var normal_crown := ShaderMaterial.new()
 	normal_crown.shader = BAKE_NORMAL
 	normal_crown.set_shader_parameter("round",_round)
@@ -192,19 +179,34 @@ func bake() -> void:
 	normal_trunk.shader = BAKE_NORMAL
 	normal_trunk.set_shader_parameter("round",0.0)
 	for v in _parts.size():
-		for k in yaws:
-			for part in 2:
+		for part in _parts[v].size():
+			var mesh: Mesh = _parts[v][part]
+			var m: Material = paint.get(mesh,mesh.surface_get_material(0)).duplicate()
+			if m is ShaderMaterial:
+				(m as ShaderMaterial).set_shader_parameter("sway_enabled",false)
+				(m as ShaderMaterial).set_shader_parameter("conifer_sway",false)
+				(m as ShaderMaterial).set_shader_parameter("lod_band_on",false)
+				if part > 0:
+					(m as ShaderMaterial).set_shader_parameter("spruce_atlas",true)
+					if part == 1: materials[v].set_shader_parameter("conifer_height",m.get_shader_parameter("conifer_height"))
+				if _g and part > 0:
+					# Neutral for the atlas: the mid blue; the haze and the rim are the sprite's.
+					var sg: Vector4 = (m as ShaderMaterial).get_shader_parameter("spruce_g")
+					(m as ShaderMaterial).set_shader_parameter("spruce_g",Vector4(sg.x,sg.y,0.0,G_BAKE_BLUE))
+			for k in yaws:
 				var mm := MultiMesh.new()
 				mm.transform_format = MultiMesh.TRANSFORM_3D
 				mm.use_colors = true
-				mm.mesh = _parts[v][part]
+				mm.mesh = mesh
 				mm.instance_count = 1
-				mm.set_instance_color(0,_tint if part == 1 else Color.WHITE)
+				mm.set_instance_color(0,_tint if part > 0 else Color.WHITE)
 				var mi := MultiMeshInstance3D.new()
 				mi.multimesh = mm
 				mi.set_meta("cell",Vector2i(v*yaws+k,k))
 				vp.add_child(mi)
-				(crowns if part == 1 else trunks).append(mi)
+				instances.append(mi)
+				colours.append(m)
+				normals.append(normal_crown if part > 0 else normal_trunk)
 	var albedo := Image.create(cols*CELL,ROWS*CELL,false,Image.FORMAT_RGBA8)
 	var normal := Image.create(cols*CELL,ROWS*CELL,false,Image.FORMAT_RGBA8)
 	for row in ROWS:
@@ -217,16 +219,14 @@ func bake() -> void:
 		cam.global_position = w0+toward*150.0
 		cam.look_at(w0,Vector3.UP if e < 1.4 else Vector3.FORWARD)
 		var right := cam.global_basis.x
-		for mi: MultiMeshInstance3D in crowns+trunks:
+		for mi: MultiMeshInstance3D in instances:
 			var cell: Vector2i = mi.get_meta("cell")
 			var at := w0+right*((cell.x+0.5)-cols*0.5)*size
 			var b := Basis(Vector3.UP,cell.y*TAU/yaws)
 			mi.multimesh.set_instance_transform(0,Transform3D(b,at-Vector3(0.0,centre,0.0)))
 		for pass_i in 2:
-			for v in _parts.size():
-				for k in yaws:
-					crowns[v*yaws+k].material_override = still[v][1] if pass_i == 0 else normal_crown
-					trunks[v*yaws+k].material_override = still[v][0] if pass_i == 0 else normal_trunk
+			for i in instances.size():
+				instances[i].material_override = colours[i] if pass_i == 0 else normals[i]
 			vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 			await RenderingServer.frame_post_draw
 			vp.render_target_update_mode = SubViewport.UPDATE_ONCE

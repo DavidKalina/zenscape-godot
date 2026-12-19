@@ -142,12 +142,12 @@ const MID_START := 400.0
 const FADE := Vector3(12.0,15.0,30.0)
 ## The soft hand-overs (with the soft sprites, SpruceSprites.soft_wanted; off
 ## under --spruce-sprites=old): each tree swaps at its own distance, spread
-## LOD_SPREAD m round a band's ends (the same per-tree offset on both
-## levels), dithered only LOD_SOFT_FADE m either side, in place of FADE's x
-## and y: before, every tree within 12 to 15 m of 80 m and of 200 m was
-## mid-dither at once, a ring of grain.
+## LOD_SPREAD m round a band's ends. Both levels use the same offset.
+## The fade widths are half the transition distance in metres. The old
+## --tree-reach=old setting keeps the short LOD_SOFT_FADE for both.
 const LOD_SPREAD := 30.0
 const LOD_SOFT_FADE := 2.0
+const SPRITE_START_FADE := 10.0
 const DETAIL_FADE := 12.0
 static var _spread := 0.0
 var _fade := FADE
@@ -326,7 +326,9 @@ func setup(land_seed: int) -> void:
 		# a second flat out) read as a pop: each tree dissolves from one to the
 		# other over DETAIL_FADE m either side instead (about half a second at
 		# 50 m/s). --tree-reach=old the 2 m swap.
-		if not reach_old: _fade.x = DETAIL_FADE
+		if not reach_old:
+			_fade.x = DETAIL_FADE
+			_fade.y = SPRITE_START_FADE
 		# --lod-fade=M: the full-to-far crown dither M m either side of DETAIL;
 		# --lod-fade=M,N also the far crown to sprite one at FAR_CUT.
 		for a in LaunchArgs.user_args():
@@ -418,10 +420,20 @@ func setup(land_seed: int) -> void:
 	if not knobs.is_empty() and not ("--spruce-sprites=0" in LaunchArgs.user_args()):
 		sprites = SpruceSprites.new()
 		sprites.name = "Sprites"
-		sprites.setup(_parts.map(func(p: Array) -> Array: return [p[0],p[1]]),_tint,knobs,Vector2(_far_cut,SPRITE_END),Vector2(_fade.y,SPRITE_FADE),_spread)
+		# Bake the same boughs and shaded core that meet the sprites at FAR_CUT.
+		var atlas_parts: Array = []
+		var paint: Dictionary = {}
+		for v in _parts.size():
+			if v < _core_crowns.size():
+				atlas_parts.append([_parts[v][0],_far_crowns[v],_core_crowns[v]])
+				paint[_far_crowns[v]] = _far_material_v[v]
+				paint[_core_crowns[v]] = _core_material_v[v]
+			else:
+				atlas_parts.append([_parts[v][0],_parts[v][1]])
+		sprites.setup(atlas_parts,_tint,knobs,Vector2(_far_cut,SPRITE_END),Vector2(_fade.y,SPRITE_FADE),_spread)
 		add_child(sprites)
 		sprites.baked.connect(_sprites_baked)
-		sprites.bake.call_deferred()
+		sprites.bake.call_deferred(paint)
 		for v in _parts.size():
 			for part in 2:
 				var m: Material = (_parts[v][part] as Mesh).surface_get_material(0).duplicate()

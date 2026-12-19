@@ -78,20 +78,13 @@ uniform vec2 lod_band = vec2(0.0, 1e9);
 // A dithered hand-over (m) round the band's start (x) and end (y), 0 a hard
 // cut: over band.x-x..band.x+x the instance comes in, pixel by pixel, where the
 // level before it (its end fade the same width) goes out, so the two never
-// both draw a pixel and a swap never pops. The fade's distance is the tree's
-// foot (plant_root) across and the pixel's own height, the same for both
-// levels; the vertex keeps the instance LOD_SLACK m wider so none is cut early.
+// both draw a pixel. Measure from the tree's foot as the sprites do.
 uniform vec2 lod_fade = vec2(0.0);
 const float LOD_SLACK = 25.0;
 // Each tree's hand-over moved by up to half this (m), its own way (the
 // sprites' `spread` the same: scripts/endless/land_trees.gd LOD_SPREAD), so
 // the trees swap one by one across it rather than all dithering at once.
 uniform float lod_spread = 0.0;
-float zs_lod_hash(vec2 p) {
-	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-	p3 += dot(p3, p3.yzx + 33.33);
-	return fract((p3.x + p3.y) * p3.z);
-}
 // The sprays spruce's painted crown (shaders/spruce_paint.gdshaderinc,
 // scripts/hero_trees.gd `spruce_paint`), all off at 0: how far the light
 // normal bends to the crown's volume, the blue, the painted patches, the
@@ -111,6 +104,9 @@ uniform float spruce_bake_luma = 1.0;
 // its facets' tilt added to the light normal), 3 c dabs along the boughs.
 uniform int spruce_texture = 0;
 uniform bool spruce_needles = false;
+// The atlas is rendered at artificial positions. Apply each tree's own
+// tint only once, when the sprite stands at its real position.
+uniform bool spruce_atlas = false;
 uniform bool spruce_bark = false;
 uniform sampler2D spruce_detail_map : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float spruce_texture_gain = 1.0;
@@ -300,7 +296,7 @@ uniform float autumn_yellow = 0.0;
 varying vec3 leaf_local;
 // The plant's foot (its instance origin), interpolated. Three equal corners
 // interpolate to the foot give or take ~1e-4 m, and a sin hash of it
-// (zs_tree_vary, the spruce rank, the hand-over dither) then gives every pixel
+// (zs_tree_vary, the spruce rank) then gives every pixel
 // its own value: coloured grain on the near crowns, new each frame. With
 // `tree_calm` the vertex puts the foot on a 1/64 m grid and the fragment's
 // trees read `tree_root`, the foot rounded back onto that grid: an error that
@@ -308,8 +304,9 @@ varying vec3 leaf_local;
 // foot on every pixel of a tree. No new varying (Metal's 31). Off
 // (--tree-calm=0, scripts/endless/land_trees.gd): the old grainy hash.
 uniform bool tree_calm = true;
-const float TREE_ROOT_GRID = 64.0;
-varying vec2 plant_root;
+// xy is the plant's ground position. Pack the distance with it to stay
+// within Metal's varying limit.
+varying vec3 plant_root_lod;
 varying float foliage_gust;
 // How far a gust wave lifts a spruce's boughs here (tree_wind.gdshaderinc).
 varying float tree_sheen;
@@ -650,8 +647,10 @@ void vertex() {
 			float rim_top = UV.y > 0.5 ? UV.x : earth_sides_top;
 			earth_side = vec4(rim_top - VERTEX.y, rim_top - earth_sides_top, VERTEX.y - earth_sides_base, VERTEX.x + VERTEX.z);
 		}
-		plant_root = MODEL_MATRIX[3].xz - look_shift.xz;
-		if (tree_calm && !grass_blades && !flower_heads) plant_root = round(plant_root * TREE_ROOT_GRID) / TREE_ROOT_GRID;
+		vec2 plant_root = MODEL_MATRIX[3].xz - look_shift.xz;
+		if (tree_calm && !grass_blades && !flower_heads) plant_root = zs_tree_root(plant_root);
+		plant_root_lod = vec3(plant_root, 0.0);
+		if (lod_band_on) plant_root_lod.z = zs_tree_distance(MODEL_MATRIX[3].xyz, CAMERA_POSITION_WORLD, lod_spread);
 		if (leaf_season.w > 0.0) VERTEX *= zs_season_dieback(leaf_season.w);
 		foliage_gust = 0.0;
 		grass_along = grass_blades ? clamp(UV.y, 0.0, 1.0) : 0.0;
@@ -959,7 +958,8 @@ vec3 zs_grass_mute(vec3 g_color, float g_amount) {
 
 void fragment() {
 	// The tree's foot, one value on every pixel of it (`tree_calm`, plant_root).
-	vec2 tree_root = tree_calm ? round(plant_root * TREE_ROOT_GRID) / TREE_ROOT_GRID : plant_root;
+	vec2 plant_root = plant_root_lod.xy;
+	vec2 tree_root = tree_calm ? zs_tree_root(plant_root) : plant_root;
 	float sea_mist = 0.0;
 	// A sky peak's point in its range's own frame (sky_peak_look).
 	vec3 peak_rel = vec3(0.0);
@@ -985,14 +985,7 @@ void fragment() {
 	// Trees thin round a shaping tool at work (shaders/shaping_reveal.gdshaderinc).
 	if (tree_tread && zs_revealed(leaf_local, tree_root, tree_tread_height, FRAGCOORD.xy)) discard;
 	if (lod_band_on && (lod_fade.x > 0.0 || lod_fade.y > 0.0)) {
-		vec2 lod_foot = zs_camera_position.xz - (tree_root + look_shift.xz);
-		float lod_d = length(vec3(lod_foot.x, zs_camera_position.y - world_position.y, lod_foot.y));
-		if (lod_spread > 0.0) lod_d += (zs_lod_hash(tree_root + look_shift.xz) - 0.5) * lod_spread;
-		// Interleaved gradient noise: one threshold a pixel, the same for both levels.
-		float lod_h = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
-		float lod_in = lod_fade.x > 0.0 ? smoothstep(lod_band.x - lod_fade.x, lod_band.x + lod_fade.x, lod_d) : 1.0;
-		float lod_out = lod_fade.y > 0.0 ? 1.0 - smoothstep(lod_band.y - lod_fade.y, lod_band.y + lod_fade.y, lod_d) : 1.0;
-		if (1.0 - lod_h > lod_in || lod_h >= lod_out) discard;
+		if (!zs_tree_visible(plant_root_lod.z, lod_band, lod_fade, FRAGCOORD.xy)) discard;
 	}
 	vec3 face_normal = world_normal;
 	// The normal the light sees: the face's own, except on grass ground,
@@ -1201,7 +1194,7 @@ void fragment() {
 		tint = zs_spruce_texture(tint, spruce_texture, UV, UV2, spruce_texture_gain, distance(world_position, zs_camera_position));
 	if (spruce_round > 0.0) {
 		tint *= spruce_value.x;
-		tint = zs_tree_vary(tint, tree_root);
+		if (!spruce_atlas) tint = zs_tree_vary(tint, tree_root);
 		if (spruce_texture == 2) tint *= mix(spruce_value.y, 1.0, 1.0 - smoothstep(spruce_value_ramp.x, spruce_value_ramp.y,distance(world_position, zs_camera_position)));
 		if (spruce_var.y > 0.0) tint = zs_sv_keep(tint, distance(world_position, zs_camera_position), spruce_g.z);
 		// The light bake's thinness (COLOR.a; tools/blender_trees/spruce_sprays.py
