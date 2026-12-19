@@ -55,6 +55,8 @@ uniform vec2 far_morph = vec2(0.0);
 // the sparse tuft's shape (CUSTOM1.xyz, GrassTuft build_sparse) over this
 // ring distance, for the same swap. Zero: off.
 uniform vec2 far_morph2 = vec2(0.0);
+uniform sampler2D tuft_wind_map : filter_linear, repeat_disable;
+uniform vec3 wind_rect = vec3(0.0);
 uniform vec3 wash_colours[8];
 // How far up the blade the wash takes over (along the blade, 0 root, 1 tip).
 uniform vec2 wash_tip = vec2(0.3, 0.75);
@@ -140,12 +142,22 @@ void vertex() {
 		rp_root *= variation;
 		rp_tip *= variation;
 	}
-	// The wind by place (wind_field), read once at the root and only for a
-	// tuft that shows: windy grass rolls, calm grass stands.
-	vec2 wind_h = vec2(0.0);
+	// The field follows the flight camera. Spectator lenses need their own
+	// filtering, and region blends can have a different swell at each root.
+	float swell_s = 0.0;
+	silver = 0.0;
 	if (ring_keep > 0.0) {
-		wind_h = zs_wind_here(root.xz);
-		swell.x *= zs_wind_swell_here(wind_h);
+		vec2 local = root.xz - wind_rect.xy;
+		bool flight = ring_preview.xy == ring_preview.zw || distance(CAMERA_POSITION_WORLD.xz, ring_preview.zw) <= 0.01;
+		vec3 wind;
+		if (flight && !zs_region_paints() && min(local.x, local.y) > 1.0 && max(local.x, local.y) < wind_rect.z - 1.0) {
+			wind = textureLod(tuft_wind_map, local / wind_rect.z, 0.0).rgb;
+		} else {
+			wind = zs_tuft_wind(root.xz, CAMERA_POSITION_WORLD - root, swell.x);
+		}
+		swell_s = wind.x;
+		silver = wind.y;
+		swell.x = wind.z;
 	}
 	if (far_morph.y > 0.0) VERTEX += CUSTOM0.xyz * smoothstep(far_morph.x, far_morph.y, ring_d);
 	if (far_morph2.y > 0.0) VERTEX += CUSTOM1.xyz * smoothstep(far_morph2.x, far_morph2.y, ring_d);
@@ -160,13 +172,8 @@ void vertex() {
 		VERTEX += zs_react_offset(root.xz, max(VERTEX.y, 0.0) * react_scale, 1.0, MODEL_MATRIX, react_scale, CAMERA_POSITION_WORLD.xz - root.xz, react);
 	}
 	sheen = vec3(1.0);
-	float swell_s = 0.0;
-	if (ring_keep > 0.0 && (grass_sheen.x > 0.0 || swell.x > 0.0)) {
-		float sheen_seen = length(CAMERA_POSITION_WORLD - root);
-		float sheen_rise = max(normalize(CAMERA_POSITION_WORLD - root).y, 0.08);
-		float sheen_fp = sheen_seen * 0.0016 * (0.6 + 0.4 / sheen_rise);
-		swell_s = zs_sheen_field_here(root.xz, sheen_fp, swell.x, wind_h);
-		if (grass_sheen.x > 0.0) sheen = mix(vec3(1.0), zs_sheen_tone(swell_s * swell.z, root.xz, CAMERA_POSITION_WORLD, ring_d, zs_key_irradiance), smoothstep(grass_sheen.y, grass_sheen.z, ring_d));
+	if (ring_keep > 0.0 && grass_sheen.x > 0.0) {
+		sheen = mix(vec3(1.0), zs_sheen_tone(swell_s * swell.z, root.xz, CAMERA_POSITION_WORLD, ring_d, zs_key_irradiance), smoothstep(grass_sheen.y, grass_sheen.z, ring_d));
 	}
 	if (grass_wind_study && swell.x > 0.0 && ring_keep > 0.0) {
 		sheen *= zs_wind_study_tone(swell_s * swell.x, root - CAMERA_POSITION_WORLD);
@@ -193,15 +200,6 @@ void vertex() {
 	vec3 world_n = normalize(mat3(MODEL_MATRIX) * NORMAL);
 	if (world_n.y < 0.0) world_n = -world_n;
 	mass = normalize(mix(world_n, vec3(0.0, 1.0, 0.0), mass_normal));
-	// The underside the wind flips (grass_silver): its field at the root, as
-	// the near tufts and the ground's paint read it, at a pixel's footprint.
-	silver = 0.0;
-	if (grass_silver.x > 0.0 && ring_keep > 0.0) {
-		float seen = length(CAMERA_POSITION_WORLD - root);
-		float rise = max(normalize(CAMERA_POSITION_WORLD - root).y, 0.08);
-		silver = zs_silver_drive(root.xz, seen * 0.0016 * (0.6 + 0.4 / rise));
-		silver = mix(silver, zs_swell_silver(swell_s), swell.x * zs_wind_silver_here(wind_h));
-	}
 }
 
 void fragment() {

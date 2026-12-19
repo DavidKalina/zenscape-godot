@@ -552,6 +552,13 @@ var _eye := Vector3.ZERO
 var _planned_at := Vector3.INF
 var _calmed := {}
 var _fars := {}
+# One world-aligned sample per 0.625 m across the entire 230 m far disc.
+# A margin keeps bilinear reads inside the map even after snapping its centre.
+const WIND_SIZE := 768
+const WIND_STEP := 0.625
+var _wind_map: SubViewport
+var _wind_paint: ShaderMaterial
+var _wind_rect := Vector3.ZERO
 const PLAN_INTERVAL := 30
 var _since_plan := 0
 
@@ -1326,6 +1333,7 @@ func set_enabled(on: bool) -> void:
 	enabled = on
 	_reach()
 	if not on:
+		if _wind_map != null: _wind_map.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		_drop_standing()
 		for layer: Layer in layers:
 			for key: Vector2i in layer.cells.keys(): _free(layer,key)
@@ -1416,7 +1424,9 @@ func _lead_step(forward: Vector3) -> void:
 	else:
 		var dt: float = get_process_delta_time() if is_inside_tree() else 1.0/60.0
 		lead_now = lead_now.lerp(want,1.0-exp(-LEAD_RATE*maxf(dt,1.0/240.0)))
-	rise = _rise_of(_over(_eye))
+	var over := _over(_eye)
+	rise = _rise_of(over)
+	if _wind_map != null: _update_wind_map(over)
 	var v := Vector4(lead_now.x,lead_now.y,rise,0.0 if rings_3d else 1.0)
 	var update_preview := _preview != Vector2.INF or _preview_view != Vector4.ZERO
 	_preview_view = Vector4(_preview.x,_preview.y,_eye.x,_eye.z) if _preview != Vector2.INF else Vector4.ZERO
@@ -2256,6 +2266,44 @@ func _fine(key: String) -> Mesh:
 	_fine_meshes[key] = mesh
 	return mesh
 
+## Share the wave trains across distant tufts. HDR keeps the signed lean,
+## and a single canvas draw supplies every far material without CPU readback.
+func _make_wind_map(source: ShaderMaterial) -> void:
+	_wind_map = SubViewport.new()
+	_wind_map.name = "GrassWindMap"
+	_wind_map.size = Vector2i(WIND_SIZE,WIND_SIZE)
+	_wind_map.disable_3d = true
+	_wind_map.use_hdr_2d = true
+	_wind_paint = ShaderMaterial.new()
+	_wind_paint.shader = preload("res://shaders/grass_wind_map.gdshader")
+	for k in ["grass_swell","grass_wind_study","grass_sheen","grass_sheen_waves","grass_sheen_long",
+			"grass_sheen_share","grass_silver","grass_silver_waves","grass_silver_share"]:
+		var value: Variant = source.get_shader_parameter(k)
+		if value != null: _wind_paint.set_shader_parameter(k,value)
+	var quad := ColorRect.new()
+	quad.size = Vector2(_wind_map.size)
+	quad.material = _wind_paint
+	_wind_map.add_child(quad)
+	add_child(_wind_map)
+	_update_wind_map(_over(_eye))
+
+func _update_wind_map(over: float) -> void:
+	var disc := _disc(far_layer.reach)
+	var active := enabled and disc.z > 0.0 and is_visible_in_tree()
+	_wind_map.render_target_update_mode = SubViewport.UPDATE_ALWAYS if active else SubViewport.UPDATE_DISABLED
+	var rect := Vector3.ZERO
+	if active:
+		# Moving the map by whole texels keeps the samples under a stationary
+		# tuft fixed while the camera flies or turns.
+		var span := WIND_SIZE*WIND_STEP
+		var corner := Vector2(disc.x,disc.y).snapped(Vector2.ONE*WIND_STEP) - Vector2.ONE*(span*0.5)
+		rect = Vector3(corner.x,corner.y,span)
+		_wind_paint.set_shader_parameter("wind_eye",Vector3(_eye.x,over,_eye.z))
+	if rect == _wind_rect: return
+	_wind_rect = rect
+	_wind_paint.set_shader_parameter("wind_rect",rect)
+	for m: ShaderMaterial in _fars.values(): m.set_shader_parameter("wind_rect",rect)
+
 ## The far ring's material (shaders/endless_tuft_far.gdshader): KitFlora's
 ## mid ring (its `ring_material`'s grass_ring and grass_ring_grow) drawn
 ## plainly, its tufts growing in from nothing as the near ring thins. The
@@ -2307,6 +2355,11 @@ func _far(key: String, ring: Dictionary) -> Material:
 	GrassSheen.apply(m,true)
 	world.apply_far(m)
 	for k: String in _sets.far: m.set_shader_parameter(k,_sets.far[k])
+	if world.id == "nahanni" and not mini and RenderingServer.get_current_rendering_method() == "forward_plus" \
+			and DisplayServer.get_name() != "headless" and not "--grass-wind-map=0" in LaunchArgs.user_args():
+		if _wind_map == null: _make_wind_map(m)
+		m.set_shader_parameter("tuft_wind_map",_wind_map.get_texture())
+		m.set_shader_parameter("wind_rect",_wind_rect)
 	_fars[id] = m
 	_ring_mats[m.get_instance_id()] = m
 	return m
@@ -2330,6 +2383,7 @@ func _silver_tier(m: ShaderMaterial, far := false) -> void:
 ## standing (0 off: the old paling back), for A/B in one run.
 func set_silver(s: float) -> void:
 	silver = maxf(s,0.0)
+	if _wind_paint != null: _silver_tier(_wind_paint,true)
 	for m: ShaderMaterial in _ring_mats.values():
 		var on := silver > 0.0
 		_silver_tier(m)

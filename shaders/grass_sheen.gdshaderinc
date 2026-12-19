@@ -111,6 +111,23 @@ float zs_swell_silver(float s) {
 	return smoothstep(-0.15, 1.0, s) * 0.85;
 }
 
+// Far tufts share the same wave, underside and wind strength at a root.
+// Both the wind map and the direct path for other cameras use this model.
+vec3 zs_tuft_wind(vec2 p, vec3 to_eye, float amount) {
+	vec2 wind = zs_wind_here(p);
+	float strength = amount * zs_wind_swell_here(wind);
+	float seen = length(to_eye);
+	float rise = max(to_eye.y / max(seen, 0.001), 0.08);
+	float fp = seen * 0.0016 * (0.6 + 0.4 / rise);
+	float wave = 0.0;
+	if (grass_sheen.x > 0.0 || strength > 0.0) wave = zs_sheen_field_here(p, fp, strength, wind);
+	float silver = 0.0;
+	if (grass_silver.x > 0.0) {
+		silver = mix(zs_silver_drive(p, fp), zs_swell_silver(wave), strength * zs_wind_silver_here(wind));
+	}
+	return vec3(wave, silver, strength);
+}
+
 // Signed bend drives both blade motion and light. Cooler troughs give way
 // to warm transmission when the eye looks into a sunlit crest.
 vec3 zs_wind_study_tone(float bend, vec3 sight) {
