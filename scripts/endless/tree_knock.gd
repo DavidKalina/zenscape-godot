@@ -110,7 +110,11 @@ var falling: Array = []
 func before(delta: float, game: Node3D) -> Dictionary:
 	var plane = game.plane
 	var trees: Node3D = game.trees
-	if trees == null or not bool(trees.enabled) or not bool(plane.weighted) or not bool(game.hand_landing.flying()): return {}
+	if trees == null or not bool(trees.enabled) or not bool(plane.weighted): return {}
+	var wheels = game.hand_landing
+	if not wheels.flying():
+		# A parked wing or a slow reverse should leave the tree alone.
+		if not wheels.bush or wheels.reversing or wheels.roll_speed() < 1.8: return {}
 	var p: Vector3 = plane.position
 	var ahead: Vector3 = p+plane.velocity*delta
 	var size := WorldScale.plane
@@ -195,7 +199,10 @@ func _knock_all(game: Node3D, met: Dictionary) -> Dictionary:
 		game.debris.burst("wood",trunk,(Vector3.UP*0.6+flat).normalized(),heft > 0.5)
 		FrameLog.mark(&"k_debris")
 	if count == 0: return {}
-	plane.knock(keep,shove,yaw)
+	if game.hand_landing.flying():
+		plane.knock(keep,shove,yaw)
+	else:
+		game.hand_landing.clip_tree(keep,yaw)
 	return {"at":at,"what":"tree","count":count,"keep":keep,"heft":top_heft,"speed":speed_was}
 
 ## How full a blow the plane's line deals tree `t` (0 a brush, 1 full on),

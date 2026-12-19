@@ -18,10 +18,10 @@ signal closed
 ## `note`: after both columns' bindings; `key_note`: after the keys only.
 const LINES := [
 	{"label":"Bank","actions":["move_left","move_right"]},
-	{"label":"Pitch","actions":["move_forward","move_back"]},
+	{"label":"Pitch","bush_label":"Pitch / take off","actions":["move_forward","move_back"]},
 	{"label":"Steer","keys":"Mouse"},
 	{"label":"Boost","bush_label":"Throttle","actions":["fly_boost"]},
-	{"label":"Brake","bush_label":"Brake / drift","actions":["fly_brake"]},
+	{"label":"Brake","bush_label":"Brake / drift / reverse","actions":["fly_brake"]},
 	{},
 	{"label":"Roll","actions":["fly_roll"]},
 	{"label":"Surge","actions":["fly_surge"],"note":"hold"},
