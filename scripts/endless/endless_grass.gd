@@ -62,7 +62,8 @@ extends Node3D
 ## --flower-head=X (the heads' growth, FLOWER_HEAD), --dandelions=0 (no
 ## dandelions or seed clocks among the meadow's flowers; see `dandelions`),
 ## --grass-fine=X (the near ring's FINE tuft at X of the isle's density;
-## 0: the isle's own tuft at its own), --grass-patches=X (how much of the
+## 0: the isle's own tuft at its own), --grass-fine-lod=0 (keep both bends
+## on the twisted blades at all distances), --grass-patches=X (how much of the
 ## ground's patches the tufts carry, 1), --grass-set=, --far-set=,
 ## --ground-set= (name=value: a shader setting, for tuning by hand),
 ## --flower-drifts=X (how many flower drifts and patches, 1; 0 or
@@ -378,11 +379,14 @@ const CLOUD_SUN := 0.85
 ## The near ring's tuft (FINE, --grass-fine=0 for the isles' own): finer than
 ## the isles' (scripts/grass_tuft_mesh.gd, made to read from 20-26 m, whose
 ## ten broad blades read as leafy clumps from a plane skimming at 3-10 m):
-## more, narrower blades of one bend each, the same height, root and lean,
-## so the same material lights it alike, in fewer triangles (54 against 80).
+## more, narrower blades with the same height, root and lean. The twisted
+## blades add a second bend up close. The plain tuft has one bend throughout.
 ## blades, rows up the blade, their taper, the width (a share of the isles'),
 ## the satellites [blades, distance, size].
 const FINE := {"blades":12,"rows":[0.0,0.6],"taper":[1.0,0.55],"width":0.6,"satellites":[[3,0.27,0.62],[3,0.24,0.55]]}
+## Screen-space LOD for the extra bend. Godot projects this error (metres)
+## for each MultiMesh tile, so a closer or zoomed-in view keeps both bends.
+const FINE_LOD_ERROR := 0.021
 ## The near ring's tufts a square metre with the FINE tuft, a share of
 ## the isle's (its blades are narrower: more of them cover the turf alike).
 const FINE_TUFTS := 1.2
@@ -472,6 +476,7 @@ var flowers := true
 var patches := 1.0
 ## The near ring draws the FINE tuft (--grass-fine=0: the isles' own).
 var fine := true
+var fine_lod := true
 const Banks = preload("res://scripts/endless/bank_details.gd")
 var bank_details: Banks
 var grass_study := false
@@ -607,6 +612,7 @@ func setup(land_seed: int, ground_material: ShaderMaterial = null, land: Node3D 
 			var w := maxf(a.get_slice("=",1).to_float(),20.0)
 			lod = LOD*(w/LOD.w)
 		elif a == "--no-flowers": flowers = false
+		elif a == "--grass-fine-lod=0": fine_lod = false
 		elif a.begins_with("--grass-fine="):
 			fine = a.get_slice("=",1) != "0"
 			if fine and a.get_slice("=",1).to_float() > 0.0: _fine_share = a.get_slice("=",1).to_float()
@@ -2165,6 +2171,21 @@ func _oat(surface: SurfaceTool, root: Color, tip: Color) -> void:
 			var along := point.y / 0.44
 			GrassTuft._vertex(surface,point,Vector2((2 if head else 4)+right,along),root.lerp(tip,along))
 
+## GrassTuft._clump emits two quads then a tip per twisted blade. Keep the
+## lower quad and join its upper edge straight to the same tip. Leave the
+## oat and both satellite clumps intact (82 triangles become 58).
+static func _fine_lod_indices(indices: PackedInt32Array) -> PackedInt32Array:
+	const STRIDE := 5*3
+	var simpler := PackedInt32Array()
+	var end := int(FINE.blades)*STRIDE
+	for at in range(0,end,STRIDE):
+		# Six indices for the lower quad, then the first two of the
+		# next quad in winding order. The last index is the tip.
+		simpler.append_array(indices.slice(at,at+8))
+		simpler.append(indices[at+STRIDE-1])
+	simpler.append_array(indices.slice(end))
+	return simpler
+
 ## The FINE tuft for catalog part `key`, its root and tip colours the
 ## part's own (so the material divides them out alike), made once.
 func _fine(key: String) -> Mesh:
@@ -2198,7 +2219,10 @@ func _fine(key: String) -> Mesh:
 		for i in v.size(): v[i].y *= tall
 		arrays[Mesh.ARRAY_VERTEX] = v
 	mesh = ArrayMesh.new()
-	(mesh as ArrayMesh).add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	var lods := {}
+	if grass_study and fine_lod:
+		lods[FINE_LOD_ERROR] = _fine_lod_indices(arrays[Mesh.ARRAY_INDEX])
+	(mesh as ArrayMesh).add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],lods)
 	mesh.set_meta("grass_root",root)
 	mesh.set_meta("grass_tip",tip)
 	_fine_meshes[key] = mesh
