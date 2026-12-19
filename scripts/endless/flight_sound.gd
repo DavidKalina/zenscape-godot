@@ -679,7 +679,8 @@ func step(delta: float, game: Node3D, events: Dictionary, boost: float) -> void:
 	_bore(delta,game)
 	_moves(delta,plane,on_wheels)
 	_air(boost,not on_wheels)
-	_engine(delta,plane,landing,boost,speed,cruise,on_wheels)
+	var springs: RefCounted = game.plane_figure.suspension if on_wheels and landing.bush and game.stage == null else null
+	_engine(delta,plane,landing,boost,speed,cruise,on_wheels,springs)
 	_wheels(landing,speed,on_wheels)
 	_landing(events)
 	var look = game.get("look")
@@ -763,10 +764,15 @@ func _bore_k() -> float:
 
 ## The engine: the throttle and the speed; wires on the knife edge, a drift
 ## and a hard pull.
-func _engine(delta: float, plane, landing, boost: float, speed: float, cruise: float, on_wheels: bool) -> void:
+func _engine(delta: float, plane, landing, boost: float, speed: float, cruise: float, on_wheels: bool, springs: RefCounted) -> void:
 	var running := clampf(float(plane.engine),0.0,1.0)
+	var idle: bool = springs != null and springs.idling and running < 0.02
+	var rev := float(springs.rev) if springs != null else 0.0
+	var lope := float(springs.lope) if idle else 0.0
 	var throttle := float(landing.throttle) if on_wheels else float(plane.throttle)
 	if throttle >= 0.0: throttle = maxf(throttle,boost)
+	if idle: running = 1.0
+	if rev > 0.0: throttle = maxf(throttle,rev)
 	# Switched on while on the wheels it coughs awake; the first frame only
 	# learns whether it was already running.
 	if _engine_was >= 0.0 and running > 0.02 and _engine_was <= 0.02 and on_wheels: shot("start",ENGINE_START)
@@ -776,11 +782,15 @@ func _engine(delta: float, plane, landing, boost: float, speed: float, cruise: f
 	var pace := speed/cruise
 	var rpm := lerpf(ENGINE_IDLE,ENGINE_CRUISE,minf(1.0,pace))
 	rpm += 0.07*clampf(pace-1.0,0.0,1.0) + 0.13*power - 0.045*brake
+	rpm += 0.03*lope+0.16*rev
 	rpm *= lerpf(ENGINE_SPUN_DOWN,1.0,running)
 	var rate := ENGINE_RPM_UP if rpm > engine.pitch_goal else ENGINE_RPM_DOWN
+	if idle: rate = 6.0
+	elif rev > 0.0: rate = lerpf(rate,14.0,rev)
 	engine.pitch_goal = lerpf(engine.pitch_goal,rpm,1.0-exp(-rate*delta))
 	exhaust.pitch_goal = engine.pitch_goal
 	var level := running*float(mix.engine)
+	if idle: level *= 0.33+0.055*lope
 	engine.goal = level*(0.068+0.018*fast+0.018*power-0.012*brake)
 	exhaust.goal = level*(0.026+0.022*fast+0.075*power)*(1.0-0.8*brake)
 	var strain := 0.0

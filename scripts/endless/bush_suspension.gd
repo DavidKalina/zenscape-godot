@@ -6,6 +6,10 @@ var roll := 0.0
 var heave := 0.0
 var tips := 0.0
 var nose := Vector2.ZERO
+var idling := false
+var lope := 0.0
+var rev := 0.0
+var _charge := 0.0
 var _rate := Vector4.ZERO
 var _clock := 0.0
 var _travel := 0.0
@@ -27,11 +31,18 @@ func step(dt: float, plane: RefCounted, wheels: RefCounted, input: Dictionary, e
 	var turn := float(input.get("turn",0.0))
 	var motor := float(plane.engine)
 	var strain := float(wheels.strain)
+	var spring := _charge
+	_charge = float(wheels.launch_charge)
+	idling = wheels.can_exit()
+	rev = maxf(strain,smoothstep(0.0,0.8,_charge))
 	var moving := smoothstep(0.0,16.0,speed) if grounded else 0.0
-	var running := motor*(0.35+0.65*maxf(strain,float(input.get("boost",0.0))))
+	var running := motor*(0.35+0.65*maxf(rev,float(input.get("boost",0.0))))
+	if idling: running = maxf(running,0.35)
 	_clock = fmod(_clock+dt*(35.0+running*31.0),TAU*10.0)
+	# The same uneven beat modulates the exhaust and rocks the parked body.
+	lope = sin(0.1*_clock+0.7*sin(0.3*_clock))*(1.0-rev) if idling else 0.0
 	_travel = fmod(_travel+speed*dt,TAU*10.0)
-	var shake := running*sin(_clock)
+	var shake := running*sin(_clock)*(1.0-0.55*smoothstep(32.0,65.0,speed))
 	nose = Vector2(cos(_clock*0.7)*running,shake)*0.006
 	var drive := 0.0
 	if grounded and _loaded:
@@ -48,23 +59,29 @@ func step(dt: float, plane: RefCounted, wheels: RefCounted, input: Dictionary, e
 	var ripple := moving*(sin(_travel*1.4)+0.5*sin(_travel*2.3))
 	var aim := Vector4(0.0,0.0,0.0,0.0)
 	if grounded:
-		aim.x = 0.086*drive-0.105*strain+0.014*ripple+0.009*shake
-		aim.y = (0.20 if wheels.sliding else 0.31)*lean+0.014*moving*sin(_travel*1.9)+0.007*shake
-		aim.z = -0.032*strain-0.012*absf(lean)+0.012*ripple+0.004*shake
-		aim.w = -0.22*strain+0.09*ripple
+		aim.x = 0.086*drive-0.105*rev+0.014*ripple+0.009*shake+0.008*lope
+		aim.y = (0.20 if wheels.sliding else 0.31)*lean+0.014*moving*sin(_travel*1.9)+0.007*shake-0.012*lope
+		aim.z = -0.032*rev-0.025*_charge-0.012*absf(lean)+0.012*ripple+0.004*shake-0.005*lope
+		aim.w = -0.30*rev+0.09*ripple
 	else:
 		aim.w = clampf((float(plane.g_load)-1.0)*0.10,-0.22,0.48)
 	if events.has("settled"):
 		var impact := lerpf(0.35,1.0,float(events.settled.k))
 		_rate += Vector4(-2.2,0.0,-2.1,-14.0)*impact
-	if events.has("hit"): _rate.x -= 2.7
+	if grounded and events.has("bounce"):
+		_rate += Vector4(-2.6,0.0,-2.4,-12.0)
+	if grounded and events.has("knock"):
+		_rate += Vector4(-1.8,0.0,-1.4,-9.0)*lerpf(0.35,1.0,float(events.knock.heft))
+	elif events.has("hit"): _rate.x -= 2.7
 	if events.has("let_go"): _rate += Vector4(2.6,0.0,0.74,9.0)*float(events.let_go.strain)
 	if events.has("drift_release"): _rate += Vector4(1.7,0.0,0.7,6.0)*float(events.drift_release)
-	if events.has("lifted") or events.has("off_edge"): _rate += Vector4(1.1,0.0,0.55,12.0)
+	if events.has("lifted") or events.has("off_edge"):
+		_rate += Vector4(1.1,0.0,0.55,12.0)+Vector4(2.6,0.0,1.4,8.0)*spring
 	# Pitch, roll, axle travel and wing bend settle at different rates.
 	var pose := Vector4(pitch,roll,heave,tips)
 	var omega := Vector4(17.0,19.0,23.0,26.0)
 	var damp := Vector4(0.70,0.60,0.70,0.40)
+	if not grounded: damp.w += 0.32*smoothstep(32.0,65.0,speed)
 	# Let the far wheel come back down and rock once more before settling.
 	if _rock > 0.0:
 		_rock = maxf(0.0,_rock-dt) if wheels.can_exit() else 0.0

@@ -67,6 +67,7 @@ static func region_lists() -> Dictionary:
 			if not ResourceLoader.exists(path): continue
 			var script: GDScript = load(path)
 			var rows: Variant = script.get_script_constant_map().get("SITES",[])
+			if script.has_method("extra_sites"): rows = rows + script.call("extra_sites")
 			if rows is Array: _lists[id] = rows
 		_listed = true
 	_lock.unlock()

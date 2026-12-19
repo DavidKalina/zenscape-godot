@@ -168,8 +168,10 @@ var _v_ailerons := Vector2.ZERO
 var _v_rudder := 0.0
 var _rev := 0.0
 
-func _init() -> void:
+func _init(already_running := false) -> void:
 	_rng.seed = 41
+	# Coming to rest in play skips the title's starter kicks and smoke.
+	if already_running: _next_hit = HITS.size()
 
 ## The engine's run for the world (0 to 1, the sound and the wash read it, as
 ## `stage.engine`) at `starter` s on the clock: past the sound's trigger at

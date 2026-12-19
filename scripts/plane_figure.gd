@@ -535,6 +535,8 @@ func update(delta: float, glide: RefCounted, _dive: float, ground: Callable, lan
 	var height := _height(at,ground)
 	_shut_sky(delta,glide)
 	_idle(delta,pace,height)
+	if suspension != null and _life != null:
+		on = maxf(on,_life.air())
 	_spin_prop(delta,pace,on)
 	_trail_vapour(delta,near,lean)
 	_turn_wheels(delta,pace,height)
@@ -578,10 +580,12 @@ func _axle_height() -> float:
 ## pose, in the pose's frame, about the wheels, so the ground scale's growing
 ## about them keeps it. `_seat_parts` does the rest once the wheels have turned.
 func _idle(delta: float, pace: float, height: float) -> void:
+	var taxi := suspension != null
 	var on := hum > 0.0
-	if on and _life == null and not _wheels.is_empty(): _life = PlaneIdle.new()
+	if taxi: on = suspension.idling or suspension.rev > 0.0
+	if on and _life == null and not _wheels.is_empty(): _life = PlaneIdle.new(taxi)
 	if _life != null:
-		_life.step(delta,starter,on,rev,pace,height < WHEELS_NEAR)
+		_life.step(delta,-1.0 if taxi else starter,on,suspension.rev if taxi else rev,pace,height < WHEELS_NEAR)
 		# Off the wheels and handed over, the run-up's pose lets go in the air
 		# without showing: the pose is the flight's own.
 		_sway_now = lerpf(_sway_now,sway if on else 0.0,1.0-exp(-delta/SWAY_EASE))

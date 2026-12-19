@@ -1482,7 +1482,7 @@ func _launch(at: Vector3, heading: float, parked := false) -> void:
 	if park_people != null: park_people.reset_flight()
 	if nahanni_stops != null: nahanni_stops.reset_flight()
 	plane = SkyPlane.new()
-	plane.use_flight_speed()
+	plane.use_flight_speed(bush_plane)
 	plane.use_pace(FlightPace.speed(pace))
 	plane.use_weight(weight)
 	_sink_felt = false
@@ -1599,7 +1599,10 @@ func _blocked(p: Vector3) -> bool:
 	if crossing != null and crossing.wall.visible and crossing.PANEL.has_point(p): return true
 	if doors != null and doors.holds(p): return false
 	var m := _stone_near(p)
-	return (m & GroundNative.ARCHES and arches.inside(p)) or (m & GroundNative.ROCKS and rocks.inside(p)) or trees.inside(p) or halls.inside(p) or tunnels.inside(p) or ice.inside(p) or (coast != null and coast.inside(p)) or placed.inside(p)
+	# Leave room for the same wingspan at liftoff. Otherwise the first
+	# airborne sample can already be inside a pillar and ride up its top.
+	var pad := WorldScale.span*0.5 if bush_plane else 0.4
+	return (m & GroundNative.ARCHES and arches.inside(p)) or (m & GroundNative.ROCKS and rocks.inside(p)) or trees.inside(p) or halls.inside(p) or tunnels.inside(p) or ice.inside(p) or (coast != null and coast.inside(p,pad)) or placed.inside(p,pad)
 
 ## The turf under the wheels at a world XZ point; NAN over the sea and a
 ## river's water (the land field's `last_river`, from the same sample).
@@ -1614,7 +1617,15 @@ func floor_at(p: Vector2) -> float:
 	# In a tunnel's bore, its floor (read at the plane's height).
 	var q := Vector3(p.x,plane.position.y if plane != null else h,p.y)
 	h = tunnels.land_y(q,h)
-	return ice.land_y(q,h) if _stone_near(q) & GroundNative.ICE else h
+	var m := _stone_near(q)
+	if m & GroundNative.ICE: h = ice.land_y(q,h)
+	# Only a tyre-sized rise under the wheels counts as tread. Sample
+	# the actual stone here, without the airborne wing clearance.
+	if m & GroundNative.ROCKS and bush_plane and hand_landing.on_ground():
+		for rock: Vector2 in rocks.stretches(q,0.0):
+			if rock.x <= h and rock.y > h and rock.y-h <= ManualLanding.BUSH_STEP:
+				return rock.y
+	return h
 
 ## Whether the field's last sample was on a river's water (not the sea's
 ## mouth, which the sea takes).
@@ -2276,28 +2287,30 @@ func _grass_at(x: float, z: float) -> float:
 	var h: float = field.height(x,z)
 	return h if h > Field.SEA_Y+3.0 and field.last_river > Field.RIVER_CLEAR else NAN
 
-## The stop's cue over the hint: stopped, Boost rolls it off and Brake
-## pressed again backs it up (ManualLanding `_stopped`); backing up,
-## letting go stops it. Not in the menu, nor while a race counts down
-## (its tag says hold still).
+## Keep the takeoff control in sight after landing, including after
+## a long rollout. Pitch inversion applies to the wheels as well.
 func _stop_note() -> void:
 	var words := ""
+	var pad := Pad.using_pad()
+	var lift := "L stick down" if pad else "S"
+	if GameSettings.pitch_sign() < 0: lift = "L stick up" if pad else "W"
 	if hand_landing.phase == ManualLanding.STOPPED:
-		words = "stopped  ·  Space boost to roll  ·  Shift again to back up"
-		if bush_plane and hand_landing.roll_metres > 0.0:
-			words = "rollout %.1f m" % hand_landing.roll_metres
-			if hand_landing.room < ManualLanding.MARGIN_REACH:
+		if bush_plane:
+			words = "rollout %.1f m" % hand_landing.roll_metres if hand_landing.roll_metres > 0.0 else "parked"
+			if hand_landing.roll_metres > 0.0 and hand_landing.room < ManualLanding.MARGIN_REACH:
 				words += "  ·  %.1f m to edge" % hand_landing.room
-	elif hand_landing.phase == ManualLanding.ROLL and hand_landing.reversing: words = "backing up  ·  let go of Shift to stop"
+			words += "  ·  %s take off" % lift
+			words += "  ·  RT drive  ·  hold LT reverse" if pad else "  ·  Space drive  ·  hold Shift reverse"
+		else: words = "stopped  ·  Space boost to roll  ·  Shift again to back up"
+	elif hand_landing.phase == ManualLanding.ROLL and hand_landing.reversing:
+		words = "backing up  ·  release LT to stop" if pad else "backing up  ·  release Shift to stop"
 	elif bush_plane and hand_landing.gliding:
 		words = "gliding  ·  RT engine" if Pad.using_pad() else "gliding  ·  Space engine"
 	elif bush_plane and hand_landing.phase == ManualLanding.ROLL:
 		words = "drifting" if hand_landing.sliding else "rolling"
 		words += "  ·  %.0f km/h" % (hand_landing.roll_speed()*3.6)
-		if hand_landing.roll_speed() < SkyPlane.WING_SPEED:
-			words += "  ·  RT to build speed" if Pad.using_pad() else "  ·  Space to build speed"
-		else: words += "  ·  steer for a crest or drop"
-		words += "  ·  LT drift" if Pad.using_pad() else "  ·  Shift + turn to drift"
+		words += "  ·  %s take off" % lift
+		words += "  ·  LT + turn to drift" if pad else "  ·  Shift + turn to drift"
 	if race != null and race.phase == "count": words = ""
 	_stop_cue.text = words
 	_stop_cue.visible = words != "" and _hint.visible and stage == null

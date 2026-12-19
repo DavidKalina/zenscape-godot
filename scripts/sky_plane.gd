@@ -70,17 +70,15 @@ const LANDING_SPEED := 8.0
 ## kit_isle.gd) sets it with `use_game_speed`; a bare SkyPlane (the flight
 ## study, its pinned benches) flies at 1 unless `--plane-speed=` says.
 const GAME_SPEED := 1.15
-## Endless flight's plane (studies/endless_flight.gd `use_flight_speed`)
-## flies FLIGHT_SPEED times the toy's cruise and boost (about 29 and 46
-## m/s): the land is wide open, nothing to thread. Its brake comes down to
-## FLIGHT_BRAKE of its cruise (never above the toy's scaled brake), its
-## dive's cap rises with the speed (FAST times FLIGHT_SPEED over
-## GAME_SPEED), and it turns FLIGHT_TURN times the toy's rate (a wider turn
-## than the toy's radius: at the full scale the roll would snap round).
-## Landing, flap and stall speeds stay, so a hand landing comes in as ever.
+## Endless flight and the terrain studies share turn and brake tuning.
+## The bush plane has independent level, full-power and dive speeds (m/s
+## before pace). At brisk pace these are 90, 166.5 and 270 km/h.
 const FLIGHT_SPEED := 2.1
 const FLIGHT_BRAKE := 0.45
 const FLIGHT_TURN := 1.3
+const BUSH_CRUISE := 20.0
+const BUSH_BOOST := 37.0
+const BUSH_DIVE := 60.0
 ## Flaps down: the speed the engine holds, the floor it never drops below
 ## (m/s), and the extra sink (m/s).
 const FLAP_SPEED := 5.5
@@ -93,9 +91,9 @@ const THROTTLE := 0.8
 ## Bush plane. At WING_SPEED (m/s) full lift just supports level flight.
 ## The prop pulls a little harder than on grass. FULL_CONTROL is where
 ## the elevator has its full throw.
-const WING_SPEED := 16.0
+const WING_SPEED := 11.5
 const PROP_PUSH := 8.0
-const FULL_CONTROL := 32.0
+const FULL_CONTROL := 25.0
 ## Extra time for the bush plane's velocity to follow its attitude at cruise.
 const BUSH_LAG := Vector2(0.12,0.14) # yaw, pitch (s)
 ## The bank: the most a held turn leans it (radians), the most it ever
@@ -360,6 +358,7 @@ var top := FAST
 ## the dive's cap (`top`) and the surge; Brake, the floor, flaps, landing
 ## and takeoff speeds stay. 1 as it was.
 var pace_scale := 1.0
+var _bush_pace := false
 var drift := 0.0
 var slip := 0.0
 var drift_held := 0.0
@@ -544,17 +543,19 @@ static func game_speed() -> float:
 
 ## Flies at the game's speed (and turns to match, unless `--plane-turn=`).
 func use_game_speed() -> void:
+	_bush_pace = false
 	speed_scale = game_speed()
 	turn_scale = turn_flag(preload("res://scripts/launch_args.gd").user_args(),speed_scale)
 
 ## Flies at endless flight's speed (FLIGHT_SPEED, or `--plane-speed=`):
 ## brake, cap and turn to match (`--plane-turn=` still wins).
-func use_flight_speed() -> void:
+func use_flight_speed(bush := false) -> void:
+	_bush_pace = bush
 	var args: PackedStringArray = preload("res://scripts/launch_args.gd").user_args()
 	speed_scale = speed_flag(args,FLIGHT_SPEED)
 	turn_scale = turn_flag(args,minf(speed_scale,FLIGHT_TURN))
 	brake_pace = minf(BRAKE_SPEED*speed_scale,maxf(BRAKE_SPEED*GAME_SPEED,CRUISE_SPEED*speed_scale*FLIGHT_BRAKE))
-	top = maxf(FAST,FAST*speed_scale/GAME_SPEED)
+	top = maxf(FAST,BUSH_DIVE*speed_scale/FLIGHT_SPEED if bush else FAST*speed_scale/GAME_SPEED)
 
 ## Flies at the pace `scale` (scripts/flight_pace.gd): the cruise, Boost,
 ## the dive's cap and the surge times it. Brake keeps its speed (it was set
@@ -565,10 +566,12 @@ func use_pace(scale: float) -> void:
 
 ## The speed the engine holds with the throttle let be (m/s).
 func cruise() -> float:
+	if _bush_pace: return BUSH_CRUISE*speed_scale/FLIGHT_SPEED*pace_scale
 	return CRUISE_SPEED*speed_scale*pace_scale
 
 ## The speeds Boost and Brake hold (m/s).
 func boost_speed() -> float:
+	if _bush_pace: return BUSH_BOOST*speed_scale/FLIGHT_SPEED*pace_scale
 	return BOOST_SPEED*speed_scale*pace_scale
 
 ## The cap a long dive reaches (m/s): `top` at the pace.
@@ -707,7 +710,7 @@ func step(delta: float, input: Dictionary, ground: Callable, air := Callable()) 
 		# The elevator gains authority with airspeed. On a slow departure
 		# keep the nose within reach of the path, even under a held pull.
 		var authority := smoothstep(wing_speed,FULL_CONTROL,speed)
-		pitch += look.y+_pitch_rate*delta*lerpf(0.32,1.0,authority)
+		pitch += look.y+_pitch_rate*delta*lerpf(0.42,1.0,authority)
 		if speed < FULL_CONTROL and not is_nan(_path_h):
 			var up := signf(cos(_path_p))
 			var limit := lerpf(0.3,PI,authority*authority)

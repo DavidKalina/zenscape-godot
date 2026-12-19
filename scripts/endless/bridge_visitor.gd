@@ -11,6 +11,10 @@ const RIB := Color("865537")
 const BOOT := Color("65483a00")
 const INK := Color("30364380")
 
+var skin_color := SKIN
+var hair_color := HAIR
+enum Hair { SHORT, BOB, MOUSTACHE, BEARD, BRAIDS }
+var hairstyle := Hair.SHORT
 var torso: Node3D
 var head: Node3D
 var movable_hat := false
@@ -27,6 +31,8 @@ var time := 0.0
 static var _body_shader: Shader
 var material := ShaderMaterial.new()
 var mesh_builder := SurfaceTool.new()
+var _hems: Vector2
+var _sweep: Basis
 var _rig: Skeleton3D
 var _joints: Array[Node3D] = []
 
@@ -78,22 +84,29 @@ func _finish(parent: Node3D) -> void:
 	parent.add_child(part)
 	mesh_builder.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-func _face(a: Vector3, b: Vector3, c: Vector3, color: Color) -> void:
+func _face(a: Vector3, b: Vector3, c: Vector3, color: Color, panel := 0) -> void:
 	var normal := (c-a).cross(b-a).normalized()
-	var tint := color.srgb_to_linear()*(0.93+0.32*normal.y+0.28*normal.x)
+	var tint := color.srgb_to_linear()*(0.97+0.22*normal.y+0.14*normal.x)
 	# Sun-bleached shoulders and other exposed folds.
 	if color.a > 0.0:
-		tint = tint.lerp(Color(0.32,0.29,0.22),0.07*maxf(normal.y,0.0))
+		tint = tint.lerp(Color(0.32,0.29,0.22),0.15*maxf(normal.y,0.0))
 	tint.a = color.a
 	mesh_builder.set_color(tint)
-	mesh_builder.set_normal(normal)
+	# Slightly rounded panel edges. Keep the top and bottom caps sharp.
+	var left := normal * _sweep if panel != 0 else normal
+	var right := _sweep * normal if panel != 0 else normal
 	for point in [a,b,c]:
+		mesh_builder.set_normal(right if point == c or (panel == 2 and point == a) else left)
+		mesh_builder.set_uv2(_hems)
 		# Project in part-local centimetres so the weave follows moving joints.
 		mesh_builder.set_uv(Vector2(point.x if absf(normal.z)>absf(normal.x) else point.z,point.y))
 		mesh_builder.add_vertex(point)
 
 # Each horizontal section is [height, half width, half depth, x offset, z offset].
 func _shape(color: Color, sections: Array, sides := 8) -> void:
+	_hems = Vector2(sections[0][0],sections[-1][0])
+	_sweep = Basis(Vector3.UP,PI*0.78/sides)
+	var rounded := sides >= 7
 	var previous: Array[Vector3] = []
 	for j in sections.size():
 		var row: Array = sections[j]
@@ -107,17 +120,19 @@ func _shape(color: Color, sections: Array, sides := 8) -> void:
 			if j == 0:
 				_face(center,ring[i],ring[k],color)
 			else:
-				_face(previous[i],ring[i],previous[k],color)
-				_face(previous[k],ring[i],ring[k],color)
+				_face(previous[i],ring[i],previous[k],color,1 if rounded else 0)
+				_face(previous[k],ring[i],ring[k],color,2 if rounded else 0)
 			if j == sections.size()-1:
 				_face(center,ring[k],ring[i],color)
 		previous = ring
 
 # Sites choose the dye. Wash back even the bright festival colours.
 static func _weathered(dye: Color) -> Color:
-	return Color(dye.lerp(Color("767062"),0.48).darkened(0.28),0.5)
+	return Color(dye.lerp(Color("938367"),0.34).darkened(0.12),0.5)
 
 func build() -> void:
+	var skin := Color(skin_color,0.0)
+	var hair := Color(hair_color,0.0)
 	var coat := _weathered(shell_color)
 	var trim := _weathered(trim_color).darkened(0.16)
 	if _body_shader == null:
@@ -148,11 +163,24 @@ void fragment() {
 		float yarn = mottling(UV * vec2(0.7, 1.5)) * (1.0 - smoothstep(0.5, 1.5, pixel));
 		float thread = COLOR.a > 0.75 ? UV.x * 3.5 : (UV.x + UV.y) * 5.0;
 		float weave = sin(thread) * (1.0 - smoothstep(0.15, 0.55, pixel));
-		dye *= 1.0 + 0.34 * fade + 0.45 * yarn + 0.13 * weave;
+		dye *= 1.0 + 0.46 * fade + 0.52 * yarn + 0.16 * weave;
+
+		// UV2 carries the local lower and upper hem height in centimetres.
+		// Thin bands get a single rubbed edge instead of two rows of stitching.
+		float edge = min(UV.y - UV2.x, UV2.y - UV.y);
+		float width = UV2.y - UV2.x;
+		float rub = 1.0 - smoothstep(0.0, min(4.5, max(1.0, width * 0.4)), edge);
+		float fray = clamp(0.58 + fade + yarn, 0.0, 1.0);
+		float dust = smoothstep(0.14, 0.58, fade + 0.55 * yarn);
+		dye = mix(dye,vec3(0.54,0.35,0.18),0.19*fray*rub + 0.10*dust);
+		float seam = 1.0 - smoothstep(0.0, 0.72, abs(edge-1.7));
+		float stitch = smoothstep(-0.35,0.35,sin(UV.x * 2.8));
+		dye *= 1.0 + seam * (-0.32 + 0.94 * stitch) * step(7.0,width)
+				* (1.0 - smoothstep(0.45,1.6,pixel));
 	}
 	ALBEDO = dye;
 	ROUGHNESS = 1.0;
-	EMISSION = dye * (COLOR.a > 0.25 ? 0.08 : 0.52);
+	EMISSION = dye * (COLOR.a > 0.25 ? 0.22 : 0.52);
 }
 """
 	material.shader = _body_shader
@@ -176,17 +204,18 @@ void fragment() {
 	_shape(coat.darkened(0.14),[[55,11,9,0,-9],[66,19,15,0,-13],[77,17,14,0,-12]])
 	_shape(coat,[[61,14,12,0,0],[77,18,16,0,1]])
 	_shape(trim,[[44,0.65,1,0,14],[60,0.65,1,0,12],[77,0.65,1,0,16]],4)
-	_shape(SKIN,[[68,5,5,0,0],[87,5,5,0,1]])
+	_shape(skin,[[68,5,5,0,0],[87,5,5,0,1]])
 	_finish(torso)
 	head = _joint(torso,Vector3(0,81,1))
-	_shape(SKIN,[[0,6,7,0,4],[6,10,11,0,2],[18,11,12,0,1],[23,8,9,0,1]])
-	_shape(SKIN,[[8,2,2,0,13],[10,2,3,0,13],[14,1,1,0,12]],5)
-	_shape(HAIR,[[1,7,5,0,-7],[12,12,9,0,-4],[23,11,12,0,0]])
+	_shape(skin,[[0,6,7,0,4],[6,10,11,0,2],[18,11,12,0,1],[23,8,9,0,1]])
+	_shape(skin,[[8,2,2,0,13],[10,2,3,0,13],[14,1,1,0,12]],5)
+	_shape(hair,[[1,7,5,0,-7],[12,12,9,0,-4],[23,11,12,0,0]])
 	for s in [-1,1]:
-		_shape(SKIN,[[6,1,2,s*10,0],[10,2,3,s*10,0],[13,1,2,s*10,0]],6)
+		_shape(skin,[[6,1,2,s*10,0],[10,2,3,s*10,0],[13,1,2,s*10,0]],6)
 		_shape(HAIR,[[12,0.8,0.9,s*4,11.5],[14,0.8,0.9,s*4,11.5]],5)
 	if movable_hat:
-		_shape(HAIR,[[22,11,12,0,0],[25,7,8,0,0],[26,3,3,0,0]])
+		_shape(hair,[[22,11,12,0,0],[25,7,8,0,0],[26,3,3,0,0]])
+		_hair(hair)
 		_finish(head)
 		hat = _joint(head,Vector3(0,18,0))
 	_shape(WOOL,[[16,14,15,0,0],[24,14,15,0,-1],[30,10,10,0,-4],[33,5,5,0,-6]])
@@ -216,6 +245,26 @@ void fragment() {
 			wrist = hand
 		else:
 			lower.rotation.x = -0.21
+
+# Attached to the head so the hair stays in place when the hat blows off.
+func _hair(hair: Color) -> void:
+	match hairstyle:
+		Hair.BOB:
+			_shape(hair,[[-3,14,9,0,-5],[6,15,10,0,-5],[18,12,9,0,-4]])
+			for side in [-1,1]:
+				_shape(hair,[[-3,4,5,side*11,2],[7,4,7,side*11,2],[17,3,6,side*10,3]])
+		Hair.MOUSTACHE:
+			for side in [-1,1]:
+				_shape(hair,[[4,2,2,side*7,10],[6,5,3,side*5,12],[9,3,2,side*3,13]],7)
+		Hair.BEARD:
+			_shape(hair,[[-6,4,4,0,7],[-2,9,9,0,6],[5,11,10,0,4],[8,10,10,0,3]])
+			for side in [-1,1]:
+				_shape(hair,[[4,3,4,side*8,6],[13,2,4,side*10,4]])
+		Hair.BRAIDS:
+			for side in [-1,1]:
+				_shape(hair,[[-11,2,2,side*14,6],[-7,4,4,side*14,5],[-2,3,3,side*13,4],
+					[5,5,5,side*12,1],[16,3,5,side*10,0]])
+				_shape(Color(trim_color,0.5),[[-8,4,4,side*14,5],[-5,4,4,side*14,5]])
 
 func watch(p: Vector3, dt: float, excitement := 0) -> void:
 	position.y -= _hop
