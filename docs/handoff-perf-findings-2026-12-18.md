@@ -160,6 +160,43 @@ Streaming (`tools/stream_report.py`):
   so whether the cloud and distant grass changes lowered GPU cost at 100%
   scale is unmeasured.
 
+## Flight on this branch at b7523b186 (after "Share main-thread streaming time...")
+
+One flown Nahanni flight on the user's saved settings, 89 seconds, along a
+similar but not identical path. Short sample; the same cautions apply.
+
+| | main 790afc387 | b04a1d703 | b7523b186 |
+|---|---|---|---|
+| Flight length (s) | 605 | 92 | 89 |
+| Average frame rate | 76.0 | 66.3 | 69.6 |
+| GPU per frame (ms) | 12.42 | 13.50 | 13.40 |
+| 3D scale | 50-54% | 50% | 50%, briefly 58% |
+| Worst frame (ms) | 274 | 1,192 | 112 |
+| Frames over 25 ms (per minute) | 197 (20) | 131 (86) | 56 (38) |
+| Frames over 50 ms | 17 | 6 | 2 |
+
+| Near grass | main 790afc387 | b04a1d703 | b7523b186 |
+|---|---|---|---|
+| Wait, median / p90 / max (s) | 0.28 / 0.97 / 3.52 | 0.50 / 1.26 / 2.88 | 0.35 / 0.67 / 1.64 |
+| Asked for at / drawn at (m) | 85 / 71 | 109 / 83 | 103 / 87 |
+| Hold share of the wait | 27% | 60% | 56% |
+
+- Near grass p90 is the best of the three flights. Bloom p90 is back to
+  main's level (0.85 -> 2.02 -> 0.86 s). Far grass p90 is still above main
+  (1.50 -> 4.96 -> 2.39 s). Hold is still over half of the near-grass wait.
+- The placed-piece frames of 146-191 ms did not appear, and the path passed
+  the (-75, 2789) site's area. The 1.2 s frame did not recur; it was seen
+  once, so this does not show it fixed.
+- Remaining worst frames: 112 ms with 74 pipelines compiling at (248, 1140);
+  spectators steps of 40 and 29 ms; a pair of 39-40 ms frames outside the
+  tick at (-388, 3483).
+- Frames over 25 ms are still about twice as frequent per minute as on main:
+  fewer large hitches, more small ones. Not traced.
+- GPU per frame in flight is unchanged from b04a1d703 and about 1 ms above
+  main at the same 50% scale floor. The frozen-stop GPU table has still not
+  been rerun on this branch.
+- No script errors.
+
 ## Open, in rough order of size
 
 1. Nahanni grass at 8.1 ms and clouds at 3.2 ms on the GPU (the 14 December
