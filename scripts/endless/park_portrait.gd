@@ -26,6 +26,9 @@ const LATE_LEAD := 1.2
 const GOODBYE := 2.2
 const PICKUP: Array[String] = ["land","camera"]
 
+signal shutter(who: Person)
+var souvenirs := false
+var meet_lead := MEET_LEAD
 var view := SignalView.new()
 var flyby := Flyby.new()
 var cue := Cue.new()
@@ -44,6 +47,7 @@ func _ready() -> void:
 	add_child(flyby)
 	add_child(view)
 	view.setup()
+	view.portrait_fov = 29.0 if souvenirs else 40.0
 	view.add_child(cue)
 	view.add_child(hearts)
 	view.lens.far = 900.0
@@ -64,6 +68,10 @@ func reset_flight() -> void:
 	_visited.clear()
 	_left.clear()
 
+func _reach(who: Person) -> float:
+	if not souvenirs: return MISS
+	return 135.0 if who == flyby.bridge_keeper else 90.0
+
 ## Seconds until the plane passes `who` on its course now, or -1 when it
 ## isn't coming their way.
 func _lead(game: Node3D, who: Person) -> float:
@@ -71,7 +79,7 @@ func _lead(game: Node3D, who: Person) -> float:
 	if not game.hand_landing.flying() or v.length_squared() < 100.0: return -1.0
 	var offset: Vector3 = game.plane.position-who.home
 	var lead := -offset.dot(v)/v.length_squared()
-	return lead if lead > 0.0 and (offset+v*lead).length() < MISS else -1.0
+	return lead if lead > 0.0 and (offset+v*lead).length() < _reach(who) else -1.0
 
 func _meet(game: Node3D, people: Array[Person], p: Vector3) -> void:
 	var flying: bool = game.hand_landing.flying()
@@ -86,15 +94,15 @@ func _meet(game: Node3D, people: Array[Person], p: Vector3) -> void:
 		var lead := _lead(game,who)
 		var met := _visited.has(who)
 		if met and lead < 0.0: _left[who] = true
-		var coming := lead >= 0.0 and (d < Person.GREET_RANGE or lead < MEET_LEAD) and (not met or _left.has(who))
+		var coming := lead >= 0.0 and (d < Person.GREET_RANGE or lead < meet_lead) and (not met or _left.has(who))
 		# Otherwise open for a stronger reaction than the last one shown, or
 		# once a visit for a request or a photo to collect close by.
 		var news := who.cheer >= 0.0 or (d < Person.GREET_RANGE and who.excitement > 0)
 		if met: news = news and (4 if who.cheer >= 0.0 else who.excitement) > _visited[who]
 		elif d < Person.GREET_RANGE:
 			news = news or who.photo or (not who.ask.is_empty() and who.done == 0)
-		if not coming and not news: continue
-		if not _in_sight(game,who.home+Vector3.UP*1.65,p): continue
+		if not coming and (souvenirs or not news): continue
+		if not in_sight(game,who.home+Vector3.UP*1.65,p): continue
 		best = d
 		subject = who
 	if subject == null: return
@@ -109,7 +117,7 @@ func _meet(game: Node3D, people: Array[Person], p: Vector3) -> void:
 	_reacting = false
 	_pickup = subject.photo and subject.cheer < 0.0
 	var words: Array[String] = []
-	if not again:
+	if not souvenirs and not again:
 		if _pickup: words = PICKUP
 		elif subject.done == 0: words = subject.ask
 	cue.gap = subject.skim_gap
@@ -117,7 +125,7 @@ func _meet(game: Node3D, people: Array[Person], p: Vector3) -> void:
 
 # A nearby person behind an island is still hidden. Check the terrain on
 # entry only, leaving the photographer's own stricter sight test intact.
-func _in_sight(game: Node3D, eye: Vector3, p: Vector3) -> bool:
+func in_sight(game: Node3D, eye: Vector3, p: Vector3) -> bool:
 	for i in range(1,9):
 		var q := eye.lerp(p,float(i)/9.0)
 		if game.field.height(q.x,q.z) > q.y+0.4: return false
@@ -132,7 +140,7 @@ func step(dt: float, game: Node3D, people: Array[Person], visit: Visit) -> void:
 	if game.get("overlay") != null or game.get("stage") != null or game.binoculars_active():
 		clear()
 		return
-	if visit.showing() or _visiting:
+	if not souvenirs and (visit.showing() or _visiting):
 		if not _visiting:
 			clear()
 			_visiting = true
@@ -159,6 +167,10 @@ func step(dt: float, game: Node3D, people: Array[Person], visit: Visit) -> void:
 	var who := subject
 	var offset := p-who.home
 	var distance := offset.length()
+	# A fast departure can reach the next group before the goodbye ends.
+	if souvenirs and not flyby.placed and distance > REARM and offset.dot(game.plane.velocity) > 0.0:
+		clear()
+		return
 	if distance > EXIT or not who.visible:
 		clear()
 		return
@@ -188,15 +200,19 @@ func step(dt: float, game: Node3D, people: Array[Person], visit: Visit) -> void:
 		var lead := _lead(game,who)
 		if lead >= 0.0 and lead < 3.5 and (_age > who.wave_length or lead < FILM_LEAD) and not who.reacting():
 			who.ready_camera().aim()
-		if lead >= 0.0 and lead < MEET_LEAD: _hold = maxf(_hold,_age+0.4)
-		var approach := lead >= 0.0 and lead < FILM_LEAD and who.ovation < 0.0 and (_age >= MIN_WAVE or lead < LATE_LEAD)
+		if lead >= 0.0 and lead < meet_lead: _hold = maxf(_hold,_age+0.4)
+		var approach := lead >= 0.0 and lead < FILM_LEAD and (souvenirs or who.ovation < 0.0) and (_age >= MIN_WAVE or lead < LATE_LEAD)
 		var ahead := flyby.event < 0.0
 		var contact := flyby.contact
 		var rolling := flyby.placed
 		film = flyby.step(dt,p,game.plane.velocity,who,game.eye_floor,approach)
 		# Even a pass without a scored stunt gets a souvenir gesture.
 		if flyby.placed and ahead and flyby.event >= 0.0:
-			if not who.reacting() and distance < MISS:
+			if souvenirs and distance < _reach(who)+3.0:
+				who.ready_camera().snap()
+				view.flash()
+				shutter.emit(who)
+			elif not who.reacting() and distance < MISS:
 				who.ready_camera().snap()
 			else:
 				who.wave_back()
@@ -204,12 +220,12 @@ func step(dt: float, game: Node3D, people: Array[Person], visit: Visit) -> void:
 			_hold = maxf(_hold,_age+GOODBYE)
 			who.wave_back()
 		# Met at the last moment: let the first delayed frame open the window.
-		if film == null and flyby.placed and not view.visible: return
+		if not souvenirs and film == null and flyby.placed and not view.visible: return
 	var active := _age < _hold or flyby.placed
 	# A catch ends on the person. Fade on its last frame.
 	if film == null and not active and view.wide and view.visible: film = view.circle.texture
 	var speaking := who.photo if _pickup else not _reacting
-	if speaking and Hud.hints_on():
+	if not souvenirs and speaking and Hud.hints_on():
 		cue.step(dt,flyby.placed)
 	else:
 		cue.hide()

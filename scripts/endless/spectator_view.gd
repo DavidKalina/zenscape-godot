@@ -4,6 +4,7 @@ var fade := 0.0
 var wide := false
 var bearing := 0.0
 var eye_height := 2.0
+var portrait_fov := 40.0
 var startled := false
 var kick := 0.0
 var lens := Camera3D.new()
@@ -110,7 +111,7 @@ func follow(dt: float, at: Vector3, yaw: float, t: float, active: bool, running:
 	center.y += diameter*0.12*(1.0-fade)
 	center += Vector2(sin(kick*54.0),cos(kick*36.0))*diameter*0.04*pow(kick/0.35,2)
 	circle.position = center-circle.size*0.5
-	lens.fov = 22.0 if wide else 40.0
+	lens.fov = 22.0 if wide else portrait_fov
 	lens.position = at+(Vector3(-1.85,2.65,12.05) if wide else Vector3(0,eye_height,6.15).rotated(Vector3.UP,bearing+0.22))
 	var target := at+Vector3.UP*1.56
 	if not wide and seat_weight > 0.0:

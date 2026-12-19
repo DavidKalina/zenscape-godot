@@ -1,6 +1,5 @@
 extends Node3D
-## Seed 1's river crossing, falls camp and onlookers. Visitors use the
-## park's flyby camera and reactions without a list of photo requests.
+## Seed 1's river crossing, falls camp and photographers.
 const Perch = preload("res://scripts/endless/park_perch.gd")
 const Person = preload("res://scripts/endless/park_person.gd")
 const Bridges = preload("res://scripts/endless/isle_bridges.gd")
@@ -16,7 +15,20 @@ var span := {}
 var people: Array[Person] = []
 var audience := preload("res://scripts/endless/park_audience.gd").new()
 var visit := preload("res://scripts/endless/park_visit.gd").new()
-var window: Node
+const Portrait = preload("res://scripts/endless/park_portrait.gd")
+const Album = preload("res://scripts/endless/scrapbook.gd")
+const CAPTIONS := {"arch":"Arch pass","near":"Near miss","flyby":"Overhead pass",
+		"bridge":"Under the bridge","water":"Water skim"}
+var window: Portrait
+const Callout = preload("res://scripts/endless/world/nahanni/spectator_call.gd")
+const Print = preload("res://scripts/endless/photo_handover.gd")
+var _call: Callout
+var _print: Print
+var _skim := preload("res://scripts/endless/skim_pass.gd").new()
+var _watching: Person
+var _won := false
+var _shot: Image
+var _wait := -1.0
 var _ground: Array[Person] = []
 var _perches: Dictionary[Person,Perch] = {}
 var _last := Vector3.INF
@@ -31,7 +43,15 @@ func setup(host: Node3D, spectators: bool) -> void:
 	camp.setup_island(game.field,CAMP)
 	_camp_ground()
 	if not spectators: return
-	window = preload("res://scripts/endless/park_portrait.gd").new()
+	window = Portrait.new()
+	window.souvenirs = true
+	window.meet_lead = 5.5
+	window.shutter.connect(_snap)
+	var hud: Node = game.pause_menu.get_parent() if game.pause_menu != null else self
+	_call = Callout.new()
+	_print = Print.new()
+	hud.add_child(_call)
+	hud.add_child(_print)
 	window.flyby.cover_height = 1.85
 	add_child(window)
 	var flags := preload("res://scripts/endless/peak_flags.gd").new()
@@ -50,36 +70,42 @@ func setup(host: Node3D, spectators: bool) -> void:
 			var foot := frame*Vector3(pole[0],0,pole[1])
 			foot.y = game.field.height(foot.x,foot.z)
 			flags.add_pole(foot,{"height":10.0,"wear":0.16,"lean":1.5})
+		var request := "arch"
+		match s.handle:
+			"nahanni/fin_falls": request = "near"
+			"nahanni/lake_falls": request = "water"
 		for row: Array in s.params.get("perches",[]):
-			var who := _person(row[0],frame*Vector3(row[1],row[4],row[2]),Color(row[3]))
+			var who := _person(row[0],frame*Vector3(row[1],row[4],row[2]),Color(row[3]),request)
 			var perch := Perch.new()
 			perch.rise_at = row[5]
 			perch.setup(who)
 			_perches[who] = perch
 		for row: Array in s.params.visitors:
 			var at := frame*Vector3(row[1],0,row[2])
-			_walker(row[0],Vector2(at.x,at.z),Color(row[3]))
+			_walker(row[0],Vector2(at.x,at.z),Color(row[3]),request)
 	flags.commit()
 	_walker("the camper",CAMP+Vector2(3,4),Color("ffc737"))
 	_walker("the hiker",CAMP+Vector2(5,6),Color("249ca9"))
 	_walker("the trail runner",CAMP+Vector2(17,3),Color("dc4938"))
 	# The bridge poses the keeper and passes their reaction to the crowd.
 	if span.has("keeper"):
+		span.keeper.ask.assign(["bridge"])
 		people.append(span.keeper)
 		window.flyby.bridge_keeper = span.keeper
 
-func _person(label: String, at: Vector3, coat: Color) -> Person:
+func _person(label: String, at: Vector3, coat: Color, request: String) -> Person:
 	var who := Person.new()
 	add_child(who)
 	who.visitor.shell_color = coat
 	who.visitor.trim_color = coat.darkened(0.38)
-	who.setup_person(label,at,[])
+	who.setup_person(label,at,[request])
+	if request == "water": who.skim_gap = 1.5
 	who.hide()
 	people.append(who)
 	return who
 
-func _walker(label: String, at: Vector2, coat: Color) -> void:
-	_ground.append(_person(label,Vector3(at.x,game.field.height(at.x,at.y),at.y),coat))
+func _walker(label: String, at: Vector2, coat: Color, request := "flyby") -> void:
+	_ground.append(_person(label,Vector3(at.x,game.field.height(at.x,at.y),at.y),coat,request))
 	if game.grass != null:
 		game.grass.clear_walk(at-Vector2(1.5,1),at+Vector2(1.5,1),2.7)
 
@@ -115,6 +141,9 @@ func _notification(what: int) -> void:
 func reset_flight() -> void:
 	_last = Vector3.INF
 	if window == null: return
+	_finish()
+	_watching = null
+	_call.hide()
 	window.reset_flight()
 	visit.reset()
 	audience.reset(people)
@@ -127,9 +156,10 @@ func step(dt: float, events: Dictionary) -> void:
 	if window == null: return
 	var flying: bool = game.hand_landing.flying() and not events.has("crash") and not events.has("lost")
 	if events.has("crash") or (_last != Vector3.INF and _last.distance_to(p)>30.0): reset_flight()
+	var move: Dictionary = events.get("near",{})
+	var under: bool = flying and _last != Vector3.INF and game.isle_bridges.passed(CROSSING,_last,p)
 	if flying:
-		var move: Dictionary = events.get("near",{})
-		if _last != Vector3.INF and game.isle_bridges.passed(CROSSING,_last,p) and (move.is_empty() or move.kind == "pass"):
+		if under and (move.is_empty() or move.kind == "pass"):
 			move = {"kind":"thread","band":"near","under":true}
 		audience.step(dt,game.plane,move,people)
 	elif audience.excitement > 0.0:
@@ -155,4 +185,76 @@ func step(dt: float, events: Dictionary) -> void:
 		elif who.visible:
 			who.calm()
 			who.hide()
-	window.step(dt,game,people,visit)
+	if flying:
+		window.step(dt,game,people,visit)
+	else:
+		if window.subject != null: window.reset_flight()
+		window.flyby.source.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	if _watching != window.subject:
+		_finish()
+		_watching = window.subject
+		_won = false
+		_skim.reset()
+	if _watching != null:
+		_score(dt,events,move,under,p)
+		if _wait >= 0.0:
+			_wait -= dt
+			if _wait <= 0.0: _finish()
+	if not flying: _print.hide()
+	var speaker := window.subject
+	if speaker == null:
+		var best := 320.0 if flying else 55.0
+		for who in people:
+			if not who.visible or game.camera.is_position_behind(who.position): continue
+			var d := p.distance_to(who.position)
+			if d >= best: continue
+			if not window.in_sight(game,who.position+Vector3.UP*1.65,p): continue
+			speaker = who
+			best = d
+	if game.overlay != null or game.stage != null or game.binoculars_active(): speaker = null
+	_call.follow(dt,game,speaker)
+
+func _score(dt: float, events: Dictionary, move: Dictionary, under: bool, p: Vector3) -> void:
+	if _won: return
+	var home := _watching.home
+	var kind: String = move.get("of",move.get("kind",""))
+	var at: Vector3 = move.get("at",p)
+	match _watching.ask[0]:
+		"arch": _won = kind == "thread" and move.get("under",false) and at.distance_to(home) < 85.0
+		"near": _won = kind in ["graze","thread","pull-out"] and at.distance_to(home) < 90.0
+		"bridge": _won = under
+		"water": _won = _skim.step(game,dt,events,"water",_watching.skim_gap,p.distance_to(home)<90.0)
+		"flyby": _won = p.y > home.y and p.distance_to(home) < 22.0
+	if _won and _wait >= 0.0:
+		_watching.celebrate(false)
+		# When the opening comes after the photographer, keep the frame
+		# from the actual thread instead of the approach to the arch.
+		if _watching.ask[0] == "arch" and _shot != null:
+			var delay := p.distance_to(at)/maxf(game.plane.speed,1.0)
+			var frame := window.flyby.delayed(maxf(0.05,delay))
+			if frame != null: _shot = frame.get_image()
+
+func _snap(who: Person) -> void:
+	_call.flash = 0.25
+	# Leave time for NearMiss to report the exit from an opening.
+	_wait = 1.15
+	if _won: who.celebrate(false)
+	if DisplayServer.get_name() == "headless": return
+	var film := window.flyby
+	# Prefer the approach just before the crossing, while the wings still
+	# fit. A last-second turn may only have the live source available.
+	var frame := film.delayed(0.10)
+	if frame == null:
+		film.source.render_target_update_mode = SubViewport.UPDATE_ONCE
+		await RenderingServer.frame_post_draw
+		frame = film.source.get_texture()
+	_shot = frame.get_image()
+
+func _finish() -> void:
+	_wait = -1.0
+	if _shot == null or _shot.is_empty(): return
+	var caption: String = CAPTIONS[_watching.ask[0]] if _won else "Flyby"
+	var label := _watching.label.capitalize()
+	Album.open().add(_shot,label,caption)
+	_print.show_photo(_shot,label,caption)
+	_shot = null
