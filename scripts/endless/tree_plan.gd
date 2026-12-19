@@ -464,6 +464,9 @@ func _arches_near(field: RefCounted, x0: float, z0: float, x1: float, z1: float)
 		if middle.x >= x0-reach and middle.x <= x1+reach and middle.y >= z0-reach and middle.y <= z1+reach:
 			out.append([middle,axis.y,axis.x,0.0,span.length()*0.5])
 	var rocks := _rock_flags()
+	const Limestone = preload("res://scripts/endless/rocks/nahanni_limestone.gd")
+	if Limestone.wanted(seed,world,rocks):
+		out.append_array(Limestone.tree_keepouts(x0,z0,x1,z1))
 	var any_rocks: bool = RockPlan.any(rocks,false)
 	if float(arches.density) <= 0.0 and not any_rocks: return out
 	var a := ArchPlan.cell_of(x0-pad,z0-pad)

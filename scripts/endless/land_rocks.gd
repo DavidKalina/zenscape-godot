@@ -54,6 +54,8 @@ var peak_cells := {}
 var _peak_only := false
 var _coast_rocks := false
 const FallsRocks = preload("res://scripts/endless/rocks/falls_boulders.gd")
+const Limestone = preload("res://scripts/endless/rocks/nahanni_limestone.gd")
+var _limestone_cells := {}
 var _falls_rocks := false
 var _falls_only := false
 ## The Peak's hero towers (scripts/endless/rocks/peak_towers.gd), or null:
@@ -91,6 +93,7 @@ func setup(land_seed: int, ground: Material = null, peak: RefCounted = null) -> 
 	# The coastal kit shares the boulder switch, but needs no massif.
 	_coast_rocks = "--split-coast" in LaunchArgs.user_args() and densities.get("boulders",0.0) > 0.0
 	_falls_rocks = Plan.WorldProfile.current().id == "stunt_park" and densities.get("boulders",0.0) > 0.0
+	var limestone := Limestone.wanted(seed,Plan.WorldProfile.current(),densities)
 	var peaked := false
 	for k: String in Plan.ON_PEAK:
 		if peak == null: densities[k] = 0.0
@@ -98,7 +101,16 @@ func setup(land_seed: int, ground: Material = null, peak: RefCounted = null) -> 
 	if peaked:
 		for k: String in Plan.ON_PEAK:
 			if float(densities.get(k,0.0)) > 0.0: peak_cells.merge((Plan.KINDS[k] as Script).call("cells",peak))
-	on = _coast_rocks or Plan.any(densities)
+	if limestone:
+		# Give isolated cliffs the long sight distance of the Peak.
+		for site: String in Limestone.SITES:
+			var origin: Vector3 = Limestone.SITES[site][0]
+			var key := Plan.cell_of(origin.x,origin.z)
+			if not _limestone_cells.has(key): _limestone_cells[key] = []
+			_limestone_cells[key].append(site)
+			peak_cells[key] = true
+		peaked = true
+	on = limestone or _coast_rocks or Plan.any(densities)
 	_falls_only = _falls_rocks and not on
 	on = on or _falls_rocks
 	_peak_only = peaked and not _coast_rocks
@@ -274,6 +286,8 @@ func _build_cell(key: Vector2i, field: RefCounted) -> Dictionary:
 	var began := Time.get_ticks_usec()
 	var built: Array = []
 	var specs := Plan.plan(field,key.x,key.y,densities)
+	for site: String in _limestone_cells.get(key,[]):
+		specs.append(Limestone.bank(site))
 	var isles: RefCounted = field.isles()
 	if _falls_rocks and isles != null and Plan.cell_of(FallsRocks.CENTRE.x,FallsRocks.CENTRE.y) == key:
 		specs.append(FallsRocks.bank(field,true))
@@ -424,6 +438,9 @@ func _commit_one(done: Dictionary, deadline := 0) -> bool:
 		if spec.get("crag_vertex_ao",false) and surface is ShaderMaterial:
 			var shaded := surface.duplicate() as ShaderMaterial
 			shaded.set_shader_parameter("crag_vertex_ao",true)
+			if spec.get("spur_limestone",false):
+				shaded.set_shader_parameter("spur_limestone",true)
+				shaded.set_shader_parameter("crag_tex",load("res://assets/textures/crag.png"))
 			surface = shaded
 		mesh.surface_set_material(0,surface)
 		var mi := MeshInstance3D.new()

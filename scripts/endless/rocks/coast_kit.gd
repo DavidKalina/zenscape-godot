@@ -122,16 +122,22 @@ static func build(spec: Dictionary) -> Dictionary:
 	var far := PackedInt32Array()
 	var variants := CRAGS if kit.has("Rake") else PIECES
 	var colors := PackedColorArray()
-	var baked: bool = kit[variants[0]].has("ao")
+	var baked: bool = kit[kit.keys()[0]].has("ao")
 	var faces := []
 	var solid := []
 	for p: Dictionary in spec.pillars:
-		var xf := _fit(p)
-		var key: String = variants[int(p.seed)%variants.size()]
-		if p.get("fallen", false):
-			key = TALUS[int(p.seed)%TALUS.size()]
-		elif xf.basis.y.y < 9.0:
-			key = "Scree"
+		var xf: Transform3D
+		var key: String
+		if p.has("piece"):
+			xf = p.xform
+			key = p.piece
+		else:
+			xf = _fit(p)
+			key = variants[int(p.seed)%variants.size()]
+			if p.get("fallen", false):
+				key = TALUS[int(p.seed)%TALUS.size()]
+			elif xf.basis.y.y < 9.0:
+				key = "Scree"
 		var piece: Dictionary = kit[key]
 		var normal_matrix := xf.basis.inverse().transposed()
 		var first := vertices.size()

@@ -610,6 +610,7 @@ varying float land_specular_share;
 varying vec3 world_position;
 varying vec3 world_normal;
 uniform bool crag_vertex_ao = false;
+uniform bool spur_limestone = false;
 uniform bool channel_basalt = false;
 varying vec4 land_colour;
 // The land's carve (land_field.gd, via land_stream's CUSTOM0): x how deep
@@ -1640,7 +1641,7 @@ void fragment() {
 	float pk_scree = pk.x * rocky * smoothstep(0.64, 0.82, n.y + rock_edge);
 	float cliff = cliff_material && !old_rock ? 1.0 - smoothstep(0.45, 0.72, n.y) : 0.0;
 	// Carry the same bedding over the shoulders of the bare coastal rocks.
-	if (drums_bake || (crag_basalt && cliff_material && !old_rock && rock_up > 1.0 && p.x < 4300.0)) cliff = 1.0;
+	if (spur_limestone || drums_bake || (crag_basalt && cliff_material && !old_rock && rock_up > 1.0 && p.x < 4300.0)) cliff = 1.0;
 	// Partial rock still uses turf for moss. A solid cliff replaces both
 	// the underlying rock and the grass, including the tracks below.
 	bool solid_cliff = !old_rock && cliff == 1.0 && rocky == 1.0;
@@ -2059,6 +2060,10 @@ void fragment() {
 					narrows_limestone(p, n, fp3, zs_sun_direction, limestone, stone, cliff_n);
 				}
 			}
+			if (spur_limestone) {
+				narrows_limestone(p, n, fp3, zs_sun_direction, 0.64, stone, cliff_n);
+				crag_weather(p, n, fp3, rock_shape_in, over, 0.79, stone, cliff_n);
+			}
 			rock = mix(rock, stone, cliff);
 			lit_n = normalize(mix(lit_n, cliff_n, cliff));
 			// Cool bounce in the lee of the sound. Use the live sky so
@@ -2334,6 +2339,9 @@ void fragment() {
 		float paint = cliff * smoothstep(155.0, 315.0, distance(p, CAMERA_POSITION_WORLD))
 			* (1.0 - smoothstep(4300.0, 4800.0, p.x)) * smoothstep(0.0, 6.0, over);
 		if (paint > 0.0) isles_paint_cliff(p, n, fp3, over, mid, zs_sun_direction, paint, rock, lit_n);
+	}
+	if (spur_limestone) {
+		rock *= mix(vec3(0.28, 0.35, 0.41), vec3(1.0), land_colour.r * land_colour.r);
 	}
 	vec3 albedo = mix(grass, rock, rocky);
 	// High ground above the grass: scree, lichened stone and short turf in
