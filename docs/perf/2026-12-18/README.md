@@ -11,6 +11,7 @@ findings drawn from them are in `docs/handoff-perf-findings-2026-12-18.md`.
 | `flight-2-d39fb4162` | d39fb4162 | 64 |
 | `flight-3-da8e9436e` | da8e9436e | 80 |
 | `flight-4-da8e9436e` | da8e9436e | 78 |
+| `flight-5-b1a4ce938` | b1a4ce938 | 99 |
 
 Each flight has two files:
 
@@ -34,6 +35,7 @@ Spots that repeat across flights:
   4 had 38-52 ms frames at (-118, 3011) to (-122, 2983), 283-295 m. The
   10 December flight crossed the area with none.
 - A frame of 106-112 ms with about 75 pipelines near (231-248, 1118-1143),
-  170-180 m: flights 1, 2 and 4. Flight 3 had its one (79 ms, 67
+  170-180 m: flights 1, 2, 4 and 5 (flight 5: 108 ms, 73
+  pipelines, at (266, 1092)). Flight 3 had its one (79 ms, 67
   pipelines) at (418, 691). In flights 3 and 4 the log marks a spectator
   portrait requested the tick before; the older logs do not record that.

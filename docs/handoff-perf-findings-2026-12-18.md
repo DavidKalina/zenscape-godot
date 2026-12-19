@@ -486,6 +486,40 @@ What the rows show (one run each, none confirmed against a parent):
 - 514a902e6 failed to run (not looked into). The low-stop camera differs by
   0.1 m in height between old and new commits.
 
+## Flight on this branch at b1a4ce938
+
+One flown Nahanni flight, saved settings, 99 seconds, after fc2ec1649
+(gorge ruin models), 0c95884f9 (oats on simpler blades, less mist and
+waterfall work) and f418d222d (terrain shader). Log and report:
+`docs/perf/2026-12-18/flight-5-b1a4ce938`. The frozen stops were not rerun
+on this commit.
+
+| | 42d8878c2 (10 Dec) | da8e9436e (flight 4) | b1a4ce938 |
+|---|---|---|---|
+| Flight length (s) | 85 | 78 | 99 |
+| Average frame rate | 81.1 | 70.9 | 74.0 |
+| 3D scale once flying | 58-75% | 50%, briefly 58% | 50% (58% of frames), 58% (42%) |
+| GPU per frame at that scale (ms) | 11.99 | 13.06 | 12.61 |
+| Tick (ms) | 4.52 | 5.72 | 5.66 |
+| Frames over 25 ms | 4 | 38 | 14 |
+| Frames over 50 ms | 0 | 2 | 1 |
+| Worst frame (ms) | 43 | 107 | 108 |
+| Near grass wait, median / p90 / max (s) | 0.20 / 0.98 / 1.66 | 0.33 / 0.66 / 1.36 | 0.31 / 0.59 / 1.09 |
+| Far grass wait, p90 (s) | 1.22 | 3.14 | 3.96 |
+
+- First branch flight where the dynamic scale left the 50% floor for a
+  large share of the flight, and the highest frame rate on the branch.
+  Still below 10 December on scale and frame rate.
+- The worst frame is again the pipeline compile after a spectator portrait
+  request: 108 ms, 73 pipelines, at (266, 1092); a 48 ms frame with 12
+  pipelines follows at (226, 1028).
+- New in the hitch list: four frames of 41-43 ms at (508-579, 362-365),
+  121 m, with the `hud` part of the tick at 25-27 ms, two of them the tick
+  after a portrait request. Not looked into.
+- The tick is unchanged at about 1.2 ms above 10 December.
+- No script errors. One flight on a path of the user's choosing; the
+  difference from flight 4 includes path and chance.
+
 ## Open, in rough order of size
 
 1. Nahanni grass at 8.1 ms and clouds at 3.2 ms on the GPU (the 14 December
