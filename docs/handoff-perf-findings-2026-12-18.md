@@ -1,0 +1,139 @@
+# Performance findings, 2026-12-18
+
+Measurements from one day on the Windows PC (RTX 4070 SUPER, Ryzen 5800X3D,
+2560x1440, G-Sync 154 Hz, Full preset). Nothing in this change alters the
+game; it records what was measured, what is proven and what is open.
+
+Method: flights the user flew with `--frame-log`, read with
+`tools/frame_report.py` and `tools/stream_report.py`; GPU cost at frozen
+stops (`Engine.time_scale = 0`), layers removed back to front, A-B-A in one
+run; a replay driver that carries the plane along a flown log's positions.
+Differences under 0.4 ms at a frozen stop are noise.
+
+## Fixed and merged (PR 70)
+
+- Placed sites of kind `flight_gate` build on a worker, collision shapes
+  sliced in at about 2 ms a frame. Worst placed step in flight 132 ms -> 2 ms.
+- Rock meshes are made on the worker, a cell's groups committed across
+  frames. Worst rocks step 40 ms -> 2 ms.
+
+## Nahanni (`--world=nahanni`), main 790afc387
+
+### GPU, frozen stop at camera (-160.7, 96.4, -797), hour phase 0.467, 100% scale
+
+| Layer | 2026-12-03 | 78bd2cfe6 | 790afc387 |
+|---|---|---|---|
+| Grass | 6.31 | 8.27 | 8.12 |
+| Land | 5.74 | 7.98 | 5.34 |
+| Clouds | 1.97 | 2.93 | 3.18 |
+| Sun shadows | 2.10 | 2.36 | 1.98 |
+| Everything else | 2.86 | 2.68 | 3.10 |
+| Whole frame (ms) | 18.98 | 24.22 | 21.72 |
+
+- Main at 42d8878c2 (2026-12-10 23:17) still measured 18.0 ms.
+- Clouds: 68d1d85ac (full formations, lighting and sunbeams on by default;
+  the rays shader is a `next_pass`) and f7fbaece5. With `--cloud-classic`
+  the cloud step was 1.98 ms (measured at 78bd2cfe6).
+- Grass: 5b0adfcb1 (textured grass, seed heads, layered wind on by default)
+  and 7487944f0 (terrain materials on grass and far tufts). With
+  `--no-grass-study --no-wind-study --no-terrain-materials` grass triangles
+  went 5.22M -> 4.68M and grass over bare ground 6.23 -> 4.45 ms (the three
+  flags together, not split; measured at 78bd2cfe6).
+- Land: 8.0 ms at 78bd2cfe6, back to 5.3 ms after 9918a92e2. Why it rose and
+  why it fell were not pinned.
+- In flight at the user's saved settings (dynamic resolution on) the 3D
+  scale sat at 50-54% for a whole ten-minute flight, 76 fps average. With
+  dynamic resolution off an earlier flight ran 44 fps, GPU 22.4 ms.
+- The harness now defaults to 75% 3D scale; pass `--render-scale=1` to
+  compare with older numbers.
+
+### Streaming latency (grass appears late)
+
+From the stream log of a 6.5-minute flight (48 m/s median, 65 m/s p90):
+near grass is asked for at 82 m and takes 0.29 s median, 1.25 s p90;
+38% of the wait is for a worker, 27% held before drawing, 22% the build
+(111 ms a cell).
+
+Headless real-time replay of that flight with timers in the worker builds:
+
+- Streaming tasks are low priority (`add_task(..., false)`): land levels 1+
+  (`land_stream.gd`), every grass layer (`endless_grass.gd`), trees after
+  boot (`land_trees.gd`), rocks, placed sites, and the sea depth, valley
+  mist and wind field bakes. Godot's default
+  `low_priority_thread_ratio` of 0.3 gives them 4 of the 16 pool threads.
+  Demand was about 3,240 worker-ms a second against 4,000.
+- The sea depth bake (about 14 s each, GDScript) and the valley mist bake
+  (1.4-2 s every few seconds) together hold about one of the four slots.
+- One run with the ratio at 0.75 (12 threads): near grass p90 1.56 s ->
+  0.40 s, land level 1 p90 1.54 s -> 0.13 s. Single headless run; an
+  earlier round (2026-10-31) found a worker cap change made no difference,
+  so this needs a flown check, including frame rate.
+- Since 9918a92e2 every worker task's `Field.new` costs 12 ms on Nahanni
+  (0.8 ms on wilderness): `Ponds.meadows` (`land_field.gd`, `land_ponds.gd`)
+  runs per task and gives the same answer each time.
+- One near-grass build: `Field.new` 13 ms (GDScript), 73x73 height grid
+  35-39 ms (native), `native.grow_cell` 61 ms, flowers 27 ms (GDScript).
+  Near, bloom and far grass compute the same grid for the same cell; it is
+  shared only under `_isles_stream`.
+- Every land and grass task ran the native kernels (about 3,400 checked).
+- The "hold" is the 1.5 ms a frame `STAND_BUDGET` shared by all grass
+  layers (inferred from code and numbers, not timed).
+
+### Hitches seen on Nahanni
+
+- 274, 203 and 301 ms frames, all at exactly (-80, 3994) at 422 m, with the
+  time on the GPU side (220-300 ms GPU on the frame). Repeats across
+  flights. Not looked into; it may be the start or respawn point.
+- Placed pieces built in one frame: 191 ms at (268, -1585), 148-153 ms at
+  (-75, 2789) in two flights, 146 ms at (-2444, 1616). These kinds do not
+  use the worker path (only `flight_gate` does).
+
+## Western Isles (`--world=stunt_park --seed=1`)
+
+- GPU at a high stop, 100% scale, at 5d12b2e8d: 20.5 ms, land 11.7 of it;
+  about a third of land pixels were seabed painted in full. The streamed
+  terrain paint (6a49dae63, b9e7cddb0) landed after this and applies to the
+  isles only.
+- The flight camera's far blur costs 0.3-1.4 ms. The menu sets the blur
+  quality to High with jitter globally (`menu_stage.gd`) and never resets it.
+- Frame pacing: GPU time per frame is steady (0.6% of frames more than 10%
+  off the local pace); frame starts 4.9%; pictures handed over after the
+  script work 19%. The swing is mostly land streaming working in bursts.
+  The user felt no clear difference between V-Sync, V-Sync + 60 cap and a
+  60 cap with V-Sync off (`tools/frame_pacing.py`), and found raw G-Sync
+  (`--uncapped --dynamic-res=0`) "smoother overall". `--pace=8` uncapped
+  was slower and less even. PresentMon was not available, so nothing here
+  measures what reached the screen.
+- A shader pipeline compile (about 55 pipelines, 57-78 ms) follows the
+  first spectators event in every flight; the spectators step itself has
+  reached 70-105 ms (likely the photo hand-over; not reproduced in replay).
+- A 514 ms land step was seen once in six flights and never reproduced.
+  Suspect, unproven: a worker site build making render calls that the main
+  thread drains inside the land step.
+- One 75 ms frame was the frame log's own end-of-frame write.
+- Rock cell (5,14) takes 2.9 s on its worker now that its mesh is made
+  there.
+
+## Open, in rough order of size
+
+1. Nahanni grass at 8.1 ms and clouds at 3.2 ms on the GPU (the 14 December
+   defaults); the map sits at the dynamic resolution floor.
+2. Streaming on 4 threads; the per-task meadow ponds; the shared grass grid;
+   the GDScript bakes and flower pass.
+3. Placed kinds other than `flight_gate` still build in one frame.
+4. The (-80, 3994) GPU-side frame on Nahanni.
+5. The spectators hitch and its pipeline compile on the isles.
+
+## Notes for whoever picks this up
+
+- `tools/frame_pacing.py` opens the game even with `--help`.
+- The main checkout's kernel DLLs may be older than the C++; check
+  `python tools/native_stamp.py` before trusting a flight from it.
+  `tools/worktree.py setup` copies whatever the main checkout has.
+- Old commits hang in `land.prime` with a kernel DLL from another date, and
+  the GDScript fallback did not finish loading in four minutes; bisecting
+  needs a DLL built at that commit.
+- The throwaway drivers were left in the measuring worktree's `scratch/`
+  (git-ignored): `gpu_acct.gd` (frozen-stop layers), `isles_acct.gd`,
+  `route_replay.gd` and `route_rt.gd` (replays), `probe.gd` and
+  `wait_report.py` (worker timing).
