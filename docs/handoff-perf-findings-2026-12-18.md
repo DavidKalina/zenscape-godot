@@ -419,6 +419,73 @@ flight 3), worst 107 ms with 75 pipelines after a portrait request at
 38-52 ms frames did at (-118, 3011) to (-122, 2983). Near grass p90 0.66 s,
 far grass p90 3.14 s.
 
+## GPU bisect, 10 December to the branch tip (stopped before narrowing)
+
+An agent measured first-parent commits at the two frozen stops, kernels
+built per commit, one run each, then was stopped at the user's request
+before narrowing each step to one commit. Raw rows (all layers, hidden-alone
+figures, draws, triangles, camera): `docs/perf/2026-12-18/gpu-bisect-results.txt`.
+"Tip" is 8f1c6f6b3, which has da8e9436e (the Nahanni terrain shader
+specialisation) and 6db0054f6 (full grass geometry restored).
+
+Whole frame and the layers that moved, 100% scale, high / low stop (ms):
+
+| Commit | Date | Frame | Grass | Land | Clouds | Placed | Empty scene |
+|---|---|---|---|---|---|---|---|
+| 42d8878c2 | 12-10 23:17 | 18.2 / 16.2 | 7.0 / 4.9 | 4.4 / 4.8 | 2.0 / 2.3 | 0.2 / 0.2 | 0.76 / 0.78 |
+| 7487944f0 | 12-14 13:16 | 18.9 / 16.5 | 7.5 / 5.4 | 4.6 / 5.2 | 1.9 / 1.9 | 0.2 / 0.1 | 0.75 / 0.79 |
+| 5a414819e | 12-14 13:55 | 19.8 / 17.4 | 7.9 / 5.5 | 4.9 / 5.4 | 2.1 / 2.4 | 0.1 / -0.1 | 0.76 / 0.78 |
+| e63d54a89 | 12-14 14:17 | 19.5 / 17.4 | 7.9 / 5.6 | 4.8 / 5.5 | 1.9 / 2.0 | 0.1 / 0.0 | 0.76 / 0.78 |
+| 5b0adfcb1 | 12-14 14:20 | 20.7 / 17.8 | 8.4 / 6.0 | 5.1 / 5.5 | 2.0 / 2.3 | -0.1 / 0.1 | 0.76 / 0.79 |
+| 39ee88f0e | 12-14 16:07 | 21.0 / 18.6 | 8.9 / 5.9 | 4.8 / 5.5 | 2.6 / 2.5 | 0.2 / 0.1 | 0.78 / 1.16 |
+| dbc16dd0d | 12-15 13:01 | 20.9 / 18.8 | 8.4 / 5.9 | 4.8 / 5.3 | 3.3 / 3.1 | -0.1 / 0.2 | 0.78 / 1.16 |
+| b2376653d | 12-16 19:33 | 23.6 / 21.4 | 8.9 / 6.0 | 7.0 / 7.8 | 2.7 / 2.9 | -0.1 / 0.0 | 0.73 / 1.17 |
+| 1e2674e2e | 12-17 00:25 | 23.2 / 21.2 | 8.7 / 5.9 | 6.8 / 7.9 | 2.8 / 2.8 | 0.0 / 0.0 | 0.73 / 1.15 |
+| 78bd2cfe6 | 12-18 13:51 | 24.4 / 23.5 | 8.3 / 6.0 | 8.1 / 10.0 | 2.9 / 2.4 | 0.2 / 0.1 | 0.76 / 1.15 |
+| 790afc387 | 12-18 17:19 | 21.7 / 22.3 | 8.1 / 6.7 | 5.5 / 6.7 | 3.2 / 2.7 | -0.2 / 1.1 | 1.20 / 1.42 |
+| tip 8f1c6f6b3 | 12-18 21:46 | 18.9 / 17.5 | 8.2 / 6.4 | 3.1 / 3.3 | 2.7 / 2.6 | 0.0 / 0.8 | 1.15 / 1.27 |
+
+The two ends at 50% scale, where the user's flights sit (ms):
+
+| Layer | High 10 Dec | High tip | Low 10 Dec | Low tip |
+|---|---|---|---|---|
+| Grass | 5.86 | 7.65 | 4.50 | 6.15 |
+| Land | 2.25 | 1.38 | 2.47 | 1.45 |
+| Clouds | 1.21 | 2.07 | 1.18 | 1.80 |
+| Sun shadows | 1.22 | 1.14 | 1.00 | 1.02 |
+| Everything else | 1.70 | 1.54 | 1.42 | 1.65 |
+| Whole frame | 12.24 | 13.78 | 10.57 | 12.07 |
+
+What the rows show (one run each, none confirmed against a parent):
+
+- At the tip the frame at 100% scale is 0.7 ms (high) and 1.3 ms (low)
+  above 10 December. Land is now below its 10 December figure (3.1-3.3
+  against 4.4-4.8), so da8e9436e more than undid the land rise.
+- At 50% scale the tip is 1.5 ms above 10 December at both stops, and it is
+  grass (+1.7-1.8) and clouds (+0.6-0.9); land is 0.9-1.0 below. Grass
+  barely shrinks with resolution (8.2 ms at 100%, 7.7 ms at 50% at the high
+  stop): its cost is geometry, not pixels. This is the cost that keeps the
+  user's dynamic scale at the floor.
+- Grass: rises across the 14 December commits, 7.0 -> 7.5 at 7487944f0,
+  7.9 by 5a414819e, 8.4 at 5b0adfcb1 (high stop); triangles 6.52M -> 7.20M
+  at 5b0adfcb1. At the tip triangles are 7.41M (high) and 6.60M (low)
+  against 6.52M and 5.41M on 10 December.
+- Land rose in two steps, neither narrowed: +2.2 / +2.6 ms between
+  dbc16dd0d and b2376653d (71 first-parent commits), and +1.3 / +2.1 ms
+  between 1e2674e2e and 78bd2cfe6 (12 commits). It fell at 790afc387
+  (the range holding 9918a92e2) and again at da8e9436e.
+- Clouds: 2.0 -> 2.6 at 39ee88f0e and 3.3 at dbc16dd0d (high stop); 2.7 at
+  the tip.
+- The emptied scene: 0.78 -> 1.16 ms at the low stop at 39ee88f0e (morning
+  mist and river ribbons on by default), and 0.76 -> 1.20 at the high stop
+  by 790afc387.
+- Placed pieces at the low stop: zero through 78bd2cfe6, 1.1 ms at
+  790afc387, 0.8 ms at the tip.
+- Launching the tip with the agent's "_nograss" flags changed nothing
+  (18.8 / 17.5); which flags it passed was not recorded here.
+- 514a902e6 failed to run (not looked into). The low-stop camera differs by
+  0.1 m in height between old and new commits.
+
 ## Open, in rough order of size
 
 1. Nahanni grass at 8.1 ms and clouds at 3.2 ms on the GPU (the 14 December
