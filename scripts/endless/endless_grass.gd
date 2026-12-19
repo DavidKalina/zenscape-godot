@@ -62,8 +62,9 @@ extends Node3D
 ## --flower-head=X (the heads' growth, FLOWER_HEAD), --dandelions=0 (no
 ## dandelions or seed clocks among the meadow's flowers; see `dandelions`),
 ## --grass-fine=X (the near ring's FINE tuft at X of the isle's density;
-## 0: the isle's own tuft at its own), --grass-fine-lod=1 (simplify small
-## twisted blades by one bend), --grass-patches=X (how much of the
+## 0: the isle's own tuft at its own), --grass-twisted (two bends on the
+## main blades), --grass-fine-lod=1 (two bends up close, one at distance),
+## --grass-patches=X (how much of the
 ## ground's patches the tufts carry, 1), --grass-set=, --far-set=,
 ## --ground-set= (name=value: a shader setting, for tuning by hand),
 ## --flower-drifts=X (how many flower drifts and patches, 1; 0 or
@@ -379,8 +380,8 @@ const CLOUD_SUN := 0.85
 ## The near ring's tuft (FINE, --grass-fine=0 for the isles' own): finer than
 ## the isles' (scripts/grass_tuft_mesh.gd, made to read from 20-26 m, whose
 ## ten broad blades read as leafy clumps from a plane skimming at 3-10 m):
-## more, narrower blades with the same height, root and lean. The twisted
-## blades add a second bend up close. The plain tuft has one bend throughout.
+## more, narrower blades with the same height, root and lean. One bend per
+## blade plus the wild oat gives 58 triangles per tuft, including satellites.
 ## blades, rows up the blade, their taper, the width (a share of the isles'),
 ## the satellites [blades, distance, size].
 const FINE := {"blades":12,"rows":[0.0,0.6],"taper":[1.0,0.55],"width":0.6,"satellites":[[3,0.27,0.62],[3,0.24,0.55]]}
@@ -476,6 +477,7 @@ var flowers := true
 var patches := 1.0
 ## The near ring draws the FINE tuft (--grass-fine=0: the isles' own).
 var fine := true
+var twisted_blades := false
 var fine_lod := false
 const Banks = preload("res://scripts/endless/bank_details.gd")
 var bank_details: Banks
@@ -612,6 +614,7 @@ func setup(land_seed: int, ground_material: ShaderMaterial = null, land: Node3D 
 			var w := maxf(a.get_slice("=",1).to_float(),20.0)
 			lod = LOD*(w/LOD.w)
 		elif a == "--no-flowers": flowers = false
+		elif a == "--grass-twisted": twisted_blades = true
 		elif a.begins_with("--grass-fine-lod="): fine_lod = a.get_slice("=",1) == "1"
 		elif a.begins_with("--grass-fine="):
 			fine = a.get_slice("=",1) != "0"
@@ -2197,11 +2200,13 @@ func _fine(key: String) -> Mesh:
 	rng.seed = 11
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	if grass_study:
+	# The optional LOD index buffer expects five triangles per main blade.
+	if grass_study and (twisted_blades or fine_lod):
 		GrassTuft._clump(surface,rng,root,tip,int(FINE.blades),Vector2.ZERO,1.0,[0.0,0.43,0.77],[1.0,0.76,0.39],float(FINE.width),1.25)
-		_oat(surface,root,tip)
 	else:
 		GrassTuft._clump(surface,rng,root,tip,int(FINE.blades),Vector2.ZERO,1.0,FINE.rows,FINE.taper,float(FINE.width))
+	if grass_study:
+		_oat(surface,root,tip)
 	var turn := rng.randf()*TAU
 	for satellite: Array in FINE.satellites:
 		turn += rng.randf_range(2.0,3.6)

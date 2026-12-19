@@ -16,7 +16,7 @@ Flags (all in `scripts/endless/valley_mist.gd`):
 - `--valley-mist-depth=M` the layer's depth over its floor (16).
 - `--valley-mist-density=X` density factor (1).
 - `--valley-mist-hours=A,B,C,D` in from A, full at B, burning from C, gone at D (4.2,5.2,7.4,10.6).
-- `--valley-mist-res=full` march every pixel instead of half size.
+- `--valley-mist-res=third` (default) marches at one third of the internal width and height. Use `--valley-mist-res=half` for the previous grid or `--valley-mist-res=full` for every pixel.
 - `--valley-mist-steps=N` most steps a ray takes inside the mist (22).
 - `--valley-mist-patch=A,B` the pockets' cut on the patch noise (-0.2,0.0); lower for more mist. `-0.5,-0.1` is the first build's near-continuous cover.
 - `--valley-mist-clear=R[,K]` the plane thins the mist within R m of it and for a few seconds behind, by K at most. Off by default (150,0.6 was flown and dropped).
@@ -28,10 +28,10 @@ Flags (all in `scripts/endless/valley_mist.gd`):
   - The map is baked on a worker. It is 256 texels over 10.24 km, baked again when the eye moves 600 m or the sun turns 1.5 degrees. The bake's wide means change near the map's edge when it moves, so the map reaches well past what the eye can see (3.2 km plus the 600 m): at 192 texels a re-centre flipped distant pockets on and off.
   - The node also handles the hour (amount, burn), the plane's trail and the draw order.
   - The mist fades in over 4 s once the first map lands. The first map takes about 10-30 s.
-- `scripts/endless/valley_mist_effect.gd` plus `shaders/valley_mist_march.glsl`: a CompositorEffect before the see-through pass, a compute march at half the render's size each axis.
+- `scripts/endless/valley_mist_effect.gd` plus `shaders/valley_mist_march.glsl` run the compute march before the see-through pass. Each ray uses the top-left pixel centre of its block. The composite uses the same grid.
   - Each ray runs from where it first comes under the highest lid to the scene depth, clamped at the sea plane and 3.2 km. The density fades out over the last 30% of that reach.
   - Above the lid it skips by the lid's slope bound. Inside it takes up to 22 steps sized to cross the layer in about 12.
-  - The start is jittered per pixel and per frame.
+  - Each march pixel keeps the same jitter across frames.
   - Density = pool amount x a lid that heaves on two noises with a soft top x drifting 3D noise (the shared CumulusNoise volume), thinned near the top.
   - Light: Henyey-Greenstein sun (forward plus a little back), sun transmittance through the layer above plus two taps toward the sun, gated by the sunlit channel. Sky fill from the scene's fog light colour, darker low in the layer.
 - `shaders/valley_mist_composite.gdshader`: a full-screen quad in the see-through pass. It gathers the 3x3 march pixels round each pixel, weighted by screen distance and by how close each one's marched depth is to this pixel's depth: a depth-aware upsample plus a small spatial blur. There is no history and no TAA.

@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, depth_test_disabled, shadows_disabled, fog_disabled;
 // The valley mist's composite (scripts/endless/valley_mist.gd): a quad over
-// the whole screen in the see-through pass that lays the half-size march
+// the whole screen in the see-through pass that lays the reduced march
 // (shaders/valley_mist_march.glsl) over the scene. Each pixel gathers the
 // 3x3 march pixels round it, weighted by distance on screen and by how near
 // each one's marched depth stands to this pixel's own (so the mist keeps the
@@ -11,7 +11,7 @@ render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, depth_test_dis
 uniform sampler2D mist_light : filter_nearest, repeat_disable;
 uniform sampler2D mist_dist : filter_nearest, repeat_disable;
 uniform sampler2D depth_texture : hint_depth_texture, filter_nearest, repeat_disable;
-uniform float march_scale = 2.0;
+uniform float march_scale = 3.0;
 
 void vertex() {
 	POSITION = vec4(VERTEX.xy, 1.0, 1.0);
@@ -25,7 +25,9 @@ void fragment() {
 		t_solid = length(behind.xyz / behind.w);
 	}
 	ivec2 msize = textureSize(mist_light, 0);
-	vec2 hp = FRAGCOORD.xy / march_scale - 0.5 + 0.5 / march_scale;
+	// The march samples the top-left pixel centre of each block, even
+	// when the last block only spans part of the usual stride.
+	vec2 hp = (FRAGCOORD.xy - 0.5) / march_scale;
 	ivec2 base = ivec2(floor(hp + 0.5));
 	vec4 sum = vec4(0.0);
 	float wsum = 0.0;

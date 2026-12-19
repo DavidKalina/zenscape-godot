@@ -1,7 +1,7 @@
 extends CompositorEffect
 ## The valley mist's march (shaders/valley_mist_march.glsl), on the camera's
-## compositor after the opaque pass and before the see-through one: half the
-## render's size each axis (`scale` 2; 1 the whole render), into `light` (the
+## compositor after the opaque pass and before the see-through one. March at
+## one third of the render's size on each axis by default, into `light` (the
 ## mist's scattered light, rgb, and what shows through, a) and `dist` (the
 ## distance each march pixel's depth stood at). The composite
 ## (shaders/valley_mist_composite.gdshader, drawn in the see-through pass)
@@ -9,6 +9,7 @@ extends CompositorEffect
 ## `params`, the pool map's and the noise's textures every frame; `active`
 ## false skips the pass.
 
+const DEFAULT_SCALE := 3
 const TRAIL := 32
 const FLOATS := (15+TRAIL)*4
 
@@ -18,8 +19,8 @@ var params := PackedFloat32Array()
 var pool := RID()
 var noise := RID()
 var active := false
-var scale := 2
-## Half-size march and the render's size, as last allocated.
+var scale := DEFAULT_SCALE
+## March and render sizes, as last allocated.
 var size := Vector2i.ZERO
 var full_size := Vector2i.ZERO
 var runs := 0
@@ -133,8 +134,8 @@ func _render_callback(_type: int, data: RenderData) -> void:
 	var p := params
 	p[44] = size.x
 	p[45] = size.y
-	p[46] = full_size.x
-	p[47] = full_size.y
+	p[46] = whole.x
+	p[47] = whole.y
 	var bytes := p.to_byte_array()
 	_rd.buffer_update(_buffer,0,bytes.size(),bytes)
 	var u := RDUniform.new()

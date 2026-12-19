@@ -61,6 +61,7 @@ render_mode cull_front, unshaded, shadows_disabled, depth_draw_always, blend_mix
 // at (0, box_size.y/2, box_z0 + box_size.z/2) from the node's origin; the
 // node's origin is the wall face at the foot.
 
+uniform sampler2D opaque_depth : hint_depth_texture, filter_nearest, repeat_disable;
 uniform vec3 box_size = vec3(42.0, 43.0, 16.0);
 uniform float box_z0 = -6.0;
 // The wall's top (m up from the foot): below it the water keeps `wall_gap`
@@ -849,6 +850,16 @@ void fragment() {
 	t0 = max(t0, ab.x);
 	t1 = min(t1, ab.y);
 	if (t1 <= t0) discard;
+
+	// Custom DEPTH is only known after the march. Skip the whole ray when
+	// opaque rock is in front of even the nearest possible spray. Leave
+	// two metres of slack at edges and keep the full march from inside.
+	float depth = textureLod(opaque_depth, SCREEN_UV, 0.0).r;
+	if (t0 > 0.0 && depth > 0.0) {
+		vec4 solid = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
+		vec4 entry = VIEW_MATRIX * (MODEL_MATRIX * vec4(ro + rd * t0 - box_centre(), 1.0));
+		if (solid.w > 0.0 && entry.z < solid.z / solid.w - 2.0) discard;
+	}
 
 	// Inside the water: the stretch ahead of the eye is a dense medium.
 	float inside = 0.0;
