@@ -5,12 +5,17 @@ const Elk = preload("res://scripts/endless/meadow_elk.gd")
 const Ducks = preload("res://scripts/endless/river_ducks.gd")
 const CELL := 160.0
 const KEEP := 430.0
+var osprey := preload("res://scripts/endless/osprey.gd").new()
 var _sites := {}
 var _pending: Array[Vector2i] = []
 var _last := Vector2i.MAX
 
+func _ready() -> void:
+	add_child(osprey)
+
 func step(dt: float, game: Node) -> void:
 	if game.stage != null and game.stage.holding(): return
+	osprey.step(dt,game)
 	var camera := get_viewport().get_camera_3d()
 	var eye: Vector3 = camera.global_position if camera else game.plane.position
 	var here := Vector2(eye.x,eye.z)
