@@ -1,4 +1,4 @@
-== C:\Users\Tenut\zenscape-godot\.claude\worktrees\blur-gpu-performance-f87eb2\scratch\flight-scale-windows-20261219-170717\dec10-75.csv
+== dec10-75
   frames=8141 seconds=117.4 fps=69.4 median=14.47 p95=17.38 p99=18.7 p99.9=20.28 worst=31.9 jitter_p50=1.44 jitter_p95=4.3 over_16.7=848 over_25=1 over_33=0 over_50=0 hitches_per_min=0.5
   main: tick 4.63 (p99 7.65), physics 0.23, render_cpu 1.46, gpu 14.24, outside tick 9.78; pipelines 19; draws 1378, objects 1857
   3D scale %: mean 75, lowest 75, 0% of frames under the highest (75)
