@@ -150,3 +150,38 @@ output. Summary, the tool's comparison and the six reports are in
   size check then fails), and an allowance for 10 December's first log
   row, which carries the frames drawn before the log opened in `drawn`
   and is dropped by `frame_report.load`.
+
+## Real-time replay (6c57714de against 10 December)
+
+`python tools/flight_scale.py` after the change to wall-clock stepping.
+Summary, comparison, matched and coverage tables and the six reports are
+in `replay-6c57714de/`; per-frame and stream logs were left out for size.
+
+Whole route, 135.7 measured seconds per pass:
+
+| Scale | 6c57714de fps / GPU ms / tick ms / render CPU ms / draws | 42d8878c2 fps / GPU ms / tick ms / render CPU ms / draws | Frame, current minus 10 Dec |
+|---|---|---|---|
+| 50% | 76.2 / 12.36 / 5.55 / 1.73 / 1,738 | 86.6 / 11.28 / 4.29 / 1.46 / 1,450 | +1.58 |
+| 75% | 65.5 / 14.70 / 5.86 / 1.78 / 1,758 | 70.0 / 14.13 / 4.56 / 1.51 / 1,453 | +0.98 |
+| 100% | 56.7 / 17.15 / 5.85 / 1.57 / 1,534 | 57.1 / 17.37 / 4.84 / 1.52 / 1,437 | +0.15 |
+
+Matched seconds only (50 of 135, so the tool marks it partial), current
+minus 10 December: GPU +0.86 / +0.23 / +0.40 ms and tick +1.15 / +1.16 /
++1.14 ms at 50 / 75 / 100%.
+
+- The tick is 1.0-1.3 ms dearer than 10 December at every scale, whole
+  route and matched. Not broken down by part here.
+- The GPU difference is about 1 ms at 50% and gone at 100% on the whole
+  route. The branch issues about 290 more draw calls (20%) at 50% and
+  75%.
+- Excluded seconds by reason: 46 "current inconsistent draws/objects"
+  (current-100 averages 1,534 draws against 1,738 and 1,758 at the other
+  scales; cause not looked at), 22 "large cross-build draw difference",
+  20 "terrain LOD mismatch" (8 of them with both), 5 missing far grass
+  or bloom.
+- Repeatability: an aborted run just before gave current-50 76.1 fps /
+  12.38 ms and dec10-50 85.8 fps / 11.41 ms.
+- That run aborted in dec10-75 with "scale or position changed" at tick
+  3811, plane at (345.9, 222.1, 1689.0), scale 0.75: something in the
+  10 December build moved the plane for a frame. It did not recur in the
+  next run. Cause not known.

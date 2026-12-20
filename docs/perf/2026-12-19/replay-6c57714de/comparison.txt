@@ -1,0 +1,8 @@
+Matched 50/135 complete route seconds across all six passes.
+See coverage.csv for excluded seconds and summary.csv for unfiltered timings.
+Warning: less than 90% matched. Treat this as a partial route only.
+Matched seconds only. Milliseconds, current minus December 10. Positive means slower.
+Scale     Frame       GPU      Tick    Render CPU      p99
+  50%      1.13      0.86      1.15          0.25     2.18
+  75%      0.39      0.23      1.16          0.24     1.44
+ 100%      0.55      0.40      1.14          0.25     1.30
