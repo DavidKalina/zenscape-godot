@@ -1,0 +1,6 @@
+== C:\Users\Tenut\zenscape-godot\.claude\worktrees\blur-gpu-performance-f87eb2\scratch\flight-scale-windows-20261219-170717\dec10-100.csv
+  frames=8141 seconds=144.9 fps=56.2 median=17.76 p95=21.14 p99=22.8 p99.9=24.74 worst=32.6 jitter_p50=1.5 jitter_p95=4.61 over_16.7=5798 over_25=7 over_33=0 over_50=0 hitches_per_min=0.0
+  main: tick 4.74 (p99 7.83), physics 0.16, render_cpu 1.54, gpu 17.66, outside tick 13.05; pipelines 26; draws 1458, objects 1939
+  3D scale %: mean 100, lowest 100, 0% of frames under the highest (100)
+  parts, mean / worst ms: g_stand 0.43/3.0, grass 0.41/1.6, near 0.41/0.9, land 0.39/3.7, traffic 0.26/7.6, look 0.25/2.0, canary_self 0.23/0.5, canary 0.23/0.5, figure 0.22/0.4, c_clear 0.21/0.7, s_march 0.19/0.6, birds 0.15/1.0, m_pollen 0.15/0.7, tallies 0.14/1.5, trees 0.12/2.4, flower_pollen 0.12/2.4
+  0 hitches, worst 0:

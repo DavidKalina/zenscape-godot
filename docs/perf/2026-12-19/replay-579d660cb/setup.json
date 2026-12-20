@@ -1,0 +1,56 @@
+{
+  "revisions": {
+    "current": "579d660cb53bd1c94fee6f8089b72c0e55fb4f0a",
+    "dec10": "42d8878c25217b5619ae6be659a15d3d6a54f814"
+  },
+  "source": "flight-pr73-e5821517f.csv",
+  "flags": [
+    "--no-title",
+    "--world=nahanni",
+    "--seed=1",
+    "--at=-80,3998",
+    "--heading=0",
+    "--preset=full",
+    "--grass-level=ultra",
+    "--weather=fair",
+    "--hour=7.3",
+    "--native-kernels",
+    "--dynamic-res=0",
+    "--uncapped"
+  ],
+  "plan": [
+    [
+      "current",
+      50
+    ],
+    [
+      "dec10",
+      50
+    ],
+    [
+      "dec10",
+      75
+    ],
+    [
+      "current",
+      75
+    ],
+    [
+      "current",
+      100
+    ],
+    [
+      "dec10",
+      100
+    ]
+  ],
+  "resolution": [
+    2560,
+    1440
+  ],
+  "simulation_hz": 60,
+  "first_sample": 1111,
+  "count": 9253,
+  "headless": false,
+  "camera": "current-50 chase, saved for the other five runs"
+}

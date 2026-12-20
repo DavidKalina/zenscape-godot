@@ -153,7 +153,7 @@ def launch(root, driver, out, name, scale, start, count, check):
                  "--position", "0,0", "--resolution", "2560x1440"]
     # Fixed simulation delta, uncapped wall clock. FrameLog uses monotonic
     # time, not Godot's simulated delta, for frame costs.
-    args += ["--", "--no-title", "--win=keep", "--width=2560", "--height=1440",
+    args += ["--", "--no-title", "--win=keep", "--win-ontop=0", "--width=2560", "--height=1440",
              "--timeout=870", f"--track={(out/'track.csv').as_posix()}",
              f"--output={csv_path.as_posix()}", f"--poses={(out/'camera.bin').as_posix()}",
              f"--count={count}", f"--measure={start}"]
@@ -180,6 +180,10 @@ def launch(root, driver, out, name, scale, start, count, check):
 
 def measure(path, scale, expected, check):
     rows = frame_report.load(path, 0)
+    # Local: December 10 logs the frames drawn before the log opened on its
+    # first row, and the loader drops that row.
+    if len(rows) == len(expected) - 1 and path.stem.startswith("dec10"):
+        expected = expected[1:]
     if len(rows) != len(expected) or any(r["scale"] != scale for r in rows):
         sys.exit(f"Wrong sample count or scale in {path}")
     for i, (sample, pose) in enumerate(zip(rows, expected)):

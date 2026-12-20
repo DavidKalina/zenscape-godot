@@ -115,3 +115,38 @@ of the near tuft; it is not in the branch.
   (visible on 26% of frames in the e5821517f flight), content away from
   the two stops (river, falls, gorge ruins) and work that follows the
   plane.
+
+## Replay of the e5821517f flight at fixed scales (579d660cb against 10 December)
+
+`python tools/flight_scale.py` on the Windows PC, six passes, 2560x1440
+output. Summary, the tool's comparison and the six reports are in
+`replay-579d660cb/`; the per-frame logs were left out for size.
+
+| Scale | 579d660cb fps / GPU ms / tick ms / draws | 42d8878c2 fps / GPU ms / tick ms / draws | GPU, current minus 10 Dec |
+|---|---|---|---|
+| 50% | 88.8 / 9.81 / 5.64 / 1,221 | 96.9 / 9.16 / 4.59 / 1,035 | +0.65 |
+| 75% | 74.0 / 12.78 / 5.73 / 1,314 | 69.4 / 14.24 / 4.64 / 1,378 | -1.46 |
+| 100% | 58.4 / 16.64 / 5.68 / 1,333 | 56.2 / 17.66 / 4.74 / 1,458 | -1.02 |
+
+- The 50% row is not a like-for-like comparison. Mean draw calls per
+  eighth of the route, 10 December: 50% scale 1394, 815, 789, 686, 639,
+  1160, 1400, 1390; 75% scale 1505, 1139, 1371, 1290, 1390, 1529, 1401,
+  1392. Same build, same route, about half the draw calls mid-route at
+  the scale where it ran at 97 fps. The driver steps the flight 1/60 s
+  per rendered frame with no cap, so above 60 fps the plane covers
+  ground faster than wall time while streaming keeps wall time. That
+  reading fits the numbers; the stream logs were not written, so it is
+  not proven. A 60 fps cap or wall-clock stepping would remove it.
+- Three passes of current at 50% across attempts gave 76.0 fps / 12.13
+  ms / 1,681 draws, 87.5 / 9.95 / 1,243 and 88.8 / 9.81 / 1,221. The
+  first differs from the other two by 2 ms; cause not known.
+- At 75% and 100% draw calls are close between builds, and the branch is
+  1.0-1.5 ms cheaper on the GPU than 10 December. On the last eighth of
+  the route the branch draws about 1,000 against 1,400 at every scale.
+- The tick is 0.9-1.1 ms dearer than 10 December at every scale.
+- Two changes were needed to run it here, both in this commit:
+  `--win-ontop=0` (the always-on-top flag turns a borderless 2560x1440
+  window into 2560x1438 on Windows, measured with a bare probe, and the
+  size check then fails), and an allowance for 10 December's first log
+  row, which carries the frames drawn before the log opened in `drawn`
+  and is dropped by `frame_report.load`.
