@@ -370,26 +370,45 @@ missing or stale kernels. It leaves both revisions in place.
 Keep the game visible and leave the controls alone. Six windows run one
 at a time with Full, Ultra grass, seed 1, fair weather at 07:18, no frame
 cap and dynamic resolution off. Output is 2560 × 1440. Internal resolutions
-are 1280 × 720, 1920 × 1080 and 2560 × 1440. The runner prints the path to
-`scratch/flight-scale-windows-*.zip` containing `summary.csv`, the six frame
-logs and reports, launch metadata, the route and the shared camera track.
-`comparison.txt` shows the change in milliseconds at each scale. Positive
-values mean the current branch took longer.
-The logs already exclude warm-up. Use `--skip 0` if rerunning frame_report.
+are 1280 × 720, 1920 × 1080 and 2560 × 1440. Allow about 18 minutes plus
+imports or builds. The runner prints the path to `scratch/flight-scale-windows-*.zip`.
+Share the whole ZIP so the per-frame and streaming logs are available.
 
 The source is [the e5821517f flight](../docs/perf/2026-12-19/flight-pr73-e5821517f.csv).
 The runner removes its 193-second pause, smooths metre-rounded positions and
-infers heading and pitch. It uses the first pass's chase camera for all six
-passes. The simulation advances 1/60 second per frame, suppressing near-miss
-slow motion. Frame costs use real elapsed time. Measurement starts at 20
-seconds on the source timeline.
-This reproduces the route and keeps normal scenery and spectator updates
-active. The CSV lacks pilot inputs, bank and camera angles. Flight physics
-is held, and streaming completion and spectator events can vary. Compare
-timings across these runs separately from hand-flown logs.
+infers heading and pitch. After the starting scenery settles, each pass
+flies for 154.2 real seconds. A monotonic clock drives interpolation of the
+plane's path and the first pass's timestamped chase camera. The 60 Hz route
+samples are independent of frame rate. The runner suppresses near-miss slow
+motion and never pauses for streaming in flight. Measurement starts at 20
+seconds on the original timeline, leaving about 135.7 measured seconds.
+Frame counts vary. The original CSV lacks inputs, bank and camera angles.
+The driver holds flight physics while normal scenery and spectator updates
+continue. Compare these timings separately from hand-flown logs.
+
+- `comparison.txt` reports current minus December 10 in milliseconds. Positive
+  means slower. `matched.csv` uses the same complete route seconds across all
+  six passes. If none qualify, the runner withholds the comparison.
+- `coverage.csv` identifies excluded seconds and shows draw calls, object
+  counts and GPU time. Twice per second each pass checks the same 16 ground
+  points from the plane out to 640 m, committed trees, in-range grass and
+  flowers, and nearby placed sites. The raw probes are in `*.coverage.json`.
+  These sample readiness, not pixel equality. New content and batching
+  differences between revisions remain part of the comparison.
+- A probe over 125 ms late, missing scenery, different grass probe counts
+  or a different terrain LOD at any sampled point exclude that second.
+  As a guard against under-loading, the runner also excludes a second when
+  the lowest mean draw or object count is below 80% of the highest across
+  scales on one build, or one build averages under 75% of the other's draws.
+  These are conservative checks. Inspect the reasons if many seconds differ.
+- `summary.csv` and the individual reports retain every measured section,
+  including streaming stalls. `*.csv.stream.csv` records waits per completed
+  piece. Use `--skip 0` with frame_report or stream_report since the runner
+  already excluded warm-up. `q_route_ms` measures time since the first pose.
 
 `python tools/flight_scale.py --check` rehearses six short runs headlessly.
-It checks position, scale and frame counts without measuring GPU performance.
+It checks route timing, position, speed, camera playback, probes and scale
+without measuring GPU performance.
 
 ## The other tools
 
