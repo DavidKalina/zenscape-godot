@@ -1,5 +1,8 @@
 extends RefCounted
-## A flag marks the first move. The spectator may be watching from elsewhere.
+## The spectators' flags and letters on the map (map_page.gd), and the Western
+## Isles' own list of them, ITEMS. A flag marks the first move. The spectator
+## may be watching from elsewhere. What draws one takes the item, so another
+## land can hand in its own (world/nahanni/valley_mail.gd).
 const Kit = preload("res://scripts/endless/ui/ui_kit.gd")
 const Book = preload("res://scripts/endless/ui/book_kit.gd")
 const Ink = preload("res://scripts/endless/ui/flight_ink.gd")
@@ -45,20 +48,21 @@ static func collected() -> Dictionary:
 		if seen.has(("the "+str(ITEMS[i].who)).capitalize()): hits[i] = true
 	return hits
 
-static func nearest(plane: Vector2, prints: Dictionary) -> int:
+## The nearest of `items` not in `prints` (its saved ones, index -> true), or
+## the nearest of all once every one is saved.
+static func nearest(items: Array, plane: Vector2, prints: Dictionary) -> int:
 	var best := INF
 	var focus := 0
-	for i in ITEMS.size():
-		if prints.has(i) and prints.size() < ITEMS.size(): continue
-		var d := plane.distance_squared_to(ITEMS[i].at)
+	for i in items.size():
+		if prints.has(i) and prints.size() < items.size(): continue
+		var d := plane.distance_squared_to(items[i].at)
 		if d < best:
 			focus = i
 			best = d
 	return focus
 
 ## World metres in flight order, leaving out rolls at the same point.
-static func course(i: int) -> PackedVector2Array:
-	var item: Dictionary = ITEMS[i]
+static func course(item: Dictionary) -> PackedVector2Array:
 	var points := PackedVector2Array()
 	if item.has("from"): points.append(item.from)
 	points.append(item.at)
@@ -92,18 +96,20 @@ static func pennant(v: Control, pin: Vector2, head: Vector2, i: int, k: float, s
 	v.draw_circle(tip,3.5*k,BLUE,true,-1,true)
 	v.draw_circle(tip,2.1*k,Kit.GOLD,true,-1,true)
 	Kit.text(v,Kit.NUM,str(i+1),head,17,k,0,BLUE if selected or hover else STOCK,0.5)
-	if saved:
-		var corner := head+Vector2(16*side,9)*k
-		v.draw_set_transform(corner,side*0.17)
-		v.draw_rect(Rect2(Vector2(-8,-7)*k,Vector2(16,15)*k),BLUE)
-		v.draw_rect(Rect2(Vector2(-7,-6)*k,Vector2(14,13)*k),STOCK)
-		v.draw_rect(Rect2(Vector2(-5,-4)*k,Vector2(10,8)*k),WATER)
-		Kit.Notes.star(v,Vector2.ZERO,3.6*k,Kit.GOLD)
-		v.draw_set_transform(Vector2.ZERO)
+	if saved: seal(v,head+Vector2(16*side,9)*k,k,side*0.17)
 	if selected:
 		for ray in [Vector2(-0.45,-1),Vector2(0,-1),Vector2(0.45,-1)]:
 			v.draw_line(head+ray*17*k,head+ray*(26 if ray.x == 0 else 23)*k,STOCK,3.5*k,true)
 			v.draw_line(head+ray*17*k,head+ray*(26 if ray.x == 0 else 23)*k,VERMILION,1.8*k,true)
+
+## The little print with a star that a saved flag carries.
+static func seal(v: Control, at: Vector2, k: float, tilt := 0.0, a := 1.0) -> void:
+	v.draw_set_transform(at,tilt)
+	v.draw_rect(Rect2(Vector2(-8,-7)*k,Vector2(16,15)*k),Color(BLUE,a))
+	v.draw_rect(Rect2(Vector2(-7,-6)*k,Vector2(14,13)*k),Color(STOCK,a))
+	v.draw_rect(Rect2(Vector2(-5,-4)*k,Vector2(10,8)*k),Color(WATER,a))
+	Kit.Notes.star(v,Vector2.ZERO,3.6*k,Color(Kit.GOLD,a))
+	v.draw_set_transform(Vector2.ZERO)
 
 ## Pencil from the flag to the letter. Leave a gap at each end for the drawings.
 static func thread(v: Control, start: Vector2, end: Vector2, k: float) -> void:
@@ -119,8 +125,22 @@ static func thread(v: Control, start: Vector2, end: Vector2, k: float) -> void:
 ## A postcard made from the logbook's paper and the pilots' stunt drawings.
 const NOTE := Vector2(338,226)
 
-static func note(v: Control, r: Rect2, plane: Vector2, k: float, i: int, saved: bool) -> void:
-	var item: Dictionary = ITEMS[i]
+## Who signs `item`'s letter: its `who`, or the first of a list of them.
+static func signer(item: Dictionary) -> String:
+	if item.who is Array: return str(item.who[0]).substr(0,1).to_upper()+str(item.who[0]).substr(1)
+	return "The "+str(item.who)
+
+## How the Isles' flight `i` pays out: the letter's last line.
+static func delivery(i: int, saved: bool) -> String:
+	if saved: return "Photo in your scrapbook"
+	if i in [ONLOOKER,CAMPER]: return "Land and stop nearby for your photo"
+	if ITEMS[i].has("moves") and ITEMS[i].moves[-1].kind == "land": return "Stop within 90 m for your photo"
+	return "Photo in flight"
+
+## `item`'s letter in `r`, flag number `i`. `last` is its last line, `photo`
+## whether that is about a photo; `anyway` is said in place of a heading when
+## the item has no way through.
+static func note(v: Control, r: Rect2, plane: Vector2, k: float, i: int, item: Dictionary, saved: bool, last: String, anyway := "Any heading", photo := true) -> void:
 	var tilt := -0.043 if r.get_center().x < v.size.x*0.5 else 0.043
 	v.draw_set_transform(r.get_center()-r.size.rotated(tilt)*0.5,tilt)
 	var paper := Kit.rough(PackedVector2Array([Vector2.ZERO,Vector2(r.size.x,0),r.size,Vector2(0,r.size.y)]),k,0.85,9,42+i)
@@ -151,7 +171,7 @@ static func note(v: Control, r: Rect2, plane: Vector2, k: float, i: int, saved: 
 	if item.has("from"):
 		var d: Vector2 = item.at-item.from
 		bearing += "   ·   Fly %s  %03d°" % [_compass(d),posmod(roundi(rad_to_deg(atan2(d.x,-d.y))),360)]
-	else: bearing += "   ·   Any heading"
+	elif anyway != "": bearing += "   ·   "+anyway
 	Kit.text(v,Kit.NUM,bearing,Vector2(28,57)*k,15,k,0,WATER)
 	var lines: PackedStringArray = item.ask.split("\n")
 	var px := 19
@@ -160,15 +180,11 @@ static func note(v: Control, r: Rect2, plane: Vector2, k: float, i: int, saved: 
 	for n in lines.size():
 		var y := 99+(n-0.5*(lines.size()-2))*23
 		Kit.text(v,Kit.SERIF,lines[n],Vector2(28,y)*k,px,k,0,BLUE)
-	var sign_off := "— The "+str(item.who)
+	var sign_off := "— "+signer(item)
 	var w := Kit.text(v,Kit.NUM,sign_off,Vector2(308,160)*k,18,k,0,Kit.HEAD,1)
 	v.draw_line(Vector2(309*k-w*0.73,174*k),Vector2(312,171)*k,Color(VERMILION,0.67),1.4*k,true)
 	v.draw_line(Vector2(24,184)*k,Vector2(316,184)*k,Color(BLUE,0.22),k,true)
-	Kit.Notes.icon(v,"Photo",Vector2(42,204)*k,29*k)
-	var delivery := "Photo in flight"
-	if i in [ONLOOKER,CAMPER]: delivery = "Land and stop nearby for your photo"
-	elif item.has("moves") and item.moves[-1].kind == "land": delivery = "Stop within 90 m for your photo"
-	if saved: delivery = "Photo in your scrapbook"
-	Kit.text(v,Kit.MED,delivery,Vector2(64,204)*k,16,k,0,WATER)
+	if photo: Kit.Notes.icon(v,"Photo",Vector2(42,204)*k,29*k)
+	Kit.text(v,Kit.MED,last,Vector2(64 if photo else 28,204)*k,16,k,0,WATER)
 	if saved: Kit.Notes.star(v,Vector2(299,203)*k,10*k,Kit.TICK)
 	v.draw_set_transform(Vector2.ZERO)
