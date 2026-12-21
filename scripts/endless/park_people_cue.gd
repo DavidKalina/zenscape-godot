@@ -42,7 +42,7 @@ func layout(circle: TextureRect) -> void:
 	scale = Vector2.ONE*circle.size.y/260.0
 
 func _shape() -> void:
-	var wide := words.size() == 1 and words[0] in ["flyby","grass","water","knife","near","low_arch","freestyle","crooked","wings","drift"]
+	var wide := words.size() == 1 and words[0] in ["flyby","grass","water","knife","near","low_arch","freestyle","crooked","wings","drift","avenue","weave"]
 	var half := 75.0 if wide else 41.0+34.0*(words.size()-1)
 	_outline = PackedVector2Array([Vector2(-half+36,-37)])
 	_curve(Vector2(-half+25,-37),Vector2(half-25,-39),Vector2(half-36,-37))
@@ -72,6 +72,8 @@ func _draw() -> void:
 			"crooked": _crooked(t)
 			"wings": _wings(t)
 			"drift": _skim(t,false,true)
+			"avenue": _avenue(t)
+			"weave": _spruce_weave(t)
 			"low_arch":
 				Ink.mark(self,"arch",Vector2(-32,0),54)
 				var height := "%d m" % roundi(gap)
@@ -129,6 +131,32 @@ func _wings(t: float) -> void:
 			draw_polyline(spire,INK,3,true)
 	draw_line(Vector2(-58,23),Vector2(58,23),Color("209db7"),4,true)
 	_plane(Vector2(x,-3+x*0.24),0.23)
+
+func _spruce(foot: Vector2, tall: float) -> void:
+	for j in 2:
+		var y := foot.y-tall*(0.16+0.36*j)
+		var half := tall*(0.30-0.09*j)
+		var bough := PackedVector2Array([Vector2(foot.x-half,y),Vector2(foot.x,y-tall*0.50),Vector2(foot.x+half,y)])
+		draw_colored_polygon(bough,Color("167752"))
+		bough.append(bough[0])
+		draw_polyline(bough,INK,2.6,true)
+	draw_line(foot,foot-Vector2(0,tall*0.16),INK,3.4,true)
+
+# Low between two rows, the near row in front of the plane.
+func _avenue(t: float) -> void:
+	for i in 4: _spruce(Vector2(-45+30*i,8),27)
+	_plane(Vector2(lerpf(-48,48,smoothstep(0.0,1.35,fmod(t,1.5))),8))
+	for i in 3: _spruce(Vector2(-30+30*i,29),25)
+
+# Over one, under the next, seen from above.
+func _spruce_weave(t: float) -> void:
+	var path := PackedVector2Array()
+	for i in 45: path.append(Vector2(-58+i*2.64,-15*cos(PI*(i*2.64-13)/30.0)))
+	draw_polyline(path,Color(INK,0.35),3,true)
+	for i in 4: _spruce(Vector2(-45+30*i,22 if i%2 == 0 else 2),24)
+	var u := 44.0*smoothstep(0.0,1.7,fmod(t,1.9))
+	var at := int(minf(u,43.0))
+	_plane(path[at].lerp(path[at+1],u-at),(path[at+1]-path[at]).angle()*0.6)
 
 func _knife(t: float) -> void:
 	var bank := smoothstep(0.16,0.94,t)

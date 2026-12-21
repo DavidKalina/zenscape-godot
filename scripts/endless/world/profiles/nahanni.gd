@@ -278,6 +278,7 @@ func _init() -> void:
 	flora["scatter"] = 1.10
 	flora["scatter_lone"] = 0.31
 	flora["tree_line"] = Vector2(430.0,560.0)
+	preload("res://scripts/endless/world/nahanni/spruce_groups.gd").apply(flora)
 	flora["grass"] = 1.15
 	flora["grass_tall"] = 2.5
 	flora["grass_silver"] = 0.5
