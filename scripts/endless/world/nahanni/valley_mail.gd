@@ -4,11 +4,10 @@ extends RefCounted
 ## finished in the pilot's book. When they all are, the camp has one too, for
 ## the evening there.
 const Challenges = preload("res://scripts/endless/world/nahanni/challenges.gd")
-## The camp's, in the shape of Challenges.ITEMS; `at` is stops.gd's CAMP, and
-## `ask` reads as the scrapbook's INVITATION (ui/scrapbook_frames.gd).
+## The camp's, in the shape of Challenges.ITEMS; `at` is stops.gd's CAMP.
 const CAMP := {"id":Challenges.EVENING,"where":"The Camp","at":Vector2(683,361),
 	"who":["the camper"],"stamp":"star",
-	"ask":"We’re all here, east of Meadow Gate.\nLand by the fire and stay a while."}
+	"ask":Challenges.INVITATION}
 
 static func items(book: PilotBook) -> Array:
 	return Challenges.ITEMS+[CAMP] if Challenges.all_done(book) else Challenges.ITEMS

@@ -15,11 +15,14 @@ extends RefCounted
 const FOUND := "nahanni/"
 ## The evening at the camp, once every challenge is done.
 const EVENING := "camp_evening"
+## The camper's invitation to it, in the scrapbook and on the map.
+const INVITATION := "We’re all here, east of Meadow Gate.\nLand by the fire and stay a while."
 const ITEMS := [
-	{"id":"golden_drift","where":"Golden Drift","at":Vector2(650,2050),
+	{"id":"golden_drift","where":"Golden Drift","at":Vector2(650,2030),
+		"from":Vector2(650,2116),"to":Vector2(650,1930),
 		"who":["the seed collector"],"guest":"the seed collector",
 		"photo":"Golden Drift","stamp":"ground",
-		"ask":"Skim the meadow, wheels in the\nflowers, and stay down there."},
+		"ask":"Skim the meadow end to end,\nwheels in the flowers."},
 	{"id":"lupine_arches","where":"Lupine Arches","at":Vector2(-1425,2340),
 		"who":["the surveyor","the naturalist"],"guest":"the naturalist",
 		"photo":"Lupine Arches","stamp":"arch",
@@ -54,10 +57,11 @@ const ITEMS := [
 		"who":["the birder","the ranger"],"guest":"the ranger",
 		"photo":"Water skim","stamp":"water",
 		"ask":"Skim the pool below the falls.\nThe birds won’t mind."},
-	{"id":"stone_wings","where":"Stone Wings","at":Vector2(2640,-3370),
+	{"id":"stone_wings","where":"Stone Wings","at":Vector2(2600,-3320),
+		"from":Vector2(2600,-3190),"to":Vector2(2600,-3440),
 		"who":["the kayaker"],"guest":"the kayaker",
 		"photo":"Stone Wings","stamp":"arch",
-		"ask":"Out on the lake, between\nthe two stone wings."},
+		"ask":"Fly north between the stone wings,\nthen through the pair behind."},
 	{"id":"the_gorge","where":"The Gorge","at":Vector2(-665,-849),
 		"who":["the daredevil"],"guest":"the daredevil",
 		"photo":"Gorge stunt","stamp":"roll",

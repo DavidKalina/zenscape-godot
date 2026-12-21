@@ -20,7 +20,6 @@ const Ink = preload("res://scripts/endless/ui/flight_ink.gd")
 const FIRE := "fire"
 const HOST := "the camper"
 const EVENING := "Evening at the camp"
-const INVITATION := "We’re all here, east of Meadow Gate.\nLand by the fire and stay a while."
 ## The evening's page until every other one is done.
 const LAST := "The last page"
 const SAVED := "Saved for one more picture."
@@ -41,7 +40,7 @@ static func pages(album: Scrapbook, pilot: PilotBook) -> Array[Dictionary]:
 	var evening := {"id":Challenges.EVENING,"where":LAST,"who":[HOST],"ask":"","stamp":FIRE}
 	if Challenges.all_done(pilot):
 		evening.where = EVENING
-		evening.ask = INVITATION
+		evening.ask = Challenges.INVITATION
 	if Challenges.done(pilot,Challenges.EVENING): evening.where = EVENING
 	out.append(_frame(album,pilot,evening,mounted))
 	for photo in album.photos():
