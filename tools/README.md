@@ -36,6 +36,7 @@ with `python` on Windows (there is no `py` there) and `python3` on the Mac.
 | Where the light on screen comes from (sun, sky fill, rim, haze per class, sunlit and shade), and a pixel-matched before/after of two runs | `python tools/drive.py tools/harness/light_split.gd --rendered --log L.txt -- --out=DIR --views=hills,sun_toward --save-mask --scene-args --no-title --hour=17.5`, then `python tools/light_split.py shares L.txt` or `match BEFORE_DIR AFTER_DIR` (views: `tools/harness/look_views.gd` SPOTS and SUN, the ones facing toward and away from the sun) |
 | Frame time at the look views | `python tools/drive.py tools/harness/look_views.gd --rendered --log L.txt -- --views=high,cruise --time=240 --scene-args --no-title` (a ROW per view: median ms from frame to frame, vsync off) |
 | Why a flight stutters: every frame of a real flight, by hand or driven (parts of the tick, engine, place), then the spikes and their causes | `python tools/play.py -- --frame-log=res://scratch/f.csv`, then `python tools/frame_report.py scratch/f.csv [before.csv]`; `scripts/frame_log.gd`. Measure low and fast: the cost lives near the ground |
+| Compare the recorded December 19 Windows route on this checkout and December 10 | `python tools/flight_scale.py` runs six automatic passes at fixed 50%, 75% and 100% scale with 2560 × 1440 output. See [Windows flight replay](#windows-flight-replay). |
 | Compare frame pacing on Windows | Double-click `run-frame-pacing.cmd`. Fly the same stretch for 20–30 seconds per mode. F6 cycles V-Sync, V-Sync with a 60 FPS cap, then 60 with V-Sync off. Dynamic resolution stays off for this run. Quit to see `scratch/pacing/<run>/report.txt`. For optional display timing, set `PRESENTMON` to the full path of the [PresentMon 2.x console executable](https://github.com/GameTechDev/PresentMon/blob/main/README-ConsoleApplication.md) or put `PresentMon.exe` on PATH. |
 | How a line scored: every near-miss moment of a flight (kind, factors, run, flourish, the line's total), re-scored from the raw columns as line cards; a tuning tried on a flight already flown; the flying itself five times a second, scored or not (track rows: place, speed, turn rate, g, climb, roll, clearances, surge) | `python tools/play.py -- --line-log=res://scratch/line1.csv`, then `python tools/line_report.py scratch/line1.csv [other.csv] [--set key=value] [--check]`; `scripts/endless/line_log.gd`, `line_score.gd`, `line_tune.json` |
 | The native ground layers (broad phase, tree solid) against their GDScript, bit for bit | `python tools/ground_parity.py [--only ground\|trees] [--break]` (~9 min; `tools/harness/ground_parity.gd`); exit 1 on any mismatch, `--break` must fail |
@@ -354,6 +355,60 @@ origin/main), rebuilding the universal native kernels when the C++ changed
 (godot-cpp at `../godot-cpp` or `--godot-cpp`), runs it via
 `verify_desktop_export.py` and uploads `ZenScape-mac-universal.zip` beside
 the Windows zip. See docs/desktop-builds.md.
+
+## Windows flight replay
+
+Run `python tools/flight_scale.py` from the checkout you want to compare with
+December 10 (`42d8878c`). It finds the old revision among Git worktrees or in
+`../zs-dec10`. For a separate clone, pass `--dec10 C:\path\to\checkout`.
+Each checkout needs its own matching native DLL. If you need a new worktree
+or matching builds and have Visual Studio C++ tools and SCons installed,
+pass `--godot-cpp ..\godot-cpp` with the path to your godot-cpp source.
+This allows the runner to create a detached sibling worktree and rebuild
+missing or stale kernels. It leaves both revisions in place.
+
+Keep the game visible and leave the controls alone. Six windows run one
+at a time with Full, Ultra grass, seed 1, fair weather at 07:18, no frame
+cap and dynamic resolution off. Output is 2560 × 1440. Internal resolutions
+are 1280 × 720, 1920 × 1080 and 2560 × 1440. Allow about 18 minutes plus
+imports or builds. The runner prints the path to `scratch/flight-scale-windows-*.zip`.
+Share the whole ZIP so the per-frame and streaming logs are available.
+
+The source is [the e5821517f flight](../docs/perf/2026-12-19/flight-pr73-e5821517f.csv).
+The runner removes its 193-second pause, smooths metre-rounded positions and
+infers heading and pitch. After the starting scenery settles, each pass
+flies for 154.2 real seconds. A monotonic clock drives interpolation of the
+plane's path and the first pass's timestamped chase camera. The 60 Hz route
+samples are independent of frame rate. The runner suppresses near-miss slow
+motion and never pauses for streaming in flight. Measurement starts at 20
+seconds on the original timeline, leaving about 135.7 measured seconds.
+Frame counts vary. The original CSV lacks inputs, bank and camera angles.
+The driver holds flight physics while normal scenery and spectator updates
+continue. Compare these timings separately from hand-flown logs.
+
+- `comparison.txt` reports current minus December 10 in milliseconds. Positive
+  means slower. `matched.csv` uses the same complete route seconds across all
+  six passes. If none qualify, the runner withholds the comparison.
+- `coverage.csv` identifies excluded seconds and shows draw calls, object
+  counts and GPU time. Twice per second each pass checks the same 16 ground
+  points from the plane out to 640 m, committed trees, in-range grass and
+  flowers, and nearby placed sites. The raw probes are in `*.coverage.json`.
+  These sample readiness, not pixel equality. New content and batching
+  differences between revisions remain part of the comparison.
+- A probe over 125 ms late, missing scenery, different grass probe counts
+  or a different terrain LOD at any sampled point exclude that second.
+  As a guard against under-loading, the runner also excludes a second when
+  the lowest mean draw or object count is below 80% of the highest across
+  scales on one build, or one build averages under 75% of the other's draws.
+  These are conservative checks. Inspect the reasons if many seconds differ.
+- `summary.csv` and the individual reports retain every measured section,
+  including streaming stalls. `*.csv.stream.csv` records waits per completed
+  piece. Use `--skip 0` with frame_report or stream_report since the runner
+  already excluded warm-up. `q_route_ms` measures time since the first pose.
+
+`python tools/flight_scale.py --check` rehearses six short runs headlessly.
+It checks route timing, position, speed, camera playback, probes and scale
+without measuring GPU performance.
 
 ## The other tools
 

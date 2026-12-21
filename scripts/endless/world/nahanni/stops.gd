@@ -69,6 +69,11 @@ func setup(host: Node3D, spectators: bool) -> void:
 		line.setup(game)
 	if not spectators: return
 	window = Portrait.new()
+	# Match the flight render pass so the first portrait and flyby can
+	# reuse its pipelines instead of compiling a second set mid-flight.
+	var samples := game.get_tree().root.msaa_3d
+	window.view.view.msaa_3d = samples
+	window.flyby.source.msaa_3d = samples
 	window.souvenirs = true
 	window.pace_portrait = "--full-rate-portraits" not in preload("res://scripts/launch_args.gd").user_args()
 	window.meet_lead = 5.5
@@ -80,6 +85,9 @@ func setup(host: Node3D, spectators: bool) -> void:
 	hud.add_child(_print)
 	window.flyby.cover_height = 1.85
 	add_child(window)
+	# With antialiasing, use the film's pixel count for the live inset too.
+	if samples != Viewport.MSAA_DISABLED:
+		window.view.view.size = window.flyby.SIZE
 	var flags := preload("res://scripts/endless/peak_flags.gd").new()
 	add_child(flags)
 	for s: Dictionary in game.placed.sites:

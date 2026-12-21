@@ -1,0 +1,5 @@
+Milliseconds, current minus December 10. Positive means slower.
+Scale     Frame       GPU      Tick    Render CPU      p99
+  50%      0.94      0.65      1.05          0.12     1.71
+  75%     -0.90     -1.46      1.09         -0.05     1.23
+ 100%     -0.66     -1.02      0.94         -0.13     1.14

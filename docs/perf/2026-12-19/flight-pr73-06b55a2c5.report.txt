@@ -1,0 +1,36 @@
+# Nahanni, commit 06b55a2c5, saved settings (G-Sync, dynamic resolution on)
+# python tools/frame_report.py <full log> --skip 20
+== flight-pr73-06b55a2c5
+  frames=7893 seconds=107.7 fps=73.3 median=13.43 p95=16.69 p99=19.74 p99.9=26.21 worst=49.2 jitter_p50=1.03 jitter_p95=4.06 over_16.7=393 over_25=11 over_33=2 over_50=0 hitches_per_min=3.3
+  main: tick 5.22 (p99 8.82), physics 0.14, render_cpu 1.69, gpu 13.10, outside tick 8.42; pipelines 76; draws 1655, objects 2328
+  pipelines by type: draw 23, specialization 36, surface 13, mesh 0, canvas 4
+  spectator window visible 1772/7893 frames, 3D requests: portrait 389, flyby 351, both 3
+  simulation step ms: median 13.33, p99 18.75, worst 50.00
+  focused: 7893 frames, p95 16.69 ms, over 25 ms 11
+  3D scale %: mean 54, lowest 50, 99% of frames under the highest (100)
+  parts, mean / worst ms: g_stand 0.50/4.6, r_eddies 0.45/1.6, traffic 0.33/4.9, grass 0.33/1.6, land 0.31/3.6, birds 0.31/17.1, near 0.27/1.0, canary_self 0.24/0.4, look 0.24/1.9, canary 0.23/0.4, figure 0.23/30.1, c_clear 0.21/0.9, s_march 0.20/0.8, spectators 0.19/14.1, landing 0.16/4.5, m_pollen 0.14/1.0
+  6 hitches, worst 6:
+   t=  75.4   49.2 ms (around 13.7) at 416,1230 alt 157: tick: figure 30.1, landing 4.3
+   t=  75.4   47.5 ms (around 13.7) at 416,1230 alt 157: outside tick 42.4 (render cpu 1.4 gpu 13.7) [pipelines draw 1, specialization 1, surface 2, canvas 2, 4 physics steps, next sample render cpu 10.2 gpu 12.8]
+   t= 134.3   32.9 ms (around 13.2) at 395,63 alt 81: outside tick 29.2 (render cpu 1.5 gpu 12.7) [2 physics steps, next sample render cpu 1.3 gpu 13.0]
+   t=  35.5   30.3 ms (around 14.2) at -61,2781 alt 255: tick: placed 17.2
+   t=  49.5   29.5 ms (around 13.8) at 165,2161 alt 228: tick: birds 17.1, traffic 0.7
+   t=  98.2   28.5 ms (around 12.7) at 161,711 alt 196: outside tick 19.0 (render cpu 1.5 gpu 12.0) [2 physics steps, next sample render cpu 1.6 gpu 11.3]
+
+# python tools/stream_report.py <stream log>
+== flight-pr73-06b55a2c5
+layer      lvl     n  med s  p90 s  max s  queue  pool build commit  hold  build ms want m drawn m
+grass        0   327   0.29   0.46   0.70     8%    0%   24%     2%   65%      75.8    101      89
+grass_bloom   0   394   0.07   0.27   2.90    19%    0%   22%    11%   47%      24.8    128     124
+grass_far    1   851   0.14   0.54  21.41    66%    0%    4%     1%   29%      36.6    257     248
+land         0   648   0.05   0.12  20.47    84%    0%    3%    10%    4%      32.0    236     234
+land         1   495   0.08   0.16  20.81    91%    0%    3%     1%    4%      38.4    369     365
+land         2   263   0.09   0.23  21.25    92%    0%    5%     1%    2%      50.5    712     710
+land         3   125   0.12   0.25  21.37    87%    0%   10%     1%    2%      72.9   1372    1365
+land         4    61   0.09   0.14   0.15    30%    0%   46%     8%   16%      42.5   2701    2698
+land         5    29   0.09   0.27   0.27    38%    0%   32%     7%   23%      29.1   5577    5576
+land         6    13   0.21   0.29   0.29    27%    0%   38%     4%   32%      72.0  10693   10683
+land         7     7   0.18   0.25   0.25    11%    0%   84%     4%    1%     166.2  16581   16575
+rocks        0    14  21.38  22.03  22.13    98%    0%    1%     1%    0%     116.4   5219    5163
+trees        0   222   0.08   0.12   0.22    31%    0%   60%     9%    0%      48.9   1483    1480
+trees        1    98   0.32   0.41   0.50     8%    0%   90%     2%    0%     286.6  12380   12369

@@ -279,7 +279,9 @@ func _init() -> void:
 	flora["scatter_lone"] = 0.31
 	flora["tree_line"] = Vector2(430.0,560.0)
 	flora["grass"] = 1.15
-	flora["grass_tall"] = 2.5
+	# The forward lead stretches these to about 99 and 139 m straight
+	# ahead. Morph the blades sooner without shortening the meadow.
+	flora["grass_far_lods"] = Vector2(68,96)
 	flora["grass_silver"] = 0.5
 	flora["grass_slope"] = Vector2(0.73,0.84)
 	flora["turf_washes"] = {"upland_grass":Vector2(155,470)}

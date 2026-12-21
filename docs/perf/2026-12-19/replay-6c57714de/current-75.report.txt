@@ -1,0 +1,26 @@
+== current-75
+  frames=8884 seconds=135.7 fps=65.5 median=15.13 p95=18.32 p99=20.21 p99.9=23.32 worst=32.8 jitter_p50=1.41 jitter_p95=4.45 over_16.7=1568 over_25=4 over_33=0 over_50=0 hitches_per_min=0.4
+  main: tick 5.86 (p99 9.06), physics 0.25, render_cpu 1.78, gpu 14.70, outside tick 9.41; pipelines 85; draws 1758, objects 2301
+  pipelines by type: draw 27, specialization 43, surface 11, mesh 0, canvas 4
+  spectator window visible 2351/8884 frames, 3D requests: portrait 778, flyby 352, both 5
+  simulation step ms: median 15.15, p99 18.75, worst 25.28
+  focused: 8884 frames, p95 18.32 ms, over 25 ms 4
+  3D scale %: mean 75, lowest 75, 0% of frames under the highest (75)
+  parts, mean / worst ms: g_stand 0.66/2.7, near 0.45/1.1, land 0.41/3.5, r_eddies 0.39/1.3, grass 0.38/1.8, traffic 0.33/3.7, birds 0.31/7.4, spectators 0.24/7.7, canary_self 0.24/0.5, figure 0.24/0.8, canary 0.24/0.5, look 0.23/1.9, c_clear 0.20/0.5, s_march 0.19/0.5, tallies 0.17/1.9, r_grass 0.16/0.6
+  1 hitches, worst 1:
+   t=  98.5   32.8 ms (around 14.8) at 328,290 alt 98: outside tick 25.8 (render cpu 1.6 gpu 13.7) [next sample render cpu 2.4 gpu 13.4]
+== current-75.stream.csv
+layer      lvl     n  med s  p90 s  max s  queue  pool build commit  hold  build ms want m drawn m
+grass        0   405   0.30   0.48   1.29     9%    0%   23%     2%   66%      75.8    112      99
+grass_bloom   0   506   0.08   0.29   0.96    35%    0%   20%     5%   40%      24.7    130     126
+grass_far    1  1041   0.15   0.59   2.66    46%    0%   13%     3%   39%      33.5    259     251
+land         0   808   0.05   0.12   0.16    15%    0%   49%    13%   24%      28.7    245     243
+land         1   639   0.08   0.21   0.95    38%    0%   31%     6%   25%      35.6    373     368
+land         2   323   0.10   0.33   0.75    39%    0%   34%     5%   23%      49.7    707     698
+land         3   148   0.13   0.24   1.55    39%    0%   43%     4%   14%      74.7   1371    1362
+land         4    86   0.08   1.07   2.10    34%    0%   13%     3%   49%      37.8   2818    2781
+land         5    26   0.08   0.47   0.47    65%    0%   19%     4%   12%      34.2   2677    2677
+land         6    17   0.10   0.46   0.46    33%    0%   30%     3%   34%      64.0  11428   11412
+land         7    28   0.15   0.23   0.24    20%    0%   73%     6%    1%      78.7  18185   18182
+trees        0   289   0.08   0.28   1.06    54%    0%   39%     6%    0%      49.5   1482    1477
+trees        1   122   0.33   0.55   0.97    17%    0%   81%     2%    0%     292.0  12381   12366

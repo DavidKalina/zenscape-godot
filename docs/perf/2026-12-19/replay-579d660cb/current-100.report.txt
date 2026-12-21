@@ -1,0 +1,10 @@
+== current-100
+  frames=8142 seconds=139.5 fps=58.4 median=17.16 p95=21.71 p99=23.94 p99.9=25.99 worst=29.8 jitter_p50=1.9 jitter_p95=6.83 over_16.7=4618 over_25=28 over_33=0 over_50=0 hitches_per_min=0.0
+  main: tick 5.68 (p99 9.77), physics 0.20, render_cpu 1.42, gpu 16.64, outside tick 11.45; pipelines 86; draws 1333, objects 1875
+  pipelines by type: draw 27, specialization 44, surface 11, mesh 0, canvas 4
+  spectator window visible 2341/8142 frames, 3D requests: portrait 849, flyby 352, both 4
+  simulation step ms: median 16.67, p99 16.67, worst 16.67
+  focused: 8142 frames, p95 21.71 ms, over 25 ms 28
+  3D scale %: mean 100, lowest 100, 0% of frames under the highest (100)
+  parts, mean / worst ms: land 0.65/6.9, g_stand 0.52/3.2, near 0.45/1.1, r_eddies 0.39/0.9, birds 0.32/8.2, traffic 0.31/3.9, figure 0.25/1.6, spectators 0.24/8.1, canary_self 0.24/0.6, canary 0.23/0.5, look 0.23/1.8, c_clear 0.20/0.5, s_march 0.19/0.5, tallies 0.17/1.8, m_pollen 0.16/1.0, r_grass 0.16/0.5
+  0 hitches, worst 0:

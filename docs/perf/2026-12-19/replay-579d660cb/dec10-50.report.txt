@@ -1,0 +1,10 @@
+== dec10-50
+  frames=8141 seconds=84.0 fps=96.9 median=10.24 p95=14.05 p99=15.59 p99.9=17.71 worst=32.4 jitter_p50=1.38 jitter_p95=4.4 over_16.7=26 over_25=1 over_33=0 over_50=0 hitches_per_min=2.9
+  main: tick 4.59 (p99 8.53), physics 0.21, render_cpu 1.20, gpu 9.16, outside tick 5.73; pipelines 19; draws 1035, objects 1513
+  3D scale %: mean 50, lowest 50, 0% of frames under the highest (50)
+  parts, mean / worst ms: land 0.51/5.9, near 0.41/1.1, g_stand 0.31/2.0, traffic 0.27/4.8, look 0.26/1.9, canary_self 0.24/0.4, canary 0.23/0.4, figure 0.22/1.5, c_clear 0.22/0.9, s_march 0.20/0.7, grass 0.18/1.6, birds 0.16/1.0, m_pollen 0.15/0.8, tallies 0.14/1.5, trees 0.13/3.2, g_plan 0.12/1.7
+  4 hitches, worst 4:
+   t=  57.1   32.4 ms (around 10.9) at 328,290 alt 98: outside tick 26.1 (render cpu 2.1 gpu 10.0) [next sample render cpu 2.0 gpu 9.8]
+   t=  25.4   17.9 ms (around 8.6) at 263,1333 alt 188: tick: land 5.2, g_stand 1.5
+   t=  30.9   17.4 ms (around 8.6) at 95,822 alt 207: tick: land 4.2, g_stand 1.5
+   t=  41.4   16.5 ms (around 7.8) at 614,246 alt 109: tick: land 5.4, g_stand 1.5

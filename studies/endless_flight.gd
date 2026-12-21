@@ -2770,7 +2770,7 @@ func open_settings() -> Control:
 func _cloud_note() -> String:
 	if look.clouds == null: return "  ·  no clouds"
 	if not look.clouds.enabled: return "  ·  clouds off (C)"
-	return "  ·  in cloud" if look.clouds.in_cloud(camera.global_position) else ""
+	return "  ·  in cloud" if tallies.camera_in_cloud(look.clouds,camera.global_position) else ""
 
 ## The numbers (F1) are written HUD_EVERY ms apart: walking the land's and
 ## the grass's counts and laying the label out every frame cost about 4 ms.
