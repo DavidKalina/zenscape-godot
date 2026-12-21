@@ -73,7 +73,7 @@ func _draw() -> void:
 			"wings": _wings(t)
 			"drift": _skim(t,false,true)
 			"avenue": _avenue(t)
-			"weave": _weave(t)
+			"weave": _spruce_weave(t)
 			"low_arch":
 				Ink.mark(self,"arch",Vector2(-32,0),54)
 				var height := "%d m" % roundi(gap)
@@ -149,7 +149,7 @@ func _avenue(t: float) -> void:
 	for i in 3: _spruce(Vector2(-30+30*i,29),25)
 
 # Over one, under the next, seen from above.
-func _weave(t: float) -> void:
+func _spruce_weave(t: float) -> void:
 	var path := PackedVector2Array()
 	for i in 45: path.append(Vector2(-58+i*2.64,-15*cos(PI*(i*2.64-13)/30.0)))
 	draw_polyline(path,Color(INK,0.35),3,true)
