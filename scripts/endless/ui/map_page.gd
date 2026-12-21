@@ -5,7 +5,9 @@ extends Control
 ##
 ## The map shows named places, the Peak, the start and the plane's heading.
 ## When the plane is outside the view, an arrow on the frame points to it.
-## In the Western Isles, F or RB cycles spectator flags. Tab or X shows landmarks.
+## In the Western Isles and Nahanni it opens on the spectators' flags: F and R
+## or the bumpers cycle them, N or A picks the nearest open one, a click opens
+## one's letter. Tab or the pad's X hides them and shows the landmarks.
 ##
 ## An overlay, as the logbook (logbook_book.gd): open, it is `game.overlay`
 ## (the main scene's keys go quiet) and the tree is held; this runs through
@@ -20,9 +22,11 @@ const ChartSurvey = preload("res://scripts/endless/ui/chart_survey.gd")
 const ChartWash = preload("res://scripts/endless/ui/chart_wash.gd")
 const Land = preload("res://scripts/endless/ui/map_land.gd")
 ## Nahanni's survey (tools/map_survey.py): land, water, the woods' density,
-## open ground as a layer, its places. On it the page has a cursor (the
-## frame's middle: its x, z and ground), numbered pins kept in PINS_FILE, and
-## the open-ground toggle.
+## open ground as a layer, its places. On it the page has tools for the
+## developer: a cursor (the frame's middle: its x, z and ground), numbered
+## pins kept in PINS_FILE, and the open-ground toggle. With people to fly for
+## the flags come first. The tools stay on the keyboard, and show with the
+## flags hidden or from the first P, X or O.
 const Survey = preload("res://scripts/endless/ui/map_land_nahanni.gd")
 const PINS_FILE := "user://map_pins.json"
 ## Zoomed all the way in, one of the survey picture's SURVEY_PX pixels (3.3 m)
@@ -30,6 +34,8 @@ const PINS_FILE := "user://map_pins.json"
 const SURVEY_TEXEL_PX := 2.5
 const SURVEY_PX := 3072.0
 const SURVEY_FOOT := [["Arrows","LS","pan"],["Q E","LT RT","zoom"],["P","A","pin"],["X","X","unpin"],["O","RB","open ground"],["C","Y","plane"],["M","B","close"]]
+## The same with flags to go back to: the pad's buttons are theirs.
+const SURVEY_REQUEST_FOOT := [["F","RB","requests"],["Arrows","LS","pan"],["Q E","LT RT","zoom"],["P","","pin"],["X","","unpin"],["O","","open ground"],["C","Y","plane"],["M","B","close"]]
 const OPEN_INK := Color("b8461c")
 const PIN_INK := Color("a3241c")
 const CitadelSite = preload("res://scripts/endless/citadel_site.gd")
@@ -86,6 +92,15 @@ const FOOT := [["Arrows","LS","pan"],["Q E","LT RT","zoom"],["C","Y","plane"],["
 const Invitations = preload("res://scripts/endless/ui/isle_invitations.gd")
 const REQUEST_FOOT := [["F","RB","requests"]] + FOOT
 const GUIDE_FOOT := [["R F","LB RB","flags"],["N","A","nearest open"],["Tab","X","hide flags"]] + FOOT
+const Valley = preload("res://scripts/endless/world/nahanni/valley_mail.gd")
+## Paper kept round Nahanni's flags in the view it opens on, mock px, and the
+## least zoom (of the whole sheet's fit) that keeps the close ones apart.
+const FLAG_ROOM := Vector2(70,58)
+const FLAGS_LEAST := 1.35
+## The flags: this land's list (isle_invitations.gd draws them), and those
+## saved (index -> true).
+var _items: Array = Invitations.ITEMS
+var _album: Scrapbook
 var _can_guide := false
 var _guide := true
 var _in_order := false
@@ -138,6 +153,8 @@ var pins: Array = []
 var _open_tex: Texture2D
 var _cursor_y := NAN
 var _cursor_at := Vector2.INF
+## P, X or O pressed since the map opened: the survey's tools show over the flags.
+var _tools := false
 
 func _init(host: Node = null) -> void:
 	game = host
@@ -180,10 +197,9 @@ func open_map() -> void:
 	game.overlay = self
 	_build()
 	_layout()
-	zoom = _fit()*(1.0 if _isles else ZOOM_OPEN)
-	_zoom_to = zoom
-	centre = _clamp(plane_at())
+	_go_home()
 	_age = 0.0
+	_tools = false
 	_drag = false
 	_hover = -1
 	_press_at = Vector2.INF
@@ -250,9 +266,10 @@ func _field_box() -> Rect2:
 
 func _build() -> void:
 	_chart()
-	_can_guide = _park and game.get("park_people") != null
+	var stops: Node = game.get("nahanni_stops")
+	_can_guide = (_park and game.get("park_people") != null) or (survey and stops != null and not stops.people.is_empty())
 	_guide = _can_guide and _guide
-	if _guide: _prints = Invitations.collected()
+	if _can_guide: _open_mail()
 	# Old engravings cover an early open during the first survey pass.
 	# Nahanni's fine river and wood detail stays available at full zoom.
 	var printed := _land and not (_park and "--open-isles" in LaunchArgs.user_args())
@@ -265,6 +282,17 @@ func _build() -> void:
 			_places.append({"name":str(row[0]),"kind":"falls" if str(row[1]) == "falls" else "ruin","glyph":str(row[2]),"at":Vector2(float(row[3]),float(row[4]))})
 		if pins.is_empty(): pins = load_pins()
 		_cursor_at = Vector2.INF
+
+## This land's flags, and which are saved: the Isles by the photos kept,
+## Nahanni by what the pilot's book has done.
+func _open_mail() -> void:
+	if not survey:
+		_items = Invitations.ITEMS
+		_prints = Invitations.collected()
+		return
+	_items = Valley.items(game.book)
+	_prints = Valley.saved(game.book)
+	_album = Scrapbook.open()
 
 func _warm(tries := 10) -> void:
 	if not is_inside_tree(): return
@@ -438,6 +466,30 @@ func _fit() -> float:
 	var scale_by := _frame().size.maxf(1.0)/box().size
 	return minf(scale_by.x,scale_by.y)
 
+## The view it opens on: the Isles whole, else round the plane. Nahanni's
+## flags stand in the middle of a far wider sheet, so it opens on them.
+func _home_zoom() -> float:
+	if _isles: return _fit()
+	if not _can_guide: return _fit()*ZOOM_OPEN
+	return _zoom_on(_flags_box())
+
+func _go_home() -> void:
+	zoom = _home_zoom()
+	_zoom_to = zoom
+	centre = _clamp(_flags_box().get_center() if survey and _can_guide else plane_at())
+
+func _zoom_on(b: Rect2) -> float:
+	var room := (_view.size-2.0*FLAG_ROOM*Kit.scale_of(size)).maxf(1.0)/b.size.maxf(1.0)
+	return minf(room.x,room.y)
+
+## Every flag, and the plane unless it is too far off (its arrow on the frame
+## points to it then), world (x, z).
+func _flags_box() -> Rect2:
+	var out := Rect2(_items[0].at,Vector2.ZERO)
+	for item: Dictionary in _items: out = out.expand(item.at)
+	var both := out.expand(plane_at())
+	return both if _zoom_on(both) >= _fit()*FLAGS_LEAST else out
+
 ## The part of the view the plane's marker stays inside (the view's px).
 func _inner() -> Rect2:
 	return Rect2(Vector2.ZERO,_view.size).grow(-16.0*Kit.scale_of(size))
@@ -493,7 +545,7 @@ func _process(delta: float) -> void:
 		moved = true
 	var z := Input.get_action_strength(&"zoom_in")-Input.get_action_strength(&"zoom_out")
 	if absf(z) > 0.05:
-		if _guide and _request >= 0 and z > 0 and is_equal_approx(_zoom_to,_fit()):
+		if _guide and _request >= 0 and z > 0 and _at_home():
 			_select_request(_request,true)
 		else: zoom_by(pow(2.0,z*ZOOM_RATE*delta))
 	if absf(zoom-_zoom_to) > _zoom_to*0.001:
@@ -508,29 +560,37 @@ func _process(delta: float) -> void:
 	if moved or _age < 0.4: _view.queue_redraw()
 	if _age < 0.4: queue_redraw()
 
+## Zoomed no closer than the view it opened on.
+func _at_home() -> bool:
+	var home := _home_zoom()
+	return _zoom_to < home or is_equal_approx(_zoom_to,home)
+
 ## Keep the whole chain in sight while choosing. When already zoomed,
 ## follow each new flight and fit its approach and exit in the same view.
 func _browse(step: int) -> void:
 	if not _guide:
 		_guide = true
-		_prints = Invitations.collected()
+		_open_mail()
 		step = 0
 	if _request < 0 and step > 0 and not _in_order: step = 0
-	if step == 0: _select_request(Invitations.nearest(plane_at(),_prints))
+	if step == 0: _select_request(Invitations.nearest(_items,plane_at(),_prints))
 	else:
 		var current := 0 if _request < 0 and step < 0 else _request
-		_select_request(posmod(current+step,Invitations.ITEMS.size()))
+		_select_request(posmod(current+step,_items.size()))
 
 func _select_request(i: int, inspect := false) -> void:
 	_request = i
 	_hover = -1
-	if inspect or _zoom_to > _fit()*1.01:
-		var bounds := Rect2(Invitations.ITEMS[i].at,Vector2.ZERO)
-		for p: Vector2 in Invitations.course(i): bounds = bounds.expand(p)
+	var bounds := Rect2(_items[i].at,Vector2.ZERO)
+	for p: Vector2 in Invitations.course(_items[i]): bounds = bounds.expand(p)
+	if inspect or _zoom_to > _home_zoom()*1.01:
 		var scale_by := _view.size/(bounds.size+Vector2.ONE*700)
 		var desired := Kit.scale_of(size)*0.28 if inspect else _zoom_to
 		zoom = maxf(_fit(),minf(desired,minf(scale_by.x,scale_by.y)))
 		_zoom_to = zoom
+		look_at(bounds.get_center())
+	elif not _inner().has_point(to_screen(_items[i].at)):
+		# Panned away from it.
 		look_at(bounds.get_center())
 	_view.queue_redraw()
 	queue_redraw()
@@ -600,21 +660,30 @@ func _input(event: InputEvent) -> void:
 		_guide = false
 		_request = -1
 		_layout()
-		zoom = _fit()
-		_zoom_to = zoom
-		look_at(plane_at())
+		_go_home()
+		_view.queue_redraw()
 	elif code in [KEY_E,KEY_EQUAL,KEY_PLUS,KEY_KP_ADD]:
-		if _guide and _request >= 0 and is_equal_approx(_zoom_to,_fit()): _select_request(_request,true)
+		if _guide and _request >= 0 and _at_home(): _select_request(_request,true)
 		else: zoom_by(ZOOM_STEP)
 	elif code in [KEY_Q,KEY_MINUS,KEY_KP_SUBTRACT]: zoom_by(1.0/ZOOM_STEP)
 	elif (code == KEY_C and fresh) or pad == JOY_BUTTON_Y: look_at(plane_at())
 	# The survey's cursor: a pin at it, the nearest pin away, the open ground.
-	elif survey and ((code == KEY_P and fresh) or pad == JOY_BUTTON_A): drop_pin()
-	elif survey and ((code == KEY_X and fresh) or pad == JOY_BUTTON_X): remove_pin()
-	elif survey and ((code == KEY_O and fresh) or pad == JOY_BUTTON_RIGHT_SHOULDER): toggle_open()
+	# Over the flags the first P or X only brings up the cursor and the pins.
+	elif survey and fresh and code in [KEY_P,KEY_X] and not _tools_up():
+		_tools = true
+		_view.queue_redraw()
+	elif survey and ((code == KEY_P and fresh) or (pad == JOY_BUTTON_A and not _can_guide)): drop_pin()
+	elif survey and ((code == KEY_X and fresh) or (pad == JOY_BUTTON_X and not _can_guide)): remove_pin()
+	elif survey and ((code == KEY_O and fresh) or pad == JOY_BUTTON_RIGHT_SHOULDER):
+		_tools = true
+		toggle_open()
 	elif key == null and joy == null: return
 	# Every key and button stops here while the map is up.
 	view.set_input_as_handled()
+
+## The survey's cursor and pins show: always with no flags up, else once asked for.
+func _tools_up() -> bool:
+	return survey and (_tools or not _guide)
 
 # --- Drawing -----------------------------------------------------------------------------
 
@@ -628,8 +697,12 @@ func _draw() -> void:
 	Kit.slip(self,r,k,a)
 	Kit.head(self,r,r.position.y+8.0*k,k,"Spectator mail" if _guide else "Map",30.0,0.0,Kit.VALUE_PAD+(310.0 if _guide else 150.0),a)
 	if _guide:
-		Kit.Notes.icon(self,"Photo",Vector2(r.end.x-319*k,r.position.y+22*k),29*k,a)
-		Kit.text(self,Kit.NUM,"%d / %d photos" % [_prints.size(),Invitations.ITEMS.size()],Vector2(r.end.x-296*k,r.position.y+23*k),15,k,0,Kit.TEAL,0,a)
+		var tally := "%d / %d photos" % [_prints.size(),_items.size()]
+		if survey:
+			tally = Valley.tally(game.book)
+			Invitations.seal(self,Vector2(r.end.x-315*k,r.position.y+22*k),k*1.35,-0.09,a)
+		else: Kit.Notes.icon(self,"Photo",Vector2(r.end.x-319*k,r.position.y+22*k),29*k,a)
+		Kit.text(self,Kit.NUM,tally,Vector2(r.end.x-296*k,r.position.y+23*k),15,k,0,Kit.TEAL,0,a)
 	Kit.text(self,Kit.MED,_title.to_upper(),Vector2(r.end.x-Kit.VALUE_PAD*k-10.0*k,r.position.y+23.0*k),10.5,k,0.2,Kit.DIM,1.0,a)
 	# The frame: a fine double rule round the map, as a printed sheet's.
 	var f := _frame()
@@ -640,7 +713,7 @@ func _draw() -> void:
 		Book.tape(self,Vector2(f.end.x-146*k,r.end.y+k),k*0.9,-0.08,a)
 	_view.modulate.a = a
 	var keys := SURVEY_FOOT if survey else FOOT
-	if _can_guide: keys = GUIDE_FOOT if _guide else REQUEST_FOOT
+	if _can_guide: keys = GUIDE_FOOT if _guide else (SURVEY_REQUEST_FOOT if survey else REQUEST_FOOT)
 	Kit.prompts(self,Kit.pick(keys),size-Vector2(28.0,50.0)*k,k,true,false,a)
 
 func _draw_sheet() -> void:
@@ -660,10 +733,10 @@ func _draw_sheet() -> void:
 	else:
 		_draw_start(v,to_screen(_start()),k)
 		_draw_places(v,k)
-	if survey: _draw_pins(v,k)
+	if _tools_up(): _draw_pins(v,k)
 	_draw_furniture(v,k)
 	_draw_plane(v,k)
-	if survey: _draw_cursor(v,k)
+	if _tools_up(): _draw_cursor(v,k)
 
 ## This world's pins: a numbered disc on a short stem, its foot on the spot.
 func _draw_pins(v: Control, k: float) -> void:
@@ -767,13 +840,13 @@ func _flag_layout(k: float) -> Dictionary[int, Rect2]:
 	var taken: Array[Rect2] = [_mark_rect(to_screen(plane_at()),PLANE_D,k),
 		Rect2(_view.size.x-76*k,0,76*k,86*k)]
 	# Reserve both ends of every flight before planting the first pole.
-	for item: Dictionary in Invitations.ITEMS:
+	for item: Dictionary in _items:
 		taken.append(_mark_rect(to_screen(item.at),11,k))
 		if item.has("to"):
 			taken.append(_mark_rect(to_screen(item.to),18,k))
 			taken.append(_mark_rect(to_screen(item.from),10,k))
-	for i in Invitations.ITEMS.size():
-		var pin := to_screen(Invitations.ITEMS[i].at)
+	for i in _items.size():
+		var pin := to_screen(_items[i].at)
 		if not bounds.has_point(pin): continue
 		var side := -1.0 if pin.x < _view.size.x*0.5 else 1.0
 		var best := INF
@@ -825,7 +898,7 @@ func _draw_requests(v: Control, k: float) -> void:
 	var path := PackedVector2Array()
 	var letter := Rect2()
 	if _request >= 0:
-		path = Invitations.course(_request)
+		path = Invitations.course(_items[_request])
 		for j in path.size(): path[j] = to_screen(path[j])
 		if flags.has(_request):
 			letter = _letter_rect(flags,path,k)
@@ -835,14 +908,20 @@ func _draw_requests(v: Control, k: float) -> void:
 			Invitations.thread(v,edge,head-Vector2(20*side,0)*k,k)
 		_draw_course(v,path,k)
 	for i: int in flags:
-		var pin := to_screen(Invitations.ITEMS[i].at)
+		var pin := to_screen(_items[i].at)
 		Invitations.pennant(v,pin,flags[i].get_center(),i,k,i == _request,i == _hover,_prints.has(i))
-	if letter.has_area(): Invitations.note(v,letter,plane_at(),k,_request,_prints.has(_request))
+	if not letter.has_area(): return
+	var item: Dictionary = _items[_request]
+	var saved := _prints.has(_request)
+	if survey:
+		var kept := not Valley.Challenges.photo(_album,item.id).is_empty()
+		Invitations.note(v,letter,plane_at(),k,_request,item,saved,Valley.delivery(item,kept,saved),"",kept or not saved)
+	else: Invitations.note(v,letter,plane_at(),k,_request,item,saved,Invitations.delivery(_request,saved))
 
 func _draw_course(v: Control, path: PackedVector2Array, k: float) -> void:
 	var start := path[0]
 	var ink := Invitations.VERMILION
-	var hot := to_screen(Invitations.ITEMS[_request].at)
+	var hot := to_screen(_items[_request].at)
 	var loop := PackedVector2Array()
 	for j in 39:
 		var t := j*0.18+0.4
