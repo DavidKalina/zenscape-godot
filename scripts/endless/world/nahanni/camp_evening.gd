@@ -11,8 +11,9 @@ const Album = preload("res://scripts/endless/scrapbook.gd")
 const FlybyPrint = preload("res://scripts/endless/world/nahanni/flyby_print.gd")
 ## Metres from the fire that count as landing by the camp.
 const NEAR := 90.0
-## The sun's height on its ring to stop at (day_cycle.gd): about to go down.
-const SUNDOWN := 0.03
+## The sun's height on its ring to stop at (day_cycle.gd): low and gold, with
+## the plane still lit for the photo. It goes on down from there.
+const SUNDOWN := 0.09
 ## Seconds of the cycle past SUNDOWN that are still the same evening.
 const NIGHT := 235.0
 ## The evening's moments, in seconds from its start.
