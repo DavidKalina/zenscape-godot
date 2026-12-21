@@ -7,7 +7,7 @@ Loop slug `nahanni-scrapbook`. Branch `nahanni-trees`. World `nahanni`, seed 1 o
 You fly the valley. Someone has a "!" over them; you do what they ask; the
 "!" goes and doesn't come back. Their photo fills their frame in the
 scrapbook. The map shows who is left. The people you've flown for turn up at
-the camp by Fin Falls. When all 13 are done and you land there, evening
+the camp east of Meadow Gate. When all 13 are done and you land there, evening
 comes on, everyone is round the fire, and the last frame fills.
 
 No score, levels, stars or countdown anywhere. Nothing takes the controls or
