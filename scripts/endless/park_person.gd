@@ -107,7 +107,7 @@ func pose(dt: float, eye: Vector3, plane: Vector3, rolling: bool) -> void:
 		if ovation >= finish: ovation = -1.0
 	elif greeting or excitement > 0:
 		# The wave's loop from the bridge study (spectator_pass `step`).
-		t = 2.5-3.0*TAU/10.5+fmod(Time.get_ticks_msec()*0.001,3.0*TAU/10.5)
+		t = 2.5-3.0*TAU/10.5+fmod(Time.get_ticks_msec()*0.001+_idle,3.0*TAU/10.5)
 		if rolling and not ask.is_empty() and ask[mini(done,ask.size()-1)] == "roll": t = 3.55
 	pose_actor(t,0,running,stride)
 	if excitement > 0 and cheer < 0.0 and ovation < 0.0 and not reacting():

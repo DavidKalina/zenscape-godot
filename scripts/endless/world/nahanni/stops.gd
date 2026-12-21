@@ -40,6 +40,9 @@ var _print: Print
 var _skim := preload("res://scripts/endless/skim_pass.gd").new()
 const CampLife = preload("res://scripts/endless/world/nahanni/camp_life.gd")
 var _camp_life: CampLife
+var _guests := preload("res://scripts/endless/world/nahanni/camp_guests.gd").new()
+const Evening = preload("res://scripts/endless/world/nahanni/camp_evening.gd")
+var _evening: Evening
 var _gestures := preload("res://scripts/endless/world/nahanni/visitor_reactions.gd").new()
 const Cathedral = preload("res://scripts/endless/world/nahanni/cathedral_lens.gd")
 var _cathedral: Cathedral
@@ -156,8 +159,11 @@ func setup(host: Node3D, spectators: bool) -> void:
 	preload("res://scripts/endless/world/nahanni/visitor_outfits.gd").dress(people)
 	_gestures.setup(people)
 	refresh()
+	_guests.setup(self,people.slice(campers,campers+3))
+	_evening = Evening.new()
+	add_child(_evening)
+	_evening.setup(self,_guests)
 	for who in people:
-		if who.get_parent() != self: continue
 		var meshes: Array[MeshInstance3D] = []
 		for mesh: MeshInstance3D in who.visitor.find_children("*","MeshInstance3D",true,false):
 			if mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
@@ -168,7 +174,7 @@ func setup(host: Node3D, spectators: bool) -> void:
 func refresh() -> void:
 	for who in people:
 		var id := Challenges.of(who.label)
-		if id != "" and Challenges.done(game.book,id): who.done = who.ask.size()
+		if id != "" and Challenges.done(game.book,id): who.done = maxi(1,who.ask.size())
 
 func _finish_challenge(who: Person) -> void:
 	var id := Challenges.of(who.label)
@@ -260,6 +266,7 @@ func reset_flight() -> void:
 	visit.reset()
 	_gestures.reset()
 	audience.reset(people)
+	_evening.stop()
 	for who in people: who.calm()
 	for perch in _perches.values(): perch.approach = 0.0
 
@@ -293,6 +300,7 @@ func step(dt: float, events: Dictionary) -> void:
 		audience.step(dt,game.plane,move,people)
 	elif audience.excitement > 0.0:
 		audience.reset(people)
+	_guests.step(dt,p)
 	visit.step(dt,game,_ground)
 	window.view.seat_weight = 0.0
 	for who in people:
@@ -307,17 +315,18 @@ func step(dt: float, events: Dictionary) -> void:
 			if flying or who.spring > 0.0: who.check_contact(dt,game)
 			else: who.fresh = true
 			if d > HAIL+60.0: _hailed.erase(who)
-			elif flying and d < HAIL and who.done > 0 and not _hailed.has(who):
+			elif flying and d < HAIL-_guests.shy(who) and who.done > 0 and not _hailed.has(who):
 				_hailed[who] = true
 				who.wave_back()
 			if perch != null: perch.before_pose(who)
-			who.pose(dt,game.camera.global_position,p,game.plane.rolling)
+			who.pose(dt,game.camera.global_position,_guests.gaze(who,p,flying),game.plane.rolling)
 			if perch != null: perch.after_pose(who,window,dt,d)
 			if who == visit.person: visit.touch_wing(game.plane_figure)
 		elif who.visible:
 			who.calm()
 			who.hide()
 	_camp_life.step(dt,flying)
+	_evening.step(dt,flying)
 	_gestures.step(dt,game,flying)
 	if flying:
 		window.step(dt,game,people,visit)
@@ -340,7 +349,7 @@ func step(dt: float, events: Dictionary) -> void:
 		if _wait >= 0.0:
 			_wait -= dt
 			if _wait <= 0.0: _finish()
-	if not flying: _print.hide()
+	if not flying and not _evening.handing(): _print.hide()
 	var speaker := window.subject
 	if speaker == null:
 		var best := 320.0 if flying else 55.0
