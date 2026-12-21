@@ -1,10 +1,12 @@
 extends "res://scripts/endless/ui/menu_base.gd"
 ## A spread holds two mounted prints, newest first. Turn a leaf, drag
 ## the bookmark, or lift a print and browse one photograph at a time.
+## Nahanni's book opens with a frame for each challenge (scrapbook_frames.gd).
 
 signal closed
 
 const Art = preload("res://scripts/endless/ui/book_kit.gd")
+const Frames = preload("res://scripts/endless/ui/scrapbook_frames.gd")
 const W := 550.0
 const H := 552.0
 const TURN := 0.36
@@ -19,6 +21,9 @@ const MONTHS := ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","No
 
 var book: Scrapbook
 var _all: Array[Dictionary] = []
+## The pages that hold a photograph, as indices of `_all`.
+var _prints: Array[int] = []
+var _progress := "" # "5 of 13", over the frames.
 var _tex := {}
 var _at := 0 # Left page's photo index.
 var _from := 0
@@ -35,21 +40,35 @@ func _init() -> void:
 func setup(game: Node) -> void:
 	host = game
 	if book == null: book = Scrapbook.open()
-	_all = book.photos()
+	if game.get("nahanni_stops") != null:
+		_all = Frames.pages(book,game.book)
+		_progress = Frames.progress(_all)
+		_at = Frames.newest(book,_all) & ~1
+	else: _all = book.photos()
+	_prints.clear()
+	for i in _all.size():
+		if _all[i].has("file"): _prints.append(i)
 	arrive()
 
 func _count() -> int:
-	return _all.size() if _lifted >= 0 else ceili(_all.size()*0.5)
+	return _prints.size() if _lifted >= 0 else ceili(_all.size()*0.5)
 
 func _current() -> int:
-	return _lifted if _lifted >= 0 else _at >> 1
+	return _prints.bsearch(_lifted) if _lifted >= 0 else _at >> 1
+
+func _is_print(index: int) -> bool:
+	return index < _all.size() and _all[index].has("file")
+
+## The photograph on this spread that Enter lifts, or -1.
+func _near_print() -> int:
+	return _at if _is_print(_at) else (_at+1 if _is_print(_at+1) else -1)
 
 func _seek(index: int) -> void:
 	if index < 0 or index >= _count() or index == _current(): return
 	_from = _at
 	if _lifted >= 0:
-		_lifted = index
-		_at = index - index%2
+		_lifted = _prints[index]
+		_at = _lifted - _lifted%2
 	else:
 		_at = index*2
 	_turn = 1.0 if _drag or _lifted >= 0 else 0.0
@@ -69,7 +88,7 @@ func back() -> void:
 func _toggle(index: int) -> void:
 	if _lifted >= 0 or _all.is_empty():
 		back()
-	elif index < _all.size():
+	elif index >= 0 and _is_print(index):
 		_lifted = index
 		_turn = 1.0
 		queue_redraw()
@@ -114,7 +133,7 @@ func _input(event: InputEvent) -> void:
 			MOUSE_BUTTON_RIGHT: back()
 			MOUSE_BUTTON_LEFT:
 				if BACK.has_point(_hover): back()
-				elif ENLARGE.has_point(_hover) and not _all.is_empty(): _toggle(_at)
+				elif ENLARGE.has_point(_hover) and not _all.is_empty(): _toggle(_near_print())
 				elif TRACK.has_point(_hover) and _count() > 1:
 					_drag = true
 					_scrub(_hover.x)
@@ -126,7 +145,7 @@ func _input(event: InputEvent) -> void:
 					else: _toggle(_at+int(_hover.x>0))
 			_: return
 	elif event.is_action_pressed(&"ui_cancel"): back()
-	elif event.is_action_pressed(&"ui_accept"): _toggle(_at)
+	elif event.is_action_pressed(&"ui_accept"): _toggle(_near_print())
 	elif _is_key(event,KEY_HOME): _seek(0)
 	elif _is_key(event,KEY_END): _seek(_count()-1)
 	elif event is InputEventJoypadButton and event.pressed and event.button_index in [JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER]:
@@ -235,19 +254,27 @@ func _leaf(xf: Transform2D, index: int, right: bool) -> void:
 	Kit.text(self,Kit.MED,head,Vector2(c-225,45),16,1,0.18,INK)
 	if index < _all.size():
 		var entry := _all[index]
+		if not right and entry.has("frame"):
+			Kit.text(self,Kit.MED,_progress.to_upper(),Vector2(c-225+Kit.text_w(Kit.MED,head,16,1,0.18)+16,45),16,1,0.18,Color(INK,0.62))
 		if int(entry.get("when",0)) > 0:
 			var date := Time.get_date_dict_from_unix_time(int(entry.when))
 			Kit.text(self,Kit.NUM,"%02d %s %04d"%[date.day,MONTHS[date.month-1],date.year],Vector2(c+225,45),18,1,0.03,RUST,1)
-		var angle := 0.026 if right else -0.034
-		_print(xf*Transform2D(angle,Vector2(c,241)),index)
-		draw_set_transform_matrix(xf)
-		var who := str(entry.who)
-		if who.is_empty(): who = "A spectator"
-		Kit.text(self,Kit.MED,"PHOTOGRAPH BY",Vector2(c-217,427),14,1,0.14,RUST)
-		var px := 32.0
-		while px > 14 and Kit.text_w(Kit.SERIF,who,px,1)>310: px -= 1
-		Kit.text(self,Kit.SERIF,who,Vector2(c-217,465),px,1,0,INK)
-		Art.sketch(self,Art.PLANE if right else Art.CAMERA,Vector2(c+154,446),104)
+		var mount := xf*Transform2D(0.026 if right else -0.034,Vector2(c,241))
+		if entry.has("file"):
+			_print(mount,index)
+			draw_set_transform_matrix(xf)
+			var who := str(entry.who)
+			if who.is_empty(): who = "A spectator"
+			Kit.text(self,Kit.MED,"PHOTOGRAPH BY",Vector2(c-217,427),14,1,0.14,RUST)
+			var px := 32.0
+			while px > 14 and Kit.text_w(Kit.SERIF,who,px,1)>310: px -= 1
+			Kit.text(self,Kit.SERIF,who,Vector2(c-217,465),px,1,0,INK)
+			Art.sketch(self,Art.PLANE if right else Art.CAMERA,Vector2(c+154,446),104)
+		else:
+			draw_set_transform_matrix(mount)
+			Frames.draw(self,entry)
+			draw_set_transform_matrix(xf)
+			Frames.words(self,entry,c)
 	else:
 		Art.sketch(self,Art.COAST if right else Art.PLANE,Vector2(c,221),324 if right else 178)
 		Kit.text(self,Kit.SERIF,"More skies ahead" if right else "Your first flight",Vector2(c,352),34,1,0,INK,0.5)
@@ -300,7 +327,9 @@ func _controls() -> void:
 		Kit.text(self,Kit.NUM,"%s %d / %d"%[label,_current()+1,count],Vector2(-256,y),20,1,0.03,Kit.CREAM,1)
 	if not _all.is_empty():
 		var action := "Return" if _lifted >= 0 else "Enlarge"
-		Kit.keycap(self,"A" if Pad.using_pad() else "Enter",Vector2(-475,y),1.2,Kit.CREAM)
-		Kit.text(self,Kit.MED,action,Vector2(-464,y),18,1,0.02,Kit.GOLD if ENLARGE.has_point(_hover) else Kit.CREAM)
+		var live := _lifted >= 0 or _near_print() >= 0
+		var a := 1.0 if live else 0.3
+		Kit.keycap(self,"A" if Pad.using_pad() else "Enter",Vector2(-475,y),1.2,Kit.CREAM,a)
+		Kit.text(self,Kit.MED,action,Vector2(-464,y),18,1,0.02,Kit.GOLD if live and ENLARGE.has_point(_hover) else Kit.CREAM,0,a)
 	Kit.keycap(self,"B" if Pad.using_pad() else "Esc",Vector2(482,y),1.2,Kit.CREAM)
 	Kit.text(self,Kit.MED,"Back",Vector2(493,y),18,1,0.02,Kit.GOLD if BACK.has_point(_hover) else Kit.CREAM)
