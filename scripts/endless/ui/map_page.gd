@@ -225,7 +225,7 @@ func _chart() -> void:
 	_park = _isles and land_seed == 1
 	_land = _park or (land_seed == Land.SEED and str(world.id) in [Land.WORLD,"doors"])
 	survey = land_seed == Survey.SEED and str(world.id) == Survey.WORLD
-	_title = Menu.GAME_NAME if _isles else ("Wilderness" if _land else str(world.title))
+	_title = Menu.place_name() if _isles else ("Wilderness" if _land else str(world.title))
 	if _park: _bounds = PARK_BOX
 	elif _land: _bounds = Land.BOX
 	elif survey: _bounds = Survey.BOX

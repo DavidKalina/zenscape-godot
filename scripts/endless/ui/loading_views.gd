@@ -1,12 +1,15 @@
 extends RefCounted
-## Western Isles photos for the boot overlay. Only the current photo and
-## its successor are resident while the world loads.
-const SHOTS := ["cathedral","high_falls","south_weave","hidden_valley","strand","saddle_sound"]
+## Photos of the world being loaded for the boot overlay (Nahanni's for a
+## world without its own). Only the current photo and its successor are
+## resident while the world loads.
+const WorldProfile = preload("res://scripts/endless/world/world_profile.gd")
+const SHOTS := ["nahanni_lake_dawn","nahanni_wide","nahanni_skim","nahanni_lake","nahanni_evening"]
+const ISLES := ["cathedral","high_falls","south_weave","hidden_valley","strand","saddle_sound"]
 const DISSOLVE := 1.4
 const HOLD := 3.6
 
 # Vary the first view without changing the game RNG.
-static var _cursor := int(Time.get_unix_time_from_system()) % SHOTS.size()
+static var _cursor := int(Time.get_unix_time_from_system())
 
 var _photo: Texture2D
 var _next: Texture2D
@@ -15,9 +18,9 @@ var _time := 0.0
 var _mix := 0.0
 
 static func _next_path() -> String:
-	var path := "res://assets/ui/loading/%s.webp" % SHOTS[_cursor]
-	_cursor = (_cursor+1) % SHOTS.size()
-	return path
+	var shots: Array = ISLES if WorldProfile.wanted_id() == "stunt_park" else SHOTS
+	_cursor = (_cursor+1) % shots.size()
+	return "res://assets/ui/loading/%s.webp" % shots[_cursor]
 
 func _init() -> void:
 	_photo = load(_next_path())

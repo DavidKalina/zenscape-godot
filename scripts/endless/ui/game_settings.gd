@@ -289,7 +289,7 @@ static func _near_scale(value: float) -> float:
 static func _apply_scale() -> void:
 	RenderResolution.scale_override = _scale
 	var root := _root()
-	if root != null: RenderResolution.apply(root,RenderResolution.load_cap())
+	if root != null: RenderResolution.apply(root,RenderResolution.default_cap())
 
 ## True when the window is full screen (headless: the kept choice).
 static func fullscreen() -> bool:

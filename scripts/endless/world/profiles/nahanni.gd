@@ -338,8 +338,9 @@ func _init() -> void:
 	# Half the groups lead with a middle-height balloon, not a low one, to hang
 	# against the valley walls. --balloon-gap= still sets the gap.
 	balloons = {"vale":vale,"appear":Vector2(650.0,1500.0),"gap":55.0,"first":Vector2(2.0,6.0),"room":3,"fields":false,"odd":false,"low_first":0.5}
-	# The start: in the pass at the valley's head, facing down it.
-	spawn = {"at":Vector2(-80.0,4000.0),"alt":70.0,"heading":0.0}
+	# The start: in the pass at the valley's head, facing down it. The pass has
+	# no meadow to park on, so the title stands in the first one down the valley.
+	spawn = {"at":Vector2(-80.0,4000.0),"alt":70.0,"heading":0.0,"menu":Vector2(184.0,2448.0),"menu_heading":22.5}
 	preload("res://scripts/endless/world/nahanni/south_play.gd").apply(land,flora)
 	# (The fin ridge and the scarp stood here as greybox pieces,
 	# scripts/endless/land_pieces.gd; they are rows of FINS and SCARPS now.)

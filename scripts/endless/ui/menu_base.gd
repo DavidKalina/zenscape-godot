@@ -19,9 +19,8 @@ extends Control
 const Kit = preload("res://scripts/endless/ui/ui_kit.gd")
 const Pad = preload("res://scripts/pad.gd")
 const StickSteps = preload("res://scripts/endless/ui/stick_steps.gd")
+const WorldProfile = preload("res://scripts/endless/world/world_profile.gd")
 
-## Provisional place heading shared by the title, loading screen and credits.
-const GAME_NAME := "Western Isles"
 ## The credits' "a game by" line.
 const GAME_BY := "[YOUR NAME]"
 ## The settings page (lane settings). Until it is there, a toast.
@@ -35,6 +34,12 @@ const TOAST_FADE := 0.3
 const P_SELECT := ["Up Down","D-pad","select"]
 const P_CHOOSE := ["Enter","A","choose"]
 const P_BACK := ["Esc","B","back"]
+
+## Provisional place heading shared by the title, the map and the credits:
+## the world being flown.
+static func place_name() -> String:
+	var world := WorldProfile.current()
+	return "Western Isles" if world.id == "stunt_park" else str(world.title)
 
 ## The game (studies/endless_flight.gd), or null.
 var host: Node

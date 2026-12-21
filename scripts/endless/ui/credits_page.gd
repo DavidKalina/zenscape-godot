@@ -319,7 +319,7 @@ func _draw() -> void:
 	y += 30.0*s
 	# The name, who made it.
 	var credited := not GAME_BY.begins_with("[")
-	Kit.text(self,Kit.SERIF,GAME_NAME,Vector2(x,y+(25 if credited else 44)*s),29,s,0.055,Kit.INK,0,a)
+	Kit.text(self,Kit.SERIF,place_name(),Vector2(x,y+(25 if credited else 44)*s),29,s,0.055,Kit.INK,0,a)
 	if credited:
 		Kit.text(self,Kit.MED,"A game by",Vector2(x,y+58.5*s),14,s,0,Kit.DIM,0,a)
 		Kit.text(self,Kit.NUM,GAME_BY,Vector2(x,y+77*s),17,s,0.06,Kit.INK,0,a)

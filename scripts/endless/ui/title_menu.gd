@@ -170,13 +170,13 @@ func _draw() -> void:
 ## short of its end, where the gilt flag stands.
 func _draw_name(s: float, a: float) -> void:
 	var at := Vector2(72.0,86.0)*s
-	var w := Kit.text_w(Kit.SERIF,GAME_NAME,46.0,s,0.055)-roundf(46.0*s*0.055)
+	var w := Kit.text_w(Kit.SERIF,place_name(),46.0,s,0.055)-roundf(46.0*s*0.055)
 	# The name's two shadows: a close one, and a wide soft one (CSS 0 4px 24px).
 	for i in 8:
 		var off := Vector2.from_angle(TAU*float(i)/8.0)*7.0*s+Vector2(0.0,4.0*s)
-		Kit.text(self,Kit.SERIF,GAME_NAME,at+off,46.0,s,0.055,Color(Kit.NIGHT,0.05),0.0,a)
-	Kit.text(self,Kit.SERIF,GAME_NAME,at+Vector2(0.0,maxf(1.0,roundf(s))),46.0,s,0.055,Color(Kit.NIGHT,0.6),0.0,a)
-	Kit.text(self,Kit.SERIF,GAME_NAME,at,46.0,s,0.055,Kit.CREAM,0.0,a)
+		Kit.text(self,Kit.SERIF,place_name(),at+off,46.0,s,0.055,Color(Kit.NIGHT,0.05),0.0,a)
+	Kit.text(self,Kit.SERIF,place_name(),at+Vector2(0.0,maxf(1.0,roundf(s))),46.0,s,0.055,Color(Kit.NIGHT,0.6),0.0,a)
+	Kit.text(self,Kit.SERIF,place_name(),at,46.0,s,0.055,Kit.CREAM,0.0,a)
 	var line_y := 121.0*s
 	draw_rect(Rect2(74.0*s,roundf(line_y-s),w-20.0*s,maxf(roundf(2.0*s),1.0)).grow(1.0),Color(Kit.NIGHT,0.18*a))
 	Kit.hair(self,Vector2(74.0*s,line_y),72.0*s+w-18.0*s,s,Color(Kit.CREAM,a),2.0)

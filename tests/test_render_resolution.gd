@@ -1,10 +1,9 @@
 extends SceneTree
 ## The 3D render resolution cap (scripts/render_resolution.gd): a tall window
 ## is drawn at the cap's lines and scaled up, a short one at its own; Native
-## never scales; the choice is kept, and until one is a discrete GPU draws at
-## full resolution and anything else at 1080 lines.
+## never scales; a discrete GPU draws at full resolution and anything else at
+## 1080 lines, whatever cap an old look.cfg still holds.
 const RenderResolution = preload("res://scripts/render_resolution.gd")
-const PATH := "user://test_render_resolution.cfg"
 var failures := 0
 
 func _initialize() -> void:
@@ -23,15 +22,16 @@ func run() -> void:
 	view.size = Vector2i(1280,720)
 	RenderResolution.apply(view,1080)
 	check(view.scaling_3d_scale == 1.0, "A window under the cap is never scaled")
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
-	check(RenderResolution.load_cap(PATH) == RenderResolution.default_cap(), "With nothing kept the cap is the GPU's default")
+	view.size = Vector2i(2880,1800)
+	RenderResolution.preset_lines = 900
+	RenderResolution.apply(view,1080)
+	check(is_equal_approx(view.scaling_3d_scale,0.5), "A preset's lines win over the cap (%s)" % view.scaling_3d_scale)
+	RenderResolution.preset_lines = 0
+	RenderResolution.apply(view,1080)
+	check(view.scaling_3d_scale == 1.0, "Full (0 lines) has no cap (%s)" % view.scaling_3d_scale)
+	RenderResolution.preset_lines = -1
 	check(RenderResolution.default_cap(RenderingDevice.DEVICE_TYPE_DISCRETE_GPU) == 0, "A discrete GPU draws at full resolution")
 	check(RenderResolution.default_cap(RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU) == 1080, "An integrated GPU (Apple's too) draws at 1080 lines")
-	RenderResolution.save_cap(720,PATH)
-	check(RenderResolution.load_cap(PATH) == 720, "The choice is kept")
-	RenderResolution.save_cap(333,PATH)
-	check(RenderResolution.load_cap(PATH) == RenderResolution.default_cap(), "An unknown kept cap falls back to the default")
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
 	view.queue_free()
 	await process_frame
 	print("PASS: render resolution" if failures == 0 else "FAIL: render resolution (%d)" % failures)
