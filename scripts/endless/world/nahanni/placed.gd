@@ -47,9 +47,8 @@ const SITES := [
 	["nahanni/west_watch","gorge_ruin","",-1800,-2985,0,
 		{"world_seed":1,"off":"--ruins=0","y":0.0,"compact":true,"reach":1750.0,
 		"clear":79.0,"clear_line":[43.0,[[-1800,-2790],[-1800,-3200]]],
-		"visitors":[["the lookout",-16,14,"cd522c"],["the ferryman",-13,17,"eebd37"]],
-		"perches":[["the scrambler",16,0.98,"f58d29",31.28,83],
-			["the fisher",8,1.18,"379aba",9.91,96]],
+		"visitors":[["the lookout",-16,14,"cd522c"]],
+		"perches":[["the scrambler",16,0.98,"f58d29",31.28,83]],
 		"items":[
 			["flyer_pair_a",-1800,-15,-2985,0,0,1.25],
 			["gwall_window_a",-1766,-8,-2991,90,0,1.4],
@@ -69,8 +68,7 @@ const SITES := [
 		{"world_seed":1,"off":["--ruins=0","--side-meadow=0"],"y":0.0,"compact":true,
 		"reach":1650.0,"clear":65.0,"clear_line":[59.0,[[-1300,2340],[-1820,2340]]],
 		"poles":[[30,-26],[-324,23]],
-		"visitors":[["the surveyor",20,11,"e06b38"],["the naturalist",23,13,"388ea6"],
-			["the painter",-236,-12,"f3ad31"],["the botanist",-247,-16,"dd504f"]],
+		"visitors":[["the surveyor",20,11,"e06b38"],["the naturalist",23,13,"388ea6"]],
 		"items":[
 			["flyer_pair_a",-1425,285.5,2340,90,0,1.25],
 			["gwall_window_a",-1460,284.7,2306,0,0,1.65],

@@ -2,9 +2,11 @@ class_name Scrapbook
 extends RefCounted
 ## The photos people gave the player (docs/design/stunt-park/spec-three-people.md):
 ## each a PNG in its own folder under user:// with an index (index.json) of
-## {file, who, stunt, when}. Saved at once, each write to a .tmp renamed over
-## the old. A missing or broken image is skipped by `load_image`; a broken
-## index reads as empty. Never touches pilot.json.
+## {file, who, stunt, when} and "for", the challenge it shows finished (a
+## world's challenges name them; "" for any other flyby). Saved at once,
+## each write to a .tmp renamed over the old. A missing or broken image is
+## skipped by `load_image`; a broken index reads as empty. Never touches
+## pilot.json.
 ##
 ## The folder is DEFAULT_DIR, or `--scrapbook-dir=<path>` on the launch, or
 ## `Scrapbook.folder = ...` before `open` (checks use a throwaway folder).
@@ -38,10 +40,10 @@ func _load() -> void:
 	if not data is Array: return
 	for e: Variant in data:
 		if e is Dictionary and e.has("file"):
-			_list.append({"file":str(e.file),"who":str(e.get("who","")),"stunt":str(e.get("stunt","")),"when":int(e.get("when",0))})
+			_list.append({"file":str(e.file),"who":str(e.get("who","")),"stunt":str(e.get("stunt","")),"when":int(e.get("when",0)),"for":str(e.get("for",""))})
 
 ## Keeps `image` with who took it and the stunt; written at once.
-func add(image: Image, who: String, stunt: String, png := PackedByteArray()) -> void:
+func add(image: Image, who: String, stunt: String, png := PackedByteArray(), challenge := "") -> void:
 	if image == null or image.is_empty(): return
 	DirAccess.make_dir_recursive_absolute(dir)
 	var when := int(Time.get_unix_time_from_system())
@@ -55,7 +57,7 @@ func add(image: Image, who: String, stunt: String, png := PackedByteArray()) -> 
 		if f == null or not f.store_buffer(png): return
 		f.close()
 	if DirAccess.rename_absolute(tmp,dir.path_join(file)) != OK: return
-	_list.append({"file":file,"who":who,"stunt":stunt,"when":when})
+	_list.append({"file":file,"who":who,"stunt":stunt,"when":when,"for":challenge})
 	_save()
 
 func _save() -> void:
@@ -67,7 +69,7 @@ func _save() -> void:
 	if FileAccess.file_exists(path): DirAccess.remove_absolute(path)
 	DirAccess.rename_absolute(path+".tmp",path)
 
-## The photos, newest first: {file, who, stunt, when}.
+## The photos, newest first: {file, who, stunt, when, for}.
 func photos() -> Array[Dictionary]:
 	var out: Array[Dictionary] = _list.duplicate()
 	out.reverse()

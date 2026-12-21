@@ -19,12 +19,16 @@ var visit := preload("res://scripts/endless/park_visit.gd").new()
 const Portrait = preload("res://scripts/endless/park_portrait.gd")
 const Album = preload("res://scripts/endless/scrapbook.gd")
 const FlybyPrint = preload("res://scripts/endless/world/nahanni/flyby_print.gd")
-const CAPTIONS := {"arch":"Arch pass","near":"Near miss",
-		"bridge":"Under the bridge","water":"Water skim","low_arch":"Low arch",
-		"crooked":"Crooked Mile","wings":"Stone Wings","drift":"Golden Drift"}
+const Challenges = preload("res://scripts/endless/world/nahanni/challenges.gd")
+## A challenge's first finish: its Challenges id.
+signal finished(id: String)
 const West = preload("res://scripts/endless/world/nahanni/west_play.gd")
 const East = preload("res://scripts/endless/world/nahanni/east_play.gd")
 const South = preload("res://scripts/endless/world/nahanni/south_play.gd")
+const TreeRun = preload("res://scripts/endless/world/nahanni/tree_run.gd")
+## A finished stop's people hail the plane once a visit, from HAIL m.
+const HAIL := 230.0
+var _hailed: Dictionary[Person,bool] = {}
 var _lines: Dictionary[String,Node3D] = {}
 var _completed := ""
 var _since_finish := INF
@@ -60,6 +64,8 @@ func setup(host: Node3D, spectators: bool) -> void:
 	camp.setup_island(game.field,CAMP)
 	_camp_ground()
 	_lines["drift"] = South.new()
+	_lines["avenue"] = TreeRun.new(TreeRun.AVENUE)
+	_lines["weave"] = TreeRun.new(TreeRun.WEAVE)
 	if "--east-rock=0" not in preload("res://scripts/launch_args.gd").user_args():
 		_lines["wings"] = East.new()
 	for site: Dictionary in game.placed.sites:
@@ -136,12 +142,20 @@ func setup(host: Node3D, spectators: bool) -> void:
 		people.append(span.keeper)
 		window.flyby.bridge_keeper = span.keeper
 	_person("the seed collector",_lines.drift.spot,Color("d15247"),"drift").skim_gap = South.HEIGHT
+	# A pair watches each tree run from the end of it.
+	var avenue := Vector2(_lines.avenue.spot.x,_lines.avenue.spot.z)
+	_walker("the painter",avenue,Color("f3ad31"),"avenue")
+	_walker("the botanist",avenue+Vector2(3,2.5),Color("dd504f"),"avenue")
+	var weave := Vector2(_lines.weave.spot.x,_lines.weave.spot.z)
+	_walker("the ferryman",weave,Color("eebd37"),"weave")
+	_walker("the fisher",weave+Vector2(3,-2),Color("379aba"),"weave")
 	if _lines.has("wings"):
 		_person("the kayaker",_lines.wings.spot,Color("20868b"),"wings")
 	if _lines.has("crooked"):
 		_person("the acrobat",_lines.crooked.spot,Color("6557b9"),"crooked")
 	preload("res://scripts/endless/world/nahanni/visitor_outfits.gd").dress(people)
 	_gestures.setup(people)
+	refresh()
 	for who in people:
 		if who.get_parent() != self: continue
 		var meshes: Array[MeshInstance3D] = []
@@ -149,6 +163,21 @@ func setup(host: Node3D, spectators: bool) -> void:
 			if mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
 				meshes.append(mesh)
 		_casters[who] = meshes
+
+## Everyone's `done` from the pilot's book. A finished stop stops asking.
+func refresh() -> void:
+	for who in people:
+		var id := Challenges.of(who.label)
+		if id != "" and Challenges.done(game.book,id): who.done = who.ask.size()
+
+func _finish_challenge(who: Person) -> void:
+	var id := Challenges.of(who.label)
+	if id == "" or not Challenges.finish(game.book,id): return
+	refresh()
+	var item: Dictionary = Challenges.ITEMS[Challenges.index(id)]
+	if game.flight_hud != null:
+		game.flight_hud.say("%s   ·   %d of %d" % [item.where,Challenges.finished(game.book).size(),Challenges.ITEMS.size()])
+	finished.emit(id)
 
 func _person(label: String, at: Vector3, coat: Color, request: String) -> Person:
 	var who := Person.new()
@@ -277,6 +306,10 @@ func step(dt: float, events: Dictionary) -> void:
 			who.greeting = flying and d < Person.GREET_RANGE
 			if flying or who.spring > 0.0: who.check_contact(dt,game)
 			else: who.fresh = true
+			if d > HAIL+60.0: _hailed.erase(who)
+			elif flying and d < HAIL and who.done > 0 and not _hailed.has(who):
+				_hailed[who] = true
+				who.wave_back()
 			if perch != null: perch.before_pose(who)
 			who.pose(dt,game.camera.global_position,p,game.plane.rolling)
 			if perch != null: perch.after_pose(who,window,dt,d)
@@ -312,15 +345,19 @@ func step(dt: float, events: Dictionary) -> void:
 	if speaker == null:
 		var best := 320.0 if flying else 55.0
 		for who in people:
-			if not who.visible or game.camera.is_position_behind(who.position): continue
+			if not who.visible or _settled(who) or game.camera.is_position_behind(who.position): continue
 			var d := p.distance_to(who.position)
 			if d >= best: continue
 			if not window.in_sight(game,who.position+Vector3.UP*1.65,p): continue
 			speaker = who
 			best = d
 	if game.overlay != null or game.stage != null or game.binoculars_active(): speaker = null
-	if speaker != null and speaker.ask.is_empty(): speaker = null
+	if speaker != null and _settled(speaker): speaker = null
 	_call.follow(dt,game,speaker)
+
+## Nothing (more) to ask for: no "!" over them.
+func _settled(who: Person) -> bool:
+	return who.ask.is_empty() or who.done >= who.ask.size()
 
 # Individual visitors are only a few pixels high at the last shadow split.
 # Keep their silhouettes and animations intact, including in portrait shots.
@@ -353,7 +390,8 @@ func _score(dt: float, events: Dictionary, move: Dictionary, under: bool, p: Vec
 		"water": _won = _skim.step(game,dt,events,"water",_watching.skim_gap,p.distance_to(home)<90.0)
 		"low_arch": _won = previous.is_finite() and _cathedral.crossed(p,previous)
 		"freestyle": _won = _highlight.count > 0
-		"crooked","wings","drift": _won = _since_finish < 1.5 and _completed == _watching.ask[0]
+		"crooked","wings","drift","avenue","weave": _won = _since_finish < 1.5 and _completed == _watching.ask[0]
+	if _won: _finish_challenge(_watching)
 	if _won and _wait >= 0.0:
 		_watching.celebrate(false)
 		# When the opening comes after the photographer, keep the frame
@@ -397,12 +435,12 @@ func _finish() -> void:
 	if shot.image == null or shot.image.is_empty(): return
 	var caption := _caption()
 	var label := _watching.label.capitalize()
-	Album.open().add(shot.image,label,caption,shot.png)
+	Album.open().add(shot.image,label,caption,shot.png,Challenges.of(_watching.label) if _won else "")
 	_print.show_photo(shot.image,label,caption)
 
 func _caption() -> String:
 	if _watching.ask.is_empty(): return _camp_life.caption()
 	var request := _watching.ask[0]
-	if _won and request != "freestyle": return CAPTIONS[request]
+	if _won and request != "freestyle": return Challenges.ITEMS[Challenges.index(Challenges.of(_watching.label))].photo
 	if _highlight.title != "": return _highlight.caption()
 	return "Flyby"

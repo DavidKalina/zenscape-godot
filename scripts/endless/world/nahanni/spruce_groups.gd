@@ -15,18 +15,18 @@ const GROUPS := [
 	Vector3(404,1115,22),Vector3(486,1044,19),Vector3(389,721,33),Vector3(419,629,26),
 	Vector3(108,153,24),Vector3(151,50,22),Vector3(85,-41,24),Vector3(128,-145,22),
 	Vector3(-124,-16,30),
-	# East branch: an avenue over the long flat, then the way down to East Lake.
-	Vector3(238,-270,25),Vector3(284,-186,23),Vector3(322,-288,22),Vector3(367,-204,24),
-	Vector3(457,-225,25),Vector3(756,-644,27),Vector3(1930,-1351,28),Vector3(1889,-1684,22),
-	Vector3(1926,-1787,24),Vector3(1857,-1884,26),Vector3(1903,-1998,23),Vector3(1865,-2132,25),
-	Vector3(1986,-2192,24),Vector3(2089,-2156,21),Vector3(1926,-2368,25),Vector3(2015,-2334,23),
-	Vector3(1973,-2433,22),Vector3(2062,-2399,24),Vector3(2021,-2498,23),Vector3(2110,-2465,25),
-	Vector3(2384,-2566,21),
-	# West branch: the run into the gorge, and out of it to West Lake.
+	# East branch: the avenue over the long flat (tree_run.gd), then the way down to East Lake.
+	Vector3(161,-250,25),Vector3(208,-168,23),Vector3(238,-270,22),Vector3(284,-186,24),
+	Vector3(322,-288,23),Vector3(367,-204,25),Vector3(457,-225,22),Vector3(756,-644,27),
+	Vector3(1930,-1351,28),Vector3(1889,-1684,22),Vector3(1926,-1787,24),Vector3(1857,-1884,26),
+	Vector3(1903,-1998,23),Vector3(1865,-2132,25),Vector3(1986,-2192,24),Vector3(2089,-2156,21),
+	Vector3(1926,-2368,25),Vector3(2015,-2334,23),Vector3(1973,-2433,22),Vector3(2062,-2399,24),
+	Vector3(2021,-2498,23),Vector3(2110,-2465,25),Vector3(2384,-2566,21),
+	# West branch: the run into the gorge, the slalom past it (tree_run.gd), then West Lake.
 	Vector3(-191,-289,24),Vector3(-125,-376,21),Vector3(-177,-480,22),Vector3(-225,-594,24),
-	Vector3(-338,-632,26),Vector3(-420,-459,30),Vector3(-1241,-1903,22),Vector3(-1203,-1989,24),
-	Vector3(-1278,-2031,26),Vector3(-1867,-2538,24),Vector3(-1833,-2642,21),Vector3(-1896,-2699,22),
-	Vector3(-1906,-2797,24),Vector3(-2000,-2855,26),Vector3(-2004,-2981,23),
+	Vector3(-338,-632,26),Vector3(-420,-459,30),Vector3(-1335,-1891,24),Vector3(-1310,-2000,24),
+	Vector3(-1389,-2079,24),Vector3(-1363,-2188,24),Vector3(-1867,-2538,24),Vector3(-1833,-2642,21),
+	Vector3(-1896,-2699,22),Vector3(-1906,-2797,24),Vector3(-2000,-2855,26),Vector3(-2004,-2981,23),
 	# Side valley: a few by the river. The landing shelf and the arches stay open.
 	Vector3(-2088,2532,24),Vector3(-1842,2598,22),Vector3(-1279,2449,28),Vector3(-1144,2360,24),
 	Vector3(-1058,2346,24),Vector3(-302,2276,24),
