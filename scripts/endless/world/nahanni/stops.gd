@@ -394,7 +394,9 @@ func _score(dt: float, events: Dictionary, move: Dictionary, under: bool, p: Vec
 	var at: Vector3 = move.get("at",p)
 	match _watching.ask[0]:
 		"arch": _won = kind == "thread" and move.get("under",false) and at.distance_to(home) < 85.0
-		"near": _won = kind in ["graze","thread","pull-out"] and at.distance_to(home) < 90.0
+		# Through the middle of the passage is too clear of the rock to be a
+		# near miss. It counts all the same.
+		"near": _won = _behind_falls(previous,p) or (kind in ["graze","thread","pull-out"] and at.distance_to(home) < 90.0)
 		"bridge": _won = under
 		"water": _won = _skim.step(game,dt,events,"water",_watching.skim_gap,p.distance_to(home)<90.0)
 		"low_arch": _won = previous.is_finite() and _cathedral.crossed(p,previous)
@@ -411,6 +413,19 @@ func _score(dt: float, events: Dictionary, move: Dictionary, under: bool, p: Vec
 			var delay := (6.5 if _watching.ask[0] == "low_arch" else p.distance_to(at))/maxf(game.plane.speed,1.0)
 			var frame := window.flyby.delayed(maxf(0.05,delay))
 			if frame != null: _capture(frame)
+
+## Through the passage behind Fin Falls, either way. The fin is solid rock
+## to its lip on both sides of it.
+func _behind_falls(previous: Vector3, p: Vector3) -> bool:
+	for s: Dictionary in game.placed.sites:
+		if s.handle != "nahanni/fin_falls": continue
+		var frame := PlacedSites.xform_of(s,game.field).affine_inverse()
+		var a := frame*previous
+		var b := frame*p
+		if not previous.is_finite() or a.z*b.z > 0.0 or a.z == b.z: return false
+		var hit := previous.lerp(p,a.z/(a.z-b.z))
+		return absf((frame*hit).x) < 30.0 and hit.y < float(s.params.lip)-6.0
+	return false
 
 func _capture(frame: Texture2D) -> void:
 	if _shot != null: _shot.finish(false)

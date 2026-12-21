@@ -43,7 +43,7 @@ const ITEMS := [
 	{"id":"fin_falls","where":"Fin Falls","at":Vector2(-270,208),
 		"who":["the trail guide","the backpacker"],"guest":"the backpacker",
 		"photo":"Fin Falls","stamp":"rock",
-		"ask":"There’s a way in behind the water.\nSkim the rock as you go by."},
+		"ask":"There’s a way through behind the\nwater. In one side, out the other!"},
 	{"id":"spruce_avenue","where":"Spruce Avenue","at":Vector2(268,-230),
 		"from":Vector2(130,-196),"to":Vector2(412,-261),
 		"who":["the painter","the botanist"],"guest":"the botanist",
