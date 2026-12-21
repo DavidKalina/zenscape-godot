@@ -7,8 +7,8 @@ extends RefCounted
 ##
 ## A profile is a script in scripts/endless/world/profiles/<id>.gd that
 ## extends this one and sets its tables in `_init`. Endless flight plays
-## `stunt_park` (the Western Isles) unless
-## `--world=<id>` names another; `--world=regions` is the patchwork of both,
+## `nahanni` unless `--world=<id>` names another; `--world=stunt_park` is
+## the Western Isles, `--world=regions` is the patchwork of both,
 ## `--world=wilderness` is wilderness alone. Every existing flag still
 ## works and wins over the profile: the profile only sets the defaults the
 ## flags start from.
@@ -37,7 +37,9 @@ extends RefCounted
 ##           rock shape kind's density, 0 none: scripts/endless/rocks/
 ##           rock_plan.gd KINDS, one layer a kind), traffic (planes, -1 the
 ##           engine's count).
-##   spawn   at (Vector2 xz), alt (m over the ground), heading (degrees).
+##   spawn   at (Vector2 xz), alt (m over the ground), heading (degrees);
+##           menu, menu_heading: where the title looks for its meadow, for a
+##           start with none near it (else round `at`).
 ##
 ## Regions: the engine asks `at(x, z)` / `weights_at(x, z)` / `layer_at(...)`
 ## per unit of work (a tree block, a grass cell), never per height sample.
@@ -51,7 +53,7 @@ const PROFILES := "res://scripts/endless/world/profiles/"
 ## The base tables' world, and the fallback for an unknown id.
 const DEFAULT := "wilderness"
 ## Default world when no --world is supplied.
-const PLAYS := "stunt_park"
+const PLAYS := "nahanni"
 
 var id := DEFAULT
 var title := "Wilderness"

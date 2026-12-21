@@ -11,7 +11,7 @@ extends RefCounted
 const LaunchArgs = preload("res://scripts/launch_args.gd")
 const SETTINGS_PATH := "user://look.cfg"
 const NAMES := ["performance","quality","full"]
-## lines: the 3D's most lines high (0: the player's render resolution cap);
+## lines: the 3D's most lines high (0: Native, no cap);
 ## fps: the frame cap (0: the project's); args: the flags. The numbers are the
 ## M5 Pro's at 3024x1964 (the handoff): MSAA cost about 8 ms in flight there,
 ## the trees' far crowns about 5 and their shadows about 3.

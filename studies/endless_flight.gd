@@ -626,7 +626,6 @@ func _ready() -> void:
 	# between them (scripts/endless/boot_steps.gd); null headless, from a
 	# driver or a scene opened by path: straight through as before.
 	var boot := BootSteps.begin(self)
-	get_window().title = "Stunt Park"
 	# Which hands are on it, the pad's or the keyboard's (Pad `note`): the
 	# rumble and the prompts follow it.
 	get_tree().root.window_input.connect(Pad.note)
@@ -660,7 +659,7 @@ func _ready() -> void:
 	Engine.max_fps = GameSettings.frame_cap(GraphicsPreset.fps())
 	var rr := preload("res://scripts/render_resolution.gd")
 	rr.native_scale = NATIVE_3D
-	rr.apply(get_tree().root,rr.load_cap())
+	rr.apply(get_tree().root,rr.default_cap())
 	# The player's settings over them (scripts/endless/ui/game_settings.gd).
 	GameSettings.begin()
 	GameSettings.hub.changed.connect(_setting_changed)
@@ -668,6 +667,7 @@ func _ready() -> void:
 	EndlessLook.reset_season_globals()
 	# The world: its shader globals over the reset, its start under the flags.
 	world = WorldProfile.current()
+	get_window().title = world.title
 	world.apply_globals()
 	_set_painted_turf(world.id == "stunt_park")
 	_set_bounce(true,true,true)
@@ -1228,6 +1228,10 @@ const SIGHT_PART_SPANS := 1.0
 ## MenuSpot's HEADINGS (tried in turn) of its summit, else the nearest at all.
 const PEAK_SPREADS := [3,5]
 func _menu_spots(peaked: bool) -> Array:
+	# The world's own title meadow, unless something moved the start.
+	if world.spawn.has("menu") and _start == world.spawn.at:
+		var turn := _heading if _heading_given else -deg_to_rad(float(world.spawn.get("menu_heading",0.0)))
+		return MenuSpot.find(field,world.spawn.menu,turn)
 	if peaked:
 		for n: int in PEAK_SPREADS:
 			var got: Array = MenuSpot.find(field,_start,_heading,8,n)
@@ -2687,7 +2691,7 @@ func _exit_tree() -> void:
 	if GameSettings.hub.changed.is_connected(_setting_changed): GameSettings.hub.changed.disconnect(_setting_changed)
 	var rr := preload("res://scripts/render_resolution.gd")
 	rr.native_scale = 1.0
-	rr.apply(get_tree().root,rr.load_cap())
+	rr.apply(get_tree().root,rr.default_cap())
 
 ## F2: the 3D's resolution through SCALES (the window's own, then upscaled
 ## by FSR), to judge sharpness against the frame rate; shown on the hint
